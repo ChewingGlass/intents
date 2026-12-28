@@ -75,7 +75,7 @@ const type = (text: string) =>
 
 beforeEach(() => {
   installDomStubs();
-  resetService([{ id: "test.swap", version: "1.0.0", implements: "chewing.glass/token.swap@^2" }]);
+  resetService([{ id: "test.swap", version: "1.0.0", implements: "solana.org/token.swap@^2" }]);
   calls.planIntents.mockReset();
   calls.planIntents.mockImplementation(async (intents: IntentRequest[]) => plannedFor(intents));
 });

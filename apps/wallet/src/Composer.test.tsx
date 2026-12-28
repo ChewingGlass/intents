@@ -91,7 +91,7 @@ const type = (text: string) => fireEvent.change(box(), { target: { value: text }
 beforeEach(() => {
   installDomStubs();
   resetService([
-    { id: "test.swap", version: "1.0.0", implements: "chewing.glass/token.swap@^2" },
+    { id: "test.swap", version: "1.0.0", implements: "solana.org/token.swap@^2" },
     ...IMPLEMENTATION_DOCUMENTS.filter(
       ({ id, implements: name }) => name.includes("token.transfer") && !id.includes("system.")
     ),

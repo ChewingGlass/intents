@@ -109,7 +109,7 @@ beforeEach(() => {
     IMPLEMENTATION_DOCUMENTS.filter(
       ({ id, implements: name }) =>
         (name.includes("token.transfer") && !id.includes("system.")) ||
-        name.startsWith("chewing.glass/labels.add@")
+        name.startsWith("solana.org/labels.add@")
     )
   );
   calls.planIntents.mockReset();
@@ -148,7 +148,7 @@ it("signs one label text for every name, then plans the command again with the n
   await waitFor(() => expect(landings).toHaveLength(1));
   expect(calls.plan).toHaveBeenCalledTimes(1);
   expect(calls.plan.mock.lastCall?.[0]).toMatchObject({
-    interface: expect.stringContaining("chewing.glass/labels.add"),
+    interface: expect.stringContaining("solana.org/labels.add"),
     inputs: {
       addresses: [STRANGER, USDC_MINT],
       labels: ["Eve", "USDC"],
@@ -202,8 +202,8 @@ const ready = (intents: IntentRequest[]): Preview => ({
 });
 
 const sendIntent: IntentRequest = {
-  interface: "chewing.glass/token.transfer@^1",
-  implementation: "chewing.glass/splToken.transfer@1.0.5",
+  interface: "solana.org/token.transfer@^1",
+  implementation: "solana.org/splToken.transfer@1.0.5",
   inputs: { from: VAULT, to: STRANGER, mint: USDC_MINT, amount: { decimal: "1" } },
 };
 

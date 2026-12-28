@@ -22,7 +22,7 @@ const context: UnnamedContext = {
   wallet: testWallet({ offered: OFFERED }),
   offered: OFFERED,
   holdings: [],
-  naming: "chewing.glass/labels.add",
+  naming: "solana.org/labels.add",
 };
 
 function preview(
@@ -45,8 +45,8 @@ const send = (to: string) =>
   preview(
     [
       {
-        interface: "chewing.glass/token.transfer@^1",
-        implementation: "chewing.glass/splToken.transfer@1.0.5",
+        interface: "solana.org/token.transfer@^1",
+        implementation: "solana.org/splToken.transfer@1.0.5",
         inputs: { from: VAULT, to, mint: USDC_MINT, amount: { decimal: "1" } },
       },
     ],
@@ -77,7 +77,7 @@ describe("unnamedOf", () => {
     const swap = preview(
       [
         {
-          interface: "chewing.glass/token.swap@^2",
+          interface: "solana.org/token.swap@^2",
           implementation: "test.swap@1.0.0",
           inputs: { owner: VAULT, sell: SOL_MINT, buy: MSOL, amount: { decimal: "1" } },
         },
@@ -96,7 +96,7 @@ describe("unnamedOf", () => {
       preview(
         [
           {
-            interface: "chewing.glass/vault.deposit@^1",
+            interface: "solana.org/vault.deposit@^1",
             implementation: "chewing.glass/kamino.lend.vault.deposit@1.3.3",
             inputs: { owner: VAULT, vault: KAMINO_USDC, asset: SOL_MINT, amount: { decimal: "1" } },
           },
@@ -126,8 +126,8 @@ describe("unnamedOf", () => {
     const create = preview(
       [
         {
-          interface: "chewing.glass/token.create@^1",
-          implementation: "chewing.glass/splToken.create@1.0.0",
+          interface: "solana.org/token.create@^1",
+          implementation: "solana.org/splToken.create@1.0.0",
           inputs: { creator: VAULT, mint: NEW_MINT, name: "Glass", symbol: "GLS" },
         },
       ],
@@ -143,8 +143,8 @@ describe("unnamedOf", () => {
     const label = preview(
       [
         {
-          interface: "chewing.glass/labels.add@^1",
-          implementation: "chewing.glass/intents.labels.add@1.1.5",
+          interface: "solana.org/labels.add@^1",
+          implementation: "solana.org/intents.labels.add@1.1.5",
           inputs: { owner: VAULT, addresses: [STRANGER], labels: ["Eve"], kinds: ["wallet"] },
         },
       ],
