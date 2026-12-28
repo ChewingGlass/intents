@@ -79,7 +79,7 @@ describe("chainSources", () => {
     const deposit: PlanMember = {
       definition: definition("chewing.glass/vault.deposit"),
       inputs: { asset: USDC, amount: "5", minShares: "4" },
-      landedMints: [{ output: "sharesMinted", mint: SOL }],
+      measuredMints: [{ output: "sharesMinted", mint: SOL }],
     };
 
     expect(chainSources([deposit], send(USDC), "amount")).toEqual([]);

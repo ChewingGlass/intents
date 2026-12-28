@@ -19,7 +19,7 @@ import { holdingChanges } from "@/tokens";
 import type { LandedCommand } from "./Flow";
 import { unitsQuantity } from "./TokenMark";
 
-/// What each inflow received above its minimum, when the landed outputs report the amount.
+/// What each inflow received above its minimum, when the measured outputs report the amount.
 function aboveMinimum(landed: LandedCommand, context: CommandContext<WalletState>): string[] {
   return landed.received.flatMap(({ movement, amount }) => {
     const minimum = movement.bound;

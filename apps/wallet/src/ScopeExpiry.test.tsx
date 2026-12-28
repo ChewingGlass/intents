@@ -63,7 +63,7 @@ function plannedFor(seconds: number, line: string): Planned {
   const issuedAt = Date.now() / 1000 - CHAIN_BEHIND_SECONDS;
   return {
     text: { text: `${line}\nValid: soon`, display: [line], guarantees: [[]], keptOutputs: [] },
-    preview: { alsoRuns: [], landedMints: [], heldBack: [], implementations: [] },
+    preview: { alsoRuns: [], measuredMints: [], heldBack: [], implementations: [] },
     serviceChosen: { issuedAt, expiresAt: issuedAt + seconds, relayLamports: null },
   } as unknown as Planned;
 }

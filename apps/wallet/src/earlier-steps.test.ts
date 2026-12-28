@@ -12,17 +12,17 @@ const SHARES = BOB;
 
 vi.mock("@/devnet/command-service", () => ({ commandService: { mintDecimals: async () => 6 } }));
 
-const deposit = (landedMints: PlanMember["landedMints"]): PlanMember => ({
+const deposit = (measuredMints: PlanMember["measuredMints"]): PlanMember => ({
   definition: definition("chewing.glass/vault.deposit"),
   inputs: { asset: USDC_MINT, amount: "5", minShares: "4" },
-  landedMints,
+  measuredMints,
 });
 const offered = {
   ...NOTHING_OFFERED,
   labels: [{ organization: "test", kind: "mint", address: SHARES, label: "SHARE" }],
 };
 
-it("holds the token of a landed output that only the plan names", async () => {
+it("holds the token of a measured output that only the plan names", async () => {
   const { holdings } = testWallet();
   const planned = deposit([{ output: "sharesMinted", mint: SHARES }]);
 

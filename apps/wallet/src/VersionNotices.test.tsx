@@ -77,7 +77,12 @@ function planned(heldBack: HeldBackVersion[], version: string): Planned {
       guarantees: [[]],
       keptOutputs: [],
     },
-    preview: { alsoRuns: [], landedMints: [], heldBack, implementations: [`${WIDEN}@${version}`] },
+    preview: {
+      alsoRuns: [],
+      measuredMints: [],
+      heldBack,
+      implementations: [`${WIDEN}@${version}`],
+    },
     serviceChosen: { issuedAt, expiresAt: issuedAt + 300, relayLamports: null },
   } as unknown as Planned;
 }

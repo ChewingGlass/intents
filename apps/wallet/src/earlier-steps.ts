@@ -40,11 +40,11 @@ export function earlierStep(text: string, parsed: Parsed, ready: ReadyPreview): 
   const intent = ready.planned.intents.at(-1);
   if (definition === undefined || intent === undefined) return null;
 
-  const landedMints = ready.planned.preview.landedMints.at(-1);
+  const measuredMints = ready.planned.preview.measuredMints.at(-1);
   return {
     kind: "planned",
     text,
-    member: { definition, inputs: intent.inputs, landedMints },
+    member: { definition, inputs: intent.inputs, measuredMints },
     ready,
   };
 }

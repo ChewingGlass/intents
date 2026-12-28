@@ -43,7 +43,7 @@ const Interface = z.object({
   display: z.string(),
   keywords: z.array(z.string()).exactOptional(),
   postConditions: z.array(z.looseObject({ message: z.string().exactOptional() })),
-  landedOutputs: z.array(Output).exactOptional(),
+  measuredOutputs: z.array(Output).exactOptional(),
 });
 
 export function interfaceDocument(value: unknown): InterfaceDefinition {

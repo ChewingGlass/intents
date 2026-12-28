@@ -60,7 +60,7 @@ export interface LandedIntentInput {
   outputs: string;
 }
 
-/// Each landed output in base units, and the reason for each output with none (`DESIGN.md`, 4.1).
+/// Each measured output in base units, and the reason for each output with none (`DESIGN.md`, 4.1).
 export interface LandedIntentOutputs {
   outputs: Record<string, string>;
   absent: Record<string, string>;

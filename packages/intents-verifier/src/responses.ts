@@ -224,7 +224,7 @@ export function parseLanded(value: unknown): LandedIntentOutputs[] {
   if (Array.isArray(response.intents) && response.intents.every(landedIntent))
     return response.intents;
 
-  throw new VerifyError("badOutput", "the verifier returned invalid landed outputs");
+  throw new VerifyError("badOutput", "the verifier returned invalid measured outputs");
 }
 
 export function parseIntentAmounts(

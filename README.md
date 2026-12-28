@@ -59,7 +59,7 @@ node devnet/start.mjs --doppler
 | `local-wallet` | `controllers/` declares routes. `requests/` parses HTTP data. `services/` signs, builds spends, and manages ring assets. |
 | `test-provider` | Controllers extract typed deposits and formats. The provider builds and signs transactions. |
 | `verifier-wasm` | `abi.rs` owns exported functions and memory. `verification.rs` runs verification steps. |
-| `program-testing` | Documents, preparation, fixtures, simulation, verification, sending, and landed outputs are separate. |
+| `program-testing` | Documents, preparation, fixtures, simulation, verification, sending, and measured outputs are separate. |
 | `vector-text` | The transaction shape, the calls, the Vector accounts, the message age, the scope rules and the Vector text are separate. The verifiers read bytes through it and call no program from it. |
 | `service` | See the [service source guide](tooling/service/README.md). |
 

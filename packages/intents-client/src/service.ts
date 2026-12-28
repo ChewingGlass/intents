@@ -134,7 +134,7 @@ export interface InterfaceDefinition {
   postConditions: PostCondition[];
   /// The accounting values that a landed transaction reports, such as the shares
   /// that a deposit minted.
-  landedOutputs?: InterfaceOutput[];
+  measuredOutputs?: InterfaceOutput[];
 }
 
 /// A check of `applies`, as the service decompiles it. `message` is what a client shows when it
@@ -335,8 +335,8 @@ export interface OutputReference {
   output: string;
 }
 
-/// The mint of what a landed output adds. The mint of SOL is the System address.
-export interface LandedMint {
+/// The mint of what a measured output adds. The mint of SOL is the System address.
+export interface MeasuredMint {
   output: string;
   mint: string;
 }
@@ -359,8 +359,8 @@ export interface Plan {
     keptOutputs?: KeptOutput[];
     /// Absent from a service before chained amounts.
     chained?: ChainedInput[];
-    /// Absent from a service before landed mints.
-    landedMints?: LandedMint[];
+    /// Absent from a service before measured mints.
+    measuredMints?: MeasuredMint[];
     builder: { program: string } | null;
     verify: number | null;
     span: { start: number; end: number };
@@ -444,12 +444,12 @@ export interface Answer {
 /// A step's landed transaction (`DESIGN.md`, 4.1). The outputs come from the transaction's token
 /// balances, so they prove nothing onchain.
 export type LandedStep =
-  | { status: "landed"; slot: string; intents: LandedOutputs[] }
+  | { status: "landed"; slot: string; intents: MeasuredOutputs[] }
   | { status: "unreadable"; message: string }
   | { status: "notFoundYet" };
 
-/// One intent's landed outputs. An amount is a `ReadAmount`. `absent` says why an output has no value.
-export interface LandedOutputs {
+/// One intent's measured outputs. An amount is a `ReadAmount`. `absent` says why an output has no value.
+export interface MeasuredOutputs {
   outputs: Record<string, unknown>;
   absent: Record<string, string>;
 }

@@ -32,7 +32,12 @@ import { describeUnknown, failedTransaction, isPreviewExpired } from "@/devnet/e
 import { type Planned, planIntents, type Ran, run, signPlanned } from "@/devnet/intent";
 import { useDebounced } from "@/devnet/queries";
 import { useSession } from "@/devnet/session-context";
-import { type LandedAmount, type Movement, movementsOf, withPlannedMints } from "@/model/movements";
+import {
+  type MeasuredAmount,
+  type Movement,
+  movementsOf,
+  withPlannedMints,
+} from "@/model/movements";
 import { planSizeAdvice } from "@/model/plan-size";
 import { guaranteeCount, type PlanStep } from "@/model/plan-steps";
 import { canSign, changedLines, type Validity } from "@/model/validity";
@@ -94,9 +99,9 @@ export interface LandedCommand {
   promises: number;
   /// What the acting address held when the owner signed. The card compares the refresh with it.
   before: Holding[];
-  /// Each inflow for which the landed outputs report the amount received. A Vector submit reports no
+  /// Each inflow for which the measured outputs report the amount received. A Vector submit reports no
   /// outputs, so the list is empty.
-  received: { step: number; movement: Movement; amount: LandedAmount }[];
+  received: { step: number; movement: Movement; amount: MeasuredAmount }[];
   decimals: Map<string, number>;
   /// The addresses among the intent's inputs, which the display writes short.
   addresses: string[];
@@ -190,12 +195,12 @@ function usePlanning(
       const reported = new Map([...(previous?.decimals ?? []), ...prepared.prepared.decimals]);
       const definition = parsed.action?.definition;
       const answer = await planIntents(intents, session, newKeys);
-      const landedMints = answer.preview.landedMints.at(-1);
+      const measuredMints = answer.preview.measuredMints.at(-1);
       const own =
         definition == null
           ? []
           : await addedHoldings(
-              { definition, inputs: intent.inputs, landedMints },
+              { definition, inputs: intent.inputs, measuredMints },
               context.wallet.holdings,
               context.offered
             );
@@ -310,7 +315,7 @@ function failedPreview(error: unknown, ran?: Planned): Extract<Preview, { kind: 
 }
 
 /// The steps of the plan. The earlier steps keep their movements, and the command in the box adds its
-/// own, with the mints that the plan states for its landed outputs.
+/// own, with the mints that the plan states for its measured outputs.
 function stepsOf(
   data: Extract<Planning, { kind: "ready" }>,
   parsed: Parsed,
@@ -324,7 +329,7 @@ function stepsOf(
       : withPlannedMints(
           movementsOf(definition, data.intent.inputs, parsed.acting.address),
           definition,
-          data.planned.preview.landedMints.at(-1) ?? []
+          data.planned.preview.measuredMints.at(-1) ?? []
         );
 
   return data.planned.text.guarantees.map((guarantees, position) => ({

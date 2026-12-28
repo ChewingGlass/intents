@@ -21,7 +21,7 @@ const prepared: PreparedText = {
     guarantees: [],
     keptOutputs: [],
     chained: [],
-    landedMints: [],
+    measuredMints: [],
     alsoRuns: [],
     heldBack: [],
     implementations: [],

@@ -337,7 +337,7 @@ async function run(name, request, signers, reviewer) {
   return { ...plan, signature: /sent (\S+)/.exec(sent)?.[1] };
 }
 
-/// What the service reads from a landed plan: each intent's landed outputs, once the RPC holds the
+/// What the service reads from a landed plan: each intent's measured outputs, once the RPC holds the
 /// transaction.
 async function landedOf(plan) {
   const read = () => service("/v1/landed", { signature: plan.signature, plan });
@@ -595,7 +595,7 @@ const FLOWS = {
     expect(
       typescriptLanded.outputs.sharesMinted === reported.sharesMinted.amount &&
         typescriptLanded.outputs.assetsDeposited === reported.assetsDeposited.amount,
-      "the TypeScript verifier reads the same landed outputs from the transaction",
+      "the TypeScript verifier reads the same measured outputs from the transaction",
     );
 
     log("a Kamino withdrawal of a decimal number of shares, in the share mint's decimals");

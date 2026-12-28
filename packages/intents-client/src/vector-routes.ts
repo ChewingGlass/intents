@@ -162,7 +162,7 @@ const PreparedSchema = z.object({
       })
     )
   ),
-  landedMints: z.array(z.array(z.object({ output: z.string(), mint: z.string() }))),
+  measuredMints: z.array(z.array(z.object({ output: z.string(), mint: z.string() }))),
   alsoRuns: z.array(z.string()),
   heldBack: z.array(HeldBackSchema),
   implementations: z.array(z.string()),

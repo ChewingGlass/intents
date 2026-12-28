@@ -80,7 +80,7 @@ export const InterfaceFile = z.object({
     })
   ),
   display: z.string(),
-  landedOutputs: z
+  measuredOutputs: z
     .array(
       z.object({
         name: z.string(),

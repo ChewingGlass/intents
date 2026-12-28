@@ -180,6 +180,13 @@ to copy. A new builder:
   change: `the stake program delegates at least 1 SOL`, `no Orca pool trades these two tokens`.
   Without one, the wallet shows the check itself (`appliesWithoutMessage`).
 - An output that a client keeps, such as a new multisig, states its `labelKind`.
+- `"outputs": { "<output>": "<account>" }` in a recipe says that an output is the address of an
+  account. A static recipe takes the value from the account. For a builder or a remote recipe, the
+  registry checks the value that the builder or the endpoint returns.
+- A value that the person gets, such as the shares that a deposit mints, is a measured output. The
+  interface declares it in `measuredOutputs`. The implementation measures it in `measured`, as the
+  `delta` of an owner's balance of a mint (DESIGN.md 4.1). A later intent of a plan can read it, and
+  no message or postcondition names it.
 - A builder names the rent payer at any account that needs it, with no declaration. The guards
   keep the tokens and the authorities of a payer that is no signer input, and the rent cap bounds
   its SOL. Declare an `accountKinds` entry for each account of the program that holds a signer's

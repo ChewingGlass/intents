@@ -3,7 +3,7 @@ import { VAULT } from "@intents/command/test/wallet";
 import { describe, expect, it } from "vitest";
 
 import { SOL_MINT } from "@/tokens";
-import { landedAmount, movementsOf, withPlannedMints } from "./movements";
+import { measuredAmount, movementsOf, withPlannedMints } from "./movements";
 
 // biome-ignore lint/security/noSecrets: a public devnet address.
 const USDC = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
@@ -76,7 +76,7 @@ describe("movementsOf", () => {
     );
   });
 
-  it("leaves an output's mint unknown, and finds what the landed outputs report for it", () => {
+  it("leaves an output's mint unknown, and finds what the measured outputs report for it", () => {
     const deposit = definition("chewing.glass/vault.deposit");
     const inputs = { owner: VAULT, asset: SOL_MINT, amount: { decimal: "0.01" }, minShares: "900" };
     const gets = movementsOf(deposit, inputs, VAULT)[1];
@@ -84,15 +84,15 @@ describe("movementsOf", () => {
     if (gets === undefined) return;
 
     const shares = { amount: "950", decimals: 6, uiAmountString: "0.00095", mint: SHARES };
-    expect(landedAmount(gets, deposit, { sharesMinted: shares })).toEqual({
+    expect(measuredAmount(gets, deposit, { sharesMinted: shares })).toEqual({
       units: 950n,
       decimals: 6,
       mint: SHARES,
     });
-    expect(landedAmount(gets, deposit, {})).toBeNull();
+    expect(measuredAmount(gets, deposit, {})).toBeNull();
   });
 
-  it("takes an output's mint from the mint that the plan states for its landed output", () => {
+  it("takes an output's mint from the mint that the plan states for its measured output", () => {
     const deposit = definition("chewing.glass/vault.deposit");
     const inputs = { owner: VAULT, asset: USDC, amount: { decimal: "0.01" }, minShares: "900" };
     const movements = movementsOf(deposit, inputs, VAULT);

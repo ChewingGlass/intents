@@ -2,7 +2,7 @@
 // definitions decide it: an earlier output that an inflow bounds from below, for an amount that an
 // outflow of the later intent bounds from above.
 
-import type { InterfaceDefinition, LandedMint, OutputReference } from "@intents/client/service";
+import type { InterfaceDefinition, MeasuredMint, OutputReference } from "@intents/client/service";
 import { z } from "zod";
 
 import { referencedInput } from "#/model/inputs";
@@ -10,10 +10,10 @@ import { leastAdded, spendsAmount } from "#/outflows";
 
 /// An intent of a plan, with its inputs as the request or the form states them.
 export interface PlanMember {
-  definition: Pick<InterfaceDefinition, "inputs" | "postConditions" | "landedOutputs">;
+  definition: Pick<InterfaceDefinition, "inputs" | "postConditions" | "measuredOutputs">;
   inputs: Readonly<Record<string, unknown>>;
   /// What the member's own plan answered, once it has one.
-  landedMints?: readonly LandedMint[];
+  measuredMints?: readonly MeasuredMint[];
   /// Set while the member's own plan is not back, so its inputs are not known yet.
   planning?: true;
 }
@@ -53,12 +53,12 @@ function mintOf(reference: string, inputs: Readonly<Record<string, unknown>>): s
 
 /// The amounts that a member of a plan adds and a later one can read.
 export function sourcesOf(
-  { definition, inputs, landedMints, planning }: PlanMember,
+  { definition, inputs, measuredMints, planning }: PlanMember,
   intent: number
 ): ChainSource[] {
-  const planned = new Map(landedMints?.map(({ output, mint }) => [output, mint]));
+  const planned = new Map(measuredMints?.map(({ output, mint }) => [output, mint]));
 
-  return (definition.landedOutputs ?? []).flatMap((output) => {
+  return (definition.measuredOutputs ?? []).flatMap((output) => {
     const amount = output.display?.amount;
     if (amount === undefined || !("mint" in amount)) return [];
 

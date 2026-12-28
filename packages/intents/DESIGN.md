@@ -128,7 +128,7 @@ swap whose SOL the next intent sends:
 ]
 ```
 
-1. `intent` is the position of an earlier intent. `output` is a landed output of its interface, by
+1. `intent` is the position of an earlier intent. `output` is a measured output of its interface, by
    its declared name.
 2. The compiler refuses an unknown name, the same or a later intent, and a second read of one
    output. It also refuses a value that is not a required `u64` amount, an output that is not an
@@ -197,7 +197,7 @@ postcondition on an output, such as a vault's share mint, trusts the recipe (4.3
 An `amount` display places the decimal point with the decimals of the mint that it names. A mint
 that the intent creates has no decimals onchain yet, so the display can name a `u8` input that
 holds them: `{ "amount": { "decimals": "{inputs.decimals}" } }` (`chewing.glass/token.create`,
-`chewing.glass/token.launch`). A landed output's display names a mint.
+`chewing.glass/token.launch`). A measured output's display names a mint.
 
 An interface's `display` reads as an active command: a verb, then its inputs, joined by short
 words. An example is `Deposit {inputs.amount} {inputs.asset} into {inputs.vault}`. A wallet builds
@@ -313,15 +313,17 @@ The compiler and the CLI's lint enforce four rules on the signed text. Lint fail
 2. The implementation derives the ATAs, so the builder gets every account in its first round.
 3. An implementation adds postconditions to the interface's, and cannot remove one.
 4. An implementation id names the operation, not the recipe. One builder program can serve several.
-5. `"outputs": { "shareMint": "shareMint" }` binds an output that the builder returns to an account,
-   as a static or remote recipe does. The service then knows the output before the build.
+5. `"outputs": { "shareMint": "shareMint" }` says that an output is the address of an account. A
+   static recipe takes the value from that account. For a program or a remote recipe, the registry
+   checks the value that the builder or the endpoint returns. The service then knows the output
+   before the build.
 
-**Landed outputs.** An interface can declare `landedOutputs`: values that an intent reports after
-its transaction lands, such as the shares that a deposit minted. The implementation binds each
-landed output in `landed` to a balance change.
+**Measured outputs.** An interface can declare `measuredOutputs`: values that the registry or a
+client measures after the transaction of an intent lands, such as the shares that a deposit minted.
+The implementation gives the measurement of each measured output in `measured`.
 
 ```json
-"landed": {
+"measured": {
   "sharesBurned": {
     "delta": {
       "owner": "{inputs.owner}",
@@ -338,11 +340,11 @@ landed output in `landed` to a balance change.
 }
 ```
 
-1. A binding is how much the owner's balance of the mint grew, or shrank with `decrease`, from the
+1. A measurement is how much the owner's balance of the mint grew, or shrank with `decrease`, from the
    transaction's token balances. The value is an unsigned integer.
 2. A balance change reads the whole transaction, so it is absent when the transaction holds other
    intents.
-3. No signer sees a landed output. Lint refuses it in a postcondition, an `applies` hint, or a
+3. No signer sees a measured output. Lint refuses it in a postcondition, an `applies` hint, or a
    plan's message. A later intent that reads the output prints its name and no value (4.7). An
    output without a value is absent with a reason (`unbound`, `noBalance`, `opposite`, `shared`),
    never zero.
@@ -2170,8 +2172,8 @@ range, which resolves against the head (4.10). `prepare` pins the exact version.
 | Patch | Display wording | Message wording, or a read binding added or changed |
 
 An implementation binds its interface's inputs and outputs by position, so a later version in a
-major keeps each input, output, landed output, and postcondition of the version below it at its
-position, and adds only optional inputs, landed outputs, and postconditions.
+major keeps each input, output, measured output, and postcondition of the version below it at its
+position, and adds only optional inputs, measured outputs, and postconditions.
 `intents_spec::check_minor_successor` owns the rule. `publish` checks a new interface version
 against the versions on each side of it in its major, which must be live (4.10), and the compiler
 checks it against the catalog.
@@ -2187,7 +2189,7 @@ hash of each document layout next to the version byte, so CI fails on a layout c
 decision. The first release of the version byte `1` deploys to fresh registry state, because earlier
 builds wrote documents with another layout under the same byte.
 
-**Later sources of a landed output (not built).** A chained input reads a landed output that the
+**Later sources of a measured output (not built).** A chained input reads a measured output that the
 registry measures as a balance increase. Some values are in no balance, such as a debt or a
 position's liquidity. An intent that needs one adds a source, in this order of preference:
 
@@ -2204,7 +2206,7 @@ next step could then spend what the owner held before.
 These rules let a source arrive with no change to a published document, a stored `execute`, or a
 verifier program:
 
-- A source is a variant of `LandedSource`, and a node is a variant of `ComputeNode`. A new variant
+- A source is a variant of `Measurement`, and a node is a variant of `ComputeNode`. A new variant
   keeps the size of its entry and never takes the tag of another variant. The spec version stays `1`.
 - `ChainedInputV1` names a step and an output, and not the kind of the source. JSON does the same
   with `{ "from": { "intent", "output" } }`. So a new source changes neither.
@@ -2213,7 +2215,7 @@ verifier program:
   behind it, so the owner must sign its maximum. The amount that the intent states then holds that
   maximum, and the signed text says `at most`. The rule arrives with the source. The source selects
   the rule, so `execute` needs no new argument.
-- `publish` refuses a `landed` binding whose source it does not know. Otherwise a document from
+- `publish` refuses a measurement whose kind it does not know. Otherwise a document from
   before an upgrade gets a meaning that no check saw.
 - An older client refuses a document that holds a new variant, and still reads every other document.
   Upgrade the registry, the service, and the wallet first. Publish a definition that uses the new
@@ -2249,10 +2251,11 @@ The registry and onchain readers use only the binary form.
    `Implementation::parse_for` with the implemented interface version. Both read each
    client-hint table as opaque bytes: the table lies inside the document, and its count is within
    its limit. The client hints are the input sources and reads, the output intent sources, the
-   keywords, the rank rule, the suggestions and input kinds, the compute nodes, the read bindings,
-   and the `applies` messages. No program reads one. A document whose hints fail `parse` still
-   publishes, and every client refuses it. The landed outputs and their bindings are not hints,
-   because `execute` reads them. `publish` refuses a binding whose source it does not know.
+   keywords, the rank rule, the suggestions and input kinds, the compute nodes and the computed
+   outputs, the read bindings, and the `applies` messages. No program reads one. A document whose
+   hints fail `parse` still publishes, and every client refuses it. The measured outputs and their
+   measurements are not hints, because `execute` reads them. `publish` refuses a measurement whose
+   kind it does not know.
 5. `parse` checks that each name is an id part. `publish` also checks that the name hashes to the
    id's `name_hash`, through `NameHasher`, so a message names the document that the seeds name.
 6. A template is readable only through `Template::parts`, which refuses literal text that is not
@@ -2282,7 +2285,7 @@ pub struct InterfaceDocV1 {
     pub addresses: TableRefV1,
     pub literals: TableRefV1,
     pub output_amount_mints: TableRefV1,
-    pub landed_outputs: TableRefV1,
+    pub measured_outputs: TableRefV1,
     pub suggestions: InterfaceSuggestionsV1,
     pub reads: TableRefV1,
     pub read_inputs: TableRefV1,
@@ -2312,10 +2315,10 @@ pub struct ImplementationDocV1 {
     pub instructions: TableRefV1,
     pub instruction_accounts: TableRefV1,
     pub segments: TableRefV1,
-    pub output_bindings: TableRefV1,
+    pub output_accounts: TableRefV1,
     pub literals: TableRefV1,
     pub names: TableRefV1,
-    pub landed: TableRefV1,
+    pub measured_outputs: TableRefV1,
     pub compute_nodes: TableRefV1,
     pub computed_outputs: TableRefV1,
     pub read_bindings: TableRefV1,
@@ -2339,13 +2342,13 @@ pub struct ImplementationDocV1 {
 #[repr(C)] pub struct AccountV1 { pub name: PoolRefV1, pub flags: u8, pub source: u8, pub payload: [u8; 6] }
 #[repr(C)] pub struct SegmentV1 { pub source: u8, pub encoding: u8, pub payload: [u8; 6] }
 #[repr(C)] pub struct InstructionV1 { pub program: u8, pub accounts: RangeV1, pub segments: RangeV1 }
-#[repr(C)] pub struct OutputBindingV1 { pub output: u8, pub account: u8 }
+#[repr(C)] pub struct OutputAccountV1 { pub output: u8, pub account: u8 }
 #[repr(C)] pub struct LiteralV1 { pub value_type: u8, pub bytes: PoolRefV1 }
 #[repr(C)] pub struct NameV1 { pub label: PoolRefV1, pub source: u8, pub payload: [u8; 6] }
 
 #[repr(C)] pub struct InputV1 { pub name: PoolRefV1, pub value_type: u8, pub flags: u8, pub amount_mint: ValueRefV1 }
 #[repr(C)] pub struct OutputV1 { pub name: PoolRefV1, pub value_type: u8 }
-#[repr(C)] pub struct LandedOutputV1 { pub name: PoolRefV1, pub value_type: u8, pub amount_mint: ValueRefV1 }
+#[repr(C)] pub struct MeasuredOutputV1 { pub name: PoolRefV1, pub value_type: u8, pub amount_mint: ValueRefV1 }
 #[repr(C)] pub struct InterfaceSuggestionsV1 { pub owner: [u8; 32], pub name: PoolRefV1, pub input_kinds: TableRefV1 }
 #[repr(C)] pub struct InputKindV1 { pub input: u8, pub kind: PoolRefV1 }
 #[repr(C)] pub struct InterfaceReadV1 { pub name: PoolRefV1, pub interface: DocumentRefV1, pub inputs: RangeV1 }
@@ -2358,7 +2361,7 @@ pub struct ImplementationDocV1 {
 #[repr(C)] pub struct EventV1 { pub name: PoolRefV1, pub program: ValueRefV1, pub discriminator: [u8; 8], pub fields: RangeV1 }
 #[repr(C)] pub struct EventFieldV1 { pub name: PoolRefV1, pub field_type: u8 }
 #[repr(C)] pub struct EventTypeV1 { pub kind: u8, pub payload: [u8; 3] }
-#[repr(C)] pub struct LandedV1 { pub output: u8, pub kind: u8, pub payload: [u8; 6] }
+#[repr(C)] pub struct MeasurementV1 { pub output: u8, pub kind: u8, pub payload: [u8; 6] }
 #[repr(C)] pub struct AccountKindV1 { pub name: PoolRefV1, pub owner: ValueRefV1, pub discriminator: PoolRefV1, pub data_len: PodU16, pub authorities: RangeV1 }
 #[repr(C)] pub struct AuthorityV1 { pub offset: PodU16, pub tag: PoolRefV1 }
 #[repr(C)] pub struct StatedSignersV1 { pub program: ValueRefV1, pub seeds: RangeV1, pub first: u8 }
@@ -2384,9 +2387,12 @@ part, 167 bytes for an interface and 356 for an implementation, and its offsets.
 - `applies_messages` holds no entry, or one `PoolRefV1` for each `applies` hint. A bound hint holds
   its `u64` bound in `discriminator`, and an extension hint a Token-2022 extension type as a `u16`.
 - The account flag `4` marks the stated payer (4.7). The names table holds `NameV1` entries (4.5).
-- The landed table holds the landed bindings (4.1).
+- `output_accounts` says that an output is the address of an account. A static recipe takes the
+  value from it. For a program or a remote recipe, the registry checks the value that the builder
+  or the endpoint returns.
+- `measured_outputs` holds the measurement of each measured output of the interface (4.1).
 - `computed_outputs` holds one compute node index for each output of the interface, and is empty
-  unless the recipe is a read (4.20).
+  unless the recipe is a read (4.20). It is a client hint.
 - A `ReadBindingV1` names a read of the interface, the lowest version of the implementation that
   serves it, and a range of `read_inputs`, which reuse `ReadInputV1` (4.21). A read binds nothing.
 - `AccountKindV1` holds its owner as a `ValueRefV1` of an address or an account. A discriminator, a
@@ -2404,7 +2410,7 @@ part, 167 bytes for an interface and 356 for an implementation, and its offsets.
 | Segment source | `1` literal, `2` reference, `3` account bytes |
 | `applies` | `1` owner, `2` input present, `3` input absent, `4` input equals, `5` input not equals, `6` input at least, `7` has extension, `8` lacks extension |
 | Check | `1` outflow, `2` inflow, `3` `noOtherOutflows`, `4` `invokesOnly`, `5` `delegates`, `6` `noDelegate`, `7` `closes` |
-| Landed binding | `1` increase, `2` decrease (owner, mint) |
+| Measurement | `1` increase, `2` decrease (owner, mint) |
 | Recipe | `1` static, `2` program, `3` remote instructions, `4` remote transaction, `5` shielded, `6` reserved, `7` read, `8` remote outputs |
 | Interface flag | `1` read |
 | Input flag | `1` signer, `2` optional, `4` no effect, `8` rank higher, `16` rank lower |
@@ -2781,7 +2787,7 @@ Registry-defined inputs remain JSON. Metrics include deserialization failures an
 | `POST /v1/verify` | A message or a transaction of any version, and the plan's message | What the transaction proves |
 | `POST /v1/read` | `{ interface, implementation, inputs, allowUnapproved?, funder? }` | A read's outputs, rendered and in borsh, and the RPC calls (4.20) |
 | `POST /v1/reads` | `{ reads: [{ interface, implementation?, inputs, allowUnapproved? }], funder? }`, at most 100 reads | Each read's answer as `POST /v1/read` gives it, or `{ error }`, in order, and the RPC calls of the batch (4.20) |
-| `POST /v1/landed` | `{ signature, plan }` | Each intent's landed outputs, or `notFoundYet` (4.1) |
+| `POST /v1/landed` | `{ signature, plan }` | Each intent's measured outputs, or `notFoundYet` (4.1) |
 | `GET /v1/labels/{organization}/{name}`, `GET /v1/labels/book/{owner}` | | A list's or a book's entries (4.5) |
 | `GET /v1/wallets/{address}/history` | `?before, limit, lists` | The wallet's landed transactions, each intent with its signed text and its display. A vote's display renders its stored intent's display. |
 | `/v1/intents/prover/*` | The Privacy Rings prover's API | The service's prover's answer (4.17) |
@@ -3354,7 +3360,7 @@ so a wrong read can make a plan fail, and cannot make it move more. `prepare` an
 `execute` refuse a read interface. For the approval rule of 4.10, a static or program read is
 tier 1, and an endpoint is tier 3.
 
-Landed outputs (4.1) are advisory in the same way. They read the RPC's
+Measured outputs (4.1) are advisory in the same way. They read the RPC's
 transaction history, which is offchain, so they prove nothing onchain, and each step's
 postconditions still bound what it moves.
 
@@ -3962,7 +3968,7 @@ Production is a separate project with its own design document.
 | A bunker's private spends | On a mainnet fork, an owner registers, shields USDC, pays another owner, and enters Kamino. A proof of other text, or a text that names another amount, fails (`experiments/private-bunker/spike/tests/bunker.rs`). In LiteSVM, a replayed registration, a private text with a book, and the buffer or the vault as a payer fail (`experiments/private-bunker/programs/private-earn/tests`). |
 | New accounts that sign (4.5, 4.7.1) | In LiteSVM, a Vector wallet creates an account with a key that its caller generated, and a member proposes, approves, and executes one at ephemeral signer 1. A new account with data, and an address other than the ephemeral signer, fail, and a funded ephemeral signer is still created (`squads/new_account.rs`). A wallet that holds no lamports keeps its owner, its tokens and its scope, and it never fills a `new` input (`empty_signer.rs`). |
 | Labels (4.5): books, lists, `labels.add`, hints, and suggestions | In LiteSVM, a transfer prints a label that `labels.add` set, and a bunker's Squads vote reads its stored transaction in the vault's labels and lands. Another book, or a label changed after signing, fails (`programs/core/registry/tests/registry/labels.rs`, `squads/labels.rs`). |
-| Landed outputs (4.1) | In LiteSVM with mainnet kvault, a Kamino deposit and a withdrawal across two reserves report their balance changes. |
+| Measured outputs (4.1) | In LiteSVM with mainnet kvault, a Kamino deposit and a withdrawal across two reserves report their balance changes. |
 
 The prototype also serves `POST /v1/prepare`, which returns the plan of a one-step request without
 `progress`. The service runs the loop. The Rust client does not run it.

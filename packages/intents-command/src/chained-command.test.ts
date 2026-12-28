@@ -76,7 +76,7 @@ describe("a command that reads an earlier intent", () => {
     const context = chainedAfter({
       definition: definition("chewing.glass/vault.deposit"),
       inputs: { owner: VAULT, asset: SOL.mint, amount: "5", minShares: "4" },
-      landedMints: [{ output: "sharesMinted", mint: USDC_MINT }],
+      measuredMints: [{ output: "sharesMinted", mint: USDC_MINT }],
     });
     const [row] = hintAt("send ", 5, context).items;
     const text = "send shares minted usdc to bob";

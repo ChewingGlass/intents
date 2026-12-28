@@ -1,9 +1,9 @@
 // What an intent moves for the address that acts, from its interface's `outflow` and `inflow`
 // postconditions with the intent's inputs. The checks bound what moves, so the page shows these
 // bounds and never an amount of its own. A mint that only an output names comes from the plan, which
-// states the mint of each landed output. A reference that neither holds leaves its row without it.
+// states the mint of each measured output. A reference that neither holds leaves its row without it.
 
-import { type InterfaceDefinition, isReadAmount, type LandedMint } from "@intents/client/service";
+import { type InterfaceDefinition, isReadAmount, type MeasuredMint } from "@intents/client/service";
 import { z } from "zod";
 
 /// An amount as the intent holds it: a decimal that the service converts with the mint's decimals,
@@ -115,18 +115,18 @@ export function movementsOf(
   });
 }
 
-/// An amount that a landed output reports, with its mint.
-export interface LandedAmount {
+/// An amount that a measured output reports, with its mint.
+export interface MeasuredAmount {
   units: bigint;
   decimals: number;
   mint: string;
 }
 
-type LandedOutputs = Pick<InterfaceDefinition, "landedOutputs">;
+type MeasuredOutputs = Pick<InterfaceDefinition, "measuredOutputs">;
 
-/// The names of the landed outputs whose amount the interface counts in the movement's mint.
-const countedIn = (movement: Movement, definition: LandedOutputs): string[] =>
-  (definition.landedOutputs ?? []).flatMap((output) => {
+/// The names of the measured outputs whose amount the interface counts in the movement's mint.
+const countedIn = (movement: Movement, definition: MeasuredOutputs): string[] =>
+  (definition.measuredOutputs ?? []).flatMap((output) => {
     const amount = output.display?.amount;
     const counted =
       amount !== undefined && "mint" in amount && amount.mint === movement.mintReference;
@@ -134,28 +134,28 @@ const countedIn = (movement: Movement, definition: LandedOutputs): string[] =>
   });
 
 /// The movements with each mint that only an output names taken from the plan's answer. The plan
-/// states the mint of each landed output, and an output counted in the movement's mint has its mint.
+/// states the mint of each measured output, and an output counted in the movement's mint has its mint.
 export function withPlannedMints(
   movements: readonly Movement[],
-  definition: LandedOutputs,
-  landedMints: readonly LandedMint[]
+  definition: MeasuredOutputs,
+  measuredMints: readonly MeasuredMint[]
 ): Movement[] {
   return movements.map((movement) => {
     if (movement.mint !== null) return movement;
 
     const counted = countedIn(movement, definition);
-    const planned = landedMints.find(({ output }) => counted.includes(output));
+    const planned = measuredMints.find(({ output }) => counted.includes(output));
     return planned === undefined ? movement : { ...movement, mint: planned.mint };
   });
 }
 
-/// The amount that the landed outputs report for an inflow: the output whose amount the interface
+/// The amount that the measured outputs report for an inflow: the output whose amount the interface
 /// counts in the inflow's mint. Several such outputs give no answer, because none is the inflow.
-export function landedAmount(
+export function measuredAmount(
   movement: Movement,
-  definition: LandedOutputs,
+  definition: MeasuredOutputs,
   outputs: Readonly<Record<string, unknown>>
-): LandedAmount | null {
+): MeasuredAmount | null {
   const [only, second] = countedIn(movement, definition);
   const value = only === undefined || second !== undefined ? undefined : outputs[only];
   if (!isReadAmount(value)) return null;

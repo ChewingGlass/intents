@@ -2,7 +2,7 @@
 // the page keeps only the ones that the key derives or whose account stores the key.
 
 import { fromBase58, toBase64 } from "@intents/client/encoding";
-import type { ChainedInput, LandedMint } from "@intents/client/service";
+import type { ChainedInput, MeasuredMint } from "@intents/client/service";
 import type { HeldBackVersion } from "@intents/client/service-types";
 import type { WalletOrigin } from "@intents/client/vector-confirmed-wallet";
 import {
@@ -104,8 +104,8 @@ export interface VectorPreview {
   alsoRuns: string[];
   /// Of each intent, the inputs that read an earlier intent. The text states no estimate.
   chained: ChainedInput[][];
-  /// Of each intent, the mint of each landed output.
-  landedMints: LandedMint[][];
+  /// Of each intent, the mint of each measured output.
+  measuredMints: MeasuredMint[][];
   /// Each newer version that the scope's minimum version age holds back.
   heldBack: HeldBackVersion[];
   /// Each intent's implementation, with its version, as the text names it.
@@ -139,7 +139,7 @@ const Preview = z.object({
       )
     )
     .default([]),
-  landedMints: z.array(z.array(z.object({ output: z.string(), mint: z.string() }))).default([]),
+  measuredMints: z.array(z.array(z.object({ output: z.string(), mint: z.string() }))).default([]),
   heldBack: z.array(HeldBackSchema).default([]),
   implementations: z.array(z.string()).default([]),
 });
