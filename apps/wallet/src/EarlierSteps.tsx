@@ -7,7 +7,7 @@ import type { WalletState } from "@/data";
 import type { EarlierStep } from "@/earlier-steps";
 import type { ReadyPreview } from "@/Flow";
 import { nameText, shownName } from "@/names";
-import { shownToken, TokenMark, unitsQuantity } from "@/TokenMark";
+import { shownToken, TokenLogoMedia, unitsQuantity } from "@/TokenMark";
 
 /// The finished steps above the box. Only the last one can change, because a later step reads an
 /// earlier one by its position.
@@ -50,11 +50,9 @@ export function ChainedAmounts(props: {
 
     return (
       <List.Item key={`${from.intent}-${from.output}`}>
-        <List.Media>
-          <TokenMark token={token} size="md" />
-        </List.Media>
+        <TokenLogoMedia token={token} size="md" />
         <List.Content>
-          <List.Description>Step {position + 1} · Spends</List.Description>
+          <List.Description>Step {position + 1} · You spend</List.Description>
           <List.Title className="type-body-lg-strong wrap-anywhere">
             All {name} that step {from.intent + 1} adds
           </List.Title>
