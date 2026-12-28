@@ -20,7 +20,7 @@ import type { Parsed, Placement, Role } from "@intents/command/parse";
 import { checked, isComplete } from "@intents/command/problems";
 import { type Hint, hintAt, type Suggestion } from "@intents/command/suggest";
 import { type Word, wordsOf } from "@intents/command/words";
-import { RiArrowRightLine, RiRefreshLine } from "@remixicon/react";
+import { RiArrowRightLine, RiCloseLine } from "@remixicon/react";
 import { Button } from "@solana/ui/button";
 import { GROUP_LABEL, ITEM, LIST_VARS } from "@solana/ui/surfaces";
 import {
@@ -35,13 +35,13 @@ import {
 } from "react";
 
 import type { WalletState } from "@/data";
-import { canSign } from "@/model/validity";
 import type { Flow } from "./Flow";
+import { useKeyboardHints } from "./media";
 import { PendingRows } from "./PendingRows";
 import type { PlacedRoute } from "./RouteList";
+import { SignButton } from "./SignButton";
 import { SlotChips } from "./SlotChips";
 import { shownToken, TokenMark } from "./TokenMark";
-import { REFRESH_LABEL } from "./Validity";
 
 interface Props {
   inputRef: RefObject<HTMLTextAreaElement | null>;
@@ -496,11 +496,37 @@ function CommandInput({
           />
         </div>
       </div>
-      <kbd className="shrink-0 rounded-xs border border-default bg-emphasized px-1.5 py-0.5 type-mono-xs text-subtle max-sm:hidden">
-        {SHORTCUT}
-      </kbd>
-      <SignButton flow={command.flow} ready={box.ready} />
+      <InputEnd command={command} box={box} />
     </div>
+  );
+}
+
+/// The controls at the end of the box. A touch screen has no Esc key, so the box shows a clear
+/// button while it holds a command.
+function InputEnd({ command, box }: { command: Props; box: Box }) {
+  const hints = useKeyboardHints();
+  const clearable = command.text !== "" && command.flow.phase === "draft";
+
+  return (
+    <>
+      {clearable && (
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label="Clear the command"
+          icon={<RiCloseLine />}
+          className="shrink-0 text-subtle max-md:h-control-md max-md:w-control-md"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => box.type("", 0)}
+        />
+      )}
+      {hints && (
+        <kbd className="shrink-0 rounded-xs border border-default bg-emphasized px-1.5 py-0.5 type-mono-xs text-subtle max-sm:hidden">
+          {SHORTCUT}
+        </kbd>
+      )}
+      <SignButton flow={command.flow} ready={box.ready} compact />
+    </>
   );
 }
 
@@ -548,35 +574,6 @@ export function CommandLine(props: Props) {
         />
       )}
     </div>
-  );
-}
-
-const SIGN_LABEL = { draft: "Sign", signing: "Signing…", landing: "Landing…", done: "Sign" };
-
-/// Signs the ready command, as Enter does. On a phone it is an arrow, so the text keeps the width.
-function SignButton(props: { flow: Flow; ready: boolean }) {
-  const { flow } = props;
-  const expired = props.ready && flow.validity?.kind === "expired";
-  const refreshing = props.ready && flow.validity?.kind === "refreshing";
-  const label = expired ? REFRESH_LABEL : refreshing ? "Refreshing…" : SIGN_LABEL[flow.phase];
-  const signable = props.ready && flow.validity !== null && canSign(flow.validity);
-
-  return (
-    <Button
-      size="lg"
-      aria-label={label}
-      disabled={!signable && !expired}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={expired ? flow.refresh : flow.sign}
-      className="shrink-0 max-sm:w-control-lg max-sm:px-0"
-    >
-      <span className="max-sm:hidden">{label}</span>
-      {expired ? (
-        <RiRefreshLine aria-hidden className="sm:hidden" />
-      ) : (
-        <RiArrowRightLine aria-hidden className="sm:hidden" />
-      )}
-    </Button>
   );
 }
 
@@ -651,6 +648,7 @@ function SuggestionList(props: {
 }) {
   const { header, items } = props.hint;
   const headerId = `${props.id}-header`;
+  const hints = useKeyboardHints();
 
   return (
     <div
@@ -660,7 +658,9 @@ function SuggestionList(props: {
         <div id={headerId} className={GROUP_LABEL}>
           <span className="text-strong">{header.label}</span>
           {header.hint !== "" && <span> — {header.hint}</span>}
-          {props.enterSigns && <span className="text-brand"> · Enter signs, Tab writes a row</span>}
+          {hints && props.enterSigns && (
+            <span className="text-brand"> · Enter signs, Tab writes a row</span>
+          )}
         </div>
       )}
       <PendingRows inputs={props.hint.pending} />
@@ -687,11 +687,13 @@ function SuggestionList(props: {
             )}
             <span className="min-w-0 flex-1 truncate">{item.label}</span>
             <span className="min-w-0 truncate type-body-xs text-subtle">{item.detail}</span>
-            <kbd
-              className={`shrink-0 rounded-xs border border-default px-1 type-body-xs text-subtle max-sm:hidden ${index === props.highlight ? "" : "invisible"}`}
-            >
-              {props.acceptKey}
-            </kbd>
+            {hints && (
+              <kbd
+                className={`shrink-0 rounded-xs border border-default px-1 type-body-xs text-subtle max-sm:hidden ${index === props.highlight ? "" : "invisible"}`}
+              >
+                {props.acceptKey}
+              </kbd>
+            )}
           </button>
         ))}
       </div>

@@ -412,26 +412,28 @@ export function IntentPanel(props: Props) {
         }
       />
 
-      {parsed.action !== null && shown && (
-        <CommandPreview
-          parsed={parsed}
-          flow={flow}
-          context={context}
-          xray={source !== null}
-          onXRay={toggleXRay}
-          commands={[...command.earlier.map((step) => step.text), command.split.command.trim()]}
-          onNextStep={addStep}
-          names={
-            <UnnamedLine
-              preview={flow.preview}
-              phase={flow.phase}
-              holdings={parsed.acting.holdings}
-              context={context}
-              onLanded={props.onLanded}
-            />
-          }
-        />
-      )}
+      <div aria-live="polite" className="flex min-w-0 flex-col">
+        {parsed.action !== null && shown && (
+          <CommandPreview
+            parsed={parsed}
+            flow={flow}
+            context={context}
+            xray={source !== null}
+            onXRay={toggleXRay}
+            commands={[...command.earlier.map((step) => step.text), command.split.command.trim()]}
+            onNextStep={addStep}
+            names={
+              <UnnamedLine
+                preview={flow.preview}
+                phase={flow.phase}
+                holdings={parsed.acting.holdings}
+                context={context}
+                onLanded={props.onLanded}
+              />
+            }
+          />
+        )}
+      </div>
 
       {parsed.action?.id === LABELS_ADD && <PublicLabels />}
 

@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 import type { WalletState } from "@/data";
 import { explorerTransaction } from "@/devnet/config";
 import type { LandedCommand, LandedRun, ReadyPreview } from "@/Flow";
+import { useKeyboardHints } from "@/media";
 import { inputAddresses, namedText, nameText, shownName } from "@/names";
 import { shownToken, unitsQuantity } from "@/TokenMark";
 import { AnyWallet } from "@/XRayAnyWallet";
@@ -70,6 +71,7 @@ export function XRay(props: { source: XRaySource; wallet: WalletState; onClose: 
   const shown = useShown(props.source, props.wallet);
   const { landed, ready } = props.source;
   const [view, setView] = useState<"vector" | "anyWallet">("vector");
+  const hints = useKeyboardHints();
   useEscape(props.onClose);
 
   return (
@@ -100,7 +102,7 @@ export function XRay(props: { source: XRaySource; wallet: WalletState; onClose: 
             onMouseDown={(event) => event.preventDefault()}
             onClick={props.onClose}
           >
-            Close <kbd className="type-mono-xs text-subtle">Esc</kbd>
+            Close {hints && <kbd className="type-mono-xs text-subtle">Esc</kbd>}
           </Button>
         </div>
       </header>

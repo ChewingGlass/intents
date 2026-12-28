@@ -44,6 +44,8 @@ import { Warning } from "@/ScopeSettings";
 import { SOL_MINT } from "@/tokens";
 import { ChainedAmounts } from "./EarlierSteps";
 import type { Flow, Preview } from "./Flow";
+import { useKeyboardHints } from "./media";
+import { SignButton } from "./SignButton";
 import { TextBox } from "./SignedText";
 import { Named, type ShownToken, shownToken, TokenMark, unitsQuantity } from "./TokenMark";
 import { RefreshButton, RefreshedChanges, ValidityNote } from "./Validity";
@@ -239,6 +241,7 @@ export function CommandPreview(props: {
   names?: ReactNode;
 }) {
   const [textShown, setTextShown] = useState(false);
+  const hints = useKeyboardHints();
   const guardRent = useRentExemption(GUARD_ACCOUNT_MIN_BYTES).data;
   const { preview, phase, validity } = props.flow;
   if (preview.kind !== "ready") return null;
@@ -269,7 +272,7 @@ export function CommandPreview(props: {
         <Warning key={notice}>{notice}</Warning>
       ))}
 
-      <div className={`grid items-start gap-lg ${moves ? "md:grid-cols-2" : ""}`}>
+      <div className={`grid items-start gap-lg ${moves ? "cq-lg:grid-cols-2" : ""}`}>
         {moves && (
           <div className="flex min-w-0 flex-col gap-md">
             {rows.length > 0 && <GiveGet rows={rows} />}
@@ -324,10 +327,18 @@ export function CommandPreview(props: {
         <span className="type-body-xs text-subtle">{metaLine(preview)}</span>
         {validity !== null && <ValidityNote validity={validity} />}
         {validity?.kind === "expired" && <RefreshButton onRefresh={props.flow.refresh} />}
-        <span className="ms-auto type-body-xs text-subtle max-md:hidden">
-          <Key>Enter</Key> signs · <Key>Esc</Key> {props.xray ? "closes the X-ray" : "clears"}
-        </span>
+        {hints && (
+          <span className="ms-auto type-body-xs text-subtle max-md:hidden">
+            <Key>Enter</Key> signs · <Key>Esc</Key> {props.xray ? "closes the X-ray" : "clears"}
+          </span>
+        )}
       </div>
+
+      {phase === "draft" && (
+        <div className="sticky bottom-0 flex justify-end bg-elevated pt-xs">
+          <SignButton flow={props.flow} ready compact={false} />
+        </div>
+      )}
     </Panel>
   );
 }

@@ -16,6 +16,7 @@ import { Spinner } from "@solana/ui/spinner";
 import type { WalletState } from "@/data";
 import { nameText, shownName } from "@/names";
 import type { Flow } from "./Flow";
+import { useKeyboardHints } from "./media";
 import { planProblem } from "./plan-problem";
 import { type PlacedRoute, RouteList } from "./RouteList";
 import { ExplorerLinks } from "./TransactionFailure";
@@ -127,9 +128,10 @@ function PendingChip(props: { input: PendingInput }) {
   );
 }
 
-/// What Enter does now, or what the signing waits for.
+/// What Enter does now, or what the signing waits for. A touch screen has no Enter or Tab key.
 function Status(props: { flow: Flow; wallet: string; complete: boolean }) {
   const { phase, preview } = props.flow;
+  const hints = useKeyboardHints();
   const line = (spin: boolean, text: string) => (
     <span role="status" className="ms-auto flex items-center gap-xs type-body-xs text-brand">
       {spin && <Spinner aria-hidden />}
@@ -145,10 +147,11 @@ function Status(props: { flow: Flow; wallet: string; complete: boolean }) {
     case "done":
       return line(false, "Landed");
     case "draft":
-      if (preview.kind === "ready") return line(false, "Press Enter to sign");
+      if (preview.kind === "ready")
+        return line(false, hints ? "Press Enter to sign" : "Ready to sign");
       if (props.complete && preview.kind === "planning")
         return line(true, "Preparing the preview…");
-      return line(false, "Tab completes");
+      return hints ? line(false, "Tab completes") : null;
   }
 }
 
