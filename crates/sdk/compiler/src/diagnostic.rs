@@ -65,6 +65,8 @@ pub enum Code {
     StubMessage,
     /// A snapshot or a locked version differs from what the sources compile to.
     StaleSnapshot,
+    /// The restrictions of an implementation were reviewed longer ago than `lint` accepts.
+    StaleReview,
     Internal,
 }
 
@@ -119,6 +121,7 @@ impl Code {
             Self::NoStaticForm => "noStaticForm",
             Self::StubMessage => "stubMessage",
             Self::StaleSnapshot => "staleSnapshot",
+            Self::StaleReview => "staleReview",
             Self::Internal => "internal",
         }
     }

@@ -21,7 +21,8 @@ use crate::lint::FileReport;
 use crate::sources::{Lock, LockedHead};
 use crate::tree::{same_value, Definition, Tree};
 
-/// The parts of an implementation that a signer reads or that bind it.
+/// The parts of an implementation that a signer reads or that bind it. `restrictions` is a client
+/// hint, so a change to it alone is a patch.
 const IMPLEMENTATION_FACETS: [&str; 5] = ["message", "applies", "postConditions", "implements", "inputs"];
 
 /// A resolved document, as its snapshot holds it.
