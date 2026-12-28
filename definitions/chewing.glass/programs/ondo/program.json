@@ -2,11 +2,88 @@
   "organization": "chewing.glass",
   "programName": "ondo",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "annotations": {
+    "restrictions": "The set `terms` copies the reviewed rule of the Solana Developer Platform for ondo, at commit 74c89163b. The lists come from `EARN_PROVIDER_JURISDICTION_RULES.ondo` in apps/sdp-api/src/routes/earn/handlers/jurisdictions.ts, which SDP reviewed on 2026-11-30. The answers and the terms URL come from `EARN_PROVIDER_DESCRIPTORS.ondo.participation` in packages/sdp-types/src/provider-access.ts, which SDP verified on 2026-12-01. `reviewedAt` is the earlier day. The set holds no country of the sanctions floor that SDP adds to every rule, unless the rule of the provider lists it."
+  },
+  "restrictions": {
+    "terms": {
+      "prohibited": [
+        "AF",
+        "AS",
+        "BY",
+        "CA",
+        "CU",
+        "GU",
+        "IR",
+        "KP",
+        "LY",
+        "MM",
+        "MP",
+        "PR",
+        "RU",
+        "SD",
+        "SO",
+        "SS",
+        "SY",
+        "UA",
+        "UM",
+        "US",
+        "VE",
+        "VI"
+      ],
+      "qualifiedOnly": [
+        "AT",
+        "BE",
+        "BG",
+        "BR",
+        "CH",
+        "CY",
+        "CZ",
+        "DE",
+        "DK",
+        "EE",
+        "ES",
+        "FI",
+        "FR",
+        "GB",
+        "GR",
+        "HK",
+        "HR",
+        "HU",
+        "IE",
+        "IS",
+        "IT",
+        "LI",
+        "LT",
+        "LU",
+        "LV",
+        "MT",
+        "MY",
+        "NL",
+        "NO",
+        "PL",
+        "PT",
+        "RO",
+        "SE",
+        "SG",
+        "SI",
+        "SK"
+      ],
+      "requiresKyc": null,
+      "requiresKyb": null,
+      "geographicallyRestricted": true,
+      "protocolScreens": null,
+      "termsUrl": "https://docs.ondo.finance/legal/terms-of-service",
+      "reviewedAt": "2026-11-30"
+    }
+  },
   "implementations": {
     "usdy.vault.deposit": {
       "implements": "chewing.glass/vault.deposit@^1.3",
+      "restrictions": "terms",
       "annotations": {
-        "endpoint": "The local Jupiter swap wrapper of the prototype, adapters/jupiter.mjs. A published implementation names a hosted wrapper."
+        "endpoint": "The local Jupiter swap wrapper of the prototype, adapters/jupiter.mjs. A published implementation names a hosted wrapper.",
+        "restrictions": "SDP lists a whole country when the terms bar a region of it, so UA stands for the regions of Ukraine that the terms name. SDP notes that the deposit is a market swap, so it skips the issuer KYC of onboarding with the issuer."
       },
       "applies": [
         {

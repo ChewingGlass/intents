@@ -2,13 +2,41 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "chewing.glass/hastra.prime.vault.deposit",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "annotations": {
-    "release": "Hastra v0.0.6, source commit 121e4cc600b976a97faa018359e00bda48113ec2. vault-mint mints wYLDS 1:1 for USDC, so vault-stake stakes the same amount."
+    "release": "Hastra v0.0.6, source commit 121e4cc600b976a97faa018359e00bda48113ec2. vault-mint mints wYLDS 1:1 for USDC, so vault-stake stakes the same amount.",
+    "restrictions": "SDP lists a whole country when the terms bar a region of it, so UA stands for the regions of Ukraine that the terms name. SDP notes that its sanctions floor covers CU, IR and KP for Hastra. The rule of SDP does not list them, so this set does not list them."
   },
   "implements": "chewing.glass/vault.deposit@^1.3",
-  "restrictions": "notStated",
+  "restrictions": {
+    "prohibited": [
+      "AS",
+      "BY",
+      "CD",
+      "CF",
+      "GU",
+      "LY",
+      "MP",
+      "PR",
+      "SD",
+      "SO",
+      "SS",
+      "UA",
+      "UM",
+      "US",
+      "VI",
+      "YE",
+      "ZW"
+    ],
+    "qualifiedOnly": [],
+    "requiresKyc": null,
+    "requiresKyb": null,
+    "geographicallyRestricted": true,
+    "protocolScreens": null,
+    "termsUrl": "https://hastra.io/terms",
+    "reviewedAt": "2026-12-11"
+  },
   "applies": [
     {
       "value": "{inputs.vault}",
