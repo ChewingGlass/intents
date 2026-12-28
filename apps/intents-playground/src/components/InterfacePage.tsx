@@ -222,18 +222,20 @@ function Implementations({ candidates, candidatesFailure, selected, onSelect }: 
       {candidates?.length === 0 && <Quiet>No implementation of this interface is listed.</Quiet>}
 
       {candidates !== null && candidates.length > 0 && (
-        <RadioGroup
-          aria-label="Implementation"
-          value={selected?.id ?? null}
-          onValueChange={(id) => {
-            const candidate = candidates.find((entry) => entry.id === id);
-            if (candidate !== undefined) onSelect(candidate);
-          }}
-        >
-          {candidates.map((candidate) => (
-            <CandidateRow key={candidate.id} candidate={candidate} />
-          ))}
-        </RadioGroup>
+        <Field.Root>
+          <RadioGroup
+            aria-label="Implementation"
+            value={selected?.id ?? null}
+            onValueChange={(id) => {
+              const candidate = candidates.find((entry) => entry.id === id);
+              if (candidate !== undefined) onSelect(candidate);
+            }}
+          >
+            {candidates.map((candidate) => (
+              <CandidateRow key={candidate.id} candidate={candidate} />
+            ))}
+          </RadioGroup>
+        </Field.Root>
       )}
     </Panel>
   );
