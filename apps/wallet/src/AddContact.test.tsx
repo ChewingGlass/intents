@@ -107,9 +107,16 @@ describe("adding a contact", () => {
     });
   });
 
-  it("waits for the registry's definitions before it signs", () => {
+  it("waits for the registry's definitions before it signs, and says so", () => {
     renderAdd(vi.fn(), false);
 
     expect((submit() as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Waiting for the registry…")).toBeTruthy();
+  });
+
+  it("says nothing about the registry once its definitions load", () => {
+    renderAdd();
+
+    expect(screen.queryByText("Waiting for the registry…")).toBeNull();
   });
 });

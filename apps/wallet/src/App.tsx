@@ -7,7 +7,12 @@ import type { Placement } from "@intents/command/parse";
 import { NO_PROBES } from "@intents/command/probes";
 import { NO_QUOTES } from "@intents/command/quotes";
 import { Address } from "@solana/ui/address";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryFilters,
+  useIsFetching,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { cancelUnsentTexts } from "@/devnet/cancel";
 import { describeUnknown } from "@/devnet/errors";
@@ -40,6 +45,7 @@ import { BatchPage } from "./Batch";
 import { BunkerSwitcher } from "./BunkerSwitcher";
 import { Connect } from "./Connect";
 import { ContactsPage } from "./Contacts";
+import { DevnetError } from "./DevnetError";
 import { type Activity, type Landed, landedOnDevnet, type WalletState } from "./data";
 import { Holdings } from "./Holdings";
 import { IntentPanel } from "./Intent";
@@ -404,6 +410,8 @@ function Notices(props: {
   cancelError: unknown;
   temporaryKey: boolean;
 }) {
+  const failed = useFailedReads();
+
   return (
     <>
       {props.temporaryKey && (
@@ -413,7 +421,7 @@ function Notices(props: {
         </p>
       )}
       {props.vaultError !== null && (
-        <p className="type-body-xs text-danger">Devnet did not answer: {props.vaultError}</p>
+        <DevnetError reason={props.vaultError} retrying={failed.retrying} onRetry={failed.retry} />
       )}
       {props.cancel !== null && <p className="type-body-xs text-subtle">{props.cancel}</p>}
       {props.cancelError !== null && (
@@ -424,6 +432,21 @@ function Notices(props: {
       )}
     </>
   );
+}
+
+const FAILED_READS: QueryFilters = {
+  type: "active",
+  predicate: (query) => query.state.status === "error",
+};
+
+/// The reads of the shown page that failed, and the control that reads them again.
+function useFailedReads() {
+  const queryClient = useQueryClient();
+
+  return {
+    retrying: useIsFetching(FAILED_READS) > 0,
+    retry: () => void queryClient.refetchQueries(FAILED_READS),
+  };
 }
 
 /// The owner's cancel of every unsent text. It moves every lane, so each open preview plans again.

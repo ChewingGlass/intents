@@ -141,13 +141,14 @@ function ContactForm(props: Props & { onClose: () => void }) {
         )}
       </Field.Root>
       {adding.isError && <TransactionFailure error={adding.error} />}
-      <div className="flex gap-xs">
+      <div className="flex flex-wrap items-center gap-xs">
         <Button disabled={adding.isPending || !props.offered} onClick={submit}>
           {adding.isPending ? "Signing…" : "Add contact"}
         </Button>
         <Button variant="ghost" disabled={adding.isPending} onClick={props.onClose}>
           Cancel
         </Button>
+        {!props.offered && <p className="type-body-xs text-subtle">Waiting for the registry…</p>}
       </div>
     </Panel>
   );

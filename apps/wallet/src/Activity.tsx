@@ -11,6 +11,7 @@ import { Collapsible } from "@solana/ui/collapsible";
 import { Link } from "@solana/ui/link";
 import { Timeline } from "@solana/ui/timeline";
 import { Fragment } from "react";
+import { DevnetError } from "@/DevnetError";
 import type { Activity, WalletState } from "@/data";
 import { explorerTransaction } from "@/devnet/config";
 import { describeUnknown } from "@/devnet/errors";
@@ -46,9 +47,11 @@ export function ActivityList(props: ActivityProps) {
         Activity
       </h2>
       {history.isError && (
-        <p className="type-body-xs text-danger">
-          Devnet did not answer: {describeUnknown(history.error)}
-        </p>
+        <DevnetError
+          reason={describeUnknown(history.error)}
+          retrying={history.isRefetching}
+          onRetry={() => void history.refetch()}
+        />
       )}
       {empty && history.isPending && <p className="type-body-sm text-subtle">Loading activity…</p>}
       {empty && history.isSuccess && <p className="type-body-sm text-subtle">{props.emptyText}</p>}
