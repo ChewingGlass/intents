@@ -32,7 +32,8 @@ impl PublishPlan<'_> {
     /// A version that is new and that the interface approves at publish needs no approval. The
     /// policy approves only versions of a listed implementation. The first approval of an
     /// implementation that the interface does not list lists it and clears every other approved
-    /// bit, so a version that is approved now needs its approval again.
+    /// bit, so a version that is approved now needs its approval again. The interface's organization
+    /// approves an implementation of another organization too, once a run publishes that version.
     pub(super) fn version_approval_steps(&self, interface: &Id) -> Result<Vec<Step>, CliError> {
         let Some(settings) = self.index_settings(Kind::Interface, interface) else { return Ok(Vec::new()) };
         let interface_index = index_of(DocumentKind::Interface, interface)?;
@@ -50,8 +51,9 @@ impl PublishPlan<'_> {
             for version in &implementation.current_versions(self.catalog) {
                 let entry = implementation_index.as_ref().and_then(|view| view.entry(version));
                 let approved_at_publish = entry.is_none() && autoapprove;
+                let unpublished = entry.is_none() && !self.publishes_organization(&implementation.id.organization);
 
-                if (listed && entry.is_some_and(|entry| entry.approved)) || approved_at_publish {
+                if (listed && entry.is_some_and(|entry| entry.approved)) || approved_at_publish || unpublished {
                     continue;
                 }
 
@@ -62,7 +64,7 @@ impl PublishPlan<'_> {
                 ];
                 let intent = RegistryIntent::by_authority("registry.approve", &inputs);
                 steps.push(intent_step(
-                    format!("approve {versioned}"),
+                    format!("approve {versioned} for {interface} as {}", interface.organization),
                     vec![approval.approve(&self.authority, version)],
                     intent,
                 ));

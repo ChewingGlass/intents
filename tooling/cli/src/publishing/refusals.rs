@@ -79,6 +79,10 @@ impl PublishPlan<'_> {
 
         let reason = match (self.index_refusal(&at, &implementation.version)?, entry) {
             (Some(reason), _) => Some(reason),
+            (None, _) if self.links_another_interface(&at, implementation)? => Some(
+                "WrongAccount: the index of this implementation links to another interface. Publish it under a new name"
+                    .to_owned(),
+            ),
             (None, Some(entry)) if entry.removed => {
                 Some(format!("VersionRemoved: the registry removed {} of the interface", implements.version))
             }
@@ -89,6 +93,14 @@ impl PublishPlan<'_> {
         };
 
         Ok(reason.map(|reason| refused(&implementation.id, &implementation.version, &reason)))
+    }
+
+    /// An implementation index stays linked to the interface index that its first version named, so
+    /// a version that implements another interface does not publish under it.
+    fn links_another_interface(&self, at: &Place, implementation: &CompiledImplementation) -> Result<bool, CliError> {
+        let Some(index) = self.index(&at.index)? else { return Ok(false) };
+
+        Ok(*index.interface() != implemented_index(implementation)?)
     }
 
     /// The checks on the index that `publish` runs for every kind. A removed version keeps its

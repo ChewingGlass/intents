@@ -109,7 +109,7 @@ fn plans_an_empty_registry_in_the_order_that_it_accepts() {
 
     assert!(
         position("publish solana.org/system.token.transfer@1.0.3")
-            < position("approve solana.org/system.token.transfer@1.0.3")
+            < position("approve solana.org/system.token.transfer@1.0.3 for solana.org/token.transfer as solana.org")
     );
 
     assert!(
@@ -384,4 +384,55 @@ fn the_plan_pins_each_direct_builder_after_its_approval() {
     }
 
     assert_eq!(steps.iter().filter(|step| step.starts_with("pin the builder ")).count(), 2);
+}
+
+/// The approve authority of the interface's organization approves an implementation of another
+/// organization, and the step names both.
+#[test]
+fn the_organization_of_the_interface_approves_an_implementation_of_another_organization() {
+    let tree = definitions();
+    let steps = descriptions(&tree, &read_settings(&tree).unwrap());
+    let cross = |step: &&String| {
+        step.starts_with("approve chewing.glass/metaplex.tokenMetadata.metadata@")
+            && step.ends_with(" for solana.org/token.metadata as solana.org")
+    };
+
+    assert_eq!(steps.iter().filter(cross).count(), 1, "{steps:#?}");
+}
+
+/// A run that publishes only the interface's organization leaves out the approval of a version that
+/// the registry does not hold, because the approval needs that version.
+#[test]
+fn a_run_of_one_organization_does_not_approve_a_version_that_it_does_not_publish() {
+    let tree = definitions();
+    let compiled = compile_tree(&tree);
+    let settings = read_settings(&tree).unwrap();
+    let mut accounts = config(SIGNER, true);
+    accounts.extend(deployed_builders(&compiled.catalog, DEPLOYMENT_SLOT));
+    let sync = PublishPlan {
+        indexes: &settings.indexes,
+        organization: Some("solana.org"),
+        ..sync_of(&compiled.catalog, &accounts)
+    };
+    let steps: Vec<String> = sync.steps().unwrap().into_iter().map(|step| step.description).collect();
+
+    assert!(steps.iter().any(|step| step.starts_with("approve solana.org/system.token.transfer@")));
+    assert!(!steps.iter().any(|step| step.starts_with("approve chewing.glass/")), "{steps:#?}");
+}
+
+/// The registry links an implementation index to the interface index of its first version, so the
+/// plan refuses a version that implements another interface under the same name.
+#[test]
+fn the_plan_refuses_an_implementation_whose_index_links_another_interface() {
+    let tree = definitions();
+    let compiled = compile_tree(&tree);
+    let id = Id { organization: "chewing.glass".into(), name: "kamino.vault.deposit".into() };
+    let mut index = held_index(&SemverV1 { major: 1.into(), minor: 0.into(), patch: 6.into() });
+    index[INDEX_DISCRIMINATOR.len()] = u8::from(DocumentKind::Implementation);
+    let mut accounts = config(SIGNER, true);
+    accounts.insert(index_of(DocumentKind::Implementation, &id).unwrap(), registry_account(index));
+
+    let error = sync_of(&compiled.catalog, &accounts).steps().err().unwrap().to_string();
+
+    assert!(error.contains("refused: publish chewing.glass/kamino.vault.deposit@1.1.0: WrongAccount"), "{error}");
 }
