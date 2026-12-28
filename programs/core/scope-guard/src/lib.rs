@@ -20,10 +20,9 @@ pub mod instructions;
 pub mod state;
 
 pub use breaker::interface_key;
-pub use code::{CallPhase, CloseAuthority, MintMode, TokenKind};
+pub use code::{CallPhase, CloseAuthority, MintMode, TokenKind, Unlisted};
 pub use error::GuardError;
 use instructions::*;
-use state::{ConfigV1, CONFIG_LEN};
 
 extern crate alloc;
 
@@ -46,8 +45,49 @@ declare_id!("3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm");
 pub mod scope_guard {
     use super::*;
 
-    pub fn configure(ctx: &mut Context<Configure>, config: [u8; CONFIG_LEN]) -> Result<()> {
-        instructions::configure(ctx, ConfigV1::parse(&config)?)
+    /// Replaces the whole rule set.
+    pub fn configure(ctx: &mut Context<Configure>, args: ConfigureArgs) -> Result<()> {
+        let next = RuleSet::of(&args)?;
+
+        write_rules(ctx, &next)
+    }
+
+    /// Sets the cap of one mint, and keeps the other rules.
+    pub fn set_mint_rule(ctx: &mut Context<Configure>, rule: MintRuleArgs) -> Result<()> {
+        let mut next = ctx.accounts.stored_rules()?;
+        next.set_mint(&rule)?;
+
+        write_rules(ctx, &next)
+    }
+
+    pub fn remove_mint_rule(ctx: &mut Context<Configure>, mint: Address) -> Result<()> {
+        let mut next = ctx.accounts.stored_rules()?;
+        next.remove_mint(&mint)?;
+
+        write_rules(ctx, &next)
+    }
+
+    /// Sets the delay and the cooldown of one interface, and keeps the other rules.
+    pub fn set_timing(ctx: &mut Context<Configure>, rule: TimingRuleArgs) -> Result<()> {
+        let mut next = ctx.accounts.stored_rules()?;
+        next.set_timing(&rule);
+
+        write_rules(ctx, &next)
+    }
+
+    pub fn remove_timing(ctx: &mut Context<Configure>, interface: [u8; 32]) -> Result<()> {
+        let mut next = ctx.accounts.stored_rules()?;
+        next.remove_timing(&interface)?;
+
+        write_rules(ctx, &next)
+    }
+
+    /// Sets what a mint that no rule names may lose: nothing, or any amount.
+    pub fn set_unlisted(ctx: &mut Context<Configure>, unlisted: u8) -> Result<()> {
+        let mut next = ctx.accounts.stored_rules()?;
+        next.unlisted = rules::unlisted(unlisted)?;
+
+        write_rules(ctx, &next)
     }
 
     pub fn register(ctx: &mut Context<Register>) -> Result<()> {

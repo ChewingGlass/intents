@@ -75,8 +75,10 @@ describe("the config account of the scope guard", () => {
     const data = bytesOfHex("fixtures/accounts/scope-guard-config.hex");
 
     expect(parseGuardConfig({ owner: SCOPE_GUARD_PROGRAM, data })).toEqual({
+      unlisted: "refuse",
       timingCount: 1,
       caps: [
+        { mint: address(0), windowSeconds: 60, mode: "amount", limit: 5_000_000_000n },
         { mint: address(2), windowSeconds: 3600, mode: "amount", limit: 1_500_000_000n },
         { mint: address(3), windowSeconds: 86_400, mode: "percent", limit: 2500n },
       ],

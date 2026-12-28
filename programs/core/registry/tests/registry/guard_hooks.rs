@@ -10,14 +10,16 @@
 use anchor_lang::solana_program::instruction::{AccountMeta as SolanaMeta, Instruction as SolanaInstruction};
 use anchor_lang::Address;
 use anchor_v2_testing::Signer;
-use bytemuck::{bytes_of, Zeroable};
+use bytemuck::bytes_of;
 use intents_planner::AccountMeta;
 use intents_program_testing::{definitions, Documents};
+use intents_spec::registry::guard::{GuardCounter, GuardCounterDoc};
 use intents_spec::registry::guard_hook::EXECUTOR_SEED;
 use intents_spec::wire::PodU32;
 use intents_spec::{AccountRole, Implementation, Interface};
 use registry::RegistryError;
-use scope_guard::state::{config_address, counter_address, ConfigV1, CounterV1, MintRule, TimingRule, VERSION};
+use scope_guard::instructions::ConfigureArgs;
+use scope_guard::state::{config_address, counter_address, MintRule, TimingRule};
 use scope_guard::GuardError;
 
 use crate::client::system_program;
@@ -85,11 +87,7 @@ impl Guarded {
     /// guard to the scope.
     fn install(&mut self, rules: &[MintRule], timings: &[TimingRule]) {
         let from = self.setup.from.pubkey();
-        let mut config = ConfigV1 { version: VERSION, scope: spec_address(&self.scope), ..ConfigV1::zeroed() };
-        config.mint_count = u8::try_from(rules.len()).unwrap();
-        config.mints.iter_mut().zip(rules).for_each(|(slot, rule)| *slot = *rule);
-        config.timing_count = u8::try_from(timings.len()).unwrap();
-        config.timings.iter_mut().zip(timings).for_each(|(slot, rule)| *slot = *rule);
+        let args = ConfigureArgs::of(scope_guard::Unlisted::Refuse, rules, timings);
         let configure = SolanaInstruction {
             program_id: scope_guard::ID,
             accounts: vec![
@@ -98,9 +96,7 @@ impl Guarded {
                 SolanaMeta::new(self.config, false),
                 SolanaMeta::new_readonly(system_program(), false),
             ],
-            data: anchor_lang::InstructionData::data(&scope_guard::instruction::Configure {
-                config: bytemuck::cast(config),
-            }),
+            data: anchor_lang::InstructionData::data(&scope_guard::instruction::Configure { args }),
         };
         let register = SolanaInstruction {
             program_id: scope_guard::ID,
@@ -143,10 +139,12 @@ impl Guarded {
         }
     }
 
-    fn counter(&self) -> CounterV1 {
+    /// The fixed part of the counter, after its Anchor header and the tail's length.
+    fn counter(&self) -> GuardCounterDoc {
         let account = self.setup.svm.get_account(&self.counter).unwrap();
+        let start = intents_builder::stored::tail_offset::<scope_guard::state::CounterV2>();
 
-        *bytemuck::from_bytes(&account.data[8..8 + core::mem::size_of::<CounterV1>()])
+        *GuardCounter::parse(&account.data[start..]).unwrap().fixed_part()
     }
 
     fn transfer(&mut self, amount: u64, terms: &BundleTerms) -> Result<(), crate::svm::Failure> {
@@ -224,7 +222,10 @@ fn execute_runs_each_guard_before_and_after_the_steps() {
 
     let counter = guarded.counter();
     let slot = guarded.setup.svm.get_sysvar::<solana_clock::Clock>().slot;
-    assert_eq!((counter.phase(), counter.step_count, counter.slot.get()), (Ok(scope_guard::CallPhase::Idle), 1, slot));
+    assert_eq!(
+        (counter.phase.get(), counter.step_count, counter.slot.get()),
+        (Ok(scope_guard::CallPhase::Idle), 1, slot)
+    );
     assert_eq!(lamports(&guarded.setup.svm, &guarded.setup.to.pubkey()), AMOUNT);
 }
 

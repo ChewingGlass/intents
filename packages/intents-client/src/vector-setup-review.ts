@@ -35,8 +35,9 @@ const SCOPE_CREATE_LOCK = 0;
 const SCOPE_MAXIMUM_AGE_SECONDS = 300;
 /// The period of the guard's cap that a setup writes.
 export const GUARD_WINDOW_SECONDS = 60;
-const GUARD_CONFIG_VERSION = [1, 1, 0, 0, 0, 0, 0, 0];
-const GUARD_CONFIG_PADDING_BYTES = 656;
+/// The guard refuses a loss of a mint that no rule names.
+const GUARD_REFUSE_UNLISTED = 0;
+const GUARD_MODE_AMOUNT = 1;
 const SOL_MINT = new Uint8Array(32);
 const ENTRY_WITHOUT_LIMITS_AND_PINS = new Uint8Array(6);
 
@@ -200,7 +201,7 @@ function guardConfiguration(payer: string, scope: string, guard: ScopeGuard): Ex
   const solLimit = concat([
     SOL_MINT,
     u32le(GUARD_WINDOW_SECONDS),
-    Uint8Array.of(1, 0, 0, 0),
+    Uint8Array.of(GUARD_MODE_AMOUNT),
     u64le(guard.lamports),
   ]);
 
@@ -215,10 +216,10 @@ function guardConfiguration(payer: string, scope: string, guard: ScopeGuard): Ex
     ],
     data: concat([
       GUARD_CONFIGURE,
-      Uint8Array.from(GUARD_CONFIG_VERSION),
-      fromBase58(scope),
+      Uint8Array.of(GUARD_REFUSE_UNLISTED),
+      u32le(1),
       solLimit,
-      new Uint8Array(GUARD_CONFIG_PADDING_BYTES),
+      u32le(0),
     ]),
   };
 }

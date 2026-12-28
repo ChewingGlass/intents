@@ -104,10 +104,11 @@ fn an_expired_schedule_cannot_run_and_the_same_digest_schedules_again() {
 }
 
 #[test]
-fn an_expired_schedule_frees_its_slot_for_a_ninth_digest() {
+fn an_expired_schedule_frees_its_slot_in_a_full_table() {
     let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER).unwrap();
     let digest = delayed_send_digest(&mut guarded, DELAY).unwrap();
-    (1..=8).for_each(|seed| {
+    let full_table = u8::try_from(scope_guard::state::MAX_SCHEDULED).unwrap();
+    (1..=full_table).for_each(|seed| {
         schedule_for(&mut guarded, digest_of(seed)).unwrap();
     });
     let full = schedule_for(&mut guarded, digest).unwrap_err();

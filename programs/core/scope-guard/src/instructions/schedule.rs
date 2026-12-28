@@ -3,14 +3,14 @@ use intents_accounts::account::AddressOnly;
 
 use crate::clock::Now;
 use crate::error::GuardError;
-use crate::state::{Counter, MAX_SCHEDULE_WINDOW_SECONDS};
+use crate::state::{counter_identity, counter_state_mut, Counter, MAX_SCHEDULE_WINDOW_SECONDS};
 
 /// The wallet schedules an intent digest. The delay of an interface counts from this time.
 #[derive(Accounts)]
 pub struct Schedule {
-    #[account(address = counter.wallet_address() @ GuardError::WrongWallet)]
+    #[account(address = counter_identity(&counter)?.wallet @ GuardError::WrongWallet)]
     pub wallet: Signer,
-    #[account(address = counter.scope_address() @ GuardError::WrongScope)]
+    #[account(address = counter_identity(&counter)?.scope @ GuardError::WrongScope)]
     pub scope: AddressOnly,
     #[account(mut)]
     pub counter: Counter,
@@ -38,7 +38,11 @@ impl ScheduleArgs {
 
 #[access_control(args.check())]
 pub fn schedule(ctx: &mut Context<Schedule>, args: ScheduleArgs) -> Result<()> {
-    ctx.accounts.counter.schedule(args.digest, Now::read()?.unix_seconds, args.window_seconds())
+    let now = Now::read()?.unix_seconds;
+    let mut state = counter_state_mut(&mut ctx.accounts.counter)?;
+    let mut parts = state.parts().map_err(|_| GuardError::WrongVersion)?;
+
+    crate::state::schedule(&mut parts, args.digest, now, args.window_seconds())
 }
 
 #[cfg(test)]

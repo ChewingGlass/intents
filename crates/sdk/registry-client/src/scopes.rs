@@ -11,13 +11,8 @@ use crate::instructions::{instruction, readonly, writable, writable_signer, SYST
 use crate::scope_defaults::rule_entries;
 use crate::{find_program_address, RegistryError, RegistryInstruction, REGISTRY_PROGRAM};
 
-/// The guard config: a version, the mint and timing counts, 5 reserved bytes, the scope, then
-/// `GUARD_MAX_MINTS` mint rules of 48 bytes and `GUARD_MAX_TIMINGS` timing rules of 40 bytes.
-pub const GUARD_CONFIG_LEN: usize = 8 + 32 + GUARD_MAX_MINTS * GUARD_MINT_RULE_LEN + GUARD_MAX_TIMINGS * 40;
-const GUARD_MAX_MINTS: usize = 8;
-const GUARD_MAX_TIMINGS: usize = 8;
-const GUARD_MINT_RULE_LEN: usize = 48;
-const GUARD_CONFIG_VERSION: u8 = 1;
+/// `Unlisted::Refuse` and `MintMode::Amount` of the guard's config.
+const GUARD_REFUSE_UNLISTED: u8 = 0;
 const GUARD_MODE_AMOUNT: u8 = 1;
 
 /// The tags of the registry's `ScopeUpdate`, in the order of its variants.
@@ -101,12 +96,11 @@ pub fn configure_sol_cap(
     window: NonZeroU32,
     limit: NonZeroU64,
 ) -> RegistryInstruction {
-    let header = [GUARD_CONFIG_VERSION, 1, 0, 0, 0, 0, 0, 0];
-    let sol = [&[0; 32][..], &window.get().to_le_bytes(), &[GUARD_MODE_AMOUNT, 0, 0, 0], &limit.get().to_le_bytes()];
-    let vacant = [0; GUARD_CONFIG_LEN - 40 - GUARD_MINT_RULE_LEN];
+    let one = 1u32.to_le_bytes();
+    let sol = [&[0; 32][..], &window.get().to_le_bytes(), &[GUARD_MODE_AMOUNT], &limit.get().to_le_bytes()];
     let accounts = vec![writable_signer(authority), readonly(scope), writable(config), readonly(&SYSTEM_PROGRAM)];
 
-    instruction("configure", &[&header, &scope.0, &sol.concat(), &vacant], accounts)
+    instruction("configure", &[&[GUARD_REFUSE_UNLISTED], &one, &sol.concat(), &0u32.to_le_bytes()], accounts)
 }
 
 /// Registers `wallet` with the guard config of `scope`. Anyone may register, and `payer` pays.
@@ -128,5 +122,3 @@ pub fn register_with_guard(
 
     instruction("register", &[], accounts)
 }
-
-const _: () = assert!(GUARD_CONFIG_LEN == 744);

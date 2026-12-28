@@ -10,17 +10,31 @@ use bytemuck::{bytes_of, Zeroable};
 use intents_spec::registry::guard_hook::{
     GuardClaimHeadV2, GuardStepV2, EXECUTOR_SEED, GUARD_AFTER_V2, GUARD_BEFORE_V2, GUARD_CLAIM_VERSION,
 };
-use intents_spec::registry::scope::{ScopeGuardsV3, ScopeHeader, SCOPE_DISCRIMINATOR, SCOPE_VERSION};
-use intents_spec::wire::{DocumentIdV1, PodU32, PodU64};
+use intents_spec::registry::scope::{ScopeGuardsV3, ScopeHeader, ScopeLock, SCOPE_DISCRIMINATOR, SCOPE_VERSION};
+use intents_spec::wire::{DocumentIdV1, PodU32, PodU64, Reserved};
 use intents_spec::Address as SpecAddress;
-use scope_guard::state::{
-    config_address, counter_address, ConfigV1, MintRule, TimingRule, EXECUTOR, REGISTRY, VERSION,
-};
+use scope_guard::instructions::{ConfigureArgs, MintRuleArgs, TimingRuleArgs};
+use scope_guard::state::{config_address, counter_address, MintRule, TimingRule, EXECUTOR, REGISTRY};
 use scope_guard::GuardError;
-use scope_guard::MintMode;
+use scope_guard::{MintMode, Unlisted};
+
+fn mint_args(rule: &MintRule) -> MintRuleArgs {
+    MintRuleArgs {
+        mint: Address::new_from_array(rule.mint.0),
+        window_seconds: rule.window_seconds.get(),
+        mode: rule.mode.get().map_or(0, MintMode::code),
+        limit: rule.limit.get(),
+    }
+}
+
+fn timing_args(rule: &TimingRule) -> TimingRuleArgs {
+    TimingRuleArgs { interface: rule.interface, delay: rule.delay.get(), cooldown: rule.cooldown.get() }
+}
 
 const GUARD: &[u8] = include_bytes!("../../../target/deploy/scope_guard.so");
 const SOL: u64 = 1_000_000_000;
+const HALF_SOL: u64 = 500_000_000;
+const HEADER_LEN: usize = core::mem::size_of::<ScopeHeader>();
 const TOKEN_PROGRAM: Address = Address::from_str_const("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 const TOKEN_2022_PROGRAM: Address = Address::from_str_const("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
 const WRAPPED_SOL: Address = Address::from_str_const("So11111111111111111111111111111111111111112");
@@ -64,22 +78,27 @@ impl Harness {
         Ok(harness)
     }
 
+    /// Configures `rules`, which refuse every unlisted mint. A config that refuses unlisted mints
+    /// needs a rule for SOL, so one of 100 SOL is added when `rules` name other mints only, and a
+    /// config with no rule counts no mint.
     fn configure(&mut self, rules: &[MintRule], timings: &[TimingRule]) -> Result<Logs, String> {
-        let mut config = ConfigV1 { version: VERSION, scope: spec(&self.scope), ..ConfigV1::zeroed() };
-        config.mint_count = u8::try_from(rules.len()).map_err(debug)?;
-        config.timing_count = u8::try_from(timings.len()).map_err(debug)?;
-        config.mints.iter_mut().zip(rules).for_each(|(slot, rule)| *slot = *rule);
-        config.timings.iter_mut().zip(timings).for_each(|(slot, timing)| *slot = *timing);
-        let accounts = vec![
-            AccountMeta::new(self.authority.pubkey(), true),
-            AccountMeta::new_readonly(self.scope, false),
-            AccountMeta::new(config_address(&self.scope), false),
-            AccountMeta::new_readonly(Address::default(), false),
-        ];
-        let data =
-            anchor_lang::InstructionData::data(&scope_guard::instruction::Configure { config: bytemuck::cast(config) });
+        let with_sol = rules.iter().any(|rule| rule.mint == spec(&Address::default()));
+        let added = (!with_sol && !rules.is_empty()).then(|| cap(Address::default(), 100 * SOL));
+        let unlisted = if rules.is_empty() { Unlisted::Unlimited } else { Unlisted::Refuse };
+        let args = ConfigureArgs {
+            unlisted: unlisted.code(),
+            mints: rules.iter().chain(&added).map(mint_args).collect(),
+            timings: timings.iter().map(timing_args).collect(),
+        };
 
-        self.send(&[Instruction { program_id: scope_guard::ID, accounts, data }])
+        self.configure_with(&scope_guard::instruction::Configure { args })
+    }
+
+    /// Sends one configure instruction as the scope authority.
+    fn configure_with(&mut self, instruction: &impl anchor_lang::InstructionData) -> Result<Logs, String> {
+        let configure = self.configure_instruction(instruction);
+
+        self.send(&[configure])
     }
 
     fn register(&mut self) -> Result<Logs, String> {
@@ -307,7 +326,7 @@ fn cap(mint: Address, amount: u64) -> MintRule {
         mint: spec(&mint),
         window_seconds: PodU32::new(20),
         mode: MintMode::Amount.into(),
-        reserved: [0; 3],
+        reserved: Reserved::ZERO,
         limit: PodU64::new(amount),
     }
 }
@@ -658,15 +677,16 @@ fn a_malformed_scope_is_refused() {
 }
 
 #[test]
-fn an_expired_schedule_frees_its_slot_for_a_ninth_digest() {
+fn an_expired_schedule_frees_its_slot_for_one_digest_more_than_the_counter_holds() {
     let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
-    for digest in 1..=8 {
+    let full = u8::try_from(scope_guard::state::MAX_SCHEDULED).unwrap();
+    for digest in 1..=full {
         harness.schedule([digest; 32], 5).unwrap();
     }
 
-    assert!(refused_by(&harness.schedule([9; 32], 5), GuardError::ScheduleFull));
+    assert!(refused_by(&harness.schedule([full + 1; 32], 5), GuardError::ScheduleFull));
     harness.advance_seconds(5);
-    harness.schedule([9; 32], 5).unwrap();
+    harness.schedule([full + 1; 32], 5).unwrap();
 }
 
 /// The units of each hook of a SOL send. The bounds are the measured costs, rounded up.
@@ -679,4 +699,192 @@ fn the_hooks_of_a_sol_send_stay_inside_their_budget() {
         logs.iter().filter_map(|line| line.strip_prefix(&prefix)?.split_once(' ')?.0.parse().ok()).collect();
 
     assert!(matches!(units.as_slice(), [before, after] if *before <= 3_100 && *after <= 2_600), "{units:?}");
+}
+
+/// The compute units of each guard instruction that `logs` records, in order.
+fn guard_units(logs: &[String]) -> Vec<u64> {
+    let prefix = format!("Program {} consumed ", scope_guard::ID);
+
+    logs.iter().filter_map(|line| line.strip_prefix(&prefix)?.split_once(' ')?.0.parse().ok()).collect()
+}
+
+/// `count` mint rules, SOL first, and `count` timings, one of them for the step's interface.
+fn rules_of(count: u8) -> (Vec<MintRule>, Vec<TimingRule>) {
+    let mints = (0..count).map(|at| cap(Address::new_from_array([at; 32]), 100 * SOL)).collect();
+    let mut timings: Vec<TimingRule> = (1..=count).map(|interface| timing(interface, 0, 0)).collect();
+    timings.sort_by_key(|rule| rule.interface);
+
+    (mints, timings)
+}
+
+/// The cost of the two hooks around one SOL send, by the number of rules of each kind.
+#[test]
+fn measure_the_hooks_by_the_number_of_rules() {
+    for count in [1, 8, 32] {
+        let (mints, timings) = rules_of(count);
+        let mut harness = Harness::new(&mints, &timings).unwrap();
+        let units = guard_units(&harness.send_sol(100_000_000, 0).unwrap());
+
+        println!("MEASURE scope guard, {count} rules of each kind: before {} CU, after {} CU", units[0], units[1]);
+    }
+}
+
+impl Harness {
+    fn set_lock(&mut self, lock: ScopeLock) -> Result<(), String> {
+        let mut scope = self.svm.get_account(&self.scope).ok_or("no scope")?;
+        let stored = scope.data.get_mut(SCOPE_DISCRIMINATOR.len()..).and_then(|data| data.get_mut(..HEADER_LEN));
+        let stored = stored.ok_or("short scope")?;
+        let header = ScopeHeader { lock: lock.into(), ..*bytemuck::from_bytes::<ScopeHeader>(stored) };
+        stored.copy_from_slice(bytes_of(&header));
+
+        self.svm.set_account(self.scope, scope).map_err(debug)
+    }
+
+    fn set_mint_rule(&mut self, rule: &MintRule) -> Result<Logs, String> {
+        self.configure_with(&scope_guard::instruction::SetMintRule { rule: mint_args(rule) })
+    }
+
+    fn remove_mint_rule(&mut self, mint: Address) -> Result<Logs, String> {
+        self.configure_with(&scope_guard::instruction::RemoveMintRule { mint })
+    }
+
+    fn set_timing(&mut self, rule: &TimingRule) -> Result<Logs, String> {
+        self.configure_with(&scope_guard::instruction::SetTiming { rule: timing_args(rule) })
+    }
+
+    fn set_unlisted(&mut self, unlisted: Unlisted) -> Result<Logs, String> {
+        self.configure_with(&scope_guard::instruction::SetUnlisted { unlisted: unlisted.code() })
+    }
+
+    /// The configure instruction of `instruction`, for a transaction that holds other instructions.
+    fn configure_instruction(&self, instruction: &impl anchor_lang::InstructionData) -> Instruction {
+        let accounts = vec![
+            AccountMeta::new(self.authority.pubkey(), true),
+            AccountMeta::new_readonly(self.scope, false),
+            AccountMeta::new(config_address(&self.scope), false),
+            AccountMeta::new_readonly(Address::default(), false),
+        ];
+
+        Instruction { program_id: scope_guard::ID, accounts, data: instruction.data() }
+    }
+}
+
+#[test]
+fn a_send_at_the_limit_passes_and_one_unit_more_is_refused() {
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    assert!(refused_by(&harness.send_sol(SOL + 1, 0), GuardError::SpendLimit));
+
+    harness.send_sol(SOL - 1, 0).unwrap();
+    assert!(refused_by(&harness.send_sol(2, 0), GuardError::SpendLimit));
+    harness.send_sol(1, 0).unwrap();
+}
+
+/// A debt decays linearly over the window of 20 seconds. The guard rounds the rest of a debt up.
+#[test]
+fn the_debt_decays_linearly_and_is_gone_at_the_end_of_the_window() {
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    harness.send_sol(SOL, 0).unwrap();
+
+    harness.advance_seconds(10);
+    assert!(refused_by(&harness.send_sol(HALF_SOL + 1, 0), GuardError::SpendLimit));
+    harness.send_sol(HALF_SOL, 0).unwrap();
+
+    harness.advance_seconds(19);
+    assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::SpendLimit));
+    harness.advance_seconds(1);
+    harness.send_sol(SOL, 0).unwrap();
+}
+
+#[test]
+fn an_unlisted_mint_loses_nothing_under_refuse_and_any_amount_under_unlimited() {
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let tokens = harness.hold(&TokenState::of(USDC, 5_000_000)).unwrap();
+    assert!(refused_by(&harness.send_tokens(&tokens, 1), GuardError::SpendLimit));
+
+    harness.set_unlisted(Unlisted::Unlimited).unwrap();
+    harness.send_tokens(&tokens, 5_000_000).unwrap();
+    assert!(refused_by(&harness.send_sol(SOL + 1, 0), GuardError::SpendLimit));
+}
+
+#[test]
+fn a_config_that_refuses_unlisted_mints_needs_a_rule_for_sol() {
+    let mut harness = Harness::new(&[], &[]).unwrap();
+    let mints = vec![mint_args(&cap(USDC, 1))];
+    let args = ConfigureArgs { unlisted: Unlisted::Refuse.code(), mints, timings: vec![] };
+    let configure = scope_guard::instruction::Configure { args };
+    assert!(refused_by(&harness.configure_with(&configure), GuardError::BadConfig));
+
+    harness.set_mint_rule(&cap(Address::default(), SOL)).unwrap();
+    harness.set_unlisted(Unlisted::Refuse).unwrap();
+    assert!(refused_by(&harness.remove_mint_rule(Address::default()), GuardError::BadConfig));
+}
+
+#[test]
+fn single_rule_steps_add_change_and_remove_one_rule() {
+    let mut harness = Harness::new(&[], &[]).unwrap();
+    harness.set_mint_rule(&cap(Address::default(), SOL)).unwrap();
+    assert!(refused_by(&harness.send_sol(SOL + 1, 0), GuardError::SpendLimit));
+
+    harness.set_mint_rule(&cap(Address::default(), 3 * SOL)).unwrap();
+    harness.send_sol(SOL + 1, 0).unwrap();
+    harness.remove_mint_rule(Address::default()).unwrap();
+    harness.send_sol(SOL, 0).unwrap();
+    assert!(refused_by(&harness.remove_mint_rule(Address::default()), GuardError::NoRule));
+
+    let delayed = timing(1, 10, 0);
+    harness.set_timing(&delayed).unwrap();
+    assert!(refused_by(&harness.send_sol(1, 0), GuardError::Delay));
+
+    let remove = scope_guard::instruction::RemoveTiming { interface: delayed.interface };
+    harness.configure_with(&remove).unwrap();
+    harness.send_sol(1, 0).unwrap();
+}
+
+#[test]
+fn the_config_holds_the_maximum_number_of_mint_rules_and_refuses_one_more() {
+    let mut harness = Harness::new(&[], &[]).unwrap();
+    let maximum = u8::try_from(scope_guard::state::MAX_MINTS).unwrap();
+    for at in 0..maximum {
+        harness.set_mint_rule(&cap(Address::new_from_array([at; 32]), SOL)).unwrap();
+    }
+
+    let one_more = cap(Address::new_from_array([maximum; 32]), SOL);
+    assert!(refused_by(&harness.set_mint_rule(&one_more), GuardError::BadConfig));
+    harness.set_mint_rule(&cap(Address::new_from_array([0; 32]), 2 * SOL)).unwrap();
+    harness.send_sol(SOL, 0).unwrap();
+}
+
+/// Under `Refuse`, a mint without a rule loses nothing, so the removal of a rule narrows the config.
+#[test]
+fn a_narrow_only_scope_lowers_a_limit_and_refuses_to_raise_it() {
+    let rules = [cap(Address::default(), 2 * SOL), cap(USDC, 5)];
+    let mut harness = Harness::new(&rules, &[timing(1, 0, 12)]).unwrap();
+    harness.set_lock(ScopeLock::NarrowOnly).unwrap();
+
+    assert!(refused_by(&harness.set_mint_rule(&cap(Address::default(), 3 * SOL)), GuardError::ScopeLocked));
+    assert!(refused_by(&harness.set_unlisted(Unlisted::Unlimited), GuardError::ScopeLocked));
+    assert!(refused_by(&harness.set_timing(&timing(1, 0, 6)), GuardError::ScopeLocked));
+    let other_interface = timing(2, 0, 6);
+    let remove = scope_guard::instruction::RemoveTiming { interface: timing(1, 0, 0).interface };
+    assert!(refused_by(&harness.configure_with(&remove), GuardError::ScopeLocked));
+
+    harness.remove_mint_rule(USDC).unwrap();
+    harness.set_timing(&other_interface).unwrap();
+
+    harness.set_mint_rule(&cap(Address::default(), SOL)).unwrap();
+    harness.set_timing(&timing(1, 0, 24)).unwrap();
+    harness.set_lock(ScopeLock::Frozen).unwrap();
+    assert!(refused_by(&harness.set_mint_rule(&cap(Address::default(), HALF_SOL)), GuardError::ScopeLocked));
+}
+
+/// The after hook charges by the rules that the before hook read, so a config change between the
+/// two hooks of one call fails the call.
+#[test]
+fn a_config_change_inside_a_call_is_refused() {
+    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
+    let head = harness.head(1, &[], 0).unwrap();
+    let lower = scope_guard::instruction::SetMintRule { rule: mint_args(&cap(Address::default(), HALF_SOL)) };
+    let call = [harness.before(&head, &[step(1, 1)], &[]), harness.configure_instruction(&lower), harness.after(&head, &[])];
+
+    assert!(refused_by(&harness.send(&call), GuardError::ConfigChanged));
 }

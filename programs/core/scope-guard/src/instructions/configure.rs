@@ -1,56 +1,98 @@
+use alloc::vec;
+
 use anchor_lang::prelude::*;
+use intents_accounts::stored::{create_with_tail, resize_tail, MaybeCreated};
+use intents_spec::registry::guard::{GuardConfig, GuardConfigDoc, GUARD_CONFIG_VERSION};
 use intents_spec::registry::scope::{GuardTarget, ScopeLock, GUARD_CONFIG_SEED};
+use intents_spec::wire::{Builder, Checked, PodU64};
 use intents_spec::Address as SpecAddress;
 
+use super::rules::RuleSet;
 use crate::error::GuardError;
-use crate::state::{address, Config, ConfigV1, RegistryScope};
+use crate::state::{address, config_rules, Config, ConfigV2, RegistryScope};
 
-/// The scope authority creates or replaces the guard's config of the scope.
+/// The scope authority creates or changes the guard's config of the scope: the whole rule set, or
+/// one rule at a time against the stored rules. Each change goes through [`write_rules`].
 #[derive(Accounts)]
 pub struct Configure {
     #[account(mut, address = scope.authority() @ GuardError::NotScopeAuthority)]
     pub authority: Signer,
     pub scope: RegistryScope,
-    #[account(init_if_needed, payer = authority, seeds = [GUARD_CONFIG_SEED, scope.address().as_ref()], bump)]
-    pub config: Config,
+    #[account(mut, seeds = [GUARD_CONFIG_SEED, scope.address().as_ref()], bump)]
+    pub config: MaybeCreated<Config>,
     pub system_program: Program<System>,
 }
 
 impl Configure {
-    fn require_scope(&self, next: &ConfigV1) -> Result<()> {
-        require!(next.scope == address(self.scope.account()), GuardError::WrongScope);
-
-        Ok(())
+    /// The stored rules, or the rules of a config that limits nothing when there is none yet.
+    pub fn stored_rules(&self) -> Result<RuleSet> {
+        match self.config.existing() {
+            Some(config) => RuleSet::stored(&config_rules(config)?),
+            None => Ok(RuleSet::none()),
+        }
     }
 }
 
-/// A frozen scope keeps its config. A `narrowOnly` scope only narrows the config that it has.
-#[access_control(next.validate(), ctx.accounts.require_scope(next))]
-pub fn configure(ctx: &mut Context<Configure>, next: &ConfigV1) -> Result<()> {
-    let header = &ctx.accounts.scope;
-    let guards = header.guards().map_err(|_| GuardError::BadScope)?;
+/// Writes `next`. A frozen scope keeps its config. A `narrowOnly` scope only narrows the config that
+/// it has, and an editable scope with a loosening delay only narrows the config that its guard names.
+/// A wider config then waits in the registry: the authority removes the guard, changes the config,
+/// and adds the guard again.
+pub fn write_rules(ctx: &mut Context<Configure>, next: &RuleSet) -> Result<()> {
+    let Configure { authority, scope, config, .. } = &mut ctx.accounts;
+    let guards = scope.guards().map_err(|_| GuardError::BadScope)?;
     let guard = guards.iter().find(|target| target.program == SpecAddress(crate::ID.to_bytes())).copied();
-    let config = &mut ctx.accounts.config;
-    let in_force = guard.is_some_and(|target| target.config == address(config.account()));
+    let config_key = address(config.account());
+    let in_force = guard.is_some_and(|target| target.config == config_key);
     let lock =
-        effective_lock(header.lock().map_err(|_| GuardError::BadScope)?, header.loosen_delay_hours.get(), in_force);
+        effective_lock(scope.lock().map_err(|_| GuardError::BadScope)?, scope.loosen_delay_hours.get(), in_force);
     require!(lock != ScopeLock::Frozen, GuardError::ScopeLocked);
 
-    // `init_if_needed` leaves a new config zeroed, and a stored config always has a version.
-    if config.version == 0 {
-        require!(may_create_config(lock, guard, &address(config.account())), GuardError::ScopeLocked);
-    } else {
-        require!(lock == ScopeLock::Editable || next.no_wider_than(config)?, GuardError::ScopeLocked);
-    }
+    let stored = config.existing().map(config_rules).transpose()?;
+    let generation = stored.as_ref().map_or(0, GuardConfig::generation).checked_add(1);
+    let bytes = config_bytes(address(scope.account()), generation.ok_or(ProgramError::ArithmeticOverflow)?, next)?;
+    let written = GuardConfig::parse(&bytes).map_err(|_| GuardError::BadConfig)?;
+    let allowed = match &stored {
+        Some(stored) => {
+            lock == ScopeLock::Editable || written.no_wider_than(stored).map_err(|_| GuardError::BadConfig)?
+        }
+        None => may_create_config(lock, guard, &config_key),
+    };
+    require!(allowed, GuardError::ScopeLocked);
 
-    ***config = *next;
+    match config {
+        MaybeCreated::Existing(existing) => {
+            resize_tail(existing, bytes.len(), authority)?;
+            existing.as_mut_slice().copy_from_slice(&bytes);
+        }
+        MaybeCreated::Missing(view) => {
+            let scope_key = scope.address().to_bytes();
+            let seeds: [&[u8]; 3] = [GUARD_CONFIG_SEED, &scope_key, &[ctx.bumps.config]];
+            let header = ConfigV2 { reserved: [0; 8] };
+            let mut created = create_with_tail(view, authority, header, bytes.len(), &seeds, &crate::ID)?;
+            created.as_mut_slice().copy_from_slice(&bytes);
+        }
+    }
 
     Ok(())
 }
 
-/// An editable scope with a loosening delay only narrows the config that its guard names. A wider
-/// config waits for the delay in the registry: the authority removes the guard, changes the config,
-/// and adds the guard again, which is a tightening.
+fn config_bytes(scope: SpecAddress, generation: u64, rules: &RuleSet) -> Result<alloc::vec::Vec<u8>> {
+    let builder = Builder::<GuardConfigDoc> {
+        version: GUARD_CONFIG_VERSION,
+        unlisted: Checked::new(rules.unlisted),
+        scope,
+        generation: PodU64::new(generation),
+        mints: &rules.mints,
+        timings: &rules.timings,
+        pool: &[],
+    };
+    let mut bytes = vec![0; builder.head_len()];
+    builder.write_head(&mut bytes).map_err(|_| GuardError::BadConfig)?;
+
+    Ok(bytes)
+}
+
+/// An editable scope with a loosening delay only narrows the config that its guard names.
 fn effective_lock(lock: ScopeLock, loosen_delay_hours: u16, in_force: bool) -> ScopeLock {
     match (lock, loosen_delay_hours > 0 && in_force) {
         (ScopeLock::Editable, true) => ScopeLock::NarrowOnly,

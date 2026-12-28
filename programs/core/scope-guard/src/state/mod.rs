@@ -1,93 +1,70 @@
-//! The guard's accounts, and the registry scope that it reads.
+//! The guard's accounts, and the registry scope that it reads. The config and the counter hold the
+//! documents of `intents_spec::registry::guard` after an Anchor header, and the program reads them in
+//! place. Only `configure` and its single-rule steps write a config, after its checks pass, so a
+//! reader skips the checks.
 
-use core::ops::{Deref, DerefMut};
-
-use anchor_lang::accounts::{SlabInit, SlabSchema};
 use anchor_lang::prelude::*;
-use bytemuck::{Pod, Zeroable};
+use intents_accounts::stored::TailAccount;
+use intents_spec::registry::guard::{GuardConfig, GuardCounter, GuardCounterDoc};
 use intents_spec::registry::scope::{GUARD_CONFIG_SEED, GUARD_COUNTER_SEED};
+use intents_spec::wire::DocumentMut;
 use intents_spec::{Address as SpecAddress, REGISTRY_PROGRAM};
 
 use crate::error::GuardError;
 
-mod config;
 mod counter;
 mod registry_scope;
 
-pub use config::*;
 pub use counter::*;
+pub use intents_spec::limits::{
+    GUARD_MINT_RULES as MAX_MINTS, GUARD_SCHEDULED as MAX_SCHEDULED, GUARD_TIMING_RULES as MAX_TIMINGS,
+    GUARD_TRACKED as MAX_TRACKED,
+};
+pub use intents_spec::registry::guard::{
+    DebtV1 as Debt, HoldingV1 as Holding, MintRuleV1 as MintRule, ScheduledV1 as Scheduled, StampV1 as Stamp,
+    TimingRuleV1 as TimingRule,
+};
 pub use registry_scope::*;
 
 pub const REGISTRY: Address = Address::new_from_array(REGISTRY_PROGRAM.0);
 /// The PDA `[EXECUTOR_SEED, crate::ID]` of the registry. It signs both hooks.
 pub const EXECUTOR: Address = anchor_lang::address!("BwABKHKwuMKZnqagRGk7keWdHnkL62KJNKHWpwdVk162");
-pub const VERSION: u8 = 1;
-pub const MAX_MINTS: usize = 8;
-pub const MAX_TIMINGS: usize = 8;
-pub const MAX_SCHEDULED: usize = 8;
-pub const MAX_TRACKED: usize = 64;
 pub const MAX_SCHEDULE_WINDOW_SECONDS: u32 = 30 * 24 * 60 * 60;
 
 const _: () = assert!(MAX_SCHEDULE_WINDOW_SECONDS > 0);
 
-pub type Config = Account<Valid<ConfigV1>>;
-pub type Counter = Account<Valid<CounterV1>>;
-
-/// An account of this program that this version of the program wrote.
-pub trait Versioned {
-    fn is_valid(&self) -> bool;
+/// The Anchor header of a config. The tail holds a `GuardConfigDoc`.
+#[account]
+pub struct ConfigV2 {
+    pub reserved: [u8; 8],
 }
 
-/// A `T` that loads only when [`Versioned::is_valid`] holds, so no instruction reads an account of
-/// another version.
-#[repr(transparent)]
-#[derive(Clone, Copy, Pod, Zeroable)]
-pub struct Valid<T>(T);
-
-impl<T: SlabSchema + Pod + Versioned> SlabSchema for Valid<T> {
-    const DATA_OFFSET: usize = T::DATA_OFFSET;
-    const MIN_DATA_LEN: usize = T::MIN_DATA_LEN;
-
-    fn validate(view: &AccountView, data: &[u8]) -> core::result::Result<(), ProgramError> {
-        T::validate(view, data)?;
-        let header =
-            data.get(T::DATA_OFFSET..T::MIN_DATA_LEN).and_then(|bytes| bytemuck::try_from_bytes::<T>(bytes).ok());
-        require!(header.is_some_and(T::is_valid), GuardError::WrongVersion);
-
-        Ok(())
-    }
+/// The Anchor header of a counter. The tail holds a `GuardCounterDoc`.
+#[account]
+pub struct CounterV2 {
+    pub reserved: [u8; 8],
 }
 
-impl<T: SlabInit> SlabInit for Valid<T> {
-    type Params<'a> = T::Params<'a>;
+pub type Config = TailAccount<ConfigV2>;
+pub type Counter = TailAccount<CounterV2>;
 
-    fn create_and_initialize<'a>(
-        payer: &AccountView,
-        account: &AccountView,
-        space: usize,
-        params: &Self::Params<'a>,
-        signer_seeds: Option<&[&[u8]]>,
-        payer_signer_seeds: Option<&[&[u8]]>,
-    ) -> core::result::Result<(), ProgramError> {
-        T::create_and_initialize(payer, account, space, params, signer_seeds, payer_signer_seeds)
-    }
+/// The rules that a config holds.
+pub fn config_rules(config: &Config) -> Result<GuardConfig<'_>> {
+    GuardConfig::parse_stored(config.as_slice()).map_err(|_| GuardError::BadConfig.into())
 }
 
-impl<T> Deref for Valid<T> {
-    type Target = T;
-
-    fn deref(&self) -> &T {
-        &self.0
-    }
+pub fn counter_state(counter: &Counter) -> Result<GuardCounter<'_>> {
+    GuardCounter::parse_stored(counter.as_slice()).map_err(|_| GuardError::WrongVersion.into())
 }
 
-impl<T> DerefMut for Valid<T> {
-    fn deref_mut(&mut self) -> &mut T {
-        &mut self.0
-    }
+pub fn counter_state_mut(counter: &mut Counter) -> Result<DocumentMut<'_, GuardCounterDoc>> {
+    DocumentMut::read(counter.as_mut_slice()).map_err(|_| GuardError::WrongVersion.into())
 }
 
-impl<T> anchor_lang::IdlAccountType for Valid<T> {}
+/// The scope that a config guards, for an accounts struct's constraint.
+pub fn config_scope(config: &Config) -> Result<Address> {
+    Ok(Address::new_from_array(config_rules(config)?.scope().0))
+}
 
 pub fn address(view: &AccountView) -> SpecAddress {
     SpecAddress(view.address().to_bytes())
@@ -103,7 +80,12 @@ pub fn counter_address(scope: &Address, wallet: &Address) -> Address {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
+    use alloc::vec;
+    use intents_spec::registry::guard::{GuardConfigDoc, MintMode, Unlisted};
     use intents_spec::registry::guard_hook::EXECUTOR_SEED;
+    use intents_spec::wire::{Builder, Checked, PodU32, PodU64, Reserved};
 
     use super::*;
 
@@ -112,5 +94,53 @@ mod tests {
         let derived = Address::find_program_address(&[EXECUTOR_SEED, crate::ID.as_ref()], &REGISTRY);
 
         assert_eq!(derived, (EXECUTOR, 254));
+    }
+
+    fn rule(mint: u8, window_seconds: u32, mode: MintMode, limit: u64) -> MintRule {
+        MintRule {
+            mint: SpecAddress([mint; 32]),
+            window_seconds: PodU32::new(window_seconds),
+            mode: Checked::new(mode),
+            reserved: Reserved::ZERO,
+            limit: PodU64::new(limit),
+        }
+    }
+
+    /// The wallet page reads the config account by offsets. A change of this layout fails here until
+    /// `fixtures/accounts/scope-guard-config.hex` is recorded again with
+    /// `RECORD_ACCOUNT_FIXTURES=1 cargo test -p scope-guard --lib`. The wallet then fails until its
+    /// offsets follow.
+    #[test]
+    fn the_config_account_matches_the_recorded_bytes() {
+        let mints = [
+            rule(0, 60, MintMode::Amount, 5_000_000_000),
+            rule(2, 3600, MintMode::Amount, 1_500_000_000),
+            rule(3, 86_400, MintMode::Percent, 2_500),
+        ];
+        let timings = [TimingRule { interface: [4; 32], delay: PodU32::new(60), cooldown: PodU32::new(30) }];
+        let builder = Builder::<GuardConfigDoc> {
+            version: intents_spec::registry::guard::GUARD_CONFIG_VERSION,
+            unlisted: Checked::new(Unlisted::Refuse),
+            scope: SpecAddress([1; 32]),
+            generation: PodU64::new(7),
+            mints: &mints,
+            timings: &timings,
+            pool: &[],
+        };
+        let mut document = vec![0; builder.head_len()];
+        builder.write_head(&mut document).unwrap();
+        assert!(GuardConfig::parse(&document).is_ok());
+
+        let tail_len = u32::try_from(document.len()).unwrap().to_le_bytes();
+        let bytes = [ConfigV2::DISCRIMINATOR, &[0; 8], &tail_len, &document].concat();
+        let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/accounts/scope-guard-config.hex");
+
+        if std::env::var_os("RECORD_ACCOUNT_FIXTURES").is_some() {
+            std::fs::write(&path, format!("{hex}\n")).unwrap();
+        }
+
+        assert_eq!(std::fs::read_to_string(&path).unwrap().trim(), hex);
     }
 }

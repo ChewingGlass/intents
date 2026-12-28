@@ -1,5 +1,6 @@
-// What a scope guard's config enforces, read from the guard program's `ConfigV1` account
-// (programs/core/scope-guard/src/state/config.rs).
+// What a scope guard's config enforces, read from the guard program's `ConfigV2` account. The
+// account holds an Anchor header, the tail's length, and a `GuardConfigDoc`
+// (crates/core/spec/src/registry/guard/config_layout.txt).
 
 import { base58 } from "@intents/client/encoding";
 import type { PageAccount } from "@intents/client/page-account";
@@ -12,22 +13,31 @@ import { readAccount } from "@/devnet/rpc";
 import { withDecimals } from "@/devnet/scope-limits";
 import { SOL_MINT } from "@/tokens";
 
-/// The Anchor discriminator of `ConfigV1`.
-const CONFIG_TAG = Uint8Array.of(0x54, 0xec, 0x0b, 0xdd, 0x03, 0x17, 0x2f, 0x08);
-const CONFIG_VERSION = 1;
-const CONFIG_LENGTH = 752;
-const VERSION_OFFSET = 8;
-const MINT_COUNT_OFFSET = 9;
-const TIMING_COUNT_OFFSET = 10;
-const MINTS_OFFSET = 48;
+/// The Anchor discriminator of `ConfigV2`.
+const CONFIG_TAG = Uint8Array.of(0x02, 0x13, 0x8d, 0x0b, 0x47, 0x6a, 0xd3, 0xa6);
+const TAIL_LENGTH_OFFSET = 16;
+const DOCUMENT_OFFSET = 20;
+const DOCUMENT_MAGIC = Uint8Array.of(0x49, 0x4e, 0x54, 0x4e);
+const DOCUMENT_KIND_OFFSET = 5;
+const GUARD_CONFIG_KIND = 5;
+const CONFIG_VERSION_OFFSET = 8;
+const CONFIG_VERSION = 2;
+const UNLISTED_OFFSET = 9;
+const MINTS_TABLE_OFFSET = 50;
+const TIMINGS_TABLE_OFFSET = 53;
+const TABLE_REFERENCE_LENGTH = 3;
 const MINT_LENGTH = 48;
-const MAX_MINTS = 8;
+const TIMING_LENGTH = 40;
 const WINDOW_OFFSET = 32;
 const MODE_OFFSET = 36;
 const LIMIT_OFFSET = 40;
 const PERCENT_DECIMALS = 2;
 
 const MODES: Readonly<Record<number, GuardCap["mode"]>> = { 1: "amount", 2: "percent" };
+const UNLISTED: Readonly<Record<number, GuardConfig["unlisted"]>> = {
+  0: "refuse",
+  1: "unlimited",
+};
 
 export interface GuardCap {
   mint: string;
@@ -39,6 +49,8 @@ export interface GuardCap {
 
 export interface GuardConfig {
   caps: GuardCap[];
+  /// What a mint that no cap names may lose: nothing, or any amount.
+  unlisted: "refuse" | "unlimited";
   /// How many intents have a delay or a cooldown.
   timingCount: number;
 }
@@ -47,35 +59,77 @@ function malformed(): never {
   return fail({ kind: "wallet", reason: "The scope guard's config account is invalid." });
 }
 
-export function parseGuardConfig({ owner, data }: PageAccount): GuardConfig {
-  const mintCount = data[MINT_COUNT_OFFSET];
-  const timingCount = data[TIMING_COUNT_OFFSET];
+interface Table {
+  start: number;
+  count: number;
+}
+
+/// The table whose offset and count sit at `at` of the document.
+function table(document: DataView, at: number, entryLength: number): Table {
+  const start = document.getUint16(at, true);
+  const count = document.getUint8(at + 2);
+  if (start + count * entryLength > document.byteLength) return malformed();
+
+  return { start, count };
+}
+
+function cap(document: Uint8Array, view: DataView, at: number): GuardCap {
+  return {
+    mint: base58(document.subarray(at, at + WINDOW_OFFSET)),
+    windowSeconds: view.getUint32(at + WINDOW_OFFSET, true),
+    mode: MODES[view.getUint8(at + MODE_OFFSET)] ?? malformed(),
+    limit: view.getBigUint64(at + LIMIT_OFFSET, true),
+  };
+}
+
+function hasPrefix(bytes: Uint8Array, prefix: Uint8Array): boolean {
+  return prefix.every((byte, index) => bytes[index] === byte);
+}
+
+/// The `GuardConfigDoc` after the account's Anchor header and the tail's length.
+function configDocument({ owner, data }: PageAccount): Uint8Array {
   if (
     owner !== SCOPE_GUARD_PROGRAM ||
-    data.length !== CONFIG_LENGTH ||
-    !CONFIG_TAG.every((byte, index) => data[index] === byte) ||
-    data[VERSION_OFFSET] !== CONFIG_VERSION ||
-    mintCount === undefined ||
-    mintCount > MAX_MINTS ||
-    timingCount === undefined
+    data.length < DOCUMENT_OFFSET ||
+    !hasPrefix(data, CONFIG_TAG) ||
+    dataView(data).getUint32(TAIL_LENGTH_OFFSET, true) !== data.length - DOCUMENT_OFFSET
   )
     return malformed();
 
-  const view = dataView(data);
+  const document = data.subarray(DOCUMENT_OFFSET);
+  if (
+    document.length < TIMINGS_TABLE_OFFSET + TABLE_REFERENCE_LENGTH ||
+    !hasPrefix(document, DOCUMENT_MAGIC) ||
+    document[DOCUMENT_KIND_OFFSET] !== GUARD_CONFIG_KIND ||
+    document[CONFIG_VERSION_OFFSET] !== CONFIG_VERSION
+  )
+    return malformed();
+
+  return document;
+}
+
+export function parseGuardConfig(account: PageAccount): GuardConfig {
+  const document = configDocument(account);
+  const view = dataView(document);
+  const mints = table(view, MINTS_TABLE_OFFSET, MINT_LENGTH);
+  const timings = table(view, TIMINGS_TABLE_OFFSET, TIMING_LENGTH);
 
   return {
-    timingCount,
-    caps: Array.from({ length: mintCount }, (_, slot) => {
-      const at = MINTS_OFFSET + slot * MINT_LENGTH;
-
-      return {
-        mint: base58(data.subarray(at, at + WINDOW_OFFSET)),
-        windowSeconds: view.getUint32(at + WINDOW_OFFSET, true),
-        mode: MODES[view.getUint8(at + MODE_OFFSET)] ?? malformed(),
-        limit: view.getBigUint64(at + LIMIT_OFFSET, true),
-      };
-    }),
+    unlisted: UNLISTED[view.getUint8(UNLISTED_OFFSET)] ?? malformed(),
+    timingCount: timings.count,
+    caps: Array.from({ length: mints.count }, (_, slot) =>
+      cap(document, view, mints.start + slot * MINT_LENGTH)
+    ),
   };
+}
+
+function unlistedText(unlisted: GuardConfig["unlisted"], capCount: number): string {
+  if (unlisted === "unlimited")
+    return capCount === 0
+      ? "It lets any token leave."
+      : "Every other token may leave without a limit.";
+
+  return capCount === 0 ? "It lets no token leave." : "It blocks every other token.";
 }
 
 function capText(cap: GuardCap, decimals: number): string {
@@ -90,7 +144,7 @@ function capText(cap: GuardCap, decimals: number): string {
 
 /// The config as sentences. `decimals` holds the decimals of each capped mint.
 export function guardTexts(config: GuardConfig, decimals: ReadonlyMap<string, number>): string[] {
-  const { caps, timingCount } = config;
+  const { caps, unlisted, timingCount } = config;
   const timing =
     timingCount === 0
       ? []
@@ -100,7 +154,7 @@ export function guardTexts(config: GuardConfig, decimals: ReadonlyMap<string, nu
 
   return [
     ...caps.map((cap) => capText(cap, decimals.get(cap.mint) ?? 0)),
-    caps.length === 0 ? "It lets no token leave." : "It blocks every other token.",
+    unlistedText(unlisted, caps.length),
     ...timing,
   ];
 }

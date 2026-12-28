@@ -1,9 +1,9 @@
-use bytemuck::Zeroable;
-use intents_spec::wire::{PodU32, PodU64};
+use intents_spec::wire::{PodU32, PodU64, Reserved};
 use intents_spec::Interface;
 use registry::ScopeUpdate;
-use scope_guard::state::{config_address, counter_address, ConfigV1, MintRule, TimingRule, VERSION};
-use scope_guard::MintMode;
+use scope_guard::instructions::ConfigureArgs;
+use scope_guard::state::{config_address, counter_address, MintRule, TimingRule};
+use scope_guard::{MintMode, Unlisted};
 
 use super::scope::{entry, install, Scopes};
 use super::*;
@@ -15,7 +15,6 @@ mod token2022;
 pub(crate) struct Guarded {
     pub(crate) setup: Setup,
     pub(crate) scope: Scopes,
-    config: ConfigV1,
 }
 
 /// The key of the wallet that a guarded fixture installs under its scope.
@@ -39,9 +38,8 @@ impl Guarded {
         let scope = Scopes::new();
         scope.create(&mut setup, vec![entry("org:solana.org", vec![])], 300)?;
         install(&mut setup, guarded_owner(), scope.key)?;
-        let config = ConfigV1 { version: VERSION, scope: spec_address(&scope.key), ..ConfigV1::zeroed() };
 
-        Ok(Self { setup, scope, config })
+        Ok(Self { setup, scope })
     }
 
     pub(crate) fn set_rules(&mut self, rules: &[MintRule], timings: &[TimingRule]) -> Result<(), Failure> {
@@ -69,14 +67,13 @@ impl Guarded {
         Ok(())
     }
 
-    /// Creates or replaces the guard's config of the scope.
+    /// Creates or replaces the guard's config of the scope. Each unlisted mint may lose nothing, so a
+    /// rule set without SOL gets one of 100 SOL, which pays the fees.
     fn configure(&mut self, rules: &[MintRule], timings: &[TimingRule]) -> Result<TransactionMetadata, Failure> {
-        self.config.mint_count = u8::try_from(rules.len()).map_err(|error| failure(error.to_string()))?;
-        self.config.timing_count = u8::try_from(timings.len()).map_err(|error| failure(error.to_string()))?;
-        self.config.mints = [MintRule::zeroed(); scope_guard::state::MAX_MINTS];
-        self.config.timings = [TimingRule::zeroed(); scope_guard::state::MAX_TIMINGS];
-        self.config.mints.iter_mut().zip(rules).for_each(|(at, rule)| *at = *rule);
-        self.config.timings.iter_mut().zip(timings).for_each(|(at, timing)| *at = *timing);
+        let sol = intents_spec::Address::default();
+        let added = (!rules.iter().any(|rule| rule.mint == sol)).then(|| cap(Address::default(), 100 * SOL));
+        let mints: Vec<MintRule> = rules.iter().chain(&added).copied().collect();
+        let args = ConfigureArgs::of(Unlisted::Refuse, &mints, timings);
 
         let configure = guard_ix(
             [
@@ -85,9 +82,7 @@ impl Guarded {
                 AccountMeta::new(config_address(&self.scope.key), false),
                 AccountMeta::new_readonly(Address::default(), false),
             ],
-            &anchor_lang::InstructionData::data(&scope_guard::instruction::Configure {
-                config: bytemuck::cast(self.config),
-            }),
+            &anchor_lang::InstructionData::data(&scope_guard::instruction::Configure { args }),
         );
 
         send(&mut self.setup.svm, &[configure], &[&self.scope.admin])
@@ -161,7 +156,7 @@ pub(crate) fn cap(mint: Address, amount: u64) -> MintRule {
         mint: spec_address(&mint),
         window_seconds: PodU32::new(20),
         mode: MintMode::Amount.into(),
-        reserved: [0; 3],
+        reserved: Reserved::ZERO,
         limit: PodU64::new(amount),
     }
 }

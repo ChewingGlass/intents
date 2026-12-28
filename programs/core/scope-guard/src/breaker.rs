@@ -1,27 +1,38 @@
+//! The checks of the hooks: the delay and the cooldown of each step, and the spending limit of each
+//! loss. The config's rules are sorted, so each lookup is a binary search. The held debts and the
+//! used stamps fill a prefix of their tables, so each scan stops at the first free slot.
+
 use anchor_lang::prelude::*;
 use bytemuck::Zeroable;
 use intents_accounts::ProgramHasher;
+use intents_spec::registry::guard::{Cap, DebtSlot, DebtV1, GuardConfig, MintRuleV1, ScheduledV1, StampV1};
 use intents_spec::registry::guard_hook::GuardStepV2;
 use intents_spec::registry::scope_rule;
-use intents_spec::wire::{Checked, DocumentIdV1, PodU64};
-use intents_spec::Address as SpecAddress;
+use intents_spec::wire::{Checked, DocumentIdV1, PodU64, Reserved};
 
-use crate::code::DebtSlot;
 use crate::error::GuardError;
 use crate::holdings::Losses;
-use crate::state::{ConfigV1, CounterV1, Debt, MintRule, Scheduled, Stamp};
 
 pub fn interface_key(id: &DocumentIdV1) -> [u8; 32] {
     scope_rule::interface_key::<ProgramHasher>(&id.publisher, &id.name_hash, id.version.major.get())
 }
 
-pub fn check_timing(config: &ConfigV1, counter: &CounterV1, step: &GuardStepV2, now: u64) -> Result<()> {
+fn config_error(_: intents_spec::SpecError) -> Error {
+    GuardError::BadConfig.into()
+}
+
+pub fn check_timing(
+    config: &GuardConfig<'_>,
+    cooldowns: &[StampV1],
+    scheduled: &[ScheduledV1],
+    step: &GuardStepV2,
+    now: u64,
+) -> Result<()> {
     let key = interface_key(&step.interface);
-    let Some(timing) = config.timing(&key)? else { return Ok(()) };
+    let Some(timing) = config.timing(&key).map_err(config_error)? else { return Ok(()) };
     let delay = u64::from(timing.delay.get());
     if delay != 0 {
-        let stamp = counter
-            .scheduled
+        let stamp = scheduled
             .iter()
             .find(|stamp| stamp.key == step.digest && !stamp.is_expired(now))
             .ok_or(GuardError::Delay)?;
@@ -30,7 +41,8 @@ pub fn check_timing(config: &ConfigV1, counter: &CounterV1, step: &GuardStepV2, 
         }
     }
 
-    if let Some(stamp) = counter.cooldowns.iter().find(|stamp| stamp.key == key) {
+    let used = cooldowns.iter().take_while(|stamp| stamp.key != [0; 32]);
+    if let Some(stamp) = used.into_iter().find(|stamp| stamp.key == key) {
         if now.saturating_sub(stamp.at.get()) < u64::from(timing.cooldown.get()) {
             return Err(GuardError::Cooldown.into());
         }
@@ -39,73 +51,93 @@ pub fn check_timing(config: &ConfigV1, counter: &CounterV1, step: &GuardStepV2, 
     Ok(())
 }
 
-pub fn complete(counter: &mut CounterV1, step: &GuardStepV2, now: u64) -> Result<()> {
+/// Clears the step's schedule and stamps its cooldown. A stamp of an interface that the config no
+/// longer times is free for reuse.
+pub fn complete(
+    config: &GuardConfig<'_>,
+    cooldowns: &mut [StampV1],
+    scheduled: &mut [ScheduledV1],
+    step: &GuardStepV2,
+    now: u64,
+) -> Result<()> {
     let key = interface_key(&step.interface);
-    let Some(timing) = counter.config.timing(&key)? else { return Ok(()) };
+    let Some(timing) = config.timing(&key).map_err(config_error)? else { return Ok(()) };
     if timing.delay.get() != 0 {
-        let stamp = counter.scheduled.iter_mut().find(|stamp| stamp.key == step.digest).ok_or(GuardError::Delay)?;
-        *stamp = Scheduled::zeroed();
+        let stamp = scheduled.iter_mut().find(|stamp| stamp.key == step.digest).ok_or(GuardError::Delay)?;
+        *stamp = ScheduledV1::zeroed();
     }
 
     if timing.cooldown.get() != 0 {
-        let live = counter.cooldowns.iter().position(|stamp| stamp.key == key);
-        let free = || {
-            counter
-                .cooldowns
-                .iter()
-                .position(|stamp| counter.config.timing(&stamp.key).is_ok_and(|found| found.is_none()))
-        };
-        let index = live.or_else(free).ok_or(GuardError::Cooldown)?;
-        let stamp = counter.cooldowns.get_mut(index).ok_or(GuardError::Cooldown)?;
-        *stamp = Stamp { key, at: PodU64::new(now) };
+        let index = prefix_slot(
+            cooldowns,
+            |stamp| stamp.key == [0; 32],
+            |stamp| stamp.key == key,
+            |stamp| config.timing(&stamp.key).is_ok_and(|found| found.is_none()),
+        )
+        .ok_or(GuardError::Cooldown)?;
+        let stamp = cooldowns.get_mut(index).ok_or(GuardError::Cooldown)?;
+        *stamp = StampV1 { key, at: PodU64::new(now) };
     }
 
     Ok(())
 }
 
-pub fn charge(config: &ConfigV1, debts: &mut [Debt], losses: &Losses, now: u64) -> Result<()> {
+/// The slot of the entry that `matches`, else of a `stale` one, else the first free slot. Used
+/// slots form a prefix, so the scan stops at the first free one, and a new entry extends the prefix.
+fn prefix_slot<T>(
+    slots: &[T],
+    is_free: impl Fn(&T) -> bool,
+    matches: impl Fn(&T) -> bool,
+    stale: impl Fn(&T) -> bool,
+) -> Option<usize> {
+    let used = slots.iter().position(&is_free).unwrap_or(slots.len());
+    let prefix = slots.get(..used)?;
+
+    prefix.iter().position(matches).or_else(|| prefix.iter().position(stale)).or((used < slots.len()).then_some(used))
+}
+
+pub fn charge(config: &GuardConfig<'_>, debts: &mut [DebtV1], losses: &Losses, now: u64) -> Result<()> {
     for loss in losses.iter() {
         let spent = loss.amount()?;
         if spent == 0 {
             continue;
         }
 
-        let rule = config.mint_rule(&loss.mint)?.ok_or(GuardError::SpendLimit)?;
-        let debt = debt_slot(debts, config, loss.mint)?;
+        let rule = match config.cap(&loss.mint).map_err(config_error)? {
+            Cap::Unlimited => continue,
+            Cap::Nothing => return Err(GuardError::SpendLimit.into()),
+            Cap::Rule(rule) => rule,
+        };
+        let index = prefix_slot(
+            debts,
+            DebtV1::is_free,
+            |debt| debt.holds(&loss.mint),
+            |debt| config.listed(&debt.mint).is_ok_and(|found| found.is_none()),
+        )
+        .ok_or(GuardError::SpendLimit)?;
+        let debt = debts.get_mut(index).ok_or(GuardError::SpendLimit)?;
         let consumed = match debt.holds(&loss.mint) {
             true => remaining_debt_ceil(debt, rule, now)?,
             false => 0,
         };
         let next = consumed.checked_add(spent).ok_or(ProgramError::ArithmeticOverflow)?;
-        if next > rule.maximum(loss.before)? {
+        if next > rule.maximum(loss.before).map_err(config_error)? {
             return Err(GuardError::SpendLimit.into());
         }
 
-        *debt = Debt {
+        *debt = DebtV1 {
             mint: loss.mint,
             at: PodU64::new(now),
             amount: PodU64::new(u64::try_from(next).map_err(|_| ProgramError::ArithmeticOverflow)?),
             slot: Checked::new(DebtSlot::Held),
-            reserved: [0; 7],
+            reserved: Reserved::ZERO,
         };
     }
 
     Ok(())
 }
 
-fn debt_slot<'a>(debts: &'a mut [Debt], config: &ConfigV1, mint: SpecAddress) -> Result<&'a mut Debt> {
-    let live = debts.iter().position(|debt| debt.holds(&mint));
-    let free = || {
-        debts.iter().position(|debt| {
-            debt.slot.get() == Ok(DebtSlot::Free) || config.mint_rule(&debt.mint).is_ok_and(|found| found.is_none())
-        })
-    };
-    let index = live.or_else(free).ok_or(GuardError::SpendLimit)?;
-
-    debts.get_mut(index).ok_or(GuardError::SpendLimit.into())
-}
-
-fn remaining_debt_ceil(debt: &Debt, rule: &MintRule, now: u64) -> Result<u128> {
+fn remaining_debt_ceil(debt: &DebtV1, rule: &MintRuleV1, now: u64) -> Result<u128> {
     let window = u64::from(rule.window_seconds.get());
     let left = window.saturating_sub(now.saturating_sub(debt.at.get()));
     let weighted =
@@ -115,4 +147,20 @@ fn remaining_debt_ceil(debt: &Debt, rule: &MintRule, now: u64) -> Result<u128> {
         .checked_add(u128::from(window.saturating_sub(1)))
         .and_then(|value| value.checked_div(u128::from(window)))
         .ok_or(ProgramError::ArithmeticOverflow)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_slot_is_the_match_then_a_stale_slot_then_the_first_free_one() {
+        let slots = [1u8, 2, 3, 0, 0];
+        let slot = |key: u8, stale: u8| prefix_slot(&slots, |s| *s == 0, |s| *s == key, |s| *s == stale);
+
+        assert_eq!(slot(2, 9), Some(1));
+        assert_eq!(slot(7, 3), Some(2));
+        assert_eq!(slot(7, 9), Some(3));
+        assert_eq!(prefix_slot(&[1u8, 2], |s| *s == 0, |s| *s == 7, |_| false), None);
+    }
 }

@@ -36,6 +36,8 @@ const GUARD_ERRORS: [ErrorText; 19] = [
     text("ScheduleFull", "the guard holds no free schedule slot"),
     text("NotScheduled", "this action has no schedule"),
     text("BadHolding", "the guard cannot read a tracked account"),
+    text("ConfigChanged", "the guard config changed during the call"),
+    text("NoRule", "the guard config holds no rule for that token or action"),
 ];
 
 /// Anchor's first custom error code.
