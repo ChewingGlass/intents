@@ -106,13 +106,10 @@ interface SidebarProps {
   onDisconnect: () => void;
 }
 
-/// Below `xl` the page column is narrow beside the composer, so the sidebar starts as its rail.
-const startsCollapsed = () => !matchMedia("(min-width: 1280px)").matches;
-
 const sameRoute = (one: Route, other: Route) => hashOf(one) === hashOf(other);
 
 export function AppSidebar(props: SidebarProps) {
-  const [collapsed, setCollapsed] = useState(startsCollapsed);
+  const [collapsed, setCollapsed] = useState(false);
 
   return (
     <div className="sticky top-0 h-dvh shrink-0">

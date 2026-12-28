@@ -1,12 +1,15 @@
-// The frame of a connected wallet. A wide screen shows the sidebar, the page and the composer side
-// by side, and the page scrolls on its own. A narrow screen shows a top bar, the page, and a bar of
-// pages fixed to the bottom. The composer keeps one place in the tree at every width, so a change
-// of width keeps the command that it holds.
+// The frame of a connected wallet. A wide screen shows the sidebar, and beside it the composer
+// above the page. A narrow screen shows a top bar, the page, and a bar of pages fixed to the
+// bottom, and the composer opens as a sheet. The composer keeps one place in the tree at every
+// width, so a change of width keeps the command that it holds.
 
 import type { ReactNode } from "react";
 
-const PAGE_PADDING =
-  "flex min-w-0 flex-1 flex-col gap-xl pt-[calc(2*var(--padding-xs))] pb-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))] max-md:pt-xs max-md:ps-[max(16px,env(safe-area-inset-left,0px))] max-md:pe-[max(16px,env(safe-area-inset-right,0px))]";
+/// The side padding of the page, which the composer above the page shares.
+export const PAGE_SIDES =
+  "ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))] max-md:ps-[max(16px,env(safe-area-inset-left,0px))] max-md:pe-[max(16px,env(safe-area-inset-right,0px))]";
+
+const PAGE_PADDING = `flex min-w-0 flex-1 flex-col gap-xl pt-[calc(2*var(--padding-xs))] pb-(--layout-app-section-y) max-md:pt-xs ${PAGE_SIDES}`;
 
 export function AppFrame(props: {
   wide: boolean;
@@ -22,18 +25,16 @@ export function AppFrame(props: {
   const { wide, sheetOpen } = props;
 
   return (
-    <div
-      className={
-        wide ? "flex h-dvh overflow-hidden" : "flex min-h-dvh flex-col pb-(--layout-bottom-nav-h)"
-      }
-    >
+    <div className={wide ? "flex min-h-dvh" : "flex min-h-dvh flex-col pb-(--layout-bottom-nav-h)"}>
       <div inert={sheetOpen} className="contents">
         {props.navigation}
       </div>
-      <main inert={sheetOpen} className={`${PAGE_PADDING} ${wide ? "h-dvh overflow-y-auto" : ""}`}>
-        {props.children}
-      </main>
-      {props.composer}
+      <div className={wide ? "flex min-w-0 flex-1 flex-col" : "contents"}>
+        {props.composer}
+        <main inert={sheetOpen} className={PAGE_PADDING}>
+          {props.children}
+        </main>
+      </div>
       {!wide && (
         <div inert={sheetOpen} className="contents">
           {props.bottomNav}
