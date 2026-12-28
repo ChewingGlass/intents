@@ -1948,6 +1948,7 @@ Every change to a bunker is an intent that the owner signs and that the current 
 | `scope.create` | `solana.org/intents.scope.create` | The creator | Creates a shared scope with an authority, a lock and entries |
 | `scope.widen` | `solana.org/intents.scope.widen` | The authority | Adds entries |
 | `scope.narrow` | `solana.org/intents.scope.narrow` | The authority | Removes entries, or sets stricter limits on an entry |
+| `scope.story.*` | `solana.org/intents.scope.story.*` | The authority | Adds one entry that the implementation states, with up to three typed values: `allowPublisher`, `allowAction`, `allowProvider`, `sendToContacts` and `limitSend` |
 | `scope.setMaxMessageAge` | `solana.org/intents.scope.setMaxMessageAge` | The authority | The maximum message age |
 | `scope.addGuard` | `solana.org/intents.scope.addGuard` | The authority | Adds a guard |
 | `scope.removeGuard` | `solana.org/intents.scope.removeGuard` | The authority | Removes the guard of a program |
@@ -1958,6 +1959,10 @@ Every change to a bunker is an intent that the owner signs and that the current 
 | `scope.setMinimumVersionAge` | `solana.org/intents.scope.setMinimumVersionAge` | The authority | The minimum version age in seconds and the minimum builder age in slots (4.7.7) |
 | `scope.cancelChange` | `solana.org/intents.scope.cancelChange` | The authority | Clears the pending loosening or new authority |
 | `guard.schedule` | `solana.org/intents.guard.schedule` | System wallet | Starts the delay of an intent digest (4.7.5) |
+| `guard.limitOutflow`, `guard.removeOutflowLimit` | `solana.org/intents.guard.*` | The authority | Sets or removes the cap of one mint in the scope guard's config (4.7.5) |
+| `guard.blockUnlistedTokens`, `guard.allowUnlistedTokens` | `solana.org/intents.guard.*` | The authority | Sets what a mint without a cap may lose |
+| `guard.delayAction`, `guard.removeDelay` | `solana.org/intents.guard.*` | The authority | Sets or removes the delay and the cooldown of one interface |
+| `guard.register` | `solana.org/intents.guard.register` | Any payer | Creates the counter of a wallet under the scope's guard |
 | `vector.migrate` | `vector.account.migrate`, `vector.account.migrateOwn` | Vector account | A new key, scope, index or verifier. `migrateOwn` applies when `scope` is absent. |
 | `vector.close`, `vector.closeNonce` | `vector.account.close`, `vector.account.closeNonce` | Vector account | Closes the account or a nonce account |
 | `system.token.transfer` | `vector.account.withdraw` | Vector account | Moves SOL that the Vector program owns |
@@ -1966,6 +1971,15 @@ The scope intents call the registry's `build_admin_v1`. The builder accepts each
 part of an entry only in the one form that its value prints as, so the text shows the entry as the
 registry stores it. A change of one value prints the value that it changes. An `Own` wallet's system
 wallet is the authority of its scope, so the owner edits the scope with one text and no `Migrate`.
+
+**Story actions.** A `scope.story.*` implementation calls `AddScopeEntry` (`AdminChangeV1` tag 24).
+The implementation states the entry's text as a template with up to three blanks, and the intent
+fills each blank with a typed value: a word, an address, or an amount that the builder prints at
+the decimals of its mint. A word holds no space and no control character, so a value cannot add a
+limit that the template does not state. The builder then runs the same `ScopeUpdate::Widen` as
+`scope.widen`, so the lock, the loosening delay and the pending digest hold as for a widen. The text
+prints the stored entry. A story adds one entry, so a wider entry of the scope still permits more,
+and the message says so.
 
 **Key change.** The owner changes the key with `vector.migrate`. Its text names the new verifier, the
 32-byte key, the scope and the index. A full ML-DSA-44 key does not fit in a Vector `Migrate`
@@ -2026,7 +2040,7 @@ guard interface.
 | :-- | :-- |
 | Delay | An intent with a delay runs only after a `guard.schedule` intent names its digest and the delay has passed. The digest is the SHA-256 of the intent and the ids of its interface and implementation, so it runs only under those two documents. A digest expires after its validity window, at most 30 days. The digest of a step that reads an earlier output also covers the source step. The scope authority cancels one with `ScopeCan`. |
 | Cooldown | The shortest time between two runs of one interface |
-| Circuit breaker | The loss of each mint in a window that decays linearly, as an amount or basis points of the measured starting holdings. A mint without a cap permits zero loss. |
+| Circuit breaker | The loss of each mint in a window that decays linearly, as an amount or basis points of the measured starting holdings. The config's `unlisted` policy sets what a mint without a cap may lose. `Refuse` permits zero loss and needs a cap for SOL, which pays the fees. `Unlimited` permits any loss. |
 | Authority changes | An approved delegate counts as a loss of its allowance. An owner or close authority that moves away counts as a loss of the whole balance, and so does an `Assign` of the system wallet. |
 
 The limit is not a hard maximum for a window. The recorded loss decays linearly to zero over one window.
@@ -2045,11 +2059,38 @@ counted. The wallet warns when a guarded scope admits an intent that writes such
 an account. It reads the programs of each admitted implementation from its `invokesOnly` and its
 declared account kinds, and an implementation that states no `invokesOnly` counts as unguarded.
 
-The config is at `["guard", scope]`, and the counter at `["breaker", scope, account]`. Only the scope's
-authority changes the config, under the scope's lock. A sponsor creates the counter before a wallet
-uses the guard. The counter holds eight mint caps, eight interface timing records, eight scheduled
-digests and 64 holdings. The scope keeps out the Vector definitions unless its authority adds them,
-so a guarded wallet cannot migrate away from its guard.
+The config is at `["guard", scope]`, and the counter at `["breaker", scope, account]`. Both hold a
+spec document after an 8-byte Anchor header: `GuardConfigDoc` and `GuardCounterDoc`
+(`crates/core/spec/src/registry/guard`). The hooks read and write them in place, with no resize,
+allocation or table copy.
+
+| Account | Tables | Size |
+| :-- | :-- | :-- |
+| Config | Up to 32 mint caps and 32 interface timings, each sorted by key. A hook finds a rule by binary search. | 80 bytes and 48 for each cap and 40 for each timing |
+| Counter | 64 holdings, 32 debts, 32 cooldowns and 16 scheduled digests, at fixed capacity. The held debts and the used cooldowns fill a prefix, so a scan stops at the first free slot. | 10,134 bytes, inside the 10,240 bytes of one account creation |
+
+Only the scope's authority changes the config, under the scope's lock. `configure` writes a whole
+rule set. `set_mint_rule`, `remove_mint_rule`, `set_timing`, `remove_timing` and `set_unlisted` change
+one rule against the stored set, because 32 caps and 32 timings do not fit in one transaction. A
+timing names its interface by publisher, name and major version, and the guard hashes them to the
+key of the interface's scope rule. A frozen scope keeps its config. A `narrowOnly` scope, and an
+editable scope with a loosening delay whose guard names the config, only narrow it: no cap rises, no
+window shortens, no delay or cooldown shortens, and `unlisted` does not move to `Unlimited`. Under
+`Refuse`, a removed cap narrows, because the mint then loses nothing. Each write increments the
+config's generation. The before hook records it, and the after hook refuses the call when it
+changed.
+
+The `solana.org/guard.*` actions configure the guard from a signed text, one rule each:
+`limitOutflow`, `removeOutflowLimit`, `blockUnlistedTokens`, `allowUnlistedTokens`, `delayAction`,
+`removeDelay` and `register`. A bunker's vault is the authority of its own scope, so it configures
+its own guard. The first step creates the config with `unlisted` at `Unlimited`, so the first cap
+limits only its own mint. Anyone creates the counter with `guard.register`, and the config must exist
+first. The wallet adds the guard to the bunker's own scope only with the scope's own config and the
+vault's counter. It keeps a SOL cap of at least 0.01 SOL, and refuses a delay on `scope.removeGuard`
+or `guard.schedule`, because the guard checks the text that removes it.
+
+The scope keeps out the Vector definitions unless its authority adds them, so a guarded wallet
+cannot migrate away from its guard.
 
 | Open finding | Severity |
 | :-- | :-- |

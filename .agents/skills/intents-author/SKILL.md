@@ -114,6 +114,17 @@ to copy. A new builder:
 - Has LiteSVM tests in `tests/` against the mainnet program and accounts of one slot. Copy
   `ore-builder/fixtures/dump.mjs`, and pin each program file in `programs/tools/fixture-programs.json`.
 
+A scope or guard setting that a person states as a goal, such as "allow everything from a
+publisher" or "let at most 500 USDC leave each day", is a story action. Write it as one
+implementation of an existing primitive with typed inputs, not as a new program:
+
+- A scope entry: `build_admin_v1` with `AddScopeEntry`. State the entry as a template, and fill at
+  most three blanks with `Text`, `Address` or `Amount` values
+  (`definitions/solana.org/programs/registry/program.json`, `scope.story.*`).
+- A guard rule: a static recipe to the scope guard's single-rule instruction, such as
+  `set_mint_rule` (`definitions/solana.org/programs/scopeGuard/program.json`, `guard.*`).
+- The message says what a wider entry or the unlisted policy still permits.
+
 ## 5. Write the drafts
 
 - `definitions/<organization>/organization.json`, when the organization is new. It holds
