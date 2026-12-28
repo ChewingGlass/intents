@@ -99,7 +99,7 @@ const EDIT_ROWS: { [K in EditKind]: EditRow<K> } = {
     warning: (edit) =>
       edit.follows === null
         ? null
-        : "The bunker can then do only what the followed scope allows. It can stop following only if that scope allows solana.org/scope.follow.",
+        : "Your bunker can then do only what that list allows, withdrawals included. It can stop following only if that list allows it to (solana.org/scope.follow).",
     compose: lastOnly,
   },
   setLoosenDelay: {
@@ -160,8 +160,8 @@ const EDIT_ROWS: { [K in EditKind]: EditRow<K> } = {
     delayed: () => null,
     warning: (edit) =>
       edit.lock === "frozen"
-        ? "A frozen scope never changes again. Only control of it can still move to another address."
-        : "A lock only gets tighter. Nobody can make this scope editable again.",
+        ? "A frozen list never changes again. Only control of it can still move to another key."
+        : "A lock only gets tighter. Nobody can let this list allow more again.",
     compose: lastOnly,
   },
   setAuthority: {
@@ -170,7 +170,7 @@ const EDIT_ROWS: { [K in EditKind]: EditRow<K> } = {
     loosestLock: "frozen",
     delayed: (edit) => edit,
     warning: () =>
-      "The bunker cannot change this scope again. Only the address that you give it to can.",
+      "This bunker cannot change its list again. Only the key that you give control to can.",
     compose: lastOnly,
   },
 };

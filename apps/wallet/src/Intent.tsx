@@ -1,12 +1,11 @@
 import { rank } from "@intents/command";
-import type { CommandContext, Scope } from "@intents/command/context";
+import type { Scope } from "@intents/command/context";
 import { fitPlacement, fitsOf, routeBase } from "@intents/command/fill/fit";
 import { withCommand } from "@intents/command/history";
 import { type Action, actionsIn } from "@intents/command/model/actions";
 import { capitalized } from "@intents/command/model/inputs";
 import { NOTHING_OFFERED, type Offered } from "@intents/command/model/offered";
 import { commandAt, type Parsed, type Placement, parse } from "@intents/command/parse";
-import { hintAt } from "@intents/command/suggest";
 import { firstStep, type StepSplit } from "@intents/command/then";
 import { wordsOf } from "@intents/command/words";
 import {
@@ -39,7 +38,6 @@ import { loadHistory, saveHistory } from "@/devnet/kept-history";
 import { useHistory } from "@/devnet/queries";
 import { recentInterfaces } from "@/devnet/recent-interfaces";
 import { namedText } from "@/names";
-import { ACTION_SOURCES_HASH, sourcesOff } from "./action-sources";
 import { CommandLine } from "./CommandLine";
 import type { Landed, WalletState } from "./data";
 import { EarlierSteps } from "./EarlierSteps";
@@ -57,6 +55,7 @@ import { CommandPreview } from "./Preview";
 import { LABELS_ADD, PublicLabels } from "./PublicLabels";
 import type { PlacedRoute } from "./RouteList";
 import { NO_READINGS, type Readings, useFlowReadings } from "./readings";
+import { NotAllowedHint, PublisherTie } from "./ScopeHint";
 import { type ContextOf, useStepPlanner } from "./StepPlanner";
 import { XRay, type XRaySource } from "./XRay";
 
@@ -397,11 +396,13 @@ export function IntentPanel(props: Props) {
         )}
       </div>
 
+      {parsed.action !== null && <PublisherTie action={parsed.action} context={context} />}
+
       {parsed.action?.id === LABELS_ADD && props.onContactsPage !== true && <PublicLabels />}
 
       {source !== null && <XRay source={source} wallet={props.wallet} onClose={closeXRay} />}
 
-      {parsed.action === null && <NoActionMatch text={command.text} context={context} />}
+      {parsed.action === null && <NotAllowedHint text={command.text} context={context} />}
 
       {parsed.action === null && (
         <ActionChips
@@ -414,21 +415,6 @@ export function IntentPanel(props: Props) {
         />
       )}
     </section>
-  );
-}
-
-/// Tells a person whose command matches no action that a source that is off may publish it.
-export function NoActionMatch(props: { text: string; context: CommandContext }) {
-  const { text, context } = props;
-  const off = sourcesOff(context.offered);
-  if (text.trim() === "" || off.length === 0) return null;
-  if (hintAt(text, text.length, context).items.length > 0) return null;
-
-  return (
-    <p role="status" className="type-body-xs text-subtle">
-      No action matches this command. The actions of {off.join(", ")} are off.{" "}
-      <Link href={ACTION_SOURCES_HASH}>Turn them on in Action sources</Link>.
-    </p>
   );
 }
 
@@ -459,8 +445,6 @@ function ActionChips(props: {
     </Suggestion.Item>
   );
 
-  const off = sourcesOff(props.offered);
-
   return (
     <div className="flex flex-col gap-xs">
       <Suggestion.Root aria-label="Actions">
@@ -478,10 +462,10 @@ function ActionChips(props: {
           </Suggestion.Item>
         )}
       </Suggestion.Root>
-      {more && off.length > 0 && (
+      {more && (
         <p className="type-body-xs text-subtle">
-          The actions of {off.join(", ")} are off. Turn them on in{" "}
-          <Link href={ACTION_SOURCES_HASH}>Action sources</Link>.
+          Your bunker can take only the actions that it allows.{" "}
+          <Link href="#scope">Allow more on the Scope page</Link>.
         </p>
       )}
     </div>

@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+
+import type { CurrentScope } from "@/devnet/scope-edit";
+import { CATALOG, STAKE } from "@/test/catalog";
+import { allowOptions } from "./allow-search";
+import { changeTerms } from "./change-terms";
+import { publisherStatus, statusText } from "./publisher-status";
+import { restrictionsSummary } from "./restrictions-summary";
+
+const publisher = (name: string) => {
+  const found = CATALOG.publishers.find((one) => one.name === name);
+  if (found === undefined) throw new Error(`no publisher ${name}`);
+
+  return found;
+};
+
+const SCOPE: CurrentScope = {
+  lock: "editable",
+  maximumAge: 300,
+  loosenDelayHours: 0,
+  minimumVersionAgeSeconds: 0n,
+  minimumBuilderAgeSlots: 0n,
+  follows: null,
+  rules: [{ rule: "org:chewing.glass", limits: [] }],
+  guards: [],
+};
+
+describe("a publisher's status", () => {
+  it("is allowed in full, in part, after the wait, or not", () => {
+    const ore = publisher("ore.com");
+
+    expect(statusText(publisherStatus(ore, ["org:ore.com"], null))).toBe("Allowed");
+    expect(statusText(publisherStatus(ore, [`interface:${STAKE}@^1`], null))).toBe(
+      "1 action allowed"
+    );
+    expect(publisherStatus(ore, [], { kind: "widen", add: ["org:ore.com"] })).toEqual({
+      kind: "waiting",
+    });
+    expect(statusText(publisherStatus(ore, ["org:chewing.glass"], null))).toBe("Not allowed");
+  });
+
+  it("sums up only the restrictions that its providers state", () => {
+    expect(restrictionsSummary(publisher("ore.com").providers)).toBe(
+      "Some actions are not available in US. Some need an identity check."
+    );
+    expect(restrictionsSummary(publisher("chewing.glass").providers)).toBeNull();
+  });
+});
+
+describe("the search of Allow more", () => {
+  it("finds a publisher, an action and a provider by plain words, with the rule of each", () => {
+    expect(allowOptions(CATALOG, [], "ore").map((option) => option.rule)).toEqual([
+      "org:ore.com",
+      `interface:${STAKE}@^1`,
+      "impl:ore.com/stakeProgram.delegate@1.2.0",
+    ]);
+    expect(allowOptions(CATALOG, [], "orca").map((option) => [option.kind, option.title])).toEqual([
+      ["provider", "Swap … for …, with Orca whirlpools"],
+    ]);
+  });
+
+  it("marks what the scope allows already", () => {
+    const [swap] = allowOptions(CATALOG, ["org:chewing.glass"], "swap");
+
+    expect(swap).toMatchObject({ kind: "action", allowed: true });
+  });
+});
+
+describe("the terms of a change", () => {
+  it("says the rent, that it applies now, and that it can change later", () => {
+    const terms = changeTerms([{ kind: "widen", add: ["org:ore.com"] }], SCOPE, 3_000_000n);
+
+    expect(terms).toMatchObject({
+      delayed: null,
+      timing: "Applies as soon as you sign.",
+      undo: "You can change this later.",
+      cost: "Holds 0.003 SOL, which you get back when you remove it.",
+      problem: null,
+    });
+  });
+
+  it("says that a change waits, and that a lock cannot be undone", () => {
+    const delayed = { ...SCOPE, loosenDelayHours: 24 };
+
+    expect(changeTerms([{ kind: "widen", add: ["org:ore.com"] }], delayed, 1n).timing).toContain(
+      "It waits 24 hours"
+    );
+    expect(changeTerms([{ kind: "setLock", lock: "frozen" }], SCOPE, 1n).undo).toBe(
+      "This cannot be undone."
+    );
+    expect(
+      changeTerms([{ kind: "narrow", remove: ["org:chewing.glass"] }], SCOPE, 3_000_000n)
+    ).toMatchObject({
+      problem: expect.stringContaining("ever changing"),
+      cost: "You get back 0.003 SOL.",
+    });
+  });
+});

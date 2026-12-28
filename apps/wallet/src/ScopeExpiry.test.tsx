@@ -1,14 +1,11 @@
 // @vitest-environment jsdom
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DevnetError } from "@/devnet/errors";
 import type { Planned } from "@/devnet/intent";
-import type { ScopeView } from "@/devnet/scope";
-import { ScopePage } from "@/Scope";
-import { installDomStubs } from "@/test/dom";
+import { renderScopePage, reviewStory } from "@/test/scope-page";
 
 const NOW_MS = Date.parse("2026-12-15T10:00:00Z");
 const VALID_SECONDS = 300;
@@ -33,22 +30,22 @@ vi.mock("@/devnet/session-context", () => ({
     wallets: [],
   }),
 }));
-vi.mock("@/devnet/scope", async (original) => ({
-  ...(await original<typeof import("@/devnet/scope")>()),
-  useScope: (): ScopeView => ({
-    address: "Scope",
-    lock: "editable",
-    authority: "Vau1t11111111111111111111111111111111111111",
-    maximumAge: 300,
-    loosenDelayHours: 0,
-    minimumVersionAgeSeconds: 0n,
-    minimumBuilderAgeSlots: 0n,
-    follows: null,
-    guards: [],
-    rules: [{ rule: "org:solana.org", limits: [] }],
-  }),
+vi.mock("@/devnet/governing-scope", async () => {
+  const { OWN_SCOPE } = await import("@/test/scope-view");
+  return { useGoverningScope: () => ({ kind: "own", own: OWN_SCOPE }) };
+});
+vi.mock("@/devnet/catalog", async () => {
+  const { CATALOG } = await import("@/test/catalog");
+  return { useCatalog: () => ({ data: CATALOG }) };
+});
+vi.mock("@/devnet/queries", async (original) => ({
+  ...(await original<typeof import("@/devnet/queries")>()),
+  useRentExemption: () => ({ data: 3_000_000n }),
 }));
-vi.mock("@/devnet/scope-limits", () => ({ limitTexts: async () => [] }));
+vi.mock("@/devnet/scope-limits", () => ({
+  limitTexts: async () => [],
+  readEntryLimits: async () => [],
+}));
 vi.mock("@/devnet/scope-edit", async (original) => ({
   ...(await original<typeof import("@/devnet/scope-edit")>()),
   planScopeAction: (...input: unknown[]) => calls.plan(...input),
@@ -68,19 +65,10 @@ function plannedFor(seconds: number, line: string): Planned {
   } as unknown as Planned;
 }
 
-function openReview() {
-  installDomStubs();
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <ScopePage
-        sources={{ listed: [], enabled: [], onEnabled: () => undefined }}
-        onLanded={() => undefined}
-        onOpened={() => undefined}
-      />
-    </QueryClientProvider>
-  );
-  fireEvent.change(screen.getByLabelText("Add rules"), { target: { value: "org:ore.com" } });
-  fireEvent.click(screen.getByRole("button", { name: "Review the change" }));
+async function openReview() {
+  renderScopePage();
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+  reviewStory("allow everything from ore.com");
 }
 
 /// Lets the query client deliver its answers. Only `Date` and the intervals are faked, so its
@@ -108,7 +96,7 @@ describe("the scope review when the preview expires", () => {
     calls.plan.mockImplementation(async () =>
       plannedFor(VALID_SECONDS, lines[calls.plan.mock.calls.length - 1] ?? "")
     );
-    openReview();
+    await openReview();
     await settle();
 
     expect(screen.getByText("Valid for 5:00")).toBeTruthy();
@@ -138,7 +126,7 @@ describe("the scope review when the preview expires", () => {
   it("refuses a late signature, explains it, and offers the refresh", async () => {
     calls.plan.mockResolvedValue(plannedFor(VALID_SECONDS, "Add org:ore.com"));
     calls.land.mockRejectedValue(new DevnetError({ kind: "previewExpired", signed: true }));
-    openReview();
+    await openReview();
     await settle();
 
     fireEvent.click(screen.getByRole("button", { name: "Sign" }));

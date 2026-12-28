@@ -33,11 +33,16 @@ export const MULTISIGS_KEY = ["multisig"] as const;
 export const multisigKey = (address: string, vault: string) =>
   [...MULTISIGS_KEY, address, vault] as const;
 
-/// What the registry offers. A new approval shows within a minute.
-export function useOffered(organizations: readonly string[], vault: string) {
+export const OFFERED_KEY = ["offered"] as const;
+
+/// What the registry offers under the governing scope's `rules`, once they are read. A new approval
+/// shows within a minute. The ranking of publishers stays outside the query, so a pick does not read
+/// the registry again.
+export function useOffered(rules: readonly string[] | undefined, vault: string) {
   return useQuery({
-    queryKey: ["offered", vault, ...organizations],
-    queryFn: () => discover(organizations, vault),
+    queryKey: [...OFFERED_KEY, vault, rules],
+    queryFn: () => discover(rules ?? [], vault, []),
+    enabled: rules !== undefined,
     staleTime: 60_000,
   });
 }

@@ -27,7 +27,6 @@ import { createContext, type ReactNode, useContext, useState } from "react";
 import { REGISTRY_URL } from "@/devnet/config";
 import { followedRow } from "@/devnet/followed-multisigs";
 import { waitsOnVault } from "@/model/votes";
-import { ACTION_SOURCES_HASH } from "./action-sources";
 
 import type { MultisigAccount, WalletState } from "./data";
 import { RowActions, type RowCommands } from "./RowActions";
@@ -63,7 +62,7 @@ export function hashOf(route: Route): string {
 const BATCH_HASH = /^#ms-([^/]+)\/batch\/(\d+)$/;
 
 /// The page that the hash of a removed page or of a section opens.
-const SCOPE_HASHES = ["#organizations", ACTION_SOURCES_HASH];
+const SCOPE_HASHES = ["#organizations", "#action-sources"];
 
 export function routeOf(hash: string): Route | null {
   if (SCOPE_HASHES.includes(hash)) return { page: "scope" };

@@ -1,35 +1,25 @@
 // @vitest-environment jsdom
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { GoverningScope } from "@/devnet/governing-scope";
 import type { ScopeView } from "@/devnet/scope";
-import { ScopePage } from "@/Scope";
-import { installDomStubs } from "@/test/dom";
+import type { DelayedEdit, PendingChange } from "@/devnet/scope-change";
+import type { ReadLimit } from "@/devnet/scope-limits";
+import { STAKE, SWAP, TRANSFER } from "@/test/catalog";
+import { renderScopePage, reviewStory, STORY_BOX, tellStory } from "@/test/scope-page";
+import { OWN_SCOPE } from "@/test/scope-view";
 
-const VAULT = "Vau1t11111111111111111111111111111111111111";
 const OTHER = "0ther1111111111111111111111111111111111111";
 
-const FOLLOWED: ScopeView = {
-  address: "Followed",
-  lock: "editable",
-  authority: OTHER,
-  maximumAge: 300,
-  loosenDelayHours: 0,
-  minimumVersionAgeSeconds: 0n,
-  minimumBuilderAgeSlots: 0n,
-  follows: null,
-  guards: [{ program: "Guard", config: "Config" }],
-  rules: [{ rule: "org:followed.com", limits: [] }],
-};
-
 const state = vi.hoisted(() => ({
-  authority: "",
-  follows: null as string | null,
-  minimumSeconds: 0n,
-  minimumSlots: 0n,
-  delayHours: 0,
+  governing: { kind: "loading" } as unknown,
+  pending: null as unknown,
+  waiting: null as unknown,
+  limits: new Map<string, unknown[]>(),
+  plan: vi.fn(),
+  retry: vi.fn(),
 }));
 
 vi.mock("@/devnet/session-context", () => ({
@@ -37,164 +27,310 @@ vi.mock("@/devnet/session-context", () => ({
     owner: { address: "Owner" },
     wallet: {
       address: "Vector",
-      vault: "Vau1t11111111111111111111111111111111111111",
+      // biome-ignore lint/security/noSecrets: a public devnet address.
+      vault: "6cuXPRvrzWe27jcc8UJs48oHmvBMjRDYY3AZhucYxSHy",
       index: 0,
       scope: { kind: "own", address: "Scope" },
     },
     wallets: [],
   }),
 }));
-vi.mock("@/devnet/scope", async (original) => ({
-  ...(await original<typeof import("@/devnet/scope")>()),
-  useScope: (): ScopeView => ({
-    address: "Scope",
-    lock: "editable",
-    authority: state.authority,
-    maximumAge: 300,
-    loosenDelayHours: state.delayHours,
-    minimumVersionAgeSeconds: state.minimumSeconds,
-    minimumBuilderAgeSlots: state.minimumSlots,
-    follows: state.follows,
-    guards: [],
-    rules: [{ rule: "org:solana.org", limits: [] }],
-  }),
-  readScope: async () => FOLLOWED,
+vi.mock("@/devnet/governing-scope", () => ({ useGoverningScope: () => state.governing }));
+vi.mock("@/devnet/catalog", async () => {
+  const { CATALOG } = await import("@/test/catalog");
+  return { useCatalog: () => ({ data: CATALOG }) };
+});
+vi.mock("@/devnet/scope-limits", () => ({
+  readEntryLimits: async (rule: string) => state.limits.get(rule) ?? [],
+  limitTexts: async () => [],
+}));
+vi.mock("@/devnet/queries", async (original) => ({
+  ...(await original<typeof import("@/devnet/queries")>()),
+  useRentExemption: () => ({ data: 3_000_000n }),
+}));
+vi.mock("@/devnet/scope-change", async (original) => ({
+  ...(await original<typeof import("@/devnet/scope-change")>()),
+  usePendingChange: () => state.pending,
+  delayedEditOf: () => state.waiting,
 }));
 vi.mock("@/devnet/scope-guard", () => ({
   readGuardTexts: async () => ["At most 5 SOL leaves in 60 seconds."],
 }));
 vi.mock("@/devnet/guard-coverage", () => ({ unguardedIntentsOf: async () => [] }));
-vi.mock("@/devnet/scope-limits", () => ({ limitTexts: async () => [] }));
 vi.mock("@/devnet/version-age", async (original) => ({
   ...(await original<typeof import("@/devnet/version-age")>()),
   useSlotTime: () => ({ secondsPerSlot: 0.2 }),
+}));
+vi.mock("@/devnet/scope-edit", async (original) => ({
+  ...(await original<typeof import("@/devnet/scope-edit")>()),
+  planScopeAction: (...input: unknown[]) => state.plan(...input),
 }));
 vi.mock("@/Shell", () => ({
   Page: (props: { children: React.ReactNode }) => <div>{props.children}</div>,
 }));
 
-afterEach(() => {
-  cleanup();
-  state.follows = null;
-  state.minimumSeconds = 0n;
-  state.minimumSlots = 0n;
-  state.delayHours = 0;
+const own = (scope: Partial<ScopeView> = {}): GoverningScope => ({
+  kind: "own",
+  own: { ...OWN_SCOPE, ...scope },
 });
 
-/// One day, and one day at the 200 ms a slot that the test's cluster measured.
-const ONE_DAY = 86_400n;
-const ONE_DAY_OF_SLOTS = 432_000n;
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
 
-function waitOneDay() {
-  state.minimumSeconds = ONE_DAY;
-  state.minimumSlots = ONE_DAY_OF_SLOTS;
-}
+/// The edits of the text that the page asked the service to plan last.
+const plannedEdits = () => state.plan.mock.calls.at(-1)?.[1]?.edits;
 
-function renderPage() {
-  installDomStubs();
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <ScopePage
-        sources={{ listed: [], enabled: [], onEnabled: () => undefined }}
-        onLanded={() => undefined}
-        onOpened={() => undefined}
-      />
-    </QueryClientProvider>
-  );
-}
+const section = (name: string) => within(screen.getByRole("region", { name }));
 
-describe("the scope page", () => {
-  it("offers the edit of an own scope, which can follow a shared scope", () => {
-    state.authority = VAULT;
-    renderPage();
+beforeEach(() => {
+  state.governing = own();
+  state.pending = null;
+  state.waiting = null;
+  state.limits = new Map();
+  state.plan.mockReset();
+  state.plan.mockReturnValue(new Promise(() => undefined));
+});
 
-    fireEvent.change(screen.getByLabelText("Add rules"), { target: { value: "org:ore.com" } });
+afterEach(cleanup);
 
-    expect(
-      (screen.getByRole("button", { name: "Review the change" }) as HTMLButtonElement).disabled
-    ).toBe(false);
-    expect(screen.getByLabelText("Followed scope")).toBeTruthy();
+describe("the readable state of the scope page", () => {
+  it("reads a default scope as everything from its publisher", async () => {
+    renderScopePage();
+    await settle();
+
+    const allowed = section("What this bunker can do");
+    expect(allowed.getByText("Everything from chewing.glass")).toBeTruthy();
+    expect(allowed.getByText(/6 actions today/)).toBeTruthy();
+    expect(section("Who it can pay").getByText(/^Anyone, with/)).toBeTruthy();
+    expect(section("How much can leave").getByText("No limit on each send.")).toBeTruthy();
   });
 
-  it("names the authority of a scope that another account governs and disables the edit", () => {
-    state.authority = OTHER;
-    renderPage();
+  it("reads a custom scope with its limits in plain words", async () => {
+    const rule = `interface:${TRANSFER}@^1`;
+    state.governing = own({
+      rules: [
+        { rule, limits: [] },
+        { rule: `interface:${SWAP}@^1`, limits: [] },
+      ],
+    });
+    const limits: ReadLimit[] = [{ name: "to", operator: 5, value: null }];
+    state.limits = new Map([[rule, limits]]);
+    renderScopePage();
+    await settle();
 
-    expect(screen.getByText(/cannot edit the scope/)).toBeTruthy();
-    expect(screen.getByLabelText("Add rules").matches(":disabled")).toBe(true);
-    expect(
-      (screen.getByRole("button", { name: "Review the change" }) as HTMLButtonElement).disabled
-    ).toBe(true);
+    expect(screen.getByText("Send … to …, from any provider")).toBeTruthy();
+    expect(screen.getByText("Only to your contacts.")).toBeTruthy();
+    expect(section("Who it can pay").getByText(/^Only your contacts \(1\)/)).toBeTruthy();
   });
 
-  it("shows the rules and the cap of the followed scope", async () => {
-    state.authority = VAULT;
-    state.follows = "Followed";
-    renderPage();
+  it("says that the bunker can do nothing under an empty list", async () => {
+    state.governing = own({ rules: [] });
+    renderScopePage();
+    await settle();
 
-    expect(await screen.findByText("org:followed.com")).toBeTruthy();
+    expect(screen.getByText(/This bunker can do nothing/)).toBeTruthy();
+  });
+
+  it("shows a followed list read only, with who can change it", async () => {
+    const followed: ScopeView = {
+      ...OWN_SCOPE,
+      address: "Followed",
+      authority: OTHER,
+      rules: [{ rule: `interface:${STAKE}@^1`, limits: [] }],
+    };
+    state.governing = {
+      kind: "followed",
+      own: { ...OWN_SCOPE, follows: "Followed" },
+      followed,
+    } satisfies GoverningScope;
+    renderScopePage();
+    await settle();
+
+    expect(screen.getByText("Stake … SOL with …, from any provider")).toBeTruthy();
+    expect(screen.getByText(/follows the list at/)).toBeTruthy();
+    expect(screen.getByText(/can change that list/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Remove / })).toBeNull();
+  });
+
+  it("names the key that controls the list and disables every change", async () => {
+    state.governing = own({ authority: OTHER });
+    renderScopePage();
+    await settle();
+
+    expect(screen.getAllByText(/Set by/).length).toBeGreaterThan(0);
+    expect((screen.getByLabelText(STORY_BOX) as HTMLInputElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /^Remove / })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Allow…" })).toBeNull();
+  });
+
+  it("shows the caps of a guarded list", async () => {
+    state.governing = own({ guards: [{ program: "Guard", config: "Config" }] });
+    renderScopePage();
+    await settle();
+
     expect(await screen.findByText("At most 5 SOL leaves in 60 seconds.")).toBeTruthy();
   });
 
-  it("warns that the authority of a followed scope can change it", async () => {
-    state.authority = VAULT;
-    state.follows = "Followed";
-    renderPage();
+  it("offers a retry when the list does not load", () => {
+    state.governing = { kind: "failed", error: new Error("devnet is down"), retry: state.retry };
+    renderScopePage();
 
-    expect(await screen.findByText(/can change the followed scope/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(screen.getByText(/devnet is down/)).toBeTruthy();
+    expect(state.retry).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the stories of the scope page", () => {
+  it("suggests the publishers for a blank and plans the widen of the one picked", async () => {
+    renderScopePage();
+    await settle();
+    tellStory("allow everything from ");
+
+    fireEvent.click(screen.getByRole("option", { name: /ore\.com/ }));
+    expect((screen.getByLabelText(STORY_BOX) as HTMLInputElement).value).toBe(
+      "allow everything from ore.com "
+    );
+    expect(screen.getByText(/any action that ore.com publishes/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Review this change" }));
+    expect(screen.getByText(/Holds 0.003 SOL, which you get back when you remove it/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Review and sign" }));
+
+    expect(plannedEdits()).toEqual([{ kind: "widen", add: ["org:ore.com"] }]);
   });
 
-  it("shows the wait of a version exactly and the wait of a builder update as an estimate", () => {
-    state.authority = VAULT;
-    waitOneDay();
-    renderPage();
+  it("limits sends to the contacts from the pay section, and says what it stops", async () => {
+    renderScopePage();
+    await settle();
 
-    expect(screen.getByText(/A new version waits 1 day before the bunker uses it/)).toBeTruthy();
-    expect(screen.getByText(/A builder update waits 432000 slots, about 1 day/)).toBeTruthy();
-    expect(screen.getByText(/Leave empty to keep 1 day/)).toBeTruthy();
+    fireEvent.click(
+      section("Who it can pay").getByRole("button", { name: "Only send to my contacts" })
+    );
+
+    expect(screen.getByText(/send only to your 1 contact/)).toBeTruthy();
+    expect(screen.getByText(/It stops everything from chewing.glass/)).toBeTruthy();
   });
 
-  it("sets a longer minimum at once, and holds a shorter one for the delay", () => {
-    state.authority = VAULT;
-    waitOneDay();
-    state.delayHours = 24;
-    renderPage();
-    const review = () =>
-      screen.getByRole("button", { name: "Review the change" }) as HTMLButtonElement;
+  it("warns that a bunker without contacts cannot send", async () => {
+    renderScopePage({ book: [] });
+    await settle();
+    tellStory("only send to my contacts");
 
-    fireEvent.change(screen.getByLabelText("Minimum version age, days"), {
-      target: { value: "2" },
-    });
-    expect(review().disabled).toBe(false);
-    expect(screen.queryByText(/only starts this change/)).toBeNull();
+    expect(screen.getByText(/no contacts yet/)).toBeTruthy();
+  });
 
-    fireEvent.change(screen.getByLabelText("Minimum version age, days"), {
-      target: { value: "0" },
-    });
-    fireEvent.change(screen.getByLabelText("Minimum version age, hours"), {
-      target: { value: "6" },
-    });
+  it("explains a goal that is not possible yet", async () => {
+    renderScopePage();
+    await settle();
+    tellStory("timelock my sends");
+
+    expect(screen.getByText(/Not possible yet: delay one action/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Review this change" })).toBeNull();
+  });
+});
+
+describe("the safety settings", () => {
+  it("shows each value, and sets a wait that applies now and can change later", async () => {
+    renderScopePage();
+    await settle();
+    const timing = section("When changes take effect");
+
+    expect(timing.getByText("For at most 5 minutes")).toBeTruthy();
+    fireEvent.click(timing.getByRole("button", { name: "Change wait before allowing more" }));
+    fireEvent.change(timing.getByLabelText("Hours"), { target: { value: "24" } });
+    fireEvent.click(timing.getByRole("button", { name: "Wait 24 hours before allowing more" }));
+
+    expect(screen.getByText(/two signatures, 24 hours apart/)).toBeTruthy();
     expect(
-      screen.getByText(
-        /only starts this change: Wait 6 hours \(108000 slots for a builder update\)/
-      )
+      screen.getByText(/Applies as soon as you sign. You can change this later./)
     ).toBeTruthy();
   });
 
-  it("limits the added rules to known recipients", () => {
-    state.authority = VAULT;
-    renderPage();
+  it("holds a shorter wait for new versions for the delay", async () => {
+    state.governing = own({ loosenDelayHours: 24, minimumVersionAgeSeconds: 259_200n });
+    renderScopePage();
+    await settle();
+    const timing = section("When changes take effect");
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "Known recipients only" }));
-    fireEvent.change(screen.getByLabelText("Add rules"), {
-      target: { value: "interface:solana.org/token.transfer@^1" },
-    });
-    expect(screen.getByText(/allows only your contacts as to/)).toBeTruthy();
+    fireEvent.click(timing.getByRole("button", { name: "Change wait for new versions" }));
+    fireEvent.change(timing.getByLabelText("Days"), { target: { value: "1" } });
+    fireEvent.click(timing.getByRole("button", { name: "Wait 1 days before using new versions" }));
+
+    expect(screen.getByText(/Signing starts this change. It waits 24 hours/)).toBeTruthy();
+  });
+
+  it("says that a freeze cannot be undone", async () => {
+    renderScopePage();
+    await settle();
+    const control = section("Who controls this");
+
+    fireEvent.click(control.getByText("Control, following and the lock"));
+    fireEvent.click(control.getByRole("button", { name: "Change lock" }));
+    fireEvent.click(control.getByRole("button", { name: "Freeze this bunker" }));
+
+    expect(screen.getByText(/This cannot be undone/)).toBeTruthy();
+    expect(screen.getByText(/A frozen list never changes again/)).toBeTruthy();
+  });
+
+  it("refuses a removal that would lock the bunker out", async () => {
+    renderScopePage();
+    await settle();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Everything from chewing.glass" }));
+
+    expect(screen.getByText(/ever changing what it allows/)).toBeTruthy();
     expect(
-      (screen.getByRole("button", { name: "Review the change" }) as HTMLButtonElement).disabled
-    ).toBe(false);
+      (screen.getByRole("button", { name: "Review and sign" }) as HTMLButtonElement).disabled
+    ).toBe(true);
+  });
 
-    fireEvent.change(screen.getByLabelText("Add rules"), { target: { value: "org:ore.com" } });
-    expect(screen.getByText(/an org: rule has no input/)).toBeTruthy();
+  it("shows a waiting change at the top and cancels it", async () => {
+    state.governing = own({ loosenDelayHours: 24 });
+    state.pending = { digest: "d", recordedAt: Date.now() / 1000 } satisfies PendingChange;
+    state.waiting = { kind: "widen", add: ["org:ore.com"] } satisfies DelayedEdit;
+    renderScopePage();
+    await settle();
+
+    expect(screen.getByText("A change is waiting")).toBeTruthy();
+    expect(section("Publishers").getByText(/Allowed after/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel the change" }));
+
+    expect(plannedEdits()).toEqual([{ kind: "cancelChange" }]);
+  });
+});
+
+describe("the publishers", () => {
+  it("lists a publisher that the scope lacks and allows it with one signed change", async () => {
+    renderScopePage();
+    await settle();
+    const publishers = section("Publishers");
+
+    expect(publishers.getByText("Not allowed")).toBeTruthy();
+    expect(publishers.getByText(/not available in US/)).toBeTruthy();
+    fireEvent.click(publishers.getByRole("button", { name: "Allow…" }));
+    expect(screen.getByText(/any action that ore.com publishes, now or later/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Review and sign" }));
+
+    expect(plannedEdits()).toEqual([{ kind: "widen", add: ["org:ore.com"] }]);
+  });
+
+  it("finds an action by its plain words in the search", async () => {
+    renderScopePage();
+    await settle();
+
+    fireEvent.change(screen.getByLabelText("Allow more"), { target: { value: "stake" } });
+
+    expect(screen.getByRole("button", { name: "Allow Stake … SOL with …" })).toBeTruthy();
+  });
+
+  it("allows one provider's action from the story box", async () => {
+    renderScopePage();
+    await settle();
+    reviewStory("allow just stakeProgram.delegate");
+
+    expect(plannedEdits()).toEqual([
+      { kind: "widen", add: ["impl:ore.com/stakeProgram.delegate@1.2.0"] },
+    ]);
   });
 });

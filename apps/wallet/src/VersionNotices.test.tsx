@@ -1,14 +1,11 @@
 // @vitest-environment jsdom
 
 import type { HeldBackVersion } from "@intents/client/service-types";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Planned } from "@/devnet/intent";
-import type { ScopeView } from "@/devnet/scope";
-import { ScopePage } from "@/Scope";
-import { installDomStubs } from "@/test/dom";
+import { renderScopePage, reviewStory } from "@/test/scope-page";
 
 const calls = vi.hoisted(() => ({ plan: vi.fn(), land: vi.fn() }));
 
@@ -28,22 +25,22 @@ vi.mock("@/devnet/session-context", () => ({
     wallets: [],
   }),
 }));
-vi.mock("@/devnet/scope", async (original) => ({
-  ...(await original<typeof import("@/devnet/scope")>()),
-  useScope: (): ScopeView => ({
-    address: "Scope",
-    lock: "editable",
-    authority: "Vau1t11111111111111111111111111111111111111",
-    maximumAge: 300,
-    loosenDelayHours: 0,
-    minimumVersionAgeSeconds: 0n,
-    minimumBuilderAgeSlots: 0n,
-    follows: null,
-    guards: [],
-    rules: [{ rule: "org:solana.org", limits: [] }],
-  }),
+vi.mock("@/devnet/governing-scope", async () => {
+  const { OWN_SCOPE } = await import("@/test/scope-view");
+  return { useGoverningScope: () => ({ kind: "own", own: OWN_SCOPE }) };
+});
+vi.mock("@/devnet/catalog", async () => {
+  const { CATALOG } = await import("@/test/catalog");
+  return { useCatalog: () => ({ data: CATALOG }) };
+});
+vi.mock("@/devnet/queries", async (original) => ({
+  ...(await original<typeof import("@/devnet/queries")>()),
+  useRentExemption: () => ({ data: 3_000_000n }),
 }));
-vi.mock("@/devnet/scope-limits", () => ({ limitTexts: async () => [] }));
+vi.mock("@/devnet/scope-limits", () => ({
+  limitTexts: async () => [],
+  readEntryLimits: async () => [],
+}));
 vi.mock("@/devnet/version-age", async (original) => ({
   ...(await original<typeof import("@/devnet/version-age")>()),
   useSlotTime: () => ({ secondsPerSlot: 0.2 }),
@@ -87,19 +84,10 @@ function planned(heldBack: HeldBackVersion[], version: string): Planned {
   } as unknown as Planned;
 }
 
-function openReview() {
-  installDomStubs();
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <ScopePage
-        sources={{ listed: [], enabled: [], onEnabled: () => undefined }}
-        onLanded={() => undefined}
-        onOpened={() => undefined}
-      />
-    </QueryClientProvider>
-  );
-  fireEvent.change(screen.getByLabelText("Add rules"), { target: { value: "org:ore.com" } });
-  fireEvent.click(screen.getByRole("button", { name: "Review the change" }));
+async function openReview() {
+  renderScopePage();
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+  reviewStory("allow everything from ore.com");
 }
 
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
@@ -118,7 +106,7 @@ describe("the version notices of a review", () => {
   it("say that a newer version is held back, and say it again when the transaction fails", async () => {
     calls.plan.mockResolvedValue(planned([HELD_BACK], "1.0.0"));
     calls.land.mockRejectedValue(new Error("devnet refused it"));
-    openReview();
+    await openReview();
     await settle();
 
     expect(screen.getByText(HELD_BACK_TEXT)).toBeTruthy();
@@ -126,14 +114,14 @@ describe("the version notices of a review", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign" }));
     await settle();
 
-    expect(screen.getByText(/The scope change failed/)).toBeTruthy();
+    expect(screen.getByText(/The change failed/)).toBeTruthy();
     expect(screen.getByText(HELD_BACK_TEXT)).toBeTruthy();
   });
 
   it("say nothing of a version the first time, and name the change after a signature", async () => {
     calls.plan.mockResolvedValue(planned([], "1.0.0"));
     calls.land.mockResolvedValue("Signature");
-    openReview();
+    await openReview();
     await settle();
 
     expect(screen.queryByText(/since you last signed it/)).toBeNull();
@@ -142,7 +130,7 @@ describe("the version notices of a review", () => {
     await settle();
     cleanup();
     calls.plan.mockResolvedValue(planned([], "1.1.0"));
-    openReview();
+    await openReview();
     await settle();
 
     expect(

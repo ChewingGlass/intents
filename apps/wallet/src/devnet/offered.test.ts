@@ -1,0 +1,54 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { LISTING, STAKE, SWAP, TRANSFER } from "@/test/catalog";
+import { blockedOffer, discover } from "./offered";
+
+vi.mock("@/devnet/documents", async () => {
+  const { LISTING } = await import("@/test/catalog");
+  const shownOf = new Map(LISTING.interfaces.map((one) => [one.id, one.shown]));
+  const interfaceOf = new Map(LISTING.implementations.map((one) => [one.id, one.interface]));
+
+  return {
+    registryListing: async () => LISTING,
+    implementationDocument: async (id: string) => ({
+      implements: `${interfaceOf.get(id)}@^${(shownOf.get(interfaceOf.get(id) ?? "") ?? "1").split(".")[0]}`,
+    }),
+    interfaceDocuments: async (references: string[]) =>
+      references.map((reference) => ({
+        id: reference.split("@")[0],
+        version: "1.0.0",
+        inputs: [],
+        outputs: [],
+        display: "Do it",
+        postConditions: [],
+      })),
+  };
+});
+vi.mock("@/devnet/registry-labels", () => ({ readLabelList: async () => [] }));
+
+const VAULT = "Vau1t11111111111111111111111111111111111111";
+
+describe("what the command bar offers", () => {
+  it("offers exactly what the governing scope permits", async () => {
+    const offered = await discover([`interface:${SWAP}@^1`, "org:ore.com"], VAULT, []);
+
+    expect([...offered.implementations.keys()].sort()).toEqual([SWAP, STAKE]);
+  });
+
+  it("offers a publisher's actions only once the scope allows it", async () => {
+    const before = await discover(["org:chewing.glass"], VAULT, []);
+    const after = await discover(["org:chewing.glass", "org:ore.com"], VAULT, []);
+
+    expect(before.implementations.has(STAKE)).toBe(false);
+    expect(after.implementations.has(STAKE)).toBe(true);
+    expect(after.implementations.has(TRANSFER)).toBe(true);
+  });
+
+  it("names the publisher of each action that the scope lacks", async () => {
+    const blocked = await blockedOffer(new Set([TRANSFER]), VAULT);
+
+    expect(blocked.publishers.get(STAKE)).toEqual(["ore.com"]);
+    expect(blocked.publishers.has(TRANSFER)).toBe(false);
+    expect(LISTING.organizations.length).toBe(2);
+  });
+});

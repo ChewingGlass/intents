@@ -37,9 +37,7 @@ describe("a narrowing", () => {
   it("does not count an added rule that a delay holds back", () => {
     const delayed = { ...scope, loosenDelayHours: 24 };
 
-    expect(narrowProblem(delayed, [WIDEN], removing("org:solana.org"))).toContain(
-      "ever changing"
-    );
+    expect(narrowProblem(delayed, [WIDEN], removing("org:solana.org"))).toContain("ever changing");
   });
 
   it("is refused when a replacement limits the last rule that permits a widening", () => {

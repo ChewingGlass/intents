@@ -1,7 +1,7 @@
 import { NO_LOOKUPS } from "@intents/command/lookups";
 import type { Holding } from "@intents/command/model/holdings";
 import { SCOPE_LABEL_KIND } from "@intents/command/model/live";
-import { NOTHING_OFFERED } from "@intents/command/model/offered";
+import { NOTHING_OFFERED, type Offered } from "@intents/command/model/offered";
 import { placeName } from "@intents/command/model/wallet";
 import type { Placement } from "@intents/command/parse";
 import { NO_PROBES } from "@intents/command/probes";
@@ -13,12 +13,13 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { cancelUnsentTexts } from "@/devnet/cancel";
 import { describeUnknown } from "@/devnet/errors";
 import { useFollowedMultisigs } from "@/devnet/followed-multisigs";
+import { type GoverningScope, governingView, useGoverningScope } from "@/devnet/governing-scope";
 import type { MultisigReading } from "@/devnet/multisig-reading";
-import { savedOrganizations, saveOrganizations } from "@/devnet/organizations";
+import { rankedPublishers, usePicks } from "@/devnet/publisher-picks";
 import {
   bookKey,
   HISTORIES_KEY,
@@ -33,13 +34,13 @@ import {
   vaultKey,
 } from "@/devnet/queries";
 import { recentInterfaces } from "@/devnet/recent-interfaces";
-import { useScope } from "@/devnet/scope";
 import type { Session } from "@/devnet/session";
 import { actingAs } from "@/devnet/session";
 import { SessionContext } from "@/devnet/session-context";
 import { isTemporaryTestKeyWallet } from "@/devnet/test-key";
 import type { VectorWallet } from "@/devnet/vector";
 import { walletClient } from "@/devnet/wallets";
+import { organizationOf } from "@/model/scope-rule";
 import { ActivityList } from "./Activity";
 import { BatchPage } from "./Batch";
 import { BunkerSwitcher } from "./BunkerSwitcher";
@@ -133,20 +134,21 @@ interface SessionWallet {
 
 /// The wallet as the pages show it: the vault and its multisigs read from devnet, and the activity
 /// that the page keeps.
-function useSessionWallet(
-  session: Session,
-  organizations: readonly string[],
-  onCreated: (multisig: string) => void
-): SessionWallet {
+function useSessionWallet(session: Session, onCreated: (multisig: string) => void): SessionWallet {
   const queryClient = useQueryClient();
   const [activity, setActivity] = useState<Activity[]>([]);
   const [before, setBefore] = useState<Holding[] | null>(null);
-  const offered = useOffered(organizations, session.wallet.vault);
-  const vault = useVault(session.wallet.vault, offered.data);
+  const governing = useGoverningScope(session);
+  const offered = useOfferedUnder(governing, session.wallet.vault);
+  const vault = useVault(session.wallet.vault, offered ?? undefined);
   const book = useBook(session.wallet.vault);
   const books = useBooks(session.wallets.map((account) => account.vault));
   const validators = useValidators();
-  const followed = useFollowedMultisigs(book.data ?? [], session.wallet.vault, offered.data);
+  const followed = useFollowedMultisigs(
+    book.data ?? [],
+    session.wallet.vault,
+    offered ?? undefined
+  );
   const reading = vault.data;
 
   const read: WalletState = {
@@ -160,14 +162,14 @@ function useSessionWallet(
     validators: validators.data ?? [],
     collectibles: reading?.collectibles ?? [],
     book: book.data ?? [],
-    offered: offered.data ?? null,
+    offered,
     vault: session.wallet.vault,
     vectorAccount: session.wallet.address,
     owner: session.owner.address,
     ownerKind: session.owner.kind,
     ownerWallet: session.owner.wallet.name,
     ownScope: session.wallet.scope.address,
-    ownScopeRules: useScope(session)?.rules.map(({ rule }) => rule),
+    ownScopeRules: ownRules(governing),
     siblings: siblingsOf(session.wallets, books, session.wallet.vault),
     self: { name: walletLabel(session.wallet, book.data).name, address: session.wallet.vault },
   };
@@ -205,23 +207,29 @@ function useSessionWallet(
   };
 }
 
-/// The organizations whose definitions the owner chose to see, kept for each owner.
-interface ChosenOrganizations {
-  organizations: readonly string[];
-  choose: (chosen: readonly string[]) => void;
+/// What the governing scope lets the vault run, ranked by the publishers that the person picked
+/// when two of them offered the same words. A scope that fails to read offers nothing.
+function useOfferedUnder(governing: GoverningScope, vault: string): Offered | null {
+  const view = governingView(governing);
+  const rules = governing.kind === "failed" ? [] : view?.rules.map(({ rule }) => rule);
+  const offered = useOffered(rules, vault).data;
+  const picks = usePicks(vault);
+
+  return useMemo(() => {
+    if (offered === undefined) return null;
+
+    const publishers = [...offered.implementations.values()]
+      .flat()
+      .map((implementation) => organizationOf(implementation.id));
+
+    return { ...offered, chosen: rankedPublishers(picks, [...new Set(publishers)]) };
+  }, [offered, picks]);
 }
 
-function useOrganizations(owner: string): ChosenOrganizations {
-  const [organizations, setOrganizations] = useState(() => savedOrganizations(owner));
-
-  return {
-    organizations,
-    choose: (chosen) => {
-      saveOrganizations(owner, chosen);
-      setOrganizations(chosen);
-    },
-  };
-}
+const ownRules = (governing: GoverningScope): readonly string[] | undefined =>
+  governing.kind === "own" || governing.kind === "followed"
+    ? governing.own.rules.map(({ rule }) => rule)
+    : undefined;
 
 function ConnectedApp(props: {
   session: Session;
@@ -231,9 +239,8 @@ function ConnectedApp(props: {
   onDisconnect: () => void;
 }) {
   const { session, route } = props;
-  const chosen = useOrganizations(session.owner.address);
   /// A multisig that the vault creates opens its page, which asks for the label that follows it.
-  const state = useSessionWallet(session, chosen.organizations, (address) =>
+  const state = useSessionWallet(session, (address) =>
     props.onRoute({ page: "multisig", address })
   );
   const walletCommands = useWalletCommands(state.wallet, route, props.onRoute);
@@ -264,7 +271,6 @@ function ConnectedApp(props: {
             route={route}
             state={state}
             walletCommands={walletCommands}
-            chosen={chosen}
             onRoute={props.onRoute}
             onSession={props.onSession}
             bunkerName={label.name}
@@ -281,14 +287,12 @@ function RoutePage(props: {
   route: Route;
   state: SessionWallet;
   walletCommands: WalletCommands;
-  chosen: ChosenOrganizations;
   onRoute: (route: Route) => void;
   onSession: (session: Session) => void;
   bunkerName: string;
 }) {
-  const { route, state, walletCommands, chosen } = props;
+  const { route, state, walletCommands } = props;
   const shared = { wallet: state.wallet, onLanded: state.onLanded };
-  const listed = [...(state.wallet.offered?.organizations ?? []), ...chosen.organizations];
 
   switch (route.page) {
     case "wallet":
@@ -307,15 +311,7 @@ function RoutePage(props: {
       return <ContactsPage {...shared} commands={walletCommands.commands} />;
     case "scope":
       return (
-        <ScopePage
-          sources={{
-            listed: [...new Set(listed)],
-            enabled: chosen.organizations,
-            onEnabled: chosen.choose,
-          }}
-          onLanded={state.onLanded}
-          onOpened={props.onSession}
-        />
+        <ScopePage wallet={state.wallet} onLanded={state.onLanded} onOpened={props.onSession} />
       );
     case "wallets":
       return (

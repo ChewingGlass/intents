@@ -35,6 +35,8 @@ const listedImplementation = (id: string, implementsId: string): ListedImplement
   ...index(id, "1.2.0"),
   interface: implementsId,
   approved: true,
+  programName: (id.split("/")[1] ?? "").split(".")[0] ?? "",
+  restrictions: null,
 });
 
 const address = (name: string) => ({ name, type: "address" });
@@ -81,6 +83,7 @@ const DEFINITIONS: InterfaceDefinition[] = [
 
 export const LISTING: Registry = {
   config: null,
+  scopeDefaults: null,
   organizations: [
     {
       name: "chewing.glass",

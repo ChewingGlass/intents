@@ -1,13 +1,15 @@
-// Reads what the registry offers this vault (`Offered`). Only the documents of the chosen
-// organizations count, so two publishers of one verb never mix.
+// Reads what the registry offers this vault (`Offered`): the approved implementations that the
+// governing scope permits, as the registry checks them (`model/scope-rule.ts`), with their
+// interfaces. `blockedOffer` reads the others, so the command bar can say which publisher an
+// action that the scope lacks comes from.
 
-import type { InterfaceDefinition } from "@intents/client/service";
+import type { InterfaceDefinition, Registry } from "@intents/client/service";
 import type { Offered, OfferedImplementation } from "@intents/command/model/offered";
 
 import { implementationDocument, interfaceDocuments, registryListing } from "@/devnet/documents";
-import { organizationOf } from "@/devnet/organizations";
 import { readLabelList } from "@/devnet/registry-labels";
 import { signableOffer } from "@/devnet/registry-roles";
+import { majorOf, rulesPermit, type ScopeCandidate } from "@/model/scope-rule";
 
 function grouped(entries: { interface: string; implementation: OfferedImplementation }[]) {
   const groups = new Map<string, OfferedImplementation[]>();
@@ -27,38 +29,55 @@ async function listsOf(definitions: InterfaceDefinition[]) {
   return new Map(read);
 }
 
-/// The implementation with its own inputs, which the command offers as options. A
-/// document that does not load leaves the implementation without them.
-async function withInputs(implementation: OfferedImplementation): Promise<OfferedImplementation> {
-  const document = await implementationDocument(implementation.id, implementation.version).catch(
-    () => null
-  );
-  const inputs = document?.inputs ?? [];
-  return inputs.length === 0 ? implementation : { ...implementation, inputs };
+/// An approved implementation with the major version that it implements and its own inputs, which
+/// the command offers as options. A document that does not load leaves the implementation without
+/// inputs, and takes the interface's shown major.
+interface Approved {
+  candidate: ScopeCandidate;
+  implementation: OfferedImplementation;
 }
 
-/// `vault` acts, so a registry admin action that it holds no authority for is left out.
-export async function discover(organizations: readonly string[], vault: string): Promise<Offered> {
-  const registry = await registryListing();
-  const chosen = (id: string) => organizations.includes(organizationOf(id));
-  const approved = registry.implementations.flatMap((listed) =>
-    listed.approved &&
-    listed.deprecation === null &&
-    !listed.paused &&
-    listed.interface !== null &&
-    listed.shown !== null &&
-    chosen(listed.id) &&
-    chosen(listed.interface)
-      ? [{ interface: listed.interface, implementation: { id: listed.id, version: listed.shown } }]
+async function approvedOf(registry: Registry): Promise<Approved[]> {
+  const shownOf = new Map(registry.interfaces.map((listed) => [listed.id, listed.shown]));
+  const listed = registry.implementations.flatMap((one) =>
+    one.approved &&
+    one.deprecation === null &&
+    !one.paused &&
+    one.interface !== null &&
+    one.shown !== null
+      ? [{ id: one.id, version: one.shown, interfaceId: one.interface }]
       : []
   );
+
+  return Promise.all(
+    listed.map(async ({ id, version, interfaceId }) => {
+      const document = await implementationDocument(id, version).catch(() => null);
+      const range = document?.implements.split("@")[1]?.replace("^", "");
+      const inputs = document?.inputs ?? [];
+
+      return {
+        candidate: {
+          id,
+          version,
+          interfaceId,
+          interfaceMajor: majorOf(range ?? shownOf.get(interfaceId) ?? "0"),
+        },
+        implementation: inputs.length === 0 ? { id, version } : { id, version, inputs },
+      };
+    })
+  );
+}
+
+async function offerOf(
+  registry: Registry,
+  approved: readonly Approved[],
+  chosen: readonly string[]
+): Promise<Offered> {
   const implementations = grouped(
-    await Promise.all(
-      approved.map(async (entry) => ({
-        ...entry,
-        implementation: await withInputs(entry.implementation),
-      }))
-    )
+    approved.map(({ candidate, implementation }) => ({
+      interface: candidate.interfaceId,
+      implementation,
+    }))
   );
   const references = registry.interfaces.flatMap((entry) =>
     implementations.has(entry.id) && entry.shown !== null ? [`${entry.id}@${entry.shown}`] : []
@@ -66,12 +85,54 @@ export async function discover(organizations: readonly string[], vault: string):
   const names = registry.organizations.map((organization) => organization.name);
   const definitions = await interfaceDocuments(references, names);
 
-  const offered = {
+  return {
     definitions: new Map(definitions.map((definition) => [definition.id, definition])),
     implementations,
     lists: await listsOf(definitions),
     organizations: names,
-    chosen: organizations,
+    chosen,
   };
-  return signableOffer(offered, registry, vault);
+}
+
+/// What the scope's `rules` let `vault` run. `chosen` ranks the publishers whose readings win when
+/// two of them fill a command equally. `vault` acts, so a registry admin action that it holds no
+/// authority for is left out.
+export async function discover(
+  rules: readonly string[],
+  vault: string,
+  chosen: readonly string[]
+): Promise<Offered> {
+  const registry = await registryListing();
+  const approved = await approvedOf(registry);
+  const permitted = approved.filter(({ candidate }) => rulesPermit(rules, candidate));
+
+  return signableOffer(await offerOf(registry, permitted, chosen), registry, vault);
+}
+
+/// The actions that the scope permits no implementation of, and the publishers of the
+/// implementations that would run each one.
+export interface BlockedOffer {
+  offered: Offered;
+  publishers: ReadonlyMap<string, readonly string[]>;
+}
+
+/// The actions outside `allowed`, the ids of the interfaces that the scope offers.
+export async function blockedOffer(
+  allowed: ReadonlySet<string>,
+  vault: string
+): Promise<BlockedOffer> {
+  const registry = await registryListing();
+  const approved = await approvedOf(registry);
+  const blocked = approved.filter(({ candidate }) => !allowed.has(candidate.interfaceId));
+  const publishers = new Map<string, string[]>();
+  for (const { candidate } of blocked) {
+    const publisher = candidate.id.split("/")[0] ?? "";
+    const known = publishers.get(candidate.interfaceId) ?? [];
+    if (!known.includes(publisher)) publishers.set(candidate.interfaceId, [...known, publisher]);
+  }
+
+  return {
+    offered: signableOffer(await offerOf(registry, blocked, []), registry, vault),
+    publishers,
+  };
 }
