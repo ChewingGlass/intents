@@ -35,7 +35,7 @@ export function Holdings(props: {
       <h2 className="type-heading-xs text-strong">{title}</h2>
       {props.holdings.length === 0 ? (
         <p className="type-body-sm text-subtle">
-          Empty. Send tokens to the vault address to fund it.
+          Empty. Send tokens to this bunker's address to fund it.
         </p>
       ) : (
         <List.Root aria-label={title}>

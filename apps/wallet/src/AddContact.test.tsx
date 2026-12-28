@@ -57,7 +57,7 @@ describe("adding a contact", () => {
     const button = submit();
     if (button !== undefined) fireEvent.click(button);
 
-    expect(screen.getByText(`A name holds 1 to ${MAX_CONTACT_NAME} characters.`)).toBeTruthy();
+    expect(screen.getByText(`A name has 1 to ${MAX_CONTACT_NAME} characters.`)).toBeTruthy();
     expect(screen.getByText("Enter an address or the name of a contact.")).toBeTruthy();
     expect(labelRow).not.toHaveBeenCalled();
   });
@@ -71,7 +71,7 @@ describe("adding a contact", () => {
     const button = submit();
     if (button !== undefined) fireEvent.click(button);
 
-    expect(screen.getByText("Your book already holds this name.")).toBeTruthy();
+    expect(screen.getByText("You already have a contact with this name.")).toBeTruthy();
     expect(labelRow).not.toHaveBeenCalled();
   });
 

@@ -126,9 +126,8 @@ function PickWallet(props: { onPicked: (signer: OwnerSigner, wallet: UiWallet) =
     <Panel variant="elevated" size="sm">
       <Card.Title>Choose the wallet</Card.Title>
       <Card.Description>
-        The wallet connects beside your current owner. It signs a test message, and then you move
-        the bunker to its key. A key on another device needs this page too, so connect it here
-        first.
+        Pick the wallet that holds the new key. It signs a test message, then you move the bunker to
+        it. If the key is on another device, connect that device to this browser first.
       </Card.Description>
       {wallets.length === 0 && (
         <p className="type-body-sm text-subtle">No Solana wallet found in this browser.</p>
@@ -174,8 +173,8 @@ function TestMessage(props: { signer: OwnerSigner; onSigned: () => void }) {
     <Panel variant="elevated" size="sm">
       <Card.Title>Sign a test message</Card.Title>
       <Card.Description>
-        The new key signs a message that moves nothing. You move the bunker only after the key
-        proves that it can sign.
+        The new key signs a message that moves nothing, to show that it can sign before you move the
+        bunker to it.
       </Card.Description>
       {signing.isError && <Failure title="The test message was not signed" error={signing.error} />}
       <Button className="self-start" loading={signing.isPending} onClick={() => signing.mutate()}>
@@ -209,8 +208,8 @@ function Migrate(props: {
     <Panel variant="elevated" size="sm" className="min-w-0">
       <Card.Title>Move the bunker to the new key</Card.Title>
       <Card.Description>
-        You sign the Vector Migrate intent with the current key. The bunker keeps its address, its
-        vault and its scope. The old key stops signing for it as soon as the intent lands.
+        You sign this with your current key. The bunker keeps its address, its funds and its scope.
+        The old key stops working for it as soon as this goes through.
       </Card.Description>
       <Address value={signer.address} variant="field" />
       <Warning>
@@ -221,7 +220,7 @@ function Migrate(props: {
         queryKey={["migrate-review", session.wallet.address, signer.address]}
         plan={async () => ({
           planned: await planMigration(session, signer),
-          lead: "You sign this text with the current key.",
+          lead: "You sign this message with the current key.",
           landed: "Moved the bunker to a new owner key",
         })}
         land={(planned) => landMigration(session, signer, planned)}

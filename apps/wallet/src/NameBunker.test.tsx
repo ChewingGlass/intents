@@ -35,13 +35,13 @@ describe("NameBunkerButton", () => {
 describe("NameBunkerCallout", () => {
   it("offers the name, and hides for good once dismissed", () => {
     const { unmount } = render(<NameBunkerCallout {...props} />);
-    expect(screen.getByText("This bunker has no name onchain")).toBeTruthy();
+    expect(screen.getByText("This bunker has no name")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-    expect(screen.queryByText("This bunker has no name onchain")).toBeNull();
+    expect(screen.queryByText("This bunker has no name")).toBeNull();
 
     unmount();
     render(<NameBunkerCallout {...props} />);
-    expect(screen.queryByText("This bunker has no name onchain")).toBeNull();
+    expect(screen.queryByText("This bunker has no name")).toBeNull();
   });
 });

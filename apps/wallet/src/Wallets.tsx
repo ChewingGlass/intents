@@ -42,7 +42,7 @@ export function WalletsPage(props: {
   });
 
   return (
-    <Page title="Bunkers" description="The bunkers that your key opens.">
+    <Page title="Bunkers">
       <Panel size="sm" className="min-w-0">
         <List.Root aria-label="Bunkers">
           {session.wallets.map((wallet) => (
@@ -72,10 +72,7 @@ export function WalletsPage(props: {
             placeholder={`Bunker ${nextOwnIndex(session.wallets)}`}
             onChange={(e) => setName(e.target.value)}
           />
-          <Field.Description>
-            You sign one text that opens the bunker with this name. Anyone can read the name
-            onchain.
-          </Field.Description>
+          <Field.Description>Anyone can see this name.</Field.Description>
         </Field.Root>
         <div className="flex flex-wrap gap-2xs">
           <Button
@@ -162,7 +159,7 @@ function WalletTitle(props: { label: WalletName }) {
       return (
         <span className="flex flex-wrap items-baseline gap-xs">
           <span className="type-body-sm text-subtle italic">{props.label.name}</span>
-          <span className="type-body-xs text-subtle">No name onchain</span>
+          <span className="type-body-xs text-subtle">No name yet</span>
         </span>
       );
   }

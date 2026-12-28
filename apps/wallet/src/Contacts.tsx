@@ -34,10 +34,7 @@ interface Props {
 /// signs later print the name instead of the address.
 export function ContactsPage(props: Props) {
   return (
-    <Page
-      title="Contacts"
-      description="The texts you sign print these names in place of addresses."
-    >
+    <Page title="Contacts" description="What you sign shows these names instead of addresses.">
       <div className="flex flex-col gap-xl">
         <IntentPanel {...props} scope={{ kind: "wallet" }} />
         <PublicLabels />

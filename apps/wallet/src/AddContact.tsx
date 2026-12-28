@@ -43,13 +43,13 @@ export function contactProblems(
 /// The registry holds each label of a book once, in any case.
 export function nameProblem(name: string, book: readonly Contact[]): string | null {
   if (name.length === 0 || name.length > MAX_CONTACT_NAME)
-    return `A name holds 1 to ${MAX_CONTACT_NAME} characters.`;
+    return `A name has 1 to ${MAX_CONTACT_NAME} characters.`;
 
   if (!/^[ -~]+$/.test(name) || /[|{}]/.test(name) || name.trim() !== name)
-    return "A name is printable ASCII without |, { or }, and does not start or end with a space.";
+    return "Use plain letters, digits and punctuation, without |, { or }, and no space at the start or end.";
 
   if (book.some((entry) => entry.name.toLowerCase() === name.toLowerCase()))
-    return "Your book already holds this name.";
+    return "You already have a contact with this name.";
 
   return null;
 }
@@ -139,15 +139,11 @@ function ContactForm(props: Props & { onClose: () => void }) {
             {problems.target}
           </p>
         )}
-        <Field.Description>
-          The name is a label in your book, so the texts you sign print it. Anyone can read it
-          onchain.
-        </Field.Description>
       </Field.Root>
       {adding.isError && <TransactionFailure error={adding.error} />}
       <div className="flex gap-xs">
         <Button disabled={adding.isPending || !props.offered} onClick={submit}>
-          {adding.isPending ? "Signing the contact…" : "Add contact"}
+          {adding.isPending ? "Signing…" : "Add contact"}
         </Button>
         <Button variant="ghost" disabled={adding.isPending} onClick={props.onClose}>
           Cancel

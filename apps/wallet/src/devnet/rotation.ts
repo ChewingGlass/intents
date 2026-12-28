@@ -17,7 +17,7 @@ import { ED25519_VERIFIER } from "@/devnet/vector";
 import { rememberActiveWallet } from "@/devnet/wallet-records";
 import { ownerOf } from "@/devnet/wallets";
 
-const ED25519_ONLY = "A Migrate names a 32-byte Ed25519 key.";
+const ED25519_ONLY = "The new key must be a Solana (Ed25519) key.";
 const TEST_MESSAGE = "Rotation test: this key can sign. The message moves nothing.";
 
 /// Connects the wallet `picked` beside the owner's wallet. The wallet that the page remembers stays
@@ -28,7 +28,10 @@ export async function walletAsNewOwner(picked: UiWallet): Promise<OwnerSigner> {
     getWallets()
       .get()
       .find((candidate) => candidate.name === name) ??
-    fail({ kind: "wallet", reason: `${name} is not registered in this page.` });
+    fail({
+      kind: "wallet",
+      reason: `${name} is not available on this page. Reload the page and try again.`,
+    });
   const feature: unknown = Reflect.get(wallet.features, "standard:connect");
   const connect: unknown =
     typeof feature === "object" && feature !== null ? Reflect.get(feature, "connect") : null;
@@ -37,7 +40,7 @@ export async function walletAsNewOwner(picked: UiWallet): Promise<OwnerSigner> {
 
   await Reflect.apply(connect, feature, []);
   const account =
-    wallet.accounts[0] ?? fail({ kind: "wallet", reason: `${name} connected no account.` });
+    wallet.accounts[0] ?? fail({ kind: "wallet", reason: `${name} did not share an account.` });
 
   return ownerOf({
     signer: null,
@@ -94,7 +97,8 @@ export async function landMigration(
   const signed = await signPlanned(planned, session);
   const ran = await run(planned, session, signed, []);
   const signature =
-    ran.signatures.at(-1) ?? fail({ kind: "wallet", reason: "No migration landed." });
+    ran.signatures.at(-1) ??
+    fail({ kind: "wallet", reason: "The move did not go through. Try again." });
 
   recordWallet(newOwner.address, session.wallet.address);
   rememberActiveWallet(newOwner.address, session.wallet.address);

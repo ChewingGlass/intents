@@ -96,14 +96,14 @@ describe("the name of a bunker", () => {
     openWallets();
 
     expect(screen.getAllByText("savings").length).toBeGreaterThan(0);
-    expect(screen.queryByText("No name onchain")).toBeNull();
+    expect(screen.queryByText("No name yet")).toBeNull();
     expect(screen.queryByRole("button", { name: "Name this bunker" })).toBeNull();
   });
 
   it("shows the fallback with a note, and an action for the bunker in use only", () => {
     openWallets();
 
-    expect(screen.getAllByText("No name onchain")).toHaveLength(2);
+    expect(screen.getAllByText("No name yet")).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "Name this bunker" }));
     expect(startLabel.mock.calls[0]?.[0].text).toBe(`label ${derived.vault} as "Bunker 0"`);
   });

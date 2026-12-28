@@ -94,7 +94,7 @@ export class ConfirmedWallet implements WalletFields {
 }
 
 export const MIGRATED_WALLET_WARNING =
-  "This wallet moved to your key from another key. Another key can control this wallet's limits.";
+  "This bunker moved to your key from another key. A key other than yours can change its limits.";
 
 const RECORDED_LIMIT = 50;
 
