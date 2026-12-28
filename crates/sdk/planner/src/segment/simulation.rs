@@ -156,7 +156,6 @@ impl<'a> SegmentPlanner<'a> {
         let labels = planned_labels(self.labels.as_ref(), &book, &message.text());
         let message_accounts = message_accounts.into_iter().chain(labels.as_ref().map(|labels| labels.book)).collect();
         let checking = Checking {
-            rent,
             result,
             estimated_fee: simulation.transaction.fee(),
             earlier_fee: earlier.fee,

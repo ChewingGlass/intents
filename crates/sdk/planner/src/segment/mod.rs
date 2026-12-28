@@ -8,7 +8,7 @@
 //! differs from the simulated one only in that number, and a smaller cap that the rent fits passes
 //! the same way.
 
-use intents_engine::{Recipe, Rent};
+use intents_engine::Recipe;
 use intents_spec::wire::LandedOutputs;
 use intents_spec::{Address, Index};
 
@@ -149,8 +149,6 @@ enum State {
 struct Checking {
     built: Built,
     program_data: Vec<Address>,
-    /// The cluster's rent, which bounds what a payer funds.
-    rent: Rent,
     result: Option<crate::execute::ResultTopUp>,
     earlier_fee: u64,
     /// The fee of the transaction up to this segment, for a simulation that reports none.

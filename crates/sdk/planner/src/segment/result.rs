@@ -31,7 +31,6 @@ impl<'a> SegmentPlanner<'a> {
             &snapshots,
             &checking.built.instructions,
             segment_fee,
-            checking.rent,
         )?
         .with_result_top_up(checking.result.map_or(0, |result| result.lamports));
 

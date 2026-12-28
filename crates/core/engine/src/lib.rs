@@ -98,7 +98,7 @@ pub use kinds::{DeclaredAuthority, DeclaredKind};
 #[cfg(not(target_os = "solana"))]
 pub use landed::{Absence, Landed, Landing, TokenBalance};
 pub use message_instruction::MessageInstruction;
-pub use payers::{FunderSlot, Payers};
+pub use payers::Payers;
 pub use pda::{
     associated_token_account, create_program_address, find_program_address, find_program_address_and_bump,
     program_address, ProgramAddress, ASSOCIATED_TOKEN_PROGRAM,

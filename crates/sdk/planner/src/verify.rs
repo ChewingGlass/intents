@@ -6,22 +6,16 @@ use intents_engine::{NoAccounts, Recipe};
 use intents_spec::wire::ImplementationAddresses;
 use intents_spec::PostConditionV1;
 use intents_spec::Range;
-use intents_spec::{Address, Check, Holding, RecipeKind};
+use intents_spec::{Address, Check, Holding};
 
 use crate::remote::signer_inputs;
 use crate::{Account, Instruction, PlanError};
-use intents_engine::payers::{declared_prefund, is_funder_slot, system_funding, FunderSlot, SystemCall};
 use intents_engine::token::{TokenAccount, TokenIdentity};
-use intents_engine::{DeclaredKind, Rent};
+use intents_engine::DeclaredKind;
 use intents_guards::{
     declared_authorities_hold, sol_controller, sol_held, span_signers, Guard, GuardError, GuardedAccount, Meta,
 };
 use intents_render::Values;
-
-/// The rent-exempt minimum of `len` bytes at the cluster's rent. A length past `u64` is no account.
-fn exempt_minimum(rent: &Rent, len: usize) -> u64 {
-    u64::try_from(len).ok().and_then(|len| rent.exempt_minimum(len)).unwrap_or(u64::MAX)
-}
 
 /// An account of the transaction before and after it. An account that does not exist has no
 /// lamports and no data.
@@ -33,42 +27,25 @@ pub(crate) struct Snapshot {
 }
 
 impl Snapshot {
-    /// The rent that the account's creation or growth took. An account that held only lamports
-    /// before, such as an address that someone funded, and that the transaction allocates, is new:
-    /// its old lamports are no rent of any data. An account that ends a System account with no data
-    /// took no rent.
-    fn funded_rent(&self, rent: &Rent) -> u64 {
-        let minimum_of = |len: usize| exempt_minimum(rent, len);
-        let gained = self.after.lamports.saturating_sub(self.before.lamports);
-        let allocated = self.before.data.is_empty() && !self.after.data.is_empty();
-        let plain_system = self.after.owner == Address::default() && self.after.data.is_empty();
-        let minimum = match self.before.lamports {
-            _ if plain_system => 0,
-            0 => minimum_of(self.after.data.len()),
-            _ if allocated => minimum_of(self.after.data.len()),
-            _ if self.after.data.len() > self.before.data.len() => {
-                minimum_of(self.after.data.len()).saturating_sub(minimum_of(self.before.data.len()))
-            }
-            _ => 0,
-        };
+    /// The lamports that the account gained, when the transaction created it or grew its data. An
+    /// account that ends a System account with no data is not created, whatever it gained.
+    fn landed_in_created_or_grown(&self) -> u64 {
+        let created = plain_system(&self.before) && !plain_system(&self.after);
+        let grown = self.after.data.len() > self.before.data.len();
 
-        gained.min(minimum)
-    }
-
-    /// The lamports that a new account holds above the rent that it took.
-    fn prefunded(&self, rent: &Rent) -> u64 {
-        let created = self.before.data.is_empty() && !self.after.data.is_empty();
-        let gained = self.after.lamports.saturating_sub(self.before.lamports);
-
-        match created {
-            true => gained.saturating_sub(self.funded_rent(rent)),
+        match created || grown {
+            true => self.after.lamports.saturating_sub(self.before.lamports),
             false => 0,
         }
     }
 }
 
+fn plain_system(account: &Account) -> bool {
+    account.owner == Address::default() && account.data.is_empty()
+}
+
 fn closed(account: &Account) -> bool {
-    account.lamports == 0 || (account.owner == Address::default() && account.data.is_empty())
+    account.lamports == 0 || plain_system(account)
 }
 
 fn token_account(account: &Account) -> Option<TokenAccount<'_>> {
@@ -94,24 +71,13 @@ pub(crate) struct Verification<'v, 'a> {
     snapshots: &'v [Snapshot],
     instructions: &'v [Instruction],
     fee: u64,
-    /// The interface requires these signers and the postconditions guard them, so a payer that is
-    /// one may sit anywhere and fund an account in any instruction.
     signer_inputs: Vec<Address>,
     /// The payers that are no signer input, which rule 5 guards as a signer input under
     /// `noOtherOutflows`.
     measured_payers: Vec<Address>,
-    funder_slots: Vec<FunderSlot<'a>>,
     account_kinds: Vec<DeclaredKind<'a>>,
-    rent: Rent,
     /// The lamports that `execute` moves from the rent payer to the builder's result account.
     result_top_up: u64,
-}
-
-/// The instructions where a payer funds new accounts.
-struct PayerFunding<'v> {
-    funding: Vec<&'v Instruction>,
-    prefunding: Vec<&'v Instruction>,
-    prefund_lamports: u64,
 }
 
 impl<'v, 'a> Verification<'v, 'a> {
@@ -121,10 +87,8 @@ impl<'v, 'a> Verification<'v, 'a> {
         snapshots: &'v [Snapshot],
         instructions: &'v [Instruction],
         fee: u64,
-        rent: Rent,
     ) -> Result<Self, PlanError> {
         let values = Values { outputs, ..Values::new(recipe, &NoAccounts) };
-        let funder_slots = recipe.funder_slots()?.collect::<Result<_, _>>()?;
         let account_kinds = recipe.account_kinds()?.collect::<Result<_, _>>()?;
         let signer_inputs = signer_inputs(recipe)?;
 
@@ -135,9 +99,7 @@ impl<'v, 'a> Verification<'v, 'a> {
             fee,
             measured_payers: recipe.payers().measured(&signer_inputs).copied().collect(),
             signer_inputs,
-            funder_slots,
             account_kinds,
-            rent,
             result_top_up: 0,
         })
     }
@@ -165,11 +127,8 @@ impl<'v, 'a> Verification<'v, 'a> {
         })
     }
 
-    /// The fee payer loses at most the fee, the rent of the accounts that it funds, and the SOL that
-    /// an outflow postcondition lets it send, and an instruction names a payer only in a funder slot
-    /// (`intents_engine::payers`) that the implementation declares or that System or the
-    /// associated token account program has. A payer that is also a signer input can be named
-    /// anywhere, because the interface requires that signer, and the postconditions guard it.
+    /// Each payer loses at most the fee that it pays, the rent of the accounts that it funds, and the
+    /// SOL that an outflow postcondition lets it send. A payer that is no signer input loses no token.
     fn check_payers(&self) -> Result<(), PlanError> {
         let payers = self.values.recipe.payers();
         let fee_payer = *payers.fee;
@@ -200,46 +159,7 @@ impl<'v, 'a> Verification<'v, 'a> {
             }
         }
 
-        let guarded_payers: Vec<Address> =
-            [fee_payer, rent_payer].into_iter().filter(|payer| !self.signer_inputs.contains(payer)).collect();
-        let outside_a_funder_slot = |(position, instruction): (usize, &Instruction)| {
-            instruction.accounts.iter().enumerate().any(|(index, meta)| {
-                guarded_payers.contains(&meta.address)
-                    && !(is_funder_slot(&self.funder_slots, &instruction.program, &instruction.data, index)
-                        && self.funds_rent_only(position))
-            })
-        };
-
-        // `execute` holds the payers of every span that it compares to funder slots. A provider
-        // signs a remote transaction, and a read builds nothing.
-        let compared_span = match self.values.recipe.implementation().recipe()? {
-            RecipeKind::Static | RecipeKind::Program | RecipeKind::Remote | RecipeKind::Shielded => true,
-            RecipeKind::RemoteTransaction | RecipeKind::Read | RecipeKind::RemoteOutputs => false,
-        };
-
-        if compared_span && self.instructions.iter().enumerate().any(outside_a_funder_slot) {
-            return Err(PlanError::CheckFailed("an instruction names a payer outside a funder slot".into()));
-        }
-
         Ok(())
-    }
-
-    /// Whether the instruction at `position` spends at most the rent of what it funds. Another
-    /// program than System sets the lamports of what it creates itself.
-    fn funds_rent_only(&self, position: usize) -> bool {
-        let addresses =
-            |instruction: &Instruction| instruction.accounts.iter().map(|meta| meta.address).collect::<Vec<_>>();
-        let system = |instruction: &&Instruction| instruction.program == Address::default();
-
-        let Some(instruction) = self.instructions.get(position).filter(system) else { return true };
-        let next = position.checked_add(1).and_then(|next| self.instructions.get(next)).filter(system);
-        let (accounts, next_accounts) = (addresses(instruction), next.map(addresses).unwrap_or_default());
-        let call = SystemCall { data: &instruction.data, accounts: &accounts };
-        let next_call = next.map(|next| SystemCall { data: &next.data, accounts: &next_accounts });
-
-        system_funding(call, next_call).is_some_and(|funding| {
-            usize::try_from(funding.space).is_ok_and(|space| funding.lamports <= exempt_minimum(&self.rent, space))
-        })
     }
 
     fn check_signer_authorities(&self) -> Result<(), PlanError> {
@@ -438,76 +358,23 @@ impl<'v, 'a> Verification<'v, 'a> {
         fee.saturating_add(rent)
     }
 
-    /// The rent of the accounts that a payer funds: the new accounts, and the growth of accounts
-    /// whose data grew, such as a multisig that adds a member, of each instruction that names a payer
-    /// in a funder slot. Each is the rise in the rent-exempt minimum, or the lamports that the account
-    /// gained when they are fewer. Lamports above that minimum are a transfer, not rent, except up to
-    /// the prefund that the slots of the payer's instructions declare. A payer in no funder slot funds
-    /// nothing, unless it is a signer input, so another account's rent credits no payer (F33). The
-    /// top-up of a result account counts too.
+    /// The rent of the accounts that the rent payer funds: every lamport that lands in an account
+    /// that an instruction naming the rent payer creates or grows, and the top-up of a result
+    /// account. An account that another instruction creates credits no payer (F33).
     fn funded_rent(&self) -> u64 {
-        let funding = self.payer_funding();
-        let in_any = |instructions: &[&Instruction], address: &Address| {
-            instructions.iter().any(|instruction| instruction.accounts.iter().any(|meta| meta.address == *address))
+        let rent_payer = self.values.recipe.payers().rent;
+        let names_the_rent_payer =
+            |instruction: &&Instruction| instruction.accounts.iter().any(|meta| meta.address == *rent_payer);
+        let funding: Vec<&Instruction> = self.instructions.iter().filter(names_the_rent_payer).collect();
+        let funded = |snapshot: &&Snapshot| {
+            funding.iter().any(|instruction| instruction.accounts.iter().any(|meta| meta.address == snapshot.address))
         };
-        let minimums = self
-            .snapshots
+
+        self.snapshots
             .iter()
-            .filter(|snapshot| in_any(&funding.funding, &snapshot.address))
-            .map(|snapshot| snapshot.funded_rent(&self.rent))
-            .fold(0u64, u64::saturating_add);
-        let prefunded = self
-            .snapshots
-            .iter()
-            .filter(|snapshot| in_any(&funding.prefunding, &snapshot.address))
-            .map(|snapshot| snapshot.prefunded(&self.rent))
-            .fold(0u64, u64::saturating_add);
-
-        minimums.saturating_add(prefunded.min(funding.prefund_lamports)).saturating_add(self.result_top_up)
-    }
-
-    /// The instructions that name a payer in a funder slot, and of those, the ones whose slot
-    /// declares a prefund, with the sum of those prefunds.
-    fn payer_funding(&self) -> PayerFunding<'v> {
-        let payers = self.values.recipe.payers();
-        let instructions: &'v [Instruction] = self.instructions;
-        let slots_of = |instruction: &Instruction| -> Vec<usize> {
-            instruction
-                .accounts
-                .iter()
-                .enumerate()
-                .filter(|(index, meta)| {
-                    (meta.address == *payers.fee || meta.address == *payers.rent)
-                        && (self.signer_inputs.contains(&meta.address)
-                            || is_funder_slot(&self.funder_slots, &instruction.program, &instruction.data, *index))
-                })
-                .map(|(index, _)| index)
-                .collect()
-        };
-        let prefund_of = |instruction: &Instruction, slots: &[usize]| {
-            let prefund =
-                |index: &usize| declared_prefund(&self.funder_slots, &instruction.program, &instruction.data, *index);
-
-            slots.iter().map(prefund).max().unwrap_or(0)
-        };
-        let funded: Vec<(&'v Instruction, u64)> = instructions
-            .iter()
-            .filter_map(|instruction| {
-                let slots = slots_of(instruction);
-
-                (!slots.is_empty()).then(|| (instruction, prefund_of(instruction, &slots)))
-            })
-            .collect();
-
-        PayerFunding {
-            funding: funded.iter().map(|(instruction, _)| *instruction).collect(),
-            prefunding: funded
-                .iter()
-                .filter(|(_, prefund)| *prefund > 0)
-                .map(|(instruction, _)| *instruction)
-                .collect(),
-            prefund_lamports: funded.iter().map(|(_, prefund)| *prefund).fold(0u64, u64::saturating_add),
-        }
+            .filter(funded)
+            .map(Snapshot::landed_in_created_or_grown)
+            .fold(self.result_top_up, u64::saturating_add)
     }
 
     /// What the rent payer can spend on rent onchain: the new accounts' rent, but no more than the
@@ -628,7 +495,7 @@ mod tests {
     const FROM: &str = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
     const TO: &str = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
     const MINT: &str = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
-    /// The program of the declared slot and the owner of the declared kind.
+    /// The program of the created account and the owner of the declared kind.
     const PROGRAM: &str = "Stake11111111111111111111111111111111111111";
 
     /// The SPL Token transfer with `declarations` before its postconditions.
@@ -645,39 +512,26 @@ mod tests {
         Recipe::parse(&compiled.interface, &compiled.implementation, &compiled.intent, payers).unwrap()
     }
 
-    /// An instruction of `PROGRAM` that names the rent payer at account 1, with data `[7]`.
-    fn names_the_payer() -> Instruction {
+    /// An instruction of `PROGRAM` that creates `TO`, and names the rent payer at account 1 when
+    /// `with_payer` holds.
+    fn creates_to(with_payer: bool) -> Instruction {
         let meta = |address, role| AccountMeta { address, role };
+        let payer = meta(account(PAYER), AccountRole::WritableSigner);
 
         Instruction {
             program: account(PROGRAM),
-            accounts: vec![meta(account(TO), AccountRole::Writable), meta(account(PAYER), AccountRole::WritableSigner)],
+            accounts: [meta(account(TO), AccountRole::Writable)]
+                .into_iter()
+                .chain(with_payer.then_some(payer))
+                .collect(),
             data: vec![7],
         }
     }
 
-    /// A payer stands only in a slot that the implementation declares, or that System or the
-    /// associated token account program has.
-    #[test]
-    fn a_declared_funder_slot_holds_the_payer_and_an_undeclared_one_does_not() {
-        let slot = format!(r#""funderSlots": [{{ "program": "{PROGRAM}", "dataPrefix": "07", "account": "1" }}]"#);
-        let other_slot =
-            format!(r#""funderSlots": [{{ "program": "{PROGRAM}", "dataPrefix": "07", "account": "0" }}]"#);
-        let instructions = [names_the_payer()];
-        let payer = account(PAYER);
-        let check = |compiled: &Compiled| {
-            let recipe = recipe(compiled, &payer);
-            Verification::new(&recipe, &[], &[], &instructions, 5_000, Rent::HIGHEST).unwrap().check_payers()
-        };
-
-        assert_eq!(check(&declared(&slot)), Ok(()));
-        assert!(check(&Compiled::spl_transfer()).is_err_and(|error| error.to_string().contains("funder slot")));
-        assert!(check(&declared(&other_slot)).is_err(), "a slot names one account");
-    }
-
-    /// An account that the declared slot's instruction creates with `lamports`, and its rent payer.
-    fn created(lamports: u64) -> [Snapshot; 2] {
-        let new = Account { owner: account(PROGRAM), lamports, data: vec![1; 100] };
+    /// `TO`, which the instruction creates with `lamports` and `len` bytes, and the rent payer, which
+    /// pays them and the fee.
+    fn created(lamports: u64, len: usize) -> [Snapshot; 2] {
+        let new = Account { owner: account(PROGRAM), lamports, data: vec![1; len] };
 
         [
             Snapshot { address: account(TO), before: Account::default(), after: new },
@@ -689,29 +543,31 @@ mod tests {
         ]
     }
 
-    /// A slot's prefund counts as rent up to its bound. Lamports past it are a transfer.
+    /// The rent payer may stand at any account. Every lamport of an account that its instruction
+    /// creates counts as rent, so the rent cap is what the payer spends.
     #[test]
-    fn a_declared_prefund_counts_as_rent_up_to_its_bound() {
-        let slot = |prefund: &str| {
-            format!(r#""funderSlots": [{{ "program": "{PROGRAM}", "dataPrefix": "07", "account": "1"{prefund} }}]"#)
-        };
-        let instructions = [names_the_payer()];
+    fn the_lamports_of_an_account_that_the_rent_payers_instruction_creates_are_rent() {
+        let compiled = Compiled::spl_transfer();
         let payer = account(PAYER);
-        let minimum = Rent::HIGHEST.exempt_minimum(100).unwrap();
-        let check = |compiled: &Compiled, lamports: u64| {
-            let recipe = recipe(compiled, &payer);
-            let snapshots = created(lamports);
-            let verification =
-                Verification::new(&recipe, &[], &snapshots, &instructions, 5_000, Rent::HIGHEST).unwrap();
+        let recipe = recipe(&compiled, &payer);
+        let check = |instruction: Instruction, lamports: u64| {
+            let (instructions, snapshots) = ([instruction], created(lamports, 100));
+            let verification = Verification::new(&recipe, &[], &snapshots, &instructions, 5_000).unwrap();
 
             verification.check_payers().map(|()| verification.rent_cap())
         };
-        let prefunded = declared(&slot(r#", "prefund": { "maxLamports": "1000" }"#));
 
-        assert_eq!(check(&declared(&slot("")), minimum), Ok(minimum));
-        assert!(check(&declared(&slot("")), minimum.saturating_add(1)).is_err(), "no prefund is declared");
-        assert_eq!(check(&prefunded, minimum.saturating_add(1_000)), Ok(minimum.saturating_add(1_000)));
-        assert!(check(&prefunded, minimum.saturating_add(1_001)).is_err(), "the prefund is bounded");
+        assert_eq!(check(creates_to(true), 2_000_000), Ok(2_000_000));
+        assert_eq!(check(creates_to(true), 3_000_000), Ok(3_000_000));
+
+        let snapshots = created(890_880, 0);
+        let instructions = [creates_to(true)];
+        let verification = Verification::new(&recipe, &[], &snapshots, &instructions, 5_000).unwrap();
+        assert_eq!(verification.rent_cap(), 890_880, "an account of no data that a program owns is created");
+        assert!(
+            check(creates_to(false), 2_000_000).is_err_and(|error| error.to_string().contains("loses")),
+            "an account that another instruction creates credits no payer"
+        );
     }
 
     /// The payer is no signer input, so it loses no token, and it may gain one.
@@ -728,7 +584,7 @@ mod tests {
         let check = |after: u64| {
             let snapshots = [Snapshot { address: account(TO), before: holding(5), after: holding(after) }];
 
-            Verification::new(&recipe, &[], &snapshots, &[], 0, Rent::HIGHEST).unwrap().check_payers()
+            Verification::new(&recipe, &[], &snapshots, &[], 0).unwrap().check_payers()
         };
 
         assert_eq!(check(6), Ok(()));
@@ -758,7 +614,7 @@ mod tests {
 
         for allowance in [49, 50, 51] {
             let snapshots = [Snapshot { address: account(TO), before: holding(50), after: holding(allowance) }];
-            let verification = Verification::new(&recipe, &[], &snapshots, &[], 0, Rent::HIGHEST).unwrap();
+            let verification = Verification::new(&recipe, &[], &snapshots, &[], 0).unwrap();
 
             assert_eq!(verification.check_kept_authorities().is_ok(), allowance <= 50);
         }
@@ -782,7 +638,7 @@ mod tests {
         let recipe = recipe(&compiled, &payer);
         let check = |snapshot: Snapshot| {
             let snapshots = [snapshot];
-            Verification::new(&recipe, &[], &snapshots, &[], 5_000, Rent::HIGHEST).unwrap().check_signer_authorities()
+            Verification::new(&recipe, &[], &snapshots, &[], 5_000).unwrap().check_signer_authorities()
         };
 
         assert_eq!(check(kind_snapshot(TO, FROM, FROM)), Ok(()));

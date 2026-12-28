@@ -1,10 +1,9 @@
-//! The funder slots and the account kinds that an implementation declares, with each program
+//! The account kinds that an implementation declares, with each program
 //! resolved. A program that names an account needs [`Recipe::resolve`] first.
 
 use intents_spec::AuthorityV1;
 use intents_spec::{Address, Implementation, ValueRef, KEY_BYTES};
 
-use crate::payers::FunderSlot;
 use crate::{EngineError, Recipe};
 
 /// A kind of account whose authority fields rule 3 keeps: the accounts that `owner` owns, whose
@@ -58,22 +57,6 @@ impl<'a> DeclaredKind<'a> {
 }
 
 impl<'a> Recipe<'a> {
-    /// Each funder slot that the implementation declares.
-    #[inline]
-    pub fn funder_slots(&self) -> Result<impl Iterator<Item = Result<FunderSlot<'a>, EngineError>> + '_, EngineError> {
-        let implementation = *self.implementation();
-        let slots = implementation.funder_slots()?;
-
-        Ok(slots.iter().map(move |slot| {
-            Ok(FunderSlot {
-                program: self.declared_program(slot.program)?,
-                data_prefix: implementation.text(slot.data_prefix)?,
-                account: slot.account,
-                prefund_lamports: slot.prefund_lamports.get(),
-            })
-        }))
-    }
-
     /// Each account kind that the implementation declares.
     #[inline]
     pub fn account_kinds(
