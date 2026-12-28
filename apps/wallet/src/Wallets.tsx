@@ -51,11 +51,16 @@ export function WalletsPage(props: {
             />
           ))}
         </List.Root>
+      </Panel>
+      <Panel size="sm" className="min-w-0" aria-labelledby="new-bunker">
+        <h2 id="new-bunker" className="type-heading-xs text-strong">
+          Open a new bunker
+        </h2>
         {opening.isError && (
           <TransactionFailure error={opening.error} lead="The bunker was not opened: " />
         )}
         <Field.Root>
-          <Field.Label>Name</Field.Label>
+          <Field.Label>Name of the new bunker</Field.Label>
           <Input
             id="bunker-name"
             value={name}
