@@ -338,11 +338,31 @@ fn the_breaker_counts_the_rent_that_the_system_wallet_pays() {
     let rent = label_rent().unwrap();
 
     let mut short = Guarded::for_definition(super::rent::LABELS_ADD_INTERFACE, super::rent::LABELS_ADD).unwrap();
-    short.set_rules(&[cap(Address::default(), rent - 1)], &[]).unwrap();
+    short.set_rules(&[cap(Address::default(), scope_guard::state::MIN_SOL_CAP_LAMPORTS)], &[]).unwrap();
+    short.force_sol_cap(rent - 1).unwrap();
     let error = short.add_label().unwrap_err();
     assert!(error.is(scope_guard::GuardError::SpendLimit), "{error}");
 
     let mut exact = Guarded::for_definition(super::rent::LABELS_ADD_INTERFACE, super::rent::LABELS_ADD).unwrap();
-    exact.set_rules(&[cap(Address::default(), rent)], &[]).unwrap();
+    exact.set_rules(&[cap(Address::default(), scope_guard::state::MIN_SOL_CAP_LAMPORTS)], &[]).unwrap();
+    exact.force_sol_cap(rent).unwrap();
     exact.add_label().unwrap();
+}
+
+impl Guarded {
+    /// Writes `lamports` as the SOL cap in the stored config. The guard refuses a cap below its floor
+    /// in a configure step, so this measures the hook alone. SOL sorts first among the caps.
+    fn force_sol_cap(&mut self, lamports: u64) -> Result<(), Failure> {
+        let config = config_address(&self.scope.key);
+        let mut account = self.setup.svm.get_account(&config).ok_or_else(|| failure("no config".into()))?;
+        let document = intents_builder::stored::tail_offset::<scope_guard::state::ConfigV2>();
+        let bytes = account.data.get_mut(document..).ok_or_else(|| failure("short config".into()))?;
+        let mut stored = intents_spec::wire::DocumentMut::<intents_spec::registry::guard::GuardConfigDoc>::read(bytes)
+            .map_err(|error| failure(format!("{error:?}")))?;
+        let parts = stored.parts().map_err(|error| failure(format!("{error:?}")))?;
+        let sol = parts.mints.first_mut().ok_or_else(|| failure("no SOL cap".into()))?;
+        sol.limit = PodU64::new(lamports);
+
+        self.setup.svm.set_account(config, account).map_err(|error| failure(format!("{error:?}")))
+    }
 }

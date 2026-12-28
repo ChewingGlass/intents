@@ -39,6 +39,11 @@ pub const GUARD_MINT_RULES: usize = 32;
 pub const GUARD_TIMING_RULES: usize = 32;
 pub const GUARD_SCHEDULED: usize = 16;
 pub const GUARD_TRACKED: usize = 64;
+/// The longest life of a guard schedule. A delay is shorter, so a schedule can meet it.
+pub const GUARD_SCHEDULE_WINDOW_SECONDS: u32 = 30 * 24 * 60 * 60;
+/// The least SOL that a guard's SOL cap lets leave in a window. Each call pays its relay fee and its
+/// rent in SOL, so a lower cap can refuse every call, the removal of the guard included.
+pub const GUARD_MIN_SOL_CAP_LAMPORTS: u64 = 10_000_000;
 
 /// A count over its limit. `what` names the counted things, such as `accounts`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

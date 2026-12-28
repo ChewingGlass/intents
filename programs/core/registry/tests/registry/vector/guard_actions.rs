@@ -80,7 +80,7 @@ fn block_unlisted_tokens_needs_a_cap_for_sol() {
     let inputs = format!(r#"{{"authority":"{vault}","scope":"{scope}"}}"#);
     let refused = changes.run_named("guard.blockUnlistedTokens", &inputs).unwrap_err();
 
-    assert!(refused.is(scope_guard::GuardError::BadConfig), "{refused}");
+    assert!(refused.is(scope_guard::GuardError::NoSolCap), "{refused}");
 }
 
 /// The guard hashes the named interface to the key of its scope rule, so the step of any provider

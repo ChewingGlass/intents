@@ -611,8 +611,8 @@ fn a_close_authority_given_away_counts_the_entire_wrapped_balance() {
 fn an_approval_counts_its_allowance_as_spent() {
     let kinds = [(TOKEN_PROGRAM, USDC, USDC), (TOKEN_2022_PROGRAM, USDC, USDC)];
     for (program, mint, limited) in kinds.into_iter().chain([(TOKEN_PROGRAM, WRAPPED_SOL, Address::default())]) {
-        let mut harness = Harness::new(&[cap(limited, 1_000_000)], &[]).unwrap();
-        let held = TokenState { program, ..TokenState::of(mint, 5_000_000) };
+        let mut harness = Harness::new(&[cap(limited, 20_000_000)], &[]).unwrap();
+        let held = TokenState { program, ..TokenState::of(mint, 50_000_000) };
         let tokens = harness.hold(&held).unwrap();
         let principal = harness.principal.pubkey();
         let approve = |allowance: u64| {
@@ -624,8 +624,8 @@ fn an_approval_counts_its_allowance_as_spent() {
             token_instruction(&held, &[[4u8].as_slice(), &allowance.to_le_bytes()].concat(), accounts)
         };
 
-        assert!(refused_by(&harness.run(&[approve(1_000_001)], &[tokens.source]), GuardError::SpendLimit));
-        harness.run(&[approve(1_000_000)], &[tokens.source]).unwrap();
+        assert!(refused_by(&harness.run(&[approve(20_000_001)], &[tokens.source]), GuardError::SpendLimit));
+        harness.run(&[approve(20_000_000)], &[tokens.source]).unwrap();
     }
 }
 
@@ -863,11 +863,11 @@ fn a_config_that_refuses_unlisted_mints_needs_a_rule_for_sol() {
     let mints = vec![mint_args(&cap(USDC, 1))];
     let args = ConfigureArgs { unlisted: Unlisted::Refuse.code(), mints, timings: vec![] };
     let configure = scope_guard::instruction::Configure { args };
-    assert!(refused_by(&harness.configure_with(&configure), GuardError::BadConfig));
+    assert!(refused_by(&harness.configure_with(&configure), GuardError::NoSolCap));
 
     harness.set_mint_rule(&cap(Address::default(), SOL)).unwrap();
     harness.set_unlisted(Unlisted::Refuse).unwrap();
-    assert!(refused_by(&harness.remove_mint_rule(Address::default()), GuardError::BadConfig));
+    assert!(refused_by(&harness.remove_mint_rule(Address::default()), GuardError::NoSolCap));
 }
 
 #[test]
@@ -1107,3 +1107,46 @@ fn a_config_or_counter_in_the_old_layout_is_refused() {
 const OLD_CONFIG_DISCRIMINATOR: [u8; 8] = [0x54, 0xec, 0x0b, 0xdd, 0x03, 0x17, 0x2f, 0x08];
 /// The Anchor discriminator of `CounterV1`.
 const OLD_COUNTER_DISCRIMINATOR: [u8; 8] = [0x63, 0x2f, 0x09, 0x1b, 0x11, 0x04, 0xd2, 0x90];
+
+/// A SOL cap pays every call's fees, so it is an amount of at least 0.01 SOL.
+#[test]
+fn a_sol_cap_below_the_floor_or_in_percent_is_refused() {
+    let mut harness = Harness::new(&[], &[]).unwrap();
+    let floor = scope_guard::state::MIN_SOL_CAP_LAMPORTS;
+    let percent = MintRule { mode: MintMode::Percent.into(), limit: PodU64::new(10_000), ..cap(Address::default(), 0) };
+
+    for low in [cap(Address::default(), 0), cap(Address::default(), floor - 1), percent] {
+        assert!(refused_by(&harness.set_mint_rule(&low), GuardError::SolCapTooLow));
+    }
+    harness.set_mint_rule(&cap(Address::default(), floor)).unwrap();
+}
+
+/// The guard counts wrapped SOL as SOL, so a cap on the wrapped SOL mint would limit nothing.
+#[test]
+fn a_cap_on_wrapped_sol_is_refused() {
+    let mut harness = Harness::new(&[], &[]).unwrap();
+
+    assert!(refused_by(&harness.set_mint_rule(&cap(WRAPPED_SOL, SOL)), GuardError::WrappedSolCap));
+}
+
+/// No schedule lives 30 days, so a delay of 30 days could never pass. A cooldown has the same bound.
+#[test]
+fn a_delay_or_cooldown_of_30_days_is_refused() {
+    let mut harness = Harness::new(&[], &[]).unwrap();
+    let window = scope_guard::state::MAX_SCHEDULE_WINDOW_SECONDS;
+
+    assert!(refused_by(&harness.set_timing(1, window, 0), GuardError::TimingTooLong));
+    assert!(refused_by(&harness.set_timing(1, 0, window), GuardError::TimingTooLong));
+    harness.set_timing(1, window - 1, window - 1).unwrap();
+}
+
+/// The longest delay passes with a schedule of the longest window.
+#[test]
+fn the_longest_delay_runs_after_a_schedule_of_the_longest_window() {
+    let window = scope_guard::state::MAX_SCHEDULE_WINDOW_SECONDS;
+    let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, window - 1, 0)]).unwrap();
+    harness.schedule([1; 32], window).unwrap();
+    harness.advance_seconds(i64::from(window - 1));
+
+    harness.send_sol(SOL, 0).unwrap();
+}

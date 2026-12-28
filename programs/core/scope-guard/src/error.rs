@@ -44,6 +44,16 @@ pub enum GuardError {
     BadHolding,
     #[msg("The config holds no rule of that mint or interface")]
     NoRule,
+    #[msg("A config that blocks tokens without a cap needs a cap on SOL, which pays the fees")]
+    NoSolCap,
+    #[msg("The SOL cap must be an amount of at least 0.01 SOL in each window, because SOL pays the fees")]
+    SolCapTooLow,
+    #[msg("Cap SOL instead of wrapped SOL: the guard counts wrapped SOL as SOL")]
+    WrappedSolCap,
+    #[msg("A delay or a cooldown must be shorter than 30 days, the longest life of a schedule")]
+    TimingTooLong,
+    #[msg("guard.schedule cannot have a delay, because a delayed intent then could never be scheduled")]
+    DelayedSchedule,
 }
 
 #[cfg(test)]

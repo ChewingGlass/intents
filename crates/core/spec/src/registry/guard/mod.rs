@@ -9,7 +9,10 @@ mod config;
 mod counter;
 
 pub use codes::{CallPhase, CloseAuthority, DebtSlot, MintMode, TokenKind, Unlisted};
-pub use config::{Cap, GuardConfig, GuardConfigDoc, MintRuleV1, TimingRuleV1, GUARD_CONFIG_VERSION};
+pub use config::{
+    rules_problem, Cap, GuardConfig, GuardConfigDoc, MintRuleV1, RulesProblem, TimingRuleV1, GUARD_CONFIG_VERSION,
+    SCHEDULE_INTERFACE_KEY,
+};
 pub use counter::{
     DebtV1, GuardCounter, GuardCounterDoc, GuardCounterDocParts, HoldingV1, ScheduledV1, StampV1, GUARD_COUNTER_LEN,
 };

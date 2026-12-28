@@ -5,7 +5,8 @@
 use bytemuck::{Pod, Zeroable};
 
 use super::codes::{MintMode, Unlisted};
-use crate::limits::{GUARD_MINT_RULES, GUARD_TIMING_RULES};
+use crate::chain::token::WRAPPED_SOL;
+use crate::limits::{GUARD_MINT_RULES, GUARD_MIN_SOL_CAP_LAMPORTS, GUARD_SCHEDULE_WINDOW_SECONDS, GUARD_TIMING_RULES};
 use crate::values::mint::NATIVE_MINT;
 use crate::wire::document::{CheckedPart, DocumentView};
 use crate::wire::{Checked, DocumentHeaderV1, PodU32, PodU64, Reserved};
@@ -38,6 +39,63 @@ pub struct TimingRuleV1 {
 }
 
 const BASIS_POINTS: u64 = 10_000;
+
+/// The scope key of `solana.org/guard.schedule@^1`. A delay on it would need a schedule to schedule,
+/// so no delayed intent could run. The scope guard's tests pin it.
+pub const SCHEDULE_INTERFACE_KEY: [u8; 32] = [
+    0x94, 0xa8, 0x2f, 0xf3, 0xe1, 0x8d, 0x3d, 0x93, 0xc2, 0xa5, 0x4e, 0x51, 0xe0, 0xa5, 0xb8, 0x62, 0x07, 0x08, 0xed,
+    0xe4, 0xe2, 0x9c, 0xdf, 0x4e, 0x5c, 0x1f, 0x80, 0x65, 0x40, 0x9d, 0x3b, 0xaa,
+];
+
+/// Why a rule set cannot be a guard's config. Each one would mislead the signer or could refuse the
+/// call that changes or removes the guard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RulesProblem {
+    /// The tables are not sorted by key, a rule is malformed, or a timing names no interface.
+    Malformed,
+    /// `Refuse` without a cap on SOL refuses the SOL of each call's fees.
+    NoSolCap,
+    /// The SOL cap is a percent, or an amount below `GUARD_MIN_SOL_CAP_LAMPORTS`.
+    SolCapTooLow,
+    /// The guard counts wrapped SOL as SOL, so a cap on the wrapped SOL mint limits nothing.
+    WrappedSolCap,
+    /// A delay or a cooldown of `GUARD_SCHEDULE_WINDOW_SECONDS` or more. No schedule lives long enough
+    /// for such a delay, and a lock may keep such a cooldown for ever.
+    TimingTooLong,
+    /// A delay on `guard.schedule`.
+    DelayedSchedule,
+}
+
+/// Why `mints` and `timings` under `unlisted` cannot be a guard's config, or `None`.
+pub fn rules_problem(unlisted: Unlisted, mints: &[MintRuleV1], timings: &[TimingRuleV1]) -> Option<RulesProblem> {
+    let sorted_mints = mints.windows(2).all(|pair| matches!(pair, [left, right] if left.mint.0 < right.mint.0));
+    let sorted_timings =
+        timings.windows(2).all(|pair| matches!(pair, [left, right] if left.interface < right.interface));
+    let well_formed = sorted_mints
+        && sorted_timings
+        && mints.iter().all(MintRuleV1::validates)
+        && timings.iter().all(|timing| timing.interface != [0; 32]);
+    let sol = mints.iter().find(|rule| rule.mint == NATIVE_MINT);
+    let short = |seconds: &PodU32| seconds.get() < GUARD_SCHEDULE_WINDOW_SECONDS;
+
+    if !well_formed {
+        Some(RulesProblem::Malformed)
+    } else if unlisted == Unlisted::Refuse && sol.is_none() {
+        Some(RulesProblem::NoSolCap)
+    } else if sol
+        .is_some_and(|rule| rule.mode.get() != Ok(MintMode::Amount) || rule.limit.get() < GUARD_MIN_SOL_CAP_LAMPORTS)
+    {
+        Some(RulesProblem::SolCapTooLow)
+    } else if mints.iter().any(|rule| rule.mint == WRAPPED_SOL) {
+        Some(RulesProblem::WrappedSolCap)
+    } else if !timings.iter().all(|timing| short(&timing.delay) && short(&timing.cooldown)) {
+        Some(RulesProblem::TimingTooLong)
+    } else if timings.iter().any(|timing| timing.interface == SCHEDULE_INTERFACE_KEY && timing.delay.get() > 0) {
+        Some(RulesProblem::DelayedSchedule)
+    } else {
+        None
+    }
+}
 
 impl MintRuleV1 {
     pub fn validates(&self) -> bool {
@@ -122,25 +180,13 @@ pub struct GuardConfigDoc {
 pub type GuardConfig<'a> = DocumentView<'a, GuardConfigDoc>;
 
 impl CheckedPart for GuardConfigDoc {
-    /// A config that refuses unlisted mints holds a rule for SOL, because each call pays its relay
-    /// fee and its rent in SOL. Without one, no call could run, the removal of the guard included.
+    /// The rules pass `rules_problem`.
     fn validate(config: &GuardConfig<'_>) -> Result<(), SpecError> {
         config.check_layout()?;
         config.check_limits().map_err(|_| SpecError::TooLarge)?;
-        let mints = config.mints()?;
-        let timings = config.timings()?;
-        let sorted_mints = mints.windows(2).all(|pair| matches!(pair, [left, right] if left.mint.0 < right.mint.0));
-        let sorted_timings =
-            timings.windows(2).all(|pair| matches!(pair, [left, right] if left.interface < right.interface));
-        let pays_fees = config.unlisted()? == Unlisted::Unlimited || config.listed(&NATIVE_MINT)?.is_some();
-        let valid = config.fixed().version == GUARD_CONFIG_VERSION
-            && sorted_mints
-            && sorted_timings
-            && pays_fees
-            && mints.iter().all(MintRuleV1::validates)
-            && timings.iter().all(|timing| timing.interface != [0; 32]);
+        let problem = rules_problem(config.unlisted()?, config.mints()?, config.timings()?);
 
-        match valid {
+        match config.fixed().version == GUARD_CONFIG_VERSION && problem.is_none() {
             true => Ok(()),
             false => Err(SpecError::NotCanonical),
         }
@@ -228,6 +274,11 @@ mod tests {
         }
     }
 
+    /// A SOL cap of `extra` lamports above the floor.
+    fn sol(extra: u64) -> MintRuleV1 {
+        rule(0, GUARD_MIN_SOL_CAP_LAMPORTS.saturating_add(extra))
+    }
+
     pub(crate) fn timing(interface: u8, delay: u32) -> TimingRuleV1 {
         TimingRuleV1 { interface: [interface; 32], delay: PodU32::new(delay), cooldown: PodU32::new(0) }
     }
@@ -248,7 +299,7 @@ mod tests {
 
     #[test]
     fn a_config_holds_its_rules_sorted_and_refuses_a_lock_without_sol() {
-        let sol = rule(0, 10);
+        let sol = rule(0, GUARD_MIN_SOL_CAP_LAMPORTS);
         let parsed = |bytes: &[u8]| GuardConfig::parse(bytes).map(|_| ());
 
         assert_eq!(parsed(&config(Unlisted::Refuse, &[sol, rule(3, 5)], &[timing(1, 9)])), Ok(()));
@@ -260,8 +311,31 @@ mod tests {
     }
 
     #[test]
+    fn a_rule_set_that_could_lock_the_guard_or_mislead_its_signer_is_refused() {
+        let sol = rule(0, GUARD_MIN_SOL_CAP_LAMPORTS);
+        let low = rule(0, GUARD_MIN_SOL_CAP_LAMPORTS - 1);
+        let percent = MintRuleV1 { mode: Checked::new(MintMode::Percent), limit: PodU64::new(1), ..sol };
+        let wrapped = MintRuleV1 { mint: WRAPPED_SOL, ..rule(1, 5) };
+        let long = |delay: u32, cooldown: u32| TimingRuleV1 { cooldown: PodU32::new(cooldown), ..timing(1, delay) };
+        let schedule = TimingRuleV1 { interface: SCHEDULE_INTERFACE_KEY, ..timing(1, 1) };
+        let problem =
+            |unlisted, mints: &[MintRuleV1], timings: &[TimingRuleV1]| rules_problem(unlisted, mints, timings);
+
+        assert_eq!(problem(Unlisted::Refuse, &[rule(3, 5)], &[]), Some(RulesProblem::NoSolCap));
+        assert_eq!(problem(Unlisted::Unlimited, &[low], &[]), Some(RulesProblem::SolCapTooLow));
+        assert_eq!(problem(Unlisted::Unlimited, &[percent], &[]), Some(RulesProblem::SolCapTooLow));
+        assert_eq!(problem(Unlisted::Unlimited, &[wrapped], &[]), Some(RulesProblem::WrappedSolCap));
+        let window = GUARD_SCHEDULE_WINDOW_SECONDS;
+        assert_eq!(problem(Unlisted::Unlimited, &[], &[long(window, 0)]), Some(RulesProblem::TimingTooLong));
+        assert_eq!(problem(Unlisted::Unlimited, &[], &[long(0, window)]), Some(RulesProblem::TimingTooLong));
+        assert_eq!(problem(Unlisted::Unlimited, &[], &[schedule]), Some(RulesProblem::DelayedSchedule));
+        let schedule_cooldown = TimingRuleV1 { delay: PodU32::new(0), cooldown: PodU32::new(1), ..schedule };
+        assert_eq!(problem(Unlisted::Refuse, &[sol], &[long(window - 1, window - 1), schedule_cooldown]), None);
+    }
+
+    #[test]
     fn a_config_finds_each_cap_and_timing() {
-        let bytes = config(Unlisted::Refuse, &[rule(0, 10), rule(3, 5)], &[timing(1, 9)]);
+        let bytes = config(Unlisted::Refuse, &[sol(10), rule(3, 5)], &[timing(1, 9)]);
         let parsed = GuardConfig::parse(&bytes).unwrap();
 
         assert_eq!(parsed.cap(&Address([3; 32])), Ok(Cap::Rule(&rule(3, 5))));
@@ -272,19 +346,19 @@ mod tests {
 
     #[test]
     fn a_narrower_config_caps_no_mint_higher_and_delays_no_interface_less() {
-        let old_bytes = config(Unlisted::Refuse, &[rule(0, 10), rule(3, 5)], &[timing(1, 9)]);
+        let old_bytes = config(Unlisted::Refuse, &[sol(10), rule(3, 5)], &[timing(1, 9)]);
         let old = GuardConfig::parse(&old_bytes).unwrap();
         let narrower = |unlisted, mints: &[MintRuleV1], timings: &[TimingRuleV1]| {
             let bytes = config(unlisted, mints, timings);
             GuardConfig::parse(&bytes).unwrap().no_wider_than(&old).unwrap()
         };
 
-        assert!(narrower(Unlisted::Refuse, &[rule(0, 10)], &[timing(1, 9), timing(2, 1)]));
-        assert!(narrower(Unlisted::Refuse, &[rule(0, 9), rule(3, 5)], &[timing(1, 10)]));
-        assert!(!narrower(Unlisted::Refuse, &[rule(0, 11), rule(3, 5)], &[timing(1, 9)]));
-        assert!(!narrower(Unlisted::Refuse, &[rule(0, 10), rule(3, 5), rule(4, 1)], &[timing(1, 9)]));
-        assert!(!narrower(Unlisted::Refuse, &[rule(0, 10), rule(3, 5)], &[]));
-        assert!(!narrower(Unlisted::Unlimited, &[rule(0, 10), rule(3, 5)], &[timing(1, 9)]));
+        assert!(narrower(Unlisted::Refuse, &[sol(10)], &[timing(1, 9), timing(2, 1)]));
+        assert!(narrower(Unlisted::Refuse, &[sol(9), rule(3, 5)], &[timing(1, 10)]));
+        assert!(!narrower(Unlisted::Refuse, &[sol(11), rule(3, 5)], &[timing(1, 9)]));
+        assert!(!narrower(Unlisted::Refuse, &[sol(10), rule(3, 5), rule(4, 1)], &[timing(1, 9)]));
+        assert!(!narrower(Unlisted::Refuse, &[sol(10), rule(3, 5)], &[]));
+        assert!(!narrower(Unlisted::Unlimited, &[sol(10), rule(3, 5)], &[timing(1, 9)]));
     }
 
     #[test]
@@ -293,7 +367,7 @@ mod tests {
         let old = GuardConfig::parse(&old_bytes).unwrap();
         let removed = config(Unlisted::Unlimited, &[], &[]);
         let added = config(Unlisted::Unlimited, &[rule(3, 5), rule(4, 1)], &[]);
-        let refusing = config(Unlisted::Refuse, &[rule(0, 1)], &[]);
+        let refusing = config(Unlisted::Refuse, &[sol(1)], &[]);
 
         assert!(!GuardConfig::parse(&removed).unwrap().no_wider_than(&old).unwrap());
         assert!(GuardConfig::parse(&added).unwrap().no_wider_than(&old).unwrap());
@@ -325,8 +399,8 @@ mod tests {
 
         #[test]
         fn a_valid_config_round_trips(
-            limits in proptest::collection::btree_map(proptest::prelude::any::<u8>(), 1..u64::MAX, 0..GUARD_MINT_RULES),
-            delays in proptest::collection::btree_map(1..=u8::MAX, proptest::prelude::any::<u32>(), 0..GUARD_TIMING_RULES),
+            limits in proptest::collection::btree_map(1..=u8::MAX, 1..u64::MAX, 0..GUARD_MINT_RULES),
+            delays in proptest::collection::btree_map(1..=u8::MAX, 0..GUARD_SCHEDULE_WINDOW_SECONDS, 0..GUARD_TIMING_RULES),
         ) {
             let mints: Vec<MintRuleV1> = limits.iter().map(|(mint, limit)| rule(*mint, *limit)).collect();
             let timings: Vec<TimingRuleV1> = delays.iter().map(|(interface, delay)| timing(*interface, *delay)).collect();

@@ -29,7 +29,9 @@ pub use registry_scope::*;
 pub const REGISTRY: Address = Address::new_from_array(REGISTRY_PROGRAM.0);
 /// The PDA `[EXECUTOR_SEED, crate::ID]` of the registry. It signs both hooks.
 pub const EXECUTOR: Address = anchor_lang::address!("BwABKHKwuMKZnqagRGk7keWdHnkL62KJNKHWpwdVk162");
-pub const MAX_SCHEDULE_WINDOW_SECONDS: u32 = 30 * 24 * 60 * 60;
+pub use intents_spec::limits::{
+    GUARD_MIN_SOL_CAP_LAMPORTS as MIN_SOL_CAP_LAMPORTS, GUARD_SCHEDULE_WINDOW_SECONDS as MAX_SCHEDULE_WINDOW_SECONDS,
+};
 
 const _: () = assert!(MAX_SCHEDULE_WINDOW_SECONDS > 0);
 
@@ -85,7 +87,7 @@ mod tests {
     use alloc::vec;
     use intents_spec::registry::guard::{GuardConfigDoc, MintMode, Unlisted};
     use intents_spec::registry::guard_hook::EXECUTOR_SEED;
-    use intents_spec::wire::{Builder, Checked, PodU32, PodU64, Reserved};
+    use intents_spec::wire::{Builder, Checked, PodU16, PodU32, PodU64, Reserved};
 
     use super::*;
 
@@ -94,6 +96,22 @@ mod tests {
         let derived = Address::find_program_address(&[EXECUTOR_SEED, crate::ID.as_ref()], &REGISTRY);
 
         assert_eq!(derived, (EXECUTOR, 254));
+    }
+
+    /// The spec crate names the scope key of `solana.org/guard.schedule@^1` as a constant, because a
+    /// config's validation refuses a delay on it.
+    #[test]
+    fn the_schedule_interface_key_is_the_key_of_guard_schedule() {
+        let name_hash = anchor_lang::sha256(b"solana.org");
+        let seeds: [&[u8]; 2] = [intents_spec::registry::ORGANIZATION_SEED, &name_hash];
+        let publisher = Address::find_program_address(&seeds, &REGISTRY).0;
+        let id = intents_spec::wire::DocumentIdV1 {
+            publisher: SpecAddress(publisher.to_bytes()),
+            name_hash: anchor_lang::sha256(b"guard.schedule"),
+            version: intents_spec::wire::SemverV1 { major: PodU16::new(1), ..Default::default() },
+        };
+
+        assert_eq!(crate::interface_key(&id), intents_spec::registry::guard::SCHEDULE_INTERFACE_KEY);
     }
 
     fn rule(mint: u8, window_seconds: u32, mode: MintMode, limit: u64) -> MintRule {
