@@ -16,19 +16,23 @@ import { matchPayers } from "@/held";
 import { type FormValues, intentInputs, intentJson, type Output, planRequest } from "@/intent";
 import { entryKind, type Suggestion } from "@/labels";
 import { useInterfaceForm, useInterfaceVersion, useMatches, useSuggestions } from "@/queries";
+import { interfaceHash, interfaceOfHash } from "@/routes";
 
 /// The interface that the page opens on, when the registry lists it with a version.
 const FIRST_INTERFACE = "chewing.glass/token.transfer";
 
-/// The interface that the person chose, else `FIRST_INTERFACE`, else the first one with a version.
+/// The interface that the person chose, else the one that the page's link names, else
+/// `FIRST_INTERFACE`, else the first one with a version. A choice writes its link into the hash.
 export function useSelection(registry: Registry | undefined) {
   const [chosenInterface, setChosenInterface] = useState<string | null>(null);
+  const [linked] = useState(() => interfaceOfHash(location.hash));
   const [pinned, setPinned] = useState<string | null>(null);
   const [showUnapproved, setShowUnapproved] = useState(false);
 
   const versioned = registry?.interfaces.filter((listed) => listed.shown !== null) ?? [];
   const selectedInterface =
     chosenInterface ??
+    registry?.interfaces.find((listed) => listed.id === linked)?.address ??
     (versioned.find((listed) => listed.id === FIRST_INTERFACE) ?? versioned[0])?.address ??
     null;
   const listed = registry?.interfaces.find((entry) => entry.address === selectedInterface) ?? null;
@@ -36,6 +40,8 @@ export function useSelection(registry: Registry | undefined) {
   const selectInterface = (address: string, implementation: string | null) => {
     setChosenInterface(address);
     setPinned(implementation);
+    const id = registry?.interfaces.find((entry) => entry.address === address)?.id;
+    if (id !== undefined) history.replaceState(null, "", interfaceHash(id));
   };
   const selectImplementation = (implementation: ListedImplementation) => {
     const interfaceAddress = registry?.interfaces.find(
