@@ -19,6 +19,7 @@ use crate::{Entry, SpecError, ValueRef};
 pub struct StatedSignersV1 {
     pub program: Checked<ValueRef, 2>,
     pub seeds: Range<Seeds>,
+    /// The last seed of a signer input is this byte plus the place of the input among those inputs.
     pub first_signer_seed: u8,
 }
 

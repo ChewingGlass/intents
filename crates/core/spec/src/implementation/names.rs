@@ -53,6 +53,7 @@ impl From<NameAddress> for AddressSource {
     }
 }
 
+/// A message prints `label` in place of the address that `address` derives.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct NameV1 {

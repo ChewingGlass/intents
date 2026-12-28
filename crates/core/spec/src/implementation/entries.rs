@@ -160,6 +160,8 @@ wire_flags! {
 
 pub(crate) const MAX_ACCOUNT_BYTES: u8 = 32;
 
+/// An account of the recipe: the name that `{accounts.<name>}` names, its roles, and the source of
+/// its address.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct AccountV1 {
@@ -175,6 +177,7 @@ pub struct SegmentV1 {
     pub segment: Checked<Segment, 8>,
 }
 
+/// An instruction of the recipe. `program` is the account of the program that the instruction calls.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct InstructionV1 {
@@ -183,6 +186,7 @@ pub struct InstructionV1 {
     pub segments: Range<Segments>,
 }
 
+/// Output `output` of the interface is the address of account `account`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct OutputBindingV1 {

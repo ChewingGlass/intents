@@ -3,7 +3,9 @@
 //! [`InterfaceDoc`] is the spec of the stored form. `#[document]` lays out the fixed part
 //! from it, with the tables after it in field order and the pool last, and generates one accessor
 //! for each table. A client hint is opaque at `publish`, which checks only that it lies inside the
-//! document. `hints.rs` checks what the hints hold, off chain.
+//! document. `hints.rs` checks what the hints hold, off chain. `held` marks the table that
+//! the view finds when it reads the document. `owned_by` marks a table whose runs the entries of
+//! another table name by a range.
 
 mod compat;
 mod entries;
@@ -46,23 +48,32 @@ pub use view::{AmountUnit, Declared, Interface};
 pub struct InterfaceDoc {
     pub header: DocumentHeaderV1,
     pub id: DocumentIdV1,
+    /// The name of the interface, such as `token.transfer`. The id holds only its hash.
     #[text(max = TEMPLATE_BYTES)]
     pub name: Text,
     /// A template, such as `Send {i3} {i2} to {i1}`.
     #[text(max = TEMPLATE_BYTES)]
     pub display: Text,
     pub flags: InterfaceFlags,
+    /// The inputs of the interface. An intent holds one value for each, in this order, before the
+    /// inputs of the implementation.
     #[table(max = INPUTS, held)]
     pub inputs: Table<InputV1>,
+    /// The values that a recipe gives before the transaction runs: the address of a bound account, a
+    /// value that a builder returns, or the value that a read computes.
     #[table(max = OUTPUTS)]
     pub outputs: Table<OutputV1>,
+    /// The postconditions that every implementation keeps. `verify` checks each one in the simulation.
     #[table(max = POST_CONDITIONS)]
     pub post_conditions: Table<PostConditionV1>,
+    /// The addresses that `ValueRef::Address` names, such as the mint of an `amount` display.
     #[table(max = ADDRESSES)]
     pub addresses: Table<Address>,
+    /// The literals that `ValueRef::Literal` names.
     #[table(max = LITERALS)]
     pub literals: Table<LiteralV1>,
-    /// `publish` reads only which inputs have a source.
+    /// Where a client takes the value of an input from: a read's output, a default, or a fresh key
+    /// (`DESIGN.md`, 4.21). `publish` reads only which inputs have a source.
     #[table(max = INPUTS)]
     pub input_sources: Table<SourcedInputV1>,
 
@@ -72,16 +83,25 @@ pub struct InterfaceDoc {
     /// Its SHA-256 is a seed of the labels list's address.
     #[text(max = TEMPLATE_BYTES, hint)]
     pub suggestions_name: Text,
+    /// The label kind of each input or output that has one, such as `vault`. The suggestions list holds
+    /// entries of these kinds (`DESIGN.md`, 4.21).
     #[table(max = INPUTS, hint)]
     pub input_kinds: Table<InputKindV1>,
+    /// The values that an intent reports after its transaction lands. The `landed` table of an
+    /// implementation says where each one gets its value.
     #[table(max = OUTPUTS)]
     pub landed_outputs: Table<LandedOutputV1>,
+    /// The read interfaces that a client runs before it plans, to fill inputs (`DESIGN.md`, 4.21).
     #[table(max = READS, hint)]
     pub reads: Table<InterfaceReadV1>,
+    /// The inputs of every read. The `inputs` range of a read names its run.
     #[table(max = READ_INPUTS, hint, owned_by = InterfaceReadV1::inputs)]
     pub read_inputs: Table<ReadInputV1>,
+    /// Words that find the interface on a client's command line besides its verb, such as `earn`.
+    /// Nobody signs them.
     #[table(max = KEYWORDS, hint)]
     pub keywords: Table<Text>,
+    /// The read output that holds the stored `execute` of each `intent` output (`DESIGN.md`, 4.21).
     #[table(max = OUTPUTS, hint)]
     pub output_intent_sources: Table<OutputIntentSourceV1>,
     pub reserved: Reserved<8>,

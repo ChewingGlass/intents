@@ -21,8 +21,11 @@ wire_code! {
 pub struct CircuitDoc {
     pub header: DocumentHeaderV1,
     pub id: DocumentIdV1,
+    /// The name of the circuit. The id holds only its hash.
     #[text(max = TEMPLATE_BYTES)]
     pub name: Text,
+    /// The protocol whose spends the circuit proves. The planner refuses a circuit whose protocol is
+    /// not the protocol of the shielded recipe.
     pub protocol: Checked<ShieldedProtocol, 1>,
     pub proof_system: Checked<ProofSystem, 1>,
     /// The SHA-256 of the proving key set: each key's name, a zero byte, and the key's SHA-256,

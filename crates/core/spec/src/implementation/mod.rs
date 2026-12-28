@@ -1,6 +1,11 @@
 //! The implementation. [`ImplementationDoc`] is the spec of the stored form. `#[document]` lays out
 //! the fixed part from it, with the tables after it in field order and the pool last, and
 //! generates one accessor for each table. `wire` and the files beside it hold the entry types.
+//!
+//! `hint` marks a client hint. `publish` reads a hint table only as opaque bytes inside the document,
+//! and `hints.rs` checks what it holds, off chain. `held` marks the table that the view finds when it
+//! reads the document. `owned_by` marks a child table. Each entry of the parent names a run of the
+//! child by a range, and the accessor of the child takes that entry.
 
 mod account;
 mod applies;
@@ -69,66 +74,109 @@ pub struct ImplementationDoc {
     pub implements: DocumentIdV1,
     /// The genesis hash of the cluster whose programs the implementation names.
     pub cluster: Address,
+    /// The kind of recipe. It fixes the trust tier and the tables that the document fills
+    /// (`RecipeKind::parts`).
     pub recipe_kind: Checked<RecipeKind, 1>,
+    /// The name of the implementation, such as `token2022.transfer`. The id holds only its hash.
     #[text(max = TEMPLATE_BYTES)]
     pub name: Text,
+    /// The template that the signer reads, such as `transfer {inputs.amount} {inputs.mint} to {inputs.to}`.
     #[text(max = TEMPLATE_BYTES)]
     pub message: Text,
     /// Empty unless the recipe is remote.
     #[text(max = TEMPLATE_BYTES)]
     pub url: Text,
+    /// The checks on the inputs and the accounts of an intent that select this implementation. A client
+    /// picks the implementation by them, and `prepare` and `execute` enforce each one (`DESIGN.md`, 4.2).
     #[table(max = APPLIES)]
     pub applies_checks: Table<AppliesV1>,
     /// The message that a client shows when an `applies_checks` check fails, one for each check.
     #[table(max = APPLIES, hint)]
     pub applies_messages: Table<Text>,
+    /// The postconditions that the implementation adds to those of the interface. `verify` checks each
+    /// one in the simulation.
     #[table(max = POST_CONDITIONS)]
     pub implementation_post_conditions: Table<PostConditionV1>,
+    /// The addresses that the entries of the implementation name by index, such as a static account or
+    /// the owner that an `applies` check names.
     #[table(max = ADDRESSES)]
     pub implementation_addresses: Table<Address>,
+    /// The accounts of the recipe, each with its roles and the source of its address. An account names
+    /// only the accounts before it, so a resolve in order never loops.
     #[table(max = ACCOUNTS, held)]
     pub accounts: Table<AccountV1>,
     /// The seeds of every PDA, as each `AddressSource::Pda` and the stated signers name a run.
     #[table(max = SEEDS)]
     pub seeds: Table<SegmentV1>,
+    /// The instructions of the recipe, in order. A `Program` recipe holds one, the call of its builder.
+    /// A shielded recipe holds its notes, deposits and withdrawals. A read or a remote recipe holds none.
     #[table(max = INSTRUCTIONS)]
     pub instructions: Table<InstructionV1>,
+    /// The accounts of every instruction, as indexes into `accounts`. The `accounts` range of an
+    /// instruction names its run.
     #[table(max = INSTRUCTION_ACCOUNTS, owned_by = InstructionV1::accounts)]
     pub instruction_accounts: Table<Index<Accounts>>,
+    /// The data of every instruction, as segments. The `segments` range of an instruction names its run,
+    /// and the data of the instruction is those segments in order.
     #[table(max = SEGMENTS, owned_by(InstructionV1::segments = instruction_segments))]
     pub segments: Table<SegmentV1>,
+    /// Each entry binds an output of the interface to the address of an account of the recipe, so the
+    /// output is known before the build.
     #[table(max = OUTPUTS)]
     pub output_bindings: Table<OutputBindingV1>,
+    /// The literals that `ValueRef::ImplementationLiteral` names, such as the amount of a postcondition.
     #[table(max = LITERALS)]
     pub implementation_literals: Table<LiteralV1>,
+    /// The labels that a message prints in place of an address that the implementation derives, such as
+    /// `the multisig's vault 0`.
     #[table(max = NAMES)]
     pub names: Table<NameV1>,
+    /// Where each landed output of the interface gets its value: the change of an owner's balance of a
+    /// mint after the transaction lands (`DESIGN.md`, 4.1).
     #[table(max = OUTPUTS)]
     pub landed: Table<LandedV1>,
+    /// The expression nodes of a read recipe, which `computed_outputs` names. A client evaluates them to
+    /// quote a bound before it plans. Nothing onchain runs them.
     #[table(max = COMPUTE_NODES, hint)]
     pub compute_nodes: Table<ComputeNodeV1>,
     /// One node index for each output of the interface, in order. Empty unless the recipe is a read.
     #[table(max = OUTPUTS)]
     pub computed_outputs: Table<Index<ComputeNodes>>,
+    /// The read implementation that serves each read of the interface. A client runs the bound
+    /// implementation, and nobody signs a binding (`DESIGN.md`, 4.21).
     #[table(max = READS, hint)]
     pub read_bindings: Table<ReadBindingV1>,
+    /// The accounts of instructions of other programs where a payer may stand to fund a new account. A
+    /// System or associated token account create needs no slot. The registry and the planner check where
+    /// a payer stands against them (`DESIGN.md`, 4.5, "Funder slots").
     #[table(max = FUNDER_SLOTS)]
     pub funder_slots: Table<FunderSlotV1>,
+    /// The accounts of other programs whose authority fields rule 3 of `verify` keeps, as it keeps a
+    /// mint's. The registry and the planner read them (`DESIGN.md`, 4.5, "Account kinds").
     #[table(max = ACCOUNT_KINDS)]
     pub account_kinds: Table<AccountKindV1>,
+    /// The authority fields of every account kind. The `authorities` range of a kind names its run.
     #[table(max = AUTHORITIES, owned_by(AccountKindV1::authorities = kind_authorities))]
     pub authorities: Table<AuthorityV1>,
+    /// How the addresses of the signer inputs of a stated intent derive, or zeros when the
+    /// implementation declares none (`DESIGN.md`, 4.21, "Stated signers").
     pub stated_signers: StatedSignersV1,
     /// The inputs that the implementation declares. An intent holds them after the interface's.
     #[table(max = IMPLEMENTATION_INPUTS)]
     pub implementation_inputs: Table<InputV1>,
+    /// The label kind of each implementation input that a person picks from a list, such as `pool`.
     #[table(max = IMPLEMENTATION_INPUTS, hint)]
     pub implementation_input_kinds: Table<ImplementationInputKindV1>,
+    /// The output of a read binding that a client fills each implementation input from.
     #[table(max = IMPLEMENTATION_INPUTS, hint)]
     pub implementation_input_sources: Table<ImplementationSourcedInputV1>,
+    /// The inputs of the read implementations that the read bindings bind. The `inputs` range of a
+    /// binding names its run.
     #[table(max = READ_INPUTS, hint, owned_by(ReadBindingV1::inputs = read_inputs))]
     pub implementation_read_inputs: Table<ReadInputV1>,
+    /// The protocol, the counts and the circuit of a shielded recipe. It is zero for any other recipe.
     pub shielded: ShieldedV1,
+    /// Whether the implementation runs through `execute` or through `check_direct`.
     pub runs: Checked<Runs, 1>,
     /// The id as a signer reads it, `organization/name@major.minor.patch`. `publish` checks that it
     /// names the publishing organization, so a text prints it with no organization account.
