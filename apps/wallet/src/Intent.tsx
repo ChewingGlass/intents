@@ -66,6 +66,8 @@ interface Props {
   onLanded: (landed: Landed) => void;
   /** A command that a page starts in the box, such as a vote on a proposal. */
   started?: Placement | null;
+  /** The contacts page has its own form and its own warning that names are public. */
+  onContactsPage?: boolean;
 }
 
 type Icon = RemixiconComponentType;
@@ -395,7 +397,7 @@ export function IntentPanel(props: Props) {
         )}
       </div>
 
-      {parsed.action?.id === LABELS_ADD && <PublicLabels />}
+      {parsed.action?.id === LABELS_ADD && props.onContactsPage !== true && <PublicLabels />}
 
       {source !== null && <XRay source={source} wallet={props.wallet} onClose={closeXRay} />}
 
@@ -403,7 +405,9 @@ export function IntentPanel(props: Props) {
 
       {parsed.action === null && (
         <ActionChips
-          actions={rank(actionsIn(context.offered, context.scope.kind), context)}
+          actions={rank(actionsIn(context.offered, context.scope.kind), context).filter(
+            (action) => props.onContactsPage !== true || action.id !== LABELS_ADD
+          )}
           scope={props.scope}
           offered={context.offered}
           onStart={(action) => command.place(commandAt(action))}

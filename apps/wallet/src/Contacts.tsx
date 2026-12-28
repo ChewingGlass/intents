@@ -46,8 +46,9 @@ export function ContactsPage(props: Props) {
       description="What you sign shows these names instead of addresses."
     >
       <div className="flex flex-col gap-xl">
-        <IntentPanel {...props} scope={{ kind: "wallet" }} started={started} />
+        <IntentPanel {...props} scope={{ kind: "wallet" }} started={started} onContactsPage />
         <PublicLabels />
+        <ContactList wallet={props.wallet} />
 
         <AddContact
           book={props.wallet.book}
@@ -57,34 +58,37 @@ export function ContactsPage(props: Props) {
         />
 
         <CopyFromAnotherBunker wallet={props.wallet} commands={here} />
-
-        <List.Root aria-label="Contacts">
-          {props.wallet.book.map((entry) => (
-            <List.Item key={entry.address}>
-              <List.Media>
-                <Avatar.Root size="md" color="sky">
-                  <Avatar.Fallback>{entry.name.slice(0, 1).toUpperCase()}</Avatar.Fallback>
-                </Avatar.Root>
-              </List.Media>
-              <List.Content>
-                <List.Title className="flex items-center gap-xs">
-                  {entry.name}
-                  <Badge size="sm">{KIND_NAMES[entry.kind] ?? entry.kind}</Badge>
-                </List.Title>
-                <MultisigAccountFlag
-                  address={entry.address}
-                  kind={entry.kind}
-                  wallet={props.wallet}
-                />
-              </List.Content>
-              <List.End>
-                <Address value={entry.address} />
-              </List.End>
-            </List.Item>
-          ))}
-        </List.Root>
       </div>
     </Page>
+  );
+}
+
+function ContactList(props: { wallet: WalletState }) {
+  if (props.wallet.book.length === 0)
+    return <p className="type-body-sm text-subtle">No contacts yet. Add one below.</p>;
+
+  return (
+    <List.Root aria-label="Contacts">
+      {props.wallet.book.map((entry) => (
+        <List.Item key={entry.address}>
+          <List.Media>
+            <Avatar.Root size="md" color="sky">
+              <Avatar.Fallback>{entry.name.slice(0, 1).toUpperCase()}</Avatar.Fallback>
+            </Avatar.Root>
+          </List.Media>
+          <List.Content>
+            <List.Title className="flex items-center gap-xs">
+              {entry.name}
+              <Badge size="sm">{KIND_NAMES[entry.kind] ?? entry.kind}</Badge>
+            </List.Title>
+            <MultisigAccountFlag address={entry.address} kind={entry.kind} wallet={props.wallet} />
+          </List.Content>
+          <List.End>
+            <Address value={entry.address} />
+          </List.End>
+        </List.Item>
+      ))}
+    </List.Root>
   );
 }
 
