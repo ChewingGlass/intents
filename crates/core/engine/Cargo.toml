@@ -25,6 +25,7 @@ solana-sha256-hasher = { version = "=3.1.0", features = ["sha2"] }
 
 [dev-dependencies]
 intents-compiler.workspace = true
+proptest.workspace = true
 solana-address = { workspace = true, features = ["curve25519", "decode"] }
 
 [lints]

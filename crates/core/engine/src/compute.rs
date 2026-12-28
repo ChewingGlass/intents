@@ -14,7 +14,7 @@ use intents_spec::{Address, BaseType, ComputeNode, ComputeSource, Index, SpecErr
 use crate::borsh::{BorshReader, Scalar, LENGTH_PREFIX};
 use crate::rent::{rent_exempt_minimum, RENT_SYSVAR};
 use crate::value::Context;
-use crate::{Chain, EngineError};
+use crate::{AccountField, Chain, EngineError};
 
 /// A node's value: an unsigned integer, or a key to compare.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,17 +121,16 @@ impl<'r, C: Chain> Context<'r, C> {
         offset: u32,
         value_type: ValueType,
     ) -> Result<Computed, EngineError> {
-        if self.held_account(account)?.lamports == 0 {
+        let found = self.held_account(account)?;
+        if found.lamports == 0 {
             return Err(EngineError::AbsentAccount { account });
         }
 
-        let short = EngineError::ShortData { account };
         let len = value_type.fixed_len().ok_or(EngineError::Compute)?;
-        let start = usize::try_from(offset).map_err(|_| short)?;
-        let end = start.checked_add(len).ok_or(short)?;
-        let bytes = self.account_data(account, owner)?.get(start..end).ok_or(short)?;
+        let offset = usize::try_from(offset).map_err(|_| EngineError::ShortData { account })?;
+        let field = AccountField { account, owner: self.static_address(owner)?, offset, len };
 
-        scalar(value_type, bytes)
+        scalar(value_type, field.read(found.data, found.owner)?)
     }
 
     /// The length of a string or bytes input, which borsh prefixes with a `u32`.
