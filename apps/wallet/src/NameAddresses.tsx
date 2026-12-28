@@ -25,6 +25,7 @@ import {
   unnamedOf,
 } from "@/model/unnamed";
 import { TransactionFailure } from "@/TransactionFailure";
+import { TOUCH_BUTTON } from "@/touch";
 
 /// The landed card offers this many names, then sends the person to the contacts.
 const LANDED_OFFERS = 3;
@@ -97,6 +98,7 @@ function ChoiceRow(props: {
       <Button
         size="xs"
         variant="ghost"
+        className={TOUCH_BUTTON}
         onClick={() => props.onChange({ ...choice, skipped: !choice.skipped })}
       >
         {choice.skipped ? "Name it" : "Skip"}
@@ -204,7 +206,12 @@ export function UnnamedLine(props: {
             : `${rows.length} addresses have no name. Name them so what you sign is easier to read.`}
         </span>
         {!open && (
-          <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
+          <Button
+            size="sm"
+            variant="secondary"
+            className={TOUCH_BUTTON}
+            onClick={() => setOpen(true)}
+          >
             {one ? "Name it" : "Name them"}
           </Button>
         )}
@@ -241,7 +248,13 @@ export function LandedNames(props: {
     <div className="flex flex-col gap-xs">
       <div className="flex flex-wrap items-center gap-x-xs gap-y-2xs type-body-xs">
         {rows.slice(0, LANDED_OFFERS).map((row) => (
-          <Button key={row.address} size="xs" variant="ghost" onClick={() => setNamed(row.address)}>
+          <Button
+            key={row.address}
+            size="xs"
+            variant="ghost"
+            className={TOUCH_BUTTON}
+            onClick={() => setNamed(row.address)}
+          >
             Name {row.shown.kind === "suggested" ? row.shown.label : row.shown.short}
           </Button>
         ))}

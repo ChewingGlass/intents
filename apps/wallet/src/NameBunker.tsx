@@ -3,7 +3,7 @@ import { Alert } from "@solana/ui/alert";
 import { Button } from "@solana/ui/button";
 import { useState } from "react";
 import { z } from "zod";
-
+import { TOUCH_BUTTON } from "@/touch";
 import { NamePrompt, type RowCommands } from "./RowActions";
 
 /// The vault, and the name that the label command starts with. The person can change the name.
@@ -43,6 +43,7 @@ export function NameBunkerCallout(props: Unnamed) {
         <Button
           size="xs"
           variant="ghost"
+          className={TOUCH_BUTTON}
           onClick={() => {
             dismissal(props.vault).write(true);
             setDismissed(true);

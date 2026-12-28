@@ -96,7 +96,7 @@ function ChipItem(props: {
       {chip.value !== "" && <span className="truncate text-strong">{shortened(chip.value)}</span>}
     </>
   );
-  const shape = `inline-flex max-w-full items-baseline gap-1 rounded-full border px-2 py-0.5 type-body-xs ${tone}`;
+  const shape = `inline-flex max-w-full items-baseline gap-1 rounded-full border px-2 py-0.5 type-body-xs max-md:min-h-10 max-md:items-center max-md:px-sm ${tone}`;
 
   return (
     <li aria-current={props.active ? "step" : undefined} className="max-w-full">

@@ -30,6 +30,7 @@ import { NamedText } from "@/NamedText";
 import { nameText, shownName } from "@/names";
 import { Panel } from "@/Panel";
 import { proposalParts, UnnamedReason, VotesCast } from "@/ProposalWords";
+import { TOUCH_BUTTON } from "@/touch";
 import type { BatchProgress, Landed, MultisigAccount, Proposal, WalletState } from "./data";
 import { Holdings } from "./Holdings";
 import { useProposalButtons, VoteButtonRow, VoteMenu } from "./ProposalActions";
@@ -257,7 +258,13 @@ function BatchRow(props: ProposalProps & { proposal: Proposal; batch: BatchProgr
         <VotesCast proposal={proposal} multisig={multisig} wallet={context.wallet} />
         <UnnamedReason reading={proposal.reading} />
         <div className="flex flex-wrap gap-2xs">
-          <Button size="xs" variant="secondary" render={<a href={href} />} nativeButton={false}>
+          <Button
+            size="xs"
+            variant="secondary"
+            className={TOUCH_BUTTON}
+            render={<a href={href} />}
+            nativeButton={false}
+          >
             {proposal.status === "draft" ? "Show batch" : "Open batch"}
           </Button>
           {drafting.map(({ label, placement }) => (
@@ -265,6 +272,7 @@ function BatchRow(props: ProposalProps & { proposal: Proposal; batch: BatchProgr
               key={label}
               size="xs"
               variant="secondary"
+              className={TOUCH_BUTTON}
               onClick={() => props.onStart(placement)}
             >
               {label}

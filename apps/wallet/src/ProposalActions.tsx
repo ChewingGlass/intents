@@ -19,6 +19,7 @@ import { commandService } from "@/devnet/command-service";
 import { useSession } from "@/devnet/session-context";
 import { FIT_FRESH_MS } from "@/Flow";
 import { proposalVotes, type Vote, type VoteButton, voteButtons, voteOf } from "@/model/votes";
+import { TOUCH_BUTTON } from "@/touch";
 
 /// The label kind of a proposal's index, which the offered proposal list states.
 const PROPOSAL_LABEL_KIND = "proposal";
@@ -135,7 +136,7 @@ export function VoteMenu(props: { buttons: VoteButton[]; onStart: Start }) {
             size="xs"
             variant="ghost"
             aria-label="Actions"
-            className="md:hidden"
+            className={`md:hidden ${TOUCH_BUTTON}`}
             icon={<RiMore2Line />}
           />
         }

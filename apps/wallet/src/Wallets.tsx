@@ -14,6 +14,7 @@ import type { Session } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
 import { nextOwnIndex, type VectorWallet } from "@/devnet/vector";
 import { Panel } from "@/Panel";
+import { TOUCH_BUTTON } from "@/touch";
 import { useGuardedSwitch } from "./BunkerSwitcher";
 import { CopyContacts } from "./CopyContacts";
 import type { WalletState } from "./data";
@@ -147,6 +148,7 @@ function WalletRow(props: {
       </span>
       <Button
         size="xs"
+        className={TOUCH_BUTTON}
         variant={props.current ? "secondary" : "ghost"}
         disabled={props.current}
         onClick={select}

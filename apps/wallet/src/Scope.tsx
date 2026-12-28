@@ -35,6 +35,7 @@ import { useSession } from "@/devnet/session-context";
 import { durationText, estimatedText, type SlotTime, useSlotTime } from "@/devnet/version-age";
 import { lamportsOf } from "@/model/sol-amount";
 import { Panel } from "@/Panel";
+import { TOUCH_BUTTON } from "@/touch";
 import { ActionSources } from "./ActionSources";
 import type { Landed } from "./data";
 import { PendingScopeChange } from "./ScopeChange";
@@ -243,6 +244,7 @@ function EditScope(props: { scope: ScopeView; onLanded: (landed: Landed) => void
               <Button
                 key={rule}
                 size="xs"
+                className={TOUCH_BUTTON}
                 variant={draft.remove.includes(rule) ? "primary" : "secondary"}
                 aria-pressed={draft.remove.includes(rule)}
                 aria-label={`Remove ${rule}`}
@@ -470,6 +472,7 @@ function GuardFields(props: {
           <Button
             key={program}
             size="xs"
+            className={TOUCH_BUTTON}
             variant={draft.removeGuards.includes(program) ? "primary" : "secondary"}
             disabled={props.disabled}
             aria-pressed={draft.removeGuards.includes(program)}

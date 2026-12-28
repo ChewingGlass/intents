@@ -50,7 +50,7 @@ export function RouteList(props: {
           <li key={JSON.stringify(option.values)}>
             <button
               type="button"
-              className="text-left hover:underline aria-[current=true]:type-body-xs-strong"
+              className="text-left hover:underline aria-[current=true]:type-body-xs-strong max-md:min-h-10"
               aria-current={chosen(option, fit, parsed)}
               onClick={() => {
                 const placement = routeOptionPlacement(parsed, fit, option, props.context);

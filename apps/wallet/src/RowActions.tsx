@@ -9,6 +9,7 @@ import { Button } from "@solana/ui/button";
 import { Menu } from "@solana/ui/menu";
 
 import type { WalletState } from "@/data";
+import { TOUCH_BUTTON } from "@/touch";
 
 /// What a row needs to start a command for its address in the bar.
 export interface RowCommands {
@@ -37,7 +38,7 @@ function NameButton(props: { naming: RowAction; commands: RowCommands; text?: st
     <Button
       size="xs"
       variant="ghost"
-      className="text-subtle"
+      className={`text-subtle ${TOUCH_BUTTON}`}
       onClick={() => props.commands.onStart(props.naming.placement)}
     >
       {props.text ?? capitalized(props.naming.action.phrase.verb)}
@@ -66,7 +67,15 @@ export function RowActions(props: {
       {naming !== undefined && <NameButton naming={naming} commands={props.commands} />}
       <Menu.Root>
         <Menu.Trigger
-          render={<Button size="xs" variant="ghost" aria-label="Actions" icon={<RiMore2Line />} />}
+          render={
+            <Button
+              size="xs"
+              variant="ghost"
+              aria-label="Actions"
+              className={TOUCH_BUTTON}
+              icon={<RiMore2Line />}
+            />
+          }
         />
         <Menu.Portal>
           <Menu.Positioner align="end">
