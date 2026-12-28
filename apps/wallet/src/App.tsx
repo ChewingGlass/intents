@@ -7,7 +7,6 @@ import type { Placement } from "@intents/command/parse";
 import { NO_PROBES } from "@intents/command/probes";
 import { NO_QUOTES } from "@intents/command/quotes";
 import { Address } from "@solana/ui/address";
-import { Badge } from "@solana/ui/badge";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { cancelUnsentTexts } from "@/devnet/cancel";
@@ -15,7 +14,6 @@ import { describeUnknown } from "@/devnet/errors";
 import { useFollowedMultisigs } from "@/devnet/followed-multisigs";
 import type { MultisigReading } from "@/devnet/multisig-reading";
 import { savedOrganizations, saveOrganizations } from "@/devnet/organizations";
-import { OWNER_KIND_NAMES } from "@/devnet/owner";
 import {
   bookKey,
   HISTORIES_KEY,
@@ -298,13 +296,8 @@ function ConnectedApp(props: {
           vaultError={state.vaultError}
           cancel={cancelling.notice}
           cancelError={cancelling.error}
+          temporaryKey={isTemporaryTestKeyWallet(session.owner.wallet.name)}
         />
-        {isTemporaryTestKeyWallet(session.owner.wallet.name) && (
-          <p className="type-body-xs text-subtle">
-            Browser storage is unavailable. This test key is temporary and will disappear when the
-            page closes.
-          </p>
-        )}
         <RoutePage
           session={session}
           route={route}
@@ -316,9 +309,6 @@ function ConnectedApp(props: {
           onMultisigStart={composer.start}
           bunkerName={label.name}
         />
-        <p className="mt-auto type-body-xs text-subtle">
-          A devnet demo. Its programs are unaudited, so use it only with test tokens.
-        </p>
       </AppFrame>
     </BunkerNameContext.Provider>
   );
@@ -460,9 +450,16 @@ function Notices(props: {
   vaultError: string | null;
   cancel: string | null;
   cancelError: unknown;
+  temporaryKey: boolean;
 }) {
   return (
     <>
+      {props.temporaryKey && (
+        <p className="type-body-xs text-subtle">
+          Browser storage is unavailable. This test key is temporary and will disappear when the
+          page closes.
+        </p>
+      )}
       {props.vaultError !== null && (
         <p className="type-body-xs text-danger">Devnet did not answer: {props.vaultError}</p>
       )}
@@ -561,7 +558,6 @@ function WalletPage(props: {
       description={
         <span className="flex flex-wrap items-center gap-xs">
           <Address value={props.wallet.vault} className="text-strong" />
-          <Badge>{OWNER_KIND_NAMES[props.wallet.ownerKind]} owner</Badge>
         </span>
       }
     >

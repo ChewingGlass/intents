@@ -31,7 +31,7 @@ const ROW =
 function Section(props: { label: string; children: ReactNode }) {
   return (
     <section aria-label={props.label} className="flex flex-col">
-      <h2 className="px-sm pb-2xs type-body-xs-strong text-subtle">{props.label}</h2>
+      <h3 className="px-sm pb-2xs type-body-xs-strong text-subtle">{props.label}</h3>
       {props.children}
     </section>
   );

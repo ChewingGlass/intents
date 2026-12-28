@@ -48,6 +48,9 @@ export function Onboarding(props: { start: OnboardingMode; onClose: () => void }
       )}
       {mode === "create" && <CreateFlow onDone={onClose} />}
       {mode === "restore" && <RestoreFlow onDone={onClose} />}
+      <p className="mt-auto type-body-xs text-subtle">
+        A devnet demo of unaudited programs. Use test tokens only.
+      </p>
     </div>
   );
 }
