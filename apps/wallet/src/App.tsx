@@ -36,20 +36,15 @@ import { isTemporaryTestKeyWallet } from "@/devnet/test-key";
 import type { VectorWallet } from "@/devnet/vector";
 import { walletClient } from "@/devnet/wallets";
 import { ActivityList } from "./Activity";
-import { AppFrame } from "./AppFrame";
-import { type Acting, actingOf } from "./acting";
 import { BatchPage } from "./Batch";
-import { BottomNav } from "./BottomNav";
-import { BunkerList, BunkerSwitcher } from "./BunkerSwitcher";
-import { Composer } from "./Composer";
+import { BunkerSwitcher } from "./BunkerSwitcher";
 import { Connect } from "./Connect";
 import { ContactsPage } from "./Contacts";
-import { type ComposerState, useComposerState } from "./composer-state";
 import { type Activity, type Landed, landedOnDevnet, type WalletState } from "./data";
 import { Holdings } from "./Holdings";
+import { IntentPanel } from "./Intent";
 import { MultisigPage } from "./Multisig";
 import { JoinMultisig } from "./MultisigJoin";
-import { useWide } from "./media";
 import { withOffers } from "./model/proposal-offer";
 import { siblingsOf, walletLabel } from "./model/wallet-label";
 import { NameBunkerCallout } from "./NameBunker";
@@ -57,15 +52,7 @@ import { BalanceCards, Collectibles, Positions } from "./Overview";
 import { RotationPage } from "./Rotation";
 import type { RowCommands } from "./RowActions";
 import { ScopePage } from "./Scope";
-import {
-  AppSidebar,
-  BunkerNameContext,
-  hashOf,
-  Page,
-  PhoneTopBar,
-  type Route,
-  routeOf,
-} from "./Shell";
+import { AppSidebar, BunkerNameContext, hashOf, Page, type Route, routeOf } from "./Shell";
 import { TransactionFailure } from "./TransactionFailure";
 import { listedHoldings } from "./tokens";
 import { WalletsPage } from "./Wallets";
@@ -243,73 +230,41 @@ function ConnectedApp(props: {
   const state = useSessionWallet(session, chosen.organizations, (address) =>
     props.onRoute({ page: "multisig", address })
   );
+  const walletCommands = useWalletCommands(state.wallet, route, props.onRoute);
   const label = useWalletLabel(session.wallet);
-  const wide = useWide();
-  const composer = useComposerState(wide);
-  const acting = actingOf(route, state.wallet, label.name);
-  const walletCommands = walletCommandsOf(state.wallet, acting, composer, props.onRoute);
   const cancelling = useCancel(session, state.onLanded);
   const switchTo = (wallet: VectorWallet) => props.onSession(actingAs(session, wallet));
 
   return (
     <BunkerNameContext.Provider value={label.name}>
-      <AppFrame
-        wide={wide}
-        sheetOpen={composer.sheetOpen}
-        navigation={
-          wide ? (
-            <AppSidebar
-              route={route}
-              wallet={state.wallet}
-              commands={walletCommands.commands}
-              switcher={<BunkerSwitcher onSwitch={switchTo} />}
-              onCancelTexts={cancelling.start}
-              onDisconnect={props.onDisconnect}
-            />
-          ) : (
-            <PhoneTopBar />
-          )
-        }
-        bottomNav={
-          <BottomNav
-            route={route}
-            onAct={composer.reveal}
-            more={{
-              wallet: state.wallet,
-              switcher: <BunkerList onSwitch={switchTo} />,
-              onCancelTexts: cancelling.start,
-              onDisconnect: props.onDisconnect,
-            }}
-          />
-        }
-        composer={
-          <Composer
-            wide={wide}
-            acting={acting}
-            wallet={state.wallet}
-            onLanded={state.onLanded}
-            state={composer}
-          />
-        }
-      >
-        <Notices
-          vaultError={state.vaultError}
-          cancel={cancelling.notice}
-          cancelError={cancelling.error}
-          temporaryKey={isTemporaryTestKeyWallet(session.owner.wallet.name)}
-        />
-        <RoutePage
-          session={session}
+      <div className="flex min-h-dvh max-md:flex-col">
+        <AppSidebar
           route={route}
-          state={state}
-          walletCommands={walletCommands}
-          chosen={chosen}
-          onRoute={props.onRoute}
-          onSession={props.onSession}
-          onMultisigStart={composer.start}
-          bunkerName={label.name}
+          wallet={state.wallet}
+          commands={walletCommands.commands}
+          switcher={<BunkerSwitcher onSwitch={switchTo} />}
+          onCancelTexts={cancelling.start}
+          onDisconnect={props.onDisconnect}
         />
-      </AppFrame>
+        <main className="flex min-w-0 flex-1 flex-col gap-xl pt-[calc(2*var(--padding-xs))] pb-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))] max-md:pt-xs max-md:ps-[max(16px,env(safe-area-inset-left,0px))] max-md:pe-[max(16px,env(safe-area-inset-right,0px))]">
+          <Notices
+            vaultError={state.vaultError}
+            cancel={cancelling.notice}
+            cancelError={cancelling.error}
+            temporaryKey={isTemporaryTestKeyWallet(session.owner.wallet.name)}
+          />
+          <RoutePage
+            session={session}
+            route={route}
+            state={state}
+            walletCommands={walletCommands}
+            chosen={chosen}
+            onRoute={props.onRoute}
+            onSession={props.onSession}
+            bunkerName={label.name}
+          />
+        </main>
+      </div>
     </BunkerNameContext.Provider>
   );
 }
@@ -323,8 +278,6 @@ function RoutePage(props: {
   chosen: ChosenOrganizations;
   onRoute: (route: Route) => void;
   onSession: (session: Session) => void;
-  /** Starts a command of the multisig whose page shows. */
-  onMultisigStart: (placement: Placement) => void;
   bunkerName: string;
 }) {
   const { route, state, walletCommands, chosen } = props;
@@ -340,6 +293,7 @@ function RoutePage(props: {
           before={state.before}
           unnamedAs={state.unnamedAs}
           name={props.bunkerName}
+          started={walletCommands.started}
           onStart={walletCommands.commands.onStart}
         />
       );
@@ -386,7 +340,6 @@ function RoutePage(props: {
           onRoute={props.onRoute}
           reading={state.readingMultisigs}
           commands={walletCommands.commands}
-          onStart={props.onMultisigStart}
         />
       );
   }
@@ -401,7 +354,6 @@ function MultisigRoute(props: {
   /** The followed multisigs that devnet has not answered for yet. */
   reading: string[];
   commands: RowCommands;
-  onStart: (placement: Placement) => void;
 }) {
   const { route, wallet } = props;
   const queryClient = useQueryClient();
@@ -494,27 +446,30 @@ function useCancel(session: Session, onLanded: (landed: Landed) => Promise<void>
   };
 }
 
-/// The bunker's own commands, which a row of any page starts in the composer. On a multisig's page
-/// the composer acts as the multisig, so a bunker's command opens the bunker's overview first.
+/// The bunker's own commands, which a row of any page starts in the overview's box. A started
+/// command belongs to one visit of the overview.
 interface WalletCommands {
+  started: Placement | null;
   commands: RowCommands;
 }
 
-function walletCommandsOf(
+function useWalletCommands(
   wallet: WalletState,
-  acting: Acting,
-  composer: ComposerState,
+  route: Route,
   onRoute: (route: Route) => void
 ): WalletCommands {
+  const [started, setStarted] = useState<Placement | null>(null);
+  if (route.page !== "wallet" && started !== null) setStarted(null);
+
   const commands: RowCommands = {
     context: walletContext(wallet),
     onStart: (placement) => {
-      if (acting.scope.kind !== "wallet") onRoute({ page: "wallet" });
-      composer.start(placement);
+      setStarted(placement);
+      onRoute({ page: "wallet" });
     },
   };
 
-  return { commands };
+  return { started, commands };
 }
 
 /// The command context of the vault's own page.
@@ -543,6 +498,8 @@ function WalletPage(props: {
   unnamedAs: string | null;
   /** The bunker's name, which heads its overview. */
   name: string;
+  /** A command that a row starts in the box, here or on another page. */
+  started: Placement | null;
   onStart: (placement: Placement) => void;
 }) {
   const history = useHistory(props.wallet.vault);
@@ -568,8 +525,14 @@ function WalletPage(props: {
           commands={commands}
         />
       )}
-      <BalanceCards wallet={props.wallet} />
-      <div className="grid grid-cols-1 gap-xl pt-(--gap-lg) xl:grid-cols-2">
+      {/* On a phone the command bar comes before the balances, so it and its list fit the screen. */}
+      <div className="max-sm:order-2">
+        <BalanceCards wallet={props.wallet} />
+      </div>
+      <div className="max-sm:order-1">
+        <IntentPanel {...props} scope={{ kind: "wallet" }} />
+      </div>
+      <div className="grid grid-cols-1 gap-xl pt-(--gap-lg) max-sm:order-3 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-xl">
           <Holdings
             holdings={listedHoldings(props.wallet.holdings, props.wallet.positionTokens)}

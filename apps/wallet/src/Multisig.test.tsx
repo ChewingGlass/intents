@@ -15,6 +15,7 @@ import { batchMultisig, batchProposal } from "@/test/batch";
 import { testWallet } from "@/test/wallet";
 import { SOL } from "@/tokens";
 
+vi.mock("@/Intent", () => ({ IntentPanel: () => null }));
 vi.mock("@/devnet/scope", () => ({ SCOPE_MODE_LABEL: {} }));
 vi.mock("@/devnet/session-context", () => ({
   useSession: () => ({ owner: { address: VAULT } }),
@@ -66,7 +67,6 @@ describe("the multisig page", () => {
         <MultisigPage
           wallet={wallet}
           onLanded={() => undefined}
-          onStart={() => undefined}
           multisig={ops}
           commands={{ context, onStart: () => undefined }}
         />
@@ -110,7 +110,6 @@ describe("the multisig page", () => {
           <MultisigPage
             wallet={wallet}
             onLanded={() => undefined}
-            onStart={() => undefined}
             multisig={ops}
             commands={{ context, onStart: () => undefined }}
           />
@@ -146,7 +145,6 @@ describe("the multisig page", () => {
         <MultisigPage
           wallet={wallet}
           onLanded={() => undefined}
-          onStart={() => undefined}
           multisig={ops}
           commands={{ context, onStart: () => undefined }}
         />
@@ -193,7 +191,6 @@ describe("the multisig page", () => {
           <MultisigPage
             wallet={wallet}
             onLanded={() => undefined}
-            onStart={() => undefined}
             multisig={ops}
             commands={{ context, onStart: () => undefined }}
           />
@@ -239,7 +236,6 @@ describe("the multisig page", () => {
           <MultisigPage
             wallet={wallet}
             onLanded={() => undefined}
-            onStart={() => undefined}
             multisig={ops}
             commands={{ context, onStart: () => undefined }}
           />
@@ -301,7 +297,6 @@ describe("the multisig page", () => {
         <MultisigPage
           wallet={wallet}
           onLanded={() => undefined}
-          onStart={() => undefined}
           multisig={ops}
           commands={{ context, onStart: () => undefined }}
         />
@@ -356,7 +351,6 @@ describe("the multisig page", () => {
         <MultisigPage
           wallet={wallet}
           onLanded={() => undefined}
-          onStart={() => undefined}
           multisig={ops}
           commands={{ context, onStart: () => undefined }}
         />
@@ -419,7 +413,6 @@ describe("the multisig page", () => {
           <MultisigPage
             wallet={wallet}
             onLanded={() => undefined}
-            onStart={() => undefined}
             multisig={ops}
             commands={{ context, onStart: () => undefined }}
           />
@@ -481,7 +474,6 @@ describe("the multisig page", () => {
           <MultisigPage
             wallet={wallet}
             onLanded={() => undefined}
-            onStart={() => undefined}
             multisig={ops}
             commands={{ context, onStart: () => undefined }}
           />

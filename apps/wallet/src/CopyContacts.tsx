@@ -1,5 +1,5 @@
 // Copies the contacts of the key's other bunkers into the bunker in use. Each copy starts one
-// naming command in the composer, which the person reads and signs as any other.
+// naming command in a command bar, which the person reads and signs as any other.
 
 import { namingAction } from "@intents/command/row-actions";
 import { Button } from "@solana/ui/button";

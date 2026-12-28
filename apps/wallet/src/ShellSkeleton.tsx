@@ -1,6 +1,6 @@
 // The app's frame while a remembered wallet reconnects and its session starts, so a returning person
-// sees the wallet take shape instead of the connect page. The frame matches `AppFrame` on a wide
-// screen and the wallet page, and every value is a placeholder.
+// sees the wallet take shape instead of the connect page. The frame matches `AppSidebar` and the
+// wallet page, and every value is a placeholder.
 
 import { RiShieldKeyholeFill, RiShieldKeyholeLine } from "@remixicon/react";
 import { Avatar } from "@solana/ui/avatar";
@@ -26,11 +26,11 @@ function Bar(props: { className: string }) {
 export function ShellSkeleton() {
   return (
     <section
-      className="flex min-h-dvh max-lg:flex-col"
+      className="flex min-h-dvh max-md:flex-col"
       aria-busy="true"
       aria-label="Loading your wallet"
     >
-      <div className="sticky top-0 h-dvh shrink-0 max-lg:hidden">
+      <div className="sticky top-0 h-dvh shrink-0 max-md:hidden">
         <Sidebar.Root aria-label="Main">
           <Sidebar.Header>
             <Sidebar.Item render={<span />}>
@@ -69,14 +69,10 @@ export function ShellSkeleton() {
             ))}
           </section>
 
+          <Bar className="h-12 w-full rounded-card" />
           <Bar className="h-40 w-full rounded-card" />
         </div>
       </main>
-
-      <div className="sticky top-0 flex h-dvh w-(--layout-sheet-w) shrink-0 flex-col gap-sm border-s border-separator px-lg py-sm max-lg:hidden">
-        <Bar className="h-3 w-32" />
-        <Bar className="h-14 w-full rounded-lg" />
-      </div>
     </section>
   );
 }

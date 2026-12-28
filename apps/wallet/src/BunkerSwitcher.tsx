@@ -82,10 +82,7 @@ function BunkerRow(props: { wallet: VectorWallet; onSwitch: (wallet: VectorWalle
 }
 
 /// The key's bunkers, then the ways to open and manage them.
-export function BunkerList(props: {
-  onSwitch: (wallet: VectorWallet) => void;
-  onLeave?: () => void;
-}) {
+function BunkerList(props: { onSwitch: (wallet: VectorWallet) => void; onLeave?: () => void }) {
   const session = useSession();
 
   return (

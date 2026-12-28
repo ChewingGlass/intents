@@ -1,11 +1,14 @@
+import type { Placement } from "@intents/command/parse";
 import { Address } from "@solana/ui/address";
 import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";
 import { List } from "@solana/ui/list";
+import { useState } from "react";
 
 import { AddContact } from "./AddContact";
 import { CopyFromAnotherBunker } from "./CopyContacts";
 import type { Landed, WalletState } from "./data";
+import { IntentPanel } from "./Intent";
 import { PublicLabels } from "./PublicLabels";
 import type { RowCommands } from "./RowActions";
 import { Page } from "./Shell";
@@ -33,6 +36,9 @@ interface Props {
 /// The label book lives onchain, so a new name is a signed command like any other. Texts the wallet
 /// signs later print the name instead of the address.
 export function ContactsPage(props: Props) {
+  const [started, setStarted] = useState<Placement | null>(null);
+  const here: RowCommands = { ...props.commands, onStart: setStarted };
+
   return (
     <Page
       title="Contacts"
@@ -40,6 +46,7 @@ export function ContactsPage(props: Props) {
       description="What you sign shows these names instead of addresses."
     >
       <div className="flex flex-col gap-xl">
+        <IntentPanel {...props} scope={{ kind: "wallet" }} started={started} />
         <PublicLabels />
 
         <AddContact
@@ -49,7 +56,7 @@ export function ContactsPage(props: Props) {
           onLanded={props.onLanded}
         />
 
-        <CopyFromAnotherBunker wallet={props.wallet} commands={props.commands} />
+        <CopyFromAnotherBunker wallet={props.wallet} commands={here} />
 
         <List.Root aria-label="Contacts">
           {props.wallet.book.map((entry) => (

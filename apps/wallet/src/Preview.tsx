@@ -272,7 +272,7 @@ export function CommandPreview(props: {
         <Warning key={notice}>{notice}</Warning>
       ))}
 
-      <div className={`grid items-start gap-lg ${moves ? "cq-lg:grid-cols-2" : ""}`}>
+      <div className={`grid items-start gap-lg ${moves ? "md:grid-cols-2" : ""}`}>
         {moves && (
           <div className="flex min-w-0 flex-col gap-md">
             {rows.length > 0 && <GiveGet rows={rows} />}

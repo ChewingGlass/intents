@@ -114,7 +114,7 @@ export function XRay(props: { source: XRaySource; wallet: WalletState; onClose: 
           <Tabs.Indicator />
         </Tabs.List>
         <Tabs.Panel value="vector">
-          <ol className="grid gap-md cq-lg:grid-cols-3">
+          <ol className="grid gap-md lg:grid-cols-3">
             <IntentStage shown={shown} />
             <Signed shown={shown} />
             <Enforced shown={shown} />
