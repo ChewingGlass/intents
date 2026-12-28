@@ -6,7 +6,7 @@
 import { fromBase58 } from "@intents/client/encoding";
 import { SCOPE_GUARD_PROGRAM } from "@intents/client/vector-create-review";
 import type { TokenInfo } from "@intents/command/model/holdings";
-
+import { MIN_OWN_SOL_CAP_LAMPORTS, type OwnGuardState } from "@/devnet/guard-lockout";
 import {
   type CurrentScope,
   editsProblem,
@@ -15,7 +15,6 @@ import {
   type ScopeEdit,
   type StoryEdit,
 } from "@/devnet/scope-edit";
-import { MIN_OWN_SOL_CAP_LAMPORTS, type OwnGuardState } from "@/devnet/guard-lockout";
 import { durationText, type SlotTime, secondsOf, slotsOf } from "@/devnet/version-age";
 import { allowedRows } from "@/model/allowed-rows";
 import type { Catalog } from "@/model/publisher-catalog";

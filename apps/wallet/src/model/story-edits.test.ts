@@ -1,5 +1,5 @@
-import { hintAt } from "@intents/command/suggest";
 import { SCOPE_GUARD_PROGRAM } from "@intents/client/vector-create-review";
+import { hintAt } from "@intents/command/suggest";
 import { BOB, testWallet, USDC_MINT } from "@intents/command/test/wallet";
 import { describe, expect, it } from "vitest";
 
