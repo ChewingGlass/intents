@@ -19,6 +19,10 @@ wire_code! {
         Intent = 3,
         /// What a shielded recipe proves with (`DESIGN.md`, 4.17).
         Circuit = 4,
+        /// The rules of a scope guard (`registry::guard`).
+        GuardConfig = 5,
+        /// The state of a scope guard for one wallet (`registry::guard`).
+        GuardCounter = 6,
     }
 }
 
@@ -194,6 +198,75 @@ impl<'a, T: NamedPart> DocumentView<'a, T> {
     pub fn bound_name<H: NameHasher>(&self) -> Result<DocumentName<'a>, SpecError> {
         DocumentName::bind::<H>(self.name()?, self.id())
     }
+}
+
+/// The fixed part of an account that one program writes, and only after its checks pass, such as
+/// a guard's config. A reader of the account skips the checks.
+pub trait StoredPart: FixedPart {}
+
+impl<'a, T: StoredPart> DocumentView<'a, T> {
+    /// Reads the header and the fixed part, and skips the checks of the kind. An accessor still
+    /// fails on an index out of bounds.
+    #[inline]
+    pub fn parse_stored(bytes: &'a [u8]) -> Result<Self, SpecError> {
+        Self::read(bytes)
+    }
+
+    /// The fixed part, whose fields its program reads directly.
+    #[inline]
+    pub fn fixed_part(&self) -> &'a T {
+        self.fixed
+    }
+}
+
+/// A stored document that its program changes in place. The tables keep their counts, so a change
+/// moves no byte. The accessors that `#[document]` generates on it split the bytes into the fixed
+/// part and each table.
+pub struct DocumentMut<'a, T: StoredPart> {
+    bytes: &'a mut [u8],
+    fixed: core::marker::PhantomData<T>,
+}
+
+impl<'a, T: StoredPart> DocumentMut<'a, T> {
+    /// Checks the header as [`DocumentView::parse_stored`] does.
+    #[inline]
+    pub fn read(bytes: &'a mut [u8]) -> Result<Self, SpecError> {
+        DocumentView::<T>::read(bytes)?;
+
+        Ok(Self { bytes, fixed: core::marker::PhantomData })
+    }
+
+    /// The fixed part and the bytes after it.
+    #[inline]
+    pub fn split(&mut self) -> Result<(&mut T, &mut [u8]), SpecError> {
+        let (fixed, rest) = self.bytes.split_at_mut_checked(core::mem::size_of::<T>()).ok_or(SpecError::Truncated)?;
+        let fixed = bytemuck::try_from_bytes_mut(fixed).map_err(|_| SpecError::Truncated)?;
+
+        Ok((fixed, rest))
+    }
+}
+
+/// The entries of one table, the bytes after them, and where those bytes start in the document.
+pub struct SplitTable<'r, U> {
+    pub entries: &'r mut [U],
+    pub rest: &'r mut [u8],
+    pub next: usize,
+}
+
+/// The entries of `table` at the start of `rest`, which starts at `at` in the document. A table that
+/// does not start at `at` is not in the canonical layout.
+#[inline]
+pub fn split_table<U: Pod>(rest: &mut [u8], at: usize, table: crate::Table<U>) -> Result<SplitTable<'_, U>, SpecError> {
+    if usize::from(table.offset()) != at {
+        return Err(SpecError::NotCanonical);
+    }
+
+    let len = core::mem::size_of::<U>().checked_mul(usize::from(table.count())).ok_or(SpecError::OutOfBounds)?;
+    let (entries, rest) = rest.split_at_mut_checked(len).ok_or(SpecError::OutOfBounds)?;
+    let entries = bytemuck::try_cast_slice_mut(entries).map_err(|_| SpecError::OutOfBounds)?;
+    let next = at.checked_add(len).ok_or(SpecError::OutOfBounds)?;
+
+    Ok(SplitTable { entries, rest, next })
 }
 
 impl<'a, T: RecipePart> DocumentView<'a, T> {

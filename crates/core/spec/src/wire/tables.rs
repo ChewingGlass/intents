@@ -18,4 +18,5 @@ markers! {
     ImplementationInputSources, ImplementationInputs, ImplementationLiterals, ImplementationPostConditions,
     ImplementationReadInputs, InputKinds, InputSources, Inputs, InstructionAccounts, Instructions, IntentInputs, Keywords, LabelKinds, Literals, MeasuredOutputs, Names, OutputAccounts, Outputs, PostConditions,
     ProhibitedCountries, QualifiedOnlyCountries, ReadBindings, ReadInputs, Reads, Seeds, Segments, Sources, Steps, OutputIntentSources,
+    Mints, Timings, Holdings, Debts, Cooldowns, Scheduled,
 }

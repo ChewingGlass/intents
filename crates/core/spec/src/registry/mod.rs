@@ -2,6 +2,7 @@
 //! the registry, its checks for a verifier, a wallet's scope, the guard hook ABI and labels.
 
 pub mod checks;
+pub mod guard;
 pub mod guard_hook;
 pub mod labels;
 pub mod scope;

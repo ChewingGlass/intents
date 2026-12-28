@@ -1,0 +1,15 @@
+//! The stored accounts of the scope guard (`DESIGN.md`, 4.7.5): the rules of one scope and the state of
+//! one wallet under it. Both are documents: a fixed part, then tables of entries that a program reads
+//! and changes in place. The config holds only the rules that it has, so a scope with one cap stores
+//! one rule. The counter keeps a slot for each rule that a config can hold, so a change of the rules
+//! never resizes it.
+
+mod codes;
+mod config;
+mod counter;
+
+pub use codes::{CallPhase, CloseAuthority, DebtSlot, MintMode, TokenKind, Unlisted};
+pub use config::{Cap, GuardConfig, GuardConfigDoc, MintRuleV1, TimingRuleV1, GUARD_CONFIG_VERSION};
+pub use counter::{
+    DebtV1, GuardCounter, GuardCounterDoc, GuardCounterDocParts, HoldingV1, ScheduledV1, StampV1, GUARD_COUNTER_LEN,
+};

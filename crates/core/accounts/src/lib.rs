@@ -6,6 +6,7 @@
 
 pub mod account;
 pub mod loader;
+pub mod stored;
 
 use pinocchio::address::Address;
 

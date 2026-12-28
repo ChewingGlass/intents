@@ -76,7 +76,9 @@ impl<'a> Document<'a> {
 
                 Self::named(circuit, View::Circuit)
             }
-            DocumentKind::Intent => Err(RegistryError::WrongIndexKind.into()),
+            DocumentKind::Intent | DocumentKind::GuardConfig | DocumentKind::GuardCounter => {
+                Err(RegistryError::WrongIndexKind.into())
+            }
         }
     }
 

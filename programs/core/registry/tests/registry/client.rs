@@ -45,7 +45,7 @@ pub fn version_address(kind: DocumentKind, organization: &Address, name: &str, v
         DocumentKind::Interface => b"interface",
         DocumentKind::Implementation => b"implementation",
         DocumentKind::Circuit => b"circuit",
-        DocumentKind::Intent => return None,
+        DocumentKind::Intent | DocumentKind::GuardConfig | DocumentKind::GuardCounter => return None,
     };
     let seeds: [&[u8]; 6] =
         [seed, organization.as_ref(), &name_hash(name), &version.major.0, &version.minor.0, &version.patch.0];

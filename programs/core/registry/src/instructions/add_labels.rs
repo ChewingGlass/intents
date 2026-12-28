@@ -47,7 +47,7 @@ pub fn add_labels(ctx: &mut Context<AddLabels>, args: ChangeLabelsArgs) -> Resul
     let AddLabels { payer, owner, labels: list, .. } = &mut ctx.accounts;
     let owner = owner.address();
     let seeds: [&[u8]; 4] = [LABELS_SEED, owner.as_ref(), &args.name_hash, &[ctx.bumps.labels]];
-    let list = list.get_or_create(payer, HEADER_LEN, &seeds)?;
+    let list = list.get_or_create(payer, HEADER_LEN, &seeds, &crate::ID)?;
     **list = LabelsHeaderV1 {
         authority: spec_address(owner),
         owner: spec_address(owner),

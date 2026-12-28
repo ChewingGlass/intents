@@ -358,9 +358,10 @@ impl fmt::Display for PlanError {
 fn document_text(kind: intents_spec::wire::DocumentKind) -> &'static str {
     match kind {
         intents_spec::wire::DocumentKind::Interface => "the interface",
-        intents_spec::wire::DocumentKind::Implementation | intents_spec::wire::DocumentKind::Intent => {
-            "the implementation"
-        }
+        intents_spec::wire::DocumentKind::Implementation
+        | intents_spec::wire::DocumentKind::Intent
+        | intents_spec::wire::DocumentKind::GuardConfig
+        | intents_spec::wire::DocumentKind::GuardCounter => "the implementation",
         intents_spec::wire::DocumentKind::Circuit => "the circuit",
     }
 }

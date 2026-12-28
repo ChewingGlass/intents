@@ -104,7 +104,10 @@ pub async fn index(chain: &CachedRpc, key: IndexKey) -> Result<Value, ServiceErr
     let mut summary = match kind {
         DocumentKind::Interface => interface_summary(&id, &index.address, &view),
         DocumentKind::Circuit => circuit_summary(&id, &index.address, &view),
-        DocumentKind::Implementation | DocumentKind::Intent => {
+        DocumentKind::Implementation
+        | DocumentKind::Intent
+        | DocumentKind::GuardConfig
+        | DocumentKind::GuardCounter => {
             let interface = interface_of(chain, &view, &index.address).await?;
 
             implementation_summary(&id, &index.address, &view, interface.as_ref(), None)
@@ -171,9 +174,10 @@ pub async fn version(chain: &CachedRpc, key: IndexKey, version: SemverV1) -> Res
     let document = match kind {
         DocumentKind::Interface => interface_document(&bytes, &id, &view)?,
         DocumentKind::Circuit => circuit_document(&bytes, &id, &view)?,
-        DocumentKind::Implementation | DocumentKind::Intent => {
-            implementation_document(chain, &bytes, &id, &view).await?
-        }
+        DocumentKind::Implementation
+        | DocumentKind::Intent
+        | DocumentKind::GuardConfig
+        | DocumentKind::GuardCounter => implementation_document(chain, &bytes, &id, &view).await?,
     };
 
     Ok(json!({
@@ -293,7 +297,10 @@ impl Snapshot {
                 let mut summary = match kind {
                     DocumentKind::Interface => interface_summary(id, &index.address, &view),
                     DocumentKind::Circuit => circuit_summary(id, &index.address, &view),
-                    DocumentKind::Implementation | DocumentKind::Intent => implementation_summary(
+                    DocumentKind::Implementation
+                    | DocumentKind::Intent
+                    | DocumentKind::GuardConfig
+                    | DocumentKind::GuardCounter => implementation_summary(
                         id,
                         &index.address,
                         &view,
@@ -540,7 +547,10 @@ fn list_key(kind: DocumentKind) -> &'static str {
     match kind {
         DocumentKind::Interface => "interfaces",
         DocumentKind::Circuit => "circuits",
-        DocumentKind::Implementation | DocumentKind::Intent => "implementations",
+        DocumentKind::Implementation
+        | DocumentKind::Intent
+        | DocumentKind::GuardConfig
+        | DocumentKind::GuardCounter => "implementations",
     }
 }
 
@@ -548,7 +558,10 @@ fn unknown(kind: DocumentKind, id: &Id) -> ServiceError {
     let (code, noun) = match kind {
         DocumentKind::Interface => (ErrorCode::UnknownInterface, "interface"),
         DocumentKind::Circuit => (ErrorCode::UnknownCircuit, "circuit"),
-        DocumentKind::Implementation | DocumentKind::Intent => (ErrorCode::UnknownImplementation, "implementation"),
+        DocumentKind::Implementation
+        | DocumentKind::Intent
+        | DocumentKind::GuardConfig
+        | DocumentKind::GuardCounter => (ErrorCode::UnknownImplementation, "implementation"),
     };
 
     ServiceError::not_found(code, format!("the registry holds no {noun} `{id}`"))

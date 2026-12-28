@@ -147,7 +147,10 @@ impl IndexKey {
         match self.kind {
             DocumentKind::Interface => "interface",
             DocumentKind::Circuit => "circuit",
-            DocumentKind::Implementation | DocumentKind::Intent => "implementation",
+            DocumentKind::Implementation
+            | DocumentKind::Intent
+            | DocumentKind::GuardConfig
+            | DocumentKind::GuardCounter => "implementation",
         }
     }
 }
@@ -199,7 +202,10 @@ impl VersionChoice {
         let discriminator = match self.kind {
             DocumentKind::Interface => INTERFACE_DISCRIMINATOR,
             DocumentKind::Circuit => CIRCUIT_DISCRIMINATOR,
-            DocumentKind::Implementation | DocumentKind::Intent => IMPLEMENTATION_DISCRIMINATOR,
+            DocumentKind::Implementation
+            | DocumentKind::Intent
+            | DocumentKind::GuardConfig
+            | DocumentKind::GuardCounter => IMPLEMENTATION_DISCRIMINATOR,
         };
 
         account
@@ -226,7 +232,10 @@ pub fn version_document(
     let discriminator = match kind {
         DocumentKind::Interface => INTERFACE_DISCRIMINATOR,
         DocumentKind::Circuit => CIRCUIT_DISCRIMINATOR,
-        DocumentKind::Implementation | DocumentKind::Intent => IMPLEMENTATION_DISCRIMINATOR,
+        DocumentKind::Implementation
+        | DocumentKind::Intent
+        | DocumentKind::GuardConfig
+        | DocumentKind::GuardCounter => IMPLEMENTATION_DISCRIMINATOR,
     };
     let document = account
         .filter(|account| account.owner == REGISTRY_PROGRAM && account.data.starts_with(&discriminator))
@@ -237,7 +246,9 @@ pub fn version_document(
         DocumentKind::Implementation => {
             Implementation::parse_published(&document).map(|implementation| *implementation.id())
         }
-        DocumentKind::Intent | DocumentKind::Circuit => Err(intents_spec::SpecError::WrongKind),
+        DocumentKind::Intent | DocumentKind::GuardConfig | DocumentKind::GuardCounter | DocumentKind::Circuit => {
+            Err(intents_spec::SpecError::WrongKind)
+        }
     };
     let id = id.map_err(ServiceError::bad_document)?;
     let at_its_address =
@@ -460,7 +471,7 @@ pub fn catalog<'d>(documents: impl IntoIterator<Item = &'d Document> + Clone) ->
             DocumentKind::Implementation => {
                 catalog.insert_implementation(&document.organization, document.bytes.clone()).map(|_| ())
             }
-            DocumentKind::Intent | DocumentKind::Circuit => {
+            DocumentKind::Intent | DocumentKind::GuardConfig | DocumentKind::GuardCounter | DocumentKind::Circuit => {
                 return Err(ServiceError::refused(
                     ErrorCode::WrongDocument,
                     "a catalog holds interfaces and implementations only",

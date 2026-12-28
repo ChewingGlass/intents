@@ -38,7 +38,7 @@ pub fn set_scope_defaults(ctx: &mut Context<SetScopeDefaults>, args: SetScopeDef
     let seeds = [SCOPE_DEFAULTS_SEED, &[ctx.bumps.defaults]];
     let size = space::<SpecHeader<ScopeDefaultsHeader>>(entries.len())?;
     let SetScopeDefaults { admin, defaults, .. } = &mut ctx.accounts;
-    let defaults = defaults.get_or_create(admin, size, &seeds)?;
+    let defaults = defaults.get_or_create(admin, size, &seeds, &crate::ID)?;
 
     **defaults = ScopeDefaultsHeader { version: SCOPE_DEFAULTS_VERSION, reserved: Reserved::ZERO, maximum_age }.into();
 

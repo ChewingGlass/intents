@@ -6,6 +6,7 @@ mod checks;
 mod descriptor;
 mod fixed;
 mod markers;
+mod parts;
 
 use proc_macro2::{Ident, TokenStream};
 use quote::{format_ident, quote};
@@ -21,6 +22,7 @@ pub fn document(document: &Document, item: syn::DeriveInput) -> TokenStream {
         checks::checks(document),
         builder::builder(document),
         descriptor::descriptor(document),
+        parts::parts(document),
     ];
 
     quote! { #(#parts)* }

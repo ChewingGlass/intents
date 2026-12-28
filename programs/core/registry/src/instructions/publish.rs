@@ -99,7 +99,7 @@ impl PublishedKind {
             DocumentKind::Interface => Some(Self::Interface),
             DocumentKind::Implementation => Some(Self::Implementation),
             DocumentKind::Circuit => Some(Self::Circuit),
-            DocumentKind::Intent => None,
+            DocumentKind::Intent | DocumentKind::GuardConfig | DocumentKind::GuardCounter => None,
         }
     }
 
@@ -264,7 +264,11 @@ impl Publish {
             DocumentKind::Implementation => {
                 *self.interface_index.as_ref().ok_or(RegistryError::WrongAccount)?.address()
             }
-            DocumentKind::Interface | DocumentKind::Circuit | DocumentKind::Intent => Address::default(),
+            DocumentKind::Interface
+            | DocumentKind::Circuit
+            | DocumentKind::Intent
+            | DocumentKind::GuardConfig
+            | DocumentKind::GuardCounter => Address::default(),
         };
         let organization = *self.organization.address();
         let name_hash = target.args.name_hash;

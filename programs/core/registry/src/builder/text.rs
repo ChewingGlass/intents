@@ -22,6 +22,8 @@ pub fn kind_text(kind: DocumentKind) -> &'static str {
         DocumentKind::Implementation => "implementation",
         DocumentKind::Circuit => "circuit",
         DocumentKind::Intent => "intent",
+        DocumentKind::GuardConfig => "guard config",
+        DocumentKind::GuardCounter => "guard counter",
     }
 }
 

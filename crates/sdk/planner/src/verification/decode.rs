@@ -184,7 +184,9 @@ pub(super) fn document<'c>(
         DocumentKind::Implementation => {
             Implementation::parse_published(document).map(|implementation| *implementation.id())
         }
-        DocumentKind::Intent | DocumentKind::Circuit => Err(SpecError::WrongKind),
+        DocumentKind::Intent | DocumentKind::GuardConfig | DocumentKind::GuardCounter | DocumentKind::Circuit => {
+            Err(SpecError::WrongKind)
+        }
     };
 
     match version_address(kind, &id.map_err(|_| not_a_version())?)? == *address {

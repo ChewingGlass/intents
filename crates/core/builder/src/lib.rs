@@ -114,7 +114,7 @@ pub mod wrapped_sol;
 
 pub use build::{Build, Stated, StatedValue};
 pub use error::BuildError;
-pub use intents_accounts::{account, loader, ProgramHasher};
+pub use intents_accounts::{account, loader, stored, ProgramHasher};
 pub use intents_spec::AccountRole;
 pub use meta::{Meta, RENT_PAYER};
 pub use outputs::{OutputField, OutputValue, Outputs, Wire};

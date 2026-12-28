@@ -308,7 +308,7 @@ impl UpdateScope {
     fn open_pending(&mut self, bump: u8) -> Result<&mut Account<ScopeChangeV1>> {
         let missing = self.pending.existing().is_none();
         let seeds = [SCOPE_CHANGE_SEED, self.scope.address().as_ref(), &[bump]];
-        let pending = self.pending.get_or_create(&self.authority, SCOPE_CHANGE_LEN, &seeds)?;
+        let pending = self.pending.get_or_create(&self.authority, SCOPE_CHANGE_LEN, &seeds, &crate::ID)?;
         if missing {
             **pending = ScopeChangeV1::none();
         }

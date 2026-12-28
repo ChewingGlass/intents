@@ -213,7 +213,9 @@ impl Publication {
             DocumentKind::Interface => 0u8,
             DocumentKind::Implementation => 1,
             DocumentKind::Circuit => 2,
-            DocumentKind::Intent => return Err(RegistryError::NotPublishable),
+            DocumentKind::Intent | DocumentKind::GuardConfig | DocumentKind::GuardCounter => {
+                return Err(RegistryError::NotPublishable)
+            }
         };
         let accounts = vec![
             writable_signer(&self.payer),

@@ -9,6 +9,8 @@ use syn::{Attribute, DeriveInput, Expr, Fields, GenericArgument, Ident, Path, Pa
 /// builder struct is `<Fixed>Builder`, which code names as `wire::Builder<Fixed>`.
 pub struct Document {
     pub kind: Ident,
+    /// `stored`: a program writes the kind after its checks, and changes it in place.
+    pub stored: bool,
     pub fixed: Ident,
     pub builder: Ident,
     pub fields: Vec<Field>,
@@ -77,12 +79,12 @@ impl Document {
             return Err(syn::Error::new(item.span(), "a document has named fields"));
         };
 
-        let kind = parse_kind(arguments)?;
+        let (kind, stored) = parse_kind(arguments)?;
         let fields = named.named.iter().map(Field::parse).collect::<syn::Result<Vec<_>>>()?;
 
         check_frame(&fields, item)?;
 
-        Ok(Self { fixed: item.ident.clone(), builder: format_ident!("{}Builder", item.ident), kind, fields })
+        Ok(Self { fixed: item.ident.clone(), builder: format_ident!("{}Builder", item.ident), kind, stored, fields })
     }
 
     /// The declared fields that a writer fills from the document's values, not the frame.
@@ -102,19 +104,26 @@ impl Document {
     }
 }
 
-/// `kind = Interface`.
-fn parse_kind(arguments: TokenStream) -> syn::Result<Ident> {
+/// `kind = Interface`, then `stored` for a kind that a program changes in place.
+fn parse_kind(arguments: TokenStream) -> syn::Result<(Ident, bool)> {
     let mut kind = None;
-    let parser = syn::meta::parser(|meta| match meta.path.is_ident("kind") {
-        true => {
+    let mut stored = false;
+    let parser = syn::meta::parser(|meta| {
+        if meta.path.is_ident("kind") {
             kind = Some(meta.value()?.parse::<Ident>()?);
             Ok(())
+        } else if meta.path.is_ident("stored") {
+            stored = true;
+            Ok(())
+        } else {
+            Err(meta.error("expected `kind = ..` or `stored`"))
         }
-        false => Err(meta.error("expected `kind = ..`")),
     });
     syn::parse::Parser::parse2(parser, arguments)?;
 
-    kind.ok_or_else(|| syn::Error::new(Span::call_site(), "`#[document(kind = ..)]` is missing"))
+    let kind = kind.ok_or_else(|| syn::Error::new(Span::call_site(), "`#[document(kind = ..)]` is missing"))?;
+
+    Ok((kind, stored))
 }
 
 /// The attributes that only the declaration reads, which the emitted struct drops.

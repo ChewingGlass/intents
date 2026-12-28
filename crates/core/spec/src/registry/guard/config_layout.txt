@@ -1,0 +1,16 @@
+   0   8 header: value
+   8   1 version: value
+   9   1 unlisted: value
+  10  32 scope: value
+  42   8 generation: value
+  50   3 mints: table of MintRuleV1 (48 bytes), max 32
+           0  32 mint: Address
+          32   4 window_seconds: PodU32
+          36   1 mode: Checked<MintMode, 1>
+          37   3 reserved: Reserved<3>
+          40   8 limit: PodU64
+  53   3 timings: table of TimingRuleV1 (40 bytes), max 32
+           0  32 interface: [u8; 32]
+          32   4 delay: PodU32
+          36   4 cooldown: PodU32
+  56   4 reserved: value

@@ -30,7 +30,7 @@ pub fn create_own_scope(ctx: &mut Context<CreateOwnScope>) -> Result<()> {
 
     let seeds = [SCOPE_SEED, owner.address().as_ref(), &[ctx.bumps.scope]];
     let owner = spec_address(owner.address());
-    let scope = scope.get_or_create(payer, space::<SpecHeader<ScopeHeader>>(defaults.len())?, &seeds)?;
+    let scope = scope.get_or_create(payer, space::<SpecHeader<ScopeHeader>>(defaults.len())?, &seeds, &crate::ID)?;
     let place = ScopePlace::Own(owner);
 
     **scope = new_scope(place, owner, ScopeLock::Editable, defaults.maximum_age, Enforcement::Unenforced).into();

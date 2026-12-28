@@ -38,7 +38,7 @@ pub fn version_seeds(kind: DocumentKind, id: &DocumentIdV1) -> Option<[&[u8]; 6]
         DocumentKind::Interface => INTERFACE_SEED,
         DocumentKind::Implementation => IMPLEMENTATION_SEED,
         DocumentKind::Circuit => CIRCUIT_SEED,
-        DocumentKind::Intent => return None,
+        DocumentKind::Intent | DocumentKind::GuardConfig | DocumentKind::GuardCounter => return None,
     };
 
     Some([seed, &id.publisher.0, &id.name_hash, &id.version.major.0, &id.version.minor.0, &id.version.patch.0])

@@ -33,6 +33,12 @@ pub const AUTHORITIES: usize = 8;
 /// An intent holds the interface's inputs and then these, so the two together stay within 64.
 pub const IMPLEMENTATION_INPUTS: usize = 8;
 pub const INTENT_INPUTS: usize = INPUTS + IMPLEMENTATION_INPUTS;
+/// The rules of a scope guard, and the slots of its counter (`registry::guard`). A counter at these
+/// counts is 10,114 bytes, and an account that a program creates holds at most 10,240.
+pub const GUARD_MINT_RULES: usize = 32;
+pub const GUARD_TIMING_RULES: usize = 32;
+pub const GUARD_SCHEDULED: usize = 16;
+pub const GUARD_TRACKED: usize = 64;
 
 /// A count over its limit. `what` names the counted things, such as `accounts`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

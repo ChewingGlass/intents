@@ -28,8 +28,8 @@ mod writer;
 mod zero;
 
 pub use document::{
-    CheckedPart, DocumentHeaderV1, DocumentIdV1, DocumentKind, DocumentView, FixedPart, NamedPart, RecipePart,
-    SemverV1, MAGIC, SPEC_VERSION,
+    split_table, CheckedPart, DocumentHeaderV1, DocumentIdV1, DocumentKind, DocumentMut, DocumentView, FixedPart,
+    NamedPart, RecipePart, SemverV1, SplitTable, StoredPart, MAGIC, SPEC_VERSION,
 };
 pub use pod::{PodBool, PodU16, PodU32, PodU64};
 
