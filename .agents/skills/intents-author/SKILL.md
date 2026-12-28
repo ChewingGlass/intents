@@ -180,10 +180,9 @@ to copy. A new builder:
   change: `the stake program delegates at least 1 SOL`, `no Orca pool trades these two tokens`.
   Without one, the wallet shows the check itself (`appliesWithoutMessage`).
 - An output that a client keeps, such as a new multisig, states its `labelKind`.
-- Declare a `funderSlots` entry for each instruction of another program that takes the rent payer
-  to fund a new account, such as Squads' `proposal_create` at account 3. A System or ATA create
-  needs none. When the program funds an account above its rent-exempt minimum, as Whirlpool funds a
-  position, the slot states `"prefund": { "maxLamports" }` with the bound. Declare an `accountKinds` entry for each account of the program that holds a signer's
+- A builder names the rent payer at any account that needs it, with no declaration. The guards
+  keep the tokens and the authorities of a payer that is no signer input, and the rent cap bounds
+  its SOL. Declare an `accountKinds` entry for each account of the program that holds a signer's
   authority at a fixed offset, such as a multisig's config authority or a position's owner, so
   rule 3 keeps it. State `setsAuthority` when the operation passes that authority on (DESIGN.md
   4.5).

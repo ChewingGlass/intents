@@ -592,7 +592,7 @@ borsh.
    earlier accounts with `Build::earlier_accounts`, never by position in the remaining accounts.
    `MoreAccounts` is only for data that the static language cannot read, such as a TLV extension.
 2. Every account is readonly, and none is a payer. A built instruction names the rent payer with
-   `PAYER_RENT_PLACEHOLDER`, only in a funder slot. No instruction names the fee payer. The last
+   `PAYER_RENT_PLACEHOLDER`, at any account. No instruction names the fee payer. The last
    account is the scratch account in staged mode and the rent payer in executed mode, and the result
    names the placeholder by that position.
 3. Data: the implementation's segments. `{builder.bumps}` passes the stated bytes as a borsh `Vec<u8>`:
@@ -634,11 +634,9 @@ pub fn build_transfer_v1(ctx: &mut Context<BuildTransferV1>, amount: u64, memo: 
    array away (`priceLeftTickWindow`). Whirlpool checks that each array is the pool's.
 5. The library's creates (`create_account_funded_by_payer`, `allocate_with_seed_funded_by_payer`, and
    the ATA creates) name the rent payer. A builder names it in another program's instruction with
-   `Meta::rent_payer()`, in a slot that the implementation declares (4.5). `Build::instruction`
-   fails with `PayerOutsideFunderSlot` for the placeholder in a meta that `Meta::rent_payer` did not
-   make, or in a role other than a writable signer. The planner and `execute` refuse the
-   payer outside a declared or built-in slot. A System create funds the rent-exempt minimum of its
-   space, from the rent sysvar.
+   `Meta::rent_payer()`, at any account. The guards measure the rent payer (4.5, rule 5), so its
+   place needs no declaration. A System create funds the rent-exempt minimum of its space, from the
+   rent sysvar.
 6. `account::is_uninitialized` tells whether a program created an account. `token::token_slot` reads a
    token account as `Uninitialized`, `Initialized`, or `Foreign`. An account that the System program
    owns with no data is `Uninitialized`, whatever its lamports: anyone can send lamports to an
@@ -778,32 +776,22 @@ input that the interface declares `new`, also when a builder creates it.
    it, or to mint past the stated inflows (**New accounts and mints**).
 4. The fee payer loses at most the fee, a bundle's tip, the rent cap, and the SOL that an outflow
    postcondition lets it send.
-5. No instruction names a payer or a signer input, except as the fee payer, in a funder slot, or
-   where the interface requires that signer.
+5. A payer that is no signer input has the guards of a signer input under `noOtherOutflows`. No
+   token balance of its accounts goes down. It keeps each authority that rule 3 keeps, and a mint
+   that it controls grows by at most the stated inflows. When it signs in the span, it keeps the
+   System program as its owner and keeps its data length. Its SOL goes down by at most the rent cap
+   when it pays the rent, and by nothing in the span when it pays only the fee. No instruction names
+   a fee payer that is neither a signer input nor the rent payer.
 
 Rules 4 and 5 and `invokesOnly` replace Kora's sponsorship checks and Earn's `sponsoredPrograms`.
 An implementation's cluster replaces `assertPlanTargetsCluster`.
 
-**Funder slots.** A funder slot is an account of an instruction that funds an account that the
-instruction creates. The funder of a System create and of an ATA create is built in. An
-implementation declares every other slot in `funderSlots`, such as Squads'
-`proposal_create`:
-
-```json
-"funderSlots": [{ "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "dataPrefix": "dc3c49e01e6c4f9f", "account": "3" }]
-```
-
-A payer that receives the rent of a closed account needs a slot too.
-
-`program` is an address or `{accounts.<name>}`, `dataPrefix` is hex, and an absent prefix matches
-every instruction of the program. A slot's `"prefund": { "maxLamports" }` bounds the lamports that its
-instruction puts above the rent-exempt minimums of the accounts that it creates. Whirlpool funds a
-position of 216 bytes as an account of 440 bytes, so its open declares 3,953,280 lamports, the rent of
-440 bytes at the highest rate that a cluster charges. The planner counts the prefund as rent, up to
-the bound, so the rent cap holds it. The planner and the registry read the slots from the approved
-implementation, for each recipe that builds instructions. A payer that is a signer input
-can stand anywhere. A builder places the rent payer with `Meta::rent_payer`, and the library refuses
-the placeholder in any other meta, such as one copied from a stored message.
+**Payers.** A payer can stand at any account of an instruction. The guards measure each payer that
+is no signer input, so a builder or an endpoint declares nothing about where the payer stands. The
+planner counts as rent every lamport that lands in an account that an instruction naming the rent
+payer creates or grows, and the top-up of a result account. The rent cap that the signer reads
+bounds that sum onchain. Whirlpool funds a position of 216 bytes as an account of 440 bytes, and the
+cap holds those lamports too. An account that another instruction creates credits no payer.
 
 **Account kinds.** An implementation declares the accounts of other programs that hold authorities
 in `accountKinds`:
@@ -816,13 +804,17 @@ in `accountKinds`:
 A kind matches an account of `owner` whose data starts with `discriminator`, and is `dataLength`
 bytes long when the kind states it. Each authority is a 32-byte key at `offset`. A `tag` in hex
 sits before the key, and the key is set only when the tag is there. Rule 3 keeps the tag and the key
-of each authority that names a signer input.
+of each authority that names a signer input, and rule 5 keeps each one that names a payer.
 
-**Threats.** A malicious approved implementation can declare a slot in any program, so a payer can
-stand where a program takes its lamports. The rent cap still bounds what the rent payer loses, and
-rule 4 bounds the fee payer to the fee and the rent cap. So a slot spends at most rent. A missing or
-wrong kind loses only defense in depth. `execute` still builds the recipe itself, which is the
-primary check, and the other postconditions still hold.
+**Threats.** A payer that is no signer input lends its signature to the programs of the step. The
+guards bound the balances of its accounts and the authorities that rule 3 reads. A use of the
+signature that moves none of those balances and changes none of those authorities has only two
+bounds: the approval of the implementation and `invokesOnly`. So such a payer must hold only SOL,
+and it must not be an authority of an account. A direct op (4.7) runs no guards, so its rent payer
+has only the bounds of the build that the registry compares. That payer signs the transaction
+itself. A missing or wrong kind loses only defense in depth.
+`execute` still builds the recipe itself, which is the primary check, and the other postconditions
+still hold.
 
 **Bunker texts.** A bunker text holds no hash that its owner cannot review, so the text alone names
 one operation:
@@ -871,7 +863,8 @@ whose PDA signs by seeds, the PDA is the only authority:
    Kora signs (4.7).
 4. A Squads proposal names Squads' ephemeral signers (4.7.1).
 5. Onchain, `execute` lets a key sign a built instruction only when it is a signer input or a payer. A
-   payer that is no signer input sits only in a funder slot that funds only rent (F33). A declared new
+   payer that is no signer input has the guards of rule 5 (4.5), and its SOL goes down by at most the
+   rent cap (F33). A declared new
    account has no lamports and no data when its step runs, and System owns it. It is not the declared
    principal, not a payer, and not a second signer input of the step (`NotNewAccount`). It has no
    scope, and no guard keeps it a System account. Every other signer input has both.
@@ -934,9 +927,9 @@ guards and evaluates them, so the planner and `execute` share one evaluator.
    inflow, its owner, and no delegate or close authority. A System account that signs
    in the span keeps its owner and its data length at any balance, so the span cannot assign it to
    another program or allocate it with the key's signature. A declared new account has no such guard.
-4. The rent cap is the rent-exempt minimum of each account that the simulation shows as new, with
-   the prefund that a funder slot declares, and no more than the rent payer loses in the simulation,
-   less its fee. Another signer, such as an
+4. The rent cap is every lamport that lands in an account that an instruction naming the rent payer
+   creates or grows in the simulation, and no more than the rent payer loses in the simulation, less
+   its fee. Another signer, such as an
    owner that a program charges, can fund a new account. The cap is the step's `rent_cap` in
    the data of `execute` and in the message.
 5. A built-only plan has no guards, so its postconditions hold only in the simulation.
@@ -1077,8 +1070,9 @@ change what a step runs.
    instruction of the registry (4.10), and no build emits one that checks or runs intents. No
    instruction names the PDA that signs for a guard hook or the builder's result account.
 8. A signer of an instruction is a signer input that signs the transaction, or a payer. A payer that
-   is no signer input sits only in a funder slot. No other signer of the transaction signs an
-   instruction, because no guard keeps its accounts.
+   is no signer input has the guards of rule 5 (4.5). No instruction names a fee payer that is
+   neither a signer input nor the rent payer (`FeePayerNamed`). No other signer of the transaction
+   signs an instruction, because no guard keeps its accounts.
 
 It then reads the guarded accounts, runs the instructions, and evaluates the guards (4.5). The guards
 of a step stay in memory. A step reads the accounts as the step before it left them.
@@ -1274,7 +1268,7 @@ unpaid cancel when the service refuses the relay.
 
 **Rent and message age.** The system wallet pays rent, up to the cap that `Rent:` states. The relayer
 never pays rent. The fee payer is external, and neither the Vector account nor the system wallet can
-be it. The registry restricts the rent payer to approved funder slots. `prepare` refuses a plan that
+be it. The guards measure the system wallet as the rent payer (4.5, rule 5). `prepare` refuses a plan that
 needs more SOL for rent and the relay fee than the system wallet holds. The scope stores the maximum
 message age, and the registry refuses a longer window. The scope defaults store five minutes. The
 window does not prove when the owner signed.
@@ -2172,7 +2166,7 @@ range, which resolves against the head (4.10). `prepare` pins the exact version.
 | Change | Interface | Implementation |
 | :-- | :-- | :-- |
 | Major | An input or output removed or retyped, or a postcondition loosened | A new builder, call, or endpoint, a changed static instruction, or a loosened postcondition |
-| Minor | An optional input added, a postcondition tightened, or input sources, output intent sources, label kinds, or `"affects": false` added or changed | A postcondition tightened, an optional input handled, or a funder slot, an account kind, or stated signers added |
+| Minor | An optional input added, a postcondition tightened, or input sources, output intent sources, label kinds, or `"affects": false` added or changed | A postcondition tightened, an optional input handled, or an account kind or stated signers added |
 | Patch | Display wording | Message wording, or a read binding added or changed |
 
 An implementation binds its interface's inputs and outputs by position, so a later version in a
@@ -2325,7 +2319,6 @@ pub struct ImplementationDocV1 {
     pub compute_nodes: TableRefV1,
     pub computed_outputs: TableRefV1,
     pub read_bindings: TableRefV1,
-    pub funder_slots: TableRefV1,
     pub account_kinds: TableRefV1,
     pub authorities: TableRefV1,
     pub stated_signers: StatedSignersV1,
@@ -2336,7 +2329,8 @@ pub struct ImplementationDocV1 {
     pub shielded: ShieldedV1,
     pub runs: u8,
     pub id_text: PoolRefV1,
-    pub reserved: [u8; 10],
+    pub read_accounts: PodU64,
+    pub reserved: [u8; 2],
     pub pool: PoolRefV1,
 }
 
@@ -2365,7 +2359,6 @@ pub struct ImplementationDocV1 {
 #[repr(C)] pub struct EventFieldV1 { pub name: PoolRefV1, pub field_type: u8 }
 #[repr(C)] pub struct EventTypeV1 { pub kind: u8, pub payload: [u8; 3] }
 #[repr(C)] pub struct LandedV1 { pub output: u8, pub kind: u8, pub payload: [u8; 6] }
-#[repr(C)] pub struct FunderSlotV1 { pub program: ValueRefV1, pub account: u8, pub data_prefix: PoolRefV1, pub prefund_lamports: PodU64 }
 #[repr(C)] pub struct AccountKindV1 { pub name: PoolRefV1, pub owner: ValueRefV1, pub discriminator: PoolRefV1, pub data_len: PodU16, pub authorities: RangeV1 }
 #[repr(C)] pub struct AuthorityV1 { pub offset: PodU16, pub tag: PoolRefV1 }
 #[repr(C)] pub struct StatedSignersV1 { pub program: ValueRefV1, pub seeds: RangeV1, pub first: u8 }
@@ -2378,7 +2371,7 @@ version as accounts, and a reader takes the ids from those documents. The header
 spec version gates which reader reads the intent, and a guard's step digest relies on its length. Every part of a recipe is a plain field of the fixed
 part. A table that the recipe does not use is empty, and the shielded part is zero unless the
 recipe is shielded, so a document has one encoding. `const` assertions pin the size of each fixed
-part, 167 bytes for an interface and 359 for an implementation, and its offsets.
+part, 167 bytes for an interface and 356 for an implementation, and its offsets.
 
 - `output_amount_mints` holds one `ValueRefV1` for each output: the mint of its `amount` display,
   or source `0`. An `amount` display can name its mint as an address of the addresses table.
@@ -2396,8 +2389,8 @@ part, 167 bytes for an interface and 359 for an implementation, and its offsets.
   unless the recipe is a read (4.20).
 - A `ReadBindingV1` names a read of the interface, the lowest version of the implementation that
   serves it, and a range of `read_inputs`, which reuse `ReadInputV1` (4.21). A read binds nothing.
-- `FunderSlotV1` and `AccountKindV1` hold a program as a `ValueRefV1` of an address or an account. A
-  prefix, a discriminator, a tag, and a kind's name are in the pool (4.5).
+- `AccountKindV1` holds its owner as a `ValueRefV1` of an address or an account. A discriminator, a
+  tag, and a kind's name are in the pool (4.5).
 - `own_inputs`, `own_input_kinds`, and `own_input_sources` reuse `InputV1`, `InputKindV1`, and
   `InputSourceV1`, whose `read` indexes the read bindings. Value source `11` names an
   implementation input by its place, so a reader requires `n + m` values in an intent.
@@ -2431,8 +2424,8 @@ count or offset does not fit its field, so no element of the JSON is dropped wit
 | Inputs, outputs, postconditions, literals | 32, 32, 16, 32 |
 | Reads, read inputs, compute nodes, read bindings, implementation inputs | 8, 32, 64, 8, 8 |
 | `applies` hints, keywords | 4, 8 |
-| Funder slots, account kinds, authorities | 8, 4, 8 |
-| Data prefix, discriminator, tag, kind name | 8, 8, 4, and 32 bytes |
+| Account kinds, authorities | 4, 8 |
+| Discriminator, tag, kind name | 8, 4, and 32 bytes |
 | Addresses, accounts, seeds, instructions, segments | 32, 32, 32, 12, 48 |
 | Instruction accounts, names | 128, 32 |
 | `read` address depth, builder rounds | 4, 4 |
@@ -3957,7 +3950,7 @@ Production is a separate project with its own design document.
 | The stored `execute` of 4.7.1, the proposer's expiry and rent cap, and lookup tables | A direct Squads execution runs it. A Vector vote on a stored message with an extra instruction, another program, or a nested `execute` of an `execute` fails, and a vote that names other arguments fails (`squads/attacks.rs`). An expired `execute` and a stored intent that moves more than its outflow fail (`squads/checked.rs`). A stored message that loads keys from a table executes (`squads/lookup.rs`). A Kamino Lend deposit and withdrawal execute after the reserve changes (`squads/kamino.rs`). A Token-2022 send executes after someone creates the recipient's account, and fails after its hook's meta list changes (`squads/token2022.rs`). |
 | Squads batches (4.7.1) | In LiteSVM, a keypair member and a Vector member create, fill, activate, approve and execute a batch of three transfers (`squads/batch.rs`). A vote that omits or reorders a transaction, a batch that grew, and an execution out of order fail (`squads/batch_attacks.rs`). An execution that takes the signature of the member or the fee payer fails (`squads/stored_signer.rs`). The wallet lists an open batch with the single proposals. Its page shows every stored transaction, and a Vector member approves in parts, rejects, and executes one transaction for each signature. In a browser on a mainnet fork, a Vector member reviewed a batch of eight transfers in three parts and executed all of it. The wallet offers no approval when it cannot decode a transaction. The multisig page lists a draft batch. Its creator adds transactions and opens the batch for votes with commands that the draft's row starts. |
 | Program upgrades and IDLs as intents | Both land in LiteSVM with their hashes in the message. The builder refuses an IDL buffer that another key controls (`programs/core/registry/tests/registry/upgrade.rs`). |
-| Funder slots and account kinds in the implementation (4.5) | In LiteSVM a declared slot funds a new label book, and an undeclared one fails with `PayerOutsideFunderSlot`. `execute` refuses a declared authority that changes (`verify_remote.rs`). On devnet a keypair member proposes through Squads while another key pays the rent from the declared slots. |
+| Payer guards and account kinds in the implementation (4.5) | In LiteSVM a payer that signs a memo needs no declaration, and a debit of a token account of the payer fails. `execute` refuses a declared authority that changes (`verify_remote.rs`). The guard tests list attacks on a payer (`crates/core/guards/src/attacks.rs`). |
 | Output intent sources, `intent` read outputs, and stated signers (4.21) | The service fills each vote's stored `execute` from `multisig.storedIntent` and each new account from the stated signers. LiteSVM: `squads/checked.rs`, `squads/lookup.rs`, and `squads-builder/tests/read.rs`. |
 | What a read's `intent` output builds (4.20) | On devnet `multisig.storedIntent` 2.0.0 answers `matches: false` for proposal 7 of the "team" multisig, whose stored transfer of 0.003 SOL states 0.002 SOL, and `matches: true` for proposal 6. The wallet names a proposal by its intent only on a match. LiteSVM: `squads/checked.rs` reads a stored transfer of 2 SOL under a stated 1 SOL. |
 | Every registry authority as an intent (4.10) | On devnet the two-member "team.test" multisig moved the registry admin from its vault back to the deploy key with `set-registry-admin --multisig`, and moved the update authority of `team.test/note.balance` with `apply --multisig`. LiteSVM: `configuration.rs` creates an organization, gates, moves the admin, and changes a labels list. `squads/administration.rs` moves the admin through Squads. |

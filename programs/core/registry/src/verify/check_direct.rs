@@ -108,7 +108,7 @@ impl<'a> DirectCalls<'a> {
 impl<A: Addressed> DirectCalls<'_, A> {
     /// The one signer of the calls other than the authority, or else the authority. The calling
     /// program signs only as the authority, so that signer signs the transaction itself, as the
-    /// external payer of a Vector Migrate does. As a payer, it sits only in a funder slot.
+    /// external payer of a Vector Migrate does.
     fn rent_payer(&self, authority: &SpecAddress) -> SpecAddress {
         let roles = span::roles(&self.span);
         let mut others =
