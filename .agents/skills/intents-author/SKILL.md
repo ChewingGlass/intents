@@ -179,6 +179,13 @@ to copy. A new builder:
 - Every `applies` check has a `message` that a person reads on its input, and that says what to
   change: `the stake program delegates at least 1 SOL`, `no Orca pool trades these two tokens`.
   Without one, the wallet shows the check itself (`appliesWithoutMessage`).
+- State restrictions on each implementation (DESIGN.md 4.22). Write `"restrictions": "notStated"`
+  unless you read the terms of the protocol, or a review that cites them. Do not infer a
+  restriction. When you read the terms, state the set once under the program file's
+  `restrictions`, name it from each money-in entry, and cite the source and its day in the file's
+  `annotations`. A code names a whole country, so terms that bar a region list the country. State
+  `reviewedAt` as the day of the reading. Leave a withdraw `"notStated"`, because a wallet never
+  blocks money out by these.
 - An output that a client keeps, such as a new multisig, states its `labelKind`.
 - `"outputs": { "<output>": "<account>" }` in a recipe says that an output is the address of an
   account. A static recipe takes the value from the account. For a builder or a remote recipe, the

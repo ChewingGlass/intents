@@ -2177,7 +2177,7 @@ range, which resolves against the head (4.10). `prepare` pins the exact version.
 | :-- | :-- | :-- |
 | Major | An input or output removed or retyped, or a postcondition loosened | A new builder, call, or endpoint, a changed static instruction, or a loosened postcondition |
 | Minor | An optional input added, a postcondition tightened, or input sources, output intent sources, label kinds, or `"affects": false` added or changed | A postcondition tightened, an optional input handled, or an account kind or stated signers added |
-| Patch | Display wording | Message wording, or a read binding added or changed |
+| Patch | Display wording | Message wording, a read binding added or changed, or restrictions changed (4.22) |
 
 An implementation binds its interface's inputs and outputs by position, so a later version in a
 major keeps each input, output, measured output, and postcondition of the version below it at its
@@ -2260,7 +2260,8 @@ The registry and onchain readers use only the binary form.
    client-hint table as opaque bytes: the table lies inside the document, and its count is within
    its limit. The client hints are the input sources and reads, the output intent sources, the
    keywords, the rank rule, the suggestions and input kinds, the compute nodes and the computed
-   outputs, the read bindings, and the `applies` messages. No program reads one. A document whose
+   outputs, the read bindings, the `applies` messages, and the restrictions (4.22). No program reads
+   one. A document whose
    hints fail `parse` still publishes, and every client refuses it. The measured outputs and their
    measurements are not hints, because `execute` reads them. `publish` refuses a measurement whose
    kind it does not know.
@@ -2341,6 +2342,10 @@ pub struct ImplementationDocV1 {
     pub runs: u8,
     pub id_text: PoolRefV1,
     pub read_accounts: PodU64,
+    pub restrictions: RestrictionsV1,
+    pub restrictions_terms_url: PoolRefV1,
+    pub prohibited_countries: TableRefV1,
+    pub qualified_only_countries: TableRefV1,
     pub reserved: [u8; 2],
     pub pool: PoolRefV1,
 }
@@ -2374,6 +2379,9 @@ pub struct ImplementationDocV1 {
 #[repr(C)] pub struct AuthorityV1 { pub offset: PodU16, pub tag: PoolRefV1 }
 #[repr(C)] pub struct StatedSignersV1 { pub program: ValueRefV1, pub seeds: RangeV1, pub first: u8 }
 #[repr(C)] pub struct ShieldedV1 { pub protocol: u8, pub deposits: u8, pub withdrawals: u8, pub circuit: DocumentRefV1 }
+#[repr(C)] pub struct RestrictionsV1 { pub statement: u8, pub requires_kyc: u8, pub requires_kyb: u8, pub geographically_restricted: u8, pub protocol_screens: u8, pub reviewed_at: ReviewDayV1 }
+#[repr(C)] pub struct ReviewDayV1 { pub year: PodU16, pub month: u8, pub day: u8 }
+#[repr(C)] pub struct CountryCodeV1 { pub code: [u8; 2] }
 ```
 
 `IntentDocV1` holds the option flags and each input in borsh: the interface's inputs, then the
@@ -2382,7 +2390,7 @@ version as accounts, and a reader takes the ids from those documents. The header
 spec version gates which reader reads the intent, and a guard's step digest relies on its length. Every part of a recipe is a plain field of the fixed
 part. A table that the recipe does not use is empty, and the shielded part is zero unless the
 recipe is shielded, so a document has one encoding. `const` assertions pin the size of each fixed
-part, 167 bytes for an interface and 356 for an implementation, and its offsets.
+part, 167 bytes for an interface and 375 for an implementation, and its offsets.
 
 - `output_amount_mints` holds one `ValueRefV1` for each output: the mint of its `amount` display,
   or source `0`. An `amount` display can name its mint as an address of the addresses table.
@@ -2424,6 +2432,8 @@ part, 167 bytes for an interface and 356 for an implementation, and its offsets.
 | Input flag | `1` signer, `2` optional, `4` no effect, `8` rank higher, `16` rank lower |
 | Input source | `1` from, `2` default, `3` new |
 | Compute node | `1` value, `2` field, `3` exists, `4` length, `5` rent, `6` add, `7` sub, `8` mulDiv, `9` equals, `10` select, `11` and, `12` or, `13` ensure, `14` lamports |
+| Restrictions statement | `0` not stated, `1` stated |
+| Restrictions answer | `0` unknown, `1` no, `2` yes |
 | Value type | `1` to `10` integers, `11` bool, `12` address, `13` mint, `14` string, `15` bytes, `16` intent output, `17` stated intent input, `0x80` plus a code for an array, and `0x40` on an optional output |
 
 Only a program recipe's builder call can name sources `7` and `10`. The compiler is deterministic:
@@ -2444,6 +2454,7 @@ count or offset does not fit its field, so no element of the JSON is dropped wit
 | Instruction accounts, names | 128, 32 |
 | `read` address depth, builder rounds | 4, 4 |
 | Circuit sources | 8 |
+| Prohibited countries, qualified-only countries | 249 each, the assigned ISO 3166-1 alpha-2 codes |
 
 ### 4.10 Registry
 
@@ -3187,7 +3198,7 @@ build of the repository compiles them.
 | Module | Interfaces and recipes | Missing |
 | :-- | :-- | :-- |
 | Recurring payments | `subscription.authorize` and `subscription.collect`, through a builder that resolves the transfer-hook accounts. A cron prepares each collection. | A `delegates` postcondition with no limit, for an approval of `u64::MAX`, which the message calls "unlimited" |
-| Compliance | None. Screening is off-chain, and a policy can refuse a `prepare`. | Nothing |
+| Compliance | The restrictions hint of each implementation (4.22). Screening is off-chain, and a policy can refuse a `prepare`. | A wallet that gates by region |
 | Issuance | `token.create`, `mint`, `burn`, `freeze`, `pause`, `seize`, `setAuthority`, and list changes, through a Token-2022 builder, with the new mint as a `builder` signer | Postconditions on mint supply, authority changes, freeze, and pause |
 | Earn | The vault interfaces of 4.14 | A Veda implementation. A split swap is several independent intents (4.19). |
 | DvP | `dvp.create`, `fund`, and `settle` as independent intents, with `cancel` and `reclaim` as ordinary intents. Settlement asserts both parties' balances. | A `settle` that anyone submits |
@@ -3534,6 +3545,61 @@ an interface ranks one input at most. A rank agrees with the postcondition that 
 `higher` on an inflow's `min`, and `lower` on an outflow's `max`. The spec and the compiler check
 the rule with one predicate, `rank_faults`. A minor version can add a rank, and only a
 major version can change or drop one.
+
+### 4.22 Restrictions
+
+An implementation can state region and compliance restrictions as a client hint, in the vocabulary
+of the Earn API of the Solana Developer Platform. The hint is on the implementation, because a
+deposit and a withdraw of one product are separate implementations and their terms can differ.
+An interface states none, and the compiler refuses the key there.
+
+```json
+"restrictions": {
+  "prohibited": ["US"],
+  "qualifiedOnly": ["GB"],
+  "requiresKyc": null,
+  "requiresKyb": null,
+  "geographicallyRestricted": true,
+  "protocolScreens": null,
+  "termsUrl": "https://example.com/terms",
+  "reviewedAt": "2026-11-30"
+}
+```
+
+- `prohibited` and `qualifiedOnly` are deny-lists of ISO 3166-1 alpha-2 codes in upper case. A
+  code names a whole country. Terms that bar a region of a country put the whole country on the
+  list. The compiler sorts each list and drops a repeated code.
+- Each answer is `true`, `false` or `null`, and `null` is unknown. `protocolScreens` means that the
+  protocol refuses users that are not eligible, so the lists are not the gate.
+- `termsUrl` is an HTTPS URL or absent. `reviewedAt` is the day that the publisher last read the
+  terms. `lint` warns when it is more than 180 days old.
+- `"notStated"` in place of the object means that the publisher states nothing. It is the default
+  and the zero value of the hint. It never means "no restrictions". A document with no
+  restrictions states an object with `geographicallyRestricted: false` and empty lists. The
+  decompiler always writes the key, so an author sees it.
+- The SDP values map with no loss: `unreviewed` is `"notStated"`, `provider_terms` is an object
+  with `termsUrl`, and `provider_screens` is an object with `protocolScreens: true`.
+
+A program file can state named sets once under `restrictions`. An entry names a set, adds to one
+with `{ "use": "<set>", ... }`, states its own object, or states `"notStated"`. An addition adds
+countries and tightens answers, and the compiler refuses one that loosens an answer. No entry
+takes a set by default. The stored document holds the resolved values.
+
+**Trust.** The organization that publishes the document asserts the restrictions. Nothing checks
+them against the terms, and the registry checks nothing in them. They are not in the text that
+the owner signs. The registry treats the hint as opaque bytes, and `hints.rs` checks it off chain.
+
+**Versions.** A change to the restrictions alone is a patch. The service returns the restrictions
+of the version that it evaluates, and the restrictions of the newest published version when that
+is another version. A client applies the stricter of the two: the union of the lists, and a
+restrictive answer over an unknown or a permissive one. So a tightening applies at once, and a
+loosening waits until the new version is approved and old enough for the wallet.
+
+**Location.** A client compares the restrictions with what it knows of the user on the device. The
+user's location never goes to the service or to the chain.
+
+**Money out.** A client never blocks a withdraw, an exit or a cancel by these restrictions. It can
+warn. A user must always be able to take funds out.
 
 ## 5. Security
 
