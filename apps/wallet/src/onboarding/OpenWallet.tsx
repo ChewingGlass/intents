@@ -34,9 +34,8 @@ export function OpenWallet(props: { enrolled: OwnerKeyEnrolled; onDone: () => vo
       <Panel variant="elevated" size="sm">
         <Card.Title>Open your bunker</Card.Title>
         <Card.Description>
-          Your key is saved in this browser. The key opens a bunker that its text verifier checks.
-          You approve the bunker with your passkey. A custom list of entries needs one more
-          approval.
+          Your key is saved in this browser. Choose what your bunker can do, then sign with your
+          passkey to open it.
         </Card.Description>
         <ScopeChoice
           value={scope}

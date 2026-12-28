@@ -21,7 +21,7 @@ export async function openPostQuantumWallet(
   choice: NewWalletScope = DEFAULT_WALLET_SCOPE
 ): Promise<Session> {
   if (owner.kind !== OWNER_ML_DSA_44)
-    return fail({ kind: "wallet", reason: "This owner does not hold an ML-DSA-44 key." });
+    return fail({ kind: "wallet", reason: "This owner does not hold a post-quantum key." });
 
   return openOrFindWallet(
     {

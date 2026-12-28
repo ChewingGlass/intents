@@ -79,7 +79,8 @@ async function testKeyWallet(): Promise<UiWallet> {
   const name = await enableTestKey();
 
   const found = walletClient.wallet.getState().wallets.find((wallet) => wallet.name === name);
-  if (found === undefined) throw new Error("the test key did not register");
+  if (found === undefined)
+    throw new Error("The test key did not load. Reload the page and try again.");
 
   return found;
 }
@@ -204,8 +205,8 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
               See exactly what you sign
             </h1>
             <p className="type-body-lg text-subtle">
-              Pick what you want to do. Your wallet shows you in plain words what the transaction
-              does, and the registry checks its instructions and its guarantees onchain.
+              Type what you want to do. You read it in plain words before you sign, and a program on
+              Solana checks that the transaction does what it says.
             </p>
             <Link href="/primer" variant="standalone" color="neutral" className="self-start">
               How this works
@@ -250,9 +251,9 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
       </main>
 
       <p className="type-body-xs text-subtle">
-        A devnet demo of unaudited programs. Use test tokens only. Connecting shares your address. A
-        wallet with devnet SOL is asked once to open and fund your vault. After that it signs only
-        texts.
+        A devnet demo of unaudited programs. Use test tokens only. Connecting shares your address.
+        If your wallet has devnet SOL, it signs one transaction to open and fund your bunker. After
+        that, it only signs messages.
       </p>
     </div>
   );
@@ -389,15 +390,13 @@ function WalletFunding({ lamports }: { lamports: bigint }) {
   return (
     <section
       className="flex flex-col gap-xs rounded-card border border-default p-md"
-      aria-label="Open your vault from your wallet"
+      aria-label="Open your bunker from your wallet"
     >
-      <span className="type-body-md-strong text-strong">
-        Approve the transaction in your wallet
-      </span>
+      <span className="type-body-md-strong text-strong">Sign the transaction in your wallet</span>
       <p className="type-body-sm text-subtle">
-        It opens your vault and moves {formatAmount(Number(lamports) / LAMPORTS_PER_SOL)} devnet SOL
-        into it. The vault pays the relay's fee and the rent of new accounts. After this, your
-        wallet signs only texts.
+        It opens your bunker and moves {formatAmount(Number(lamports) / LAMPORTS_PER_SOL)} devnet
+        SOL into it. Your bunker pays relay fees and the rent for new accounts from this SOL. After
+        this, your wallet only signs messages.
       </p>
       <span className="flex items-center gap-xs type-body-sm text-subtle">
         <Spinner aria-hidden />
@@ -413,18 +412,17 @@ function FundingRequest(props: { vault: string; lamports: bigint; walletFailure:
   return (
     <section
       className="flex flex-col gap-xs rounded-card border border-default p-md"
-      aria-label="Fund your vault"
+      aria-label="Fund your bunker"
     >
-      <span className="type-body-md-strong text-strong">Fund your vault with devnet SOL</span>
+      <span className="type-body-md-strong text-strong">Fund your bunker with devnet SOL</span>
       {props.walletFailure !== null && (
         <p className="type-body-sm text-danger">
-          Your wallet did not fund it: {props.walletFailure}
+          Your wallet could not fund it: {props.walletFailure}
         </p>
       )}
       <p className="type-body-sm text-subtle">
-        Send about {formatAmount(Number(props.lamports) / LAMPORTS_PER_SOL)} devnet SOL to your
-        vault from the faucet. The vault pays the relay's fee and the rent of new accounts. Kora
-        pays the network fees, and this page holds no key.
+        Send about {formatAmount(Number(props.lamports) / LAMPORTS_PER_SOL)} devnet SOL to this
+        address from the faucet. Your bunker pays relay fees and the rent for new accounts from it.
       </p>
       <Address value={props.vault} variant="field" />
       <Link href={FAUCET}>Open faucet.solana.com</Link>

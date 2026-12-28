@@ -89,7 +89,7 @@ async function openShared(
   existing: VectorWallet | null
 ): Promise<Session> {
   if (fromBase58(address).length !== 32)
-    return fail({ kind: "wallet", reason: "A scope address is 32 bytes in base58." });
+    return fail({ kind: "wallet", reason: "That is not a valid scope address." });
 
   const wallet = existing ?? (await openBunker(owner, { index: 0, follows: address }));
   const session = sessionOf(owner, wallet);
@@ -168,7 +168,7 @@ async function fundEntries(session: Session, added: bigint, entryRent: bigint): 
   if (owner.signOwnTransaction === null)
     return fail({
       kind: "underfunded",
-      need: `The vault needs ${missing} lamports for the entries.`,
+      need: `Your bunker needs ${missing} lamports for the new scope entries.`,
       address: wallet.vault,
     });
 

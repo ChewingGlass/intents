@@ -65,20 +65,20 @@ export function scopeEntryChanges(
 /// Refuses an entry set that no later edit can repair, or that the registry refuses.
 export function checkOwnScopeEntries(entries: readonly string[]): void {
   if (entries.some((entry) => entry.trim() !== entry || entry === "")) {
-    throw new Error("A scope entry is a rule without spaces around it.");
+    throw new Error("An entry cannot be empty or start or end with a space.");
   }
 
   if (entries.some((entry) => new TextEncoder().encode(entry).length > MAX_ENTRY_BYTES)) {
-    throw new Error(`A scope entry has at most ${MAX_ENTRY_BYTES} bytes.`);
+    throw new Error(`An entry has at most ${MAX_ENTRY_BYTES} bytes.`);
   }
 
   if (new Set(entries).size !== entries.length) {
-    throw new Error("A scope entry appears twice.");
+    throw new Error("The list has the same entry twice.");
   }
 
   if (!entries.some(permitsScopeWiden)) {
     throw new Error(
-      "The scope would hold no entry that permits chewing.glass/scope.widen, so the wallet could never change its scope again."
+      "Keep an entry that allows chewing.glass/scope.widen. Without one, the bunker can never change its scope again."
     );
   }
 }

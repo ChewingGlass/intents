@@ -28,14 +28,16 @@ describe("the open of an Ed25519 owner's account", () => {
   it("names the owner's address when the owner holds too little SOL", async () => {
     calls.lamports.mockResolvedValue(0);
 
-    await expect(openWallet(owner, 0, null)).rejects.toThrow(/needs 0\.08 SOL\. Send it to owner,/);
+    await expect(openWallet(owner, 0, null)).rejects.toThrow(
+      /takes 0\.08 devnet SOL, and .+ has less\. Send it to owner,/
+    );
     expect(calls.sendCompiledFromWallet).not.toHaveBeenCalled();
   });
 
   it("counts what the create sends to the vault", async () => {
     calls.lamports.mockResolvedValue(10_000_000);
 
-    await expect(openWallet(owner, 0, null, 9_000_000n)).rejects.toThrow(/too little/);
+    await expect(openWallet(owner, 0, null, 9_000_000n)).rejects.toThrow(/has less/);
   });
 
   it("sends the create when the owner can pay for it", async () => {

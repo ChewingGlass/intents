@@ -19,9 +19,9 @@ const KINDS: readonly { kind: Kind; label: string }[] = [
 ];
 
 const DESCRIPTION: Record<Kind, string> = {
-  default: "Your bunker has its own scope. It allows intents from solana.org and chewing.glass.",
-  custom: "Your bunker has its own scope. Start from the defaults, then add or remove entries.",
-  existing: "Your bunker joins a scope that someone else governs. Paste the scope address.",
+  default: "Your bunker can use actions from solana.org and chewing.glass.",
+  custom: "Start from the defaults, then add or remove entries.",
+  existing: "Your bunker follows a scope that someone else controls. Paste its address.",
 };
 
 function startOf(kind: Kind): NewWalletScope {
@@ -104,8 +104,8 @@ export function ScopeChoice(props: {
       )}
       {value.kind === "existing" && (
         <Warning>
-          The authority of a scope that is not frozen can change it. A change can stop every action
-          of this bunker, a withdrawal included, and the bunker then has no way out.
+          Whoever controls this scope can change it unless it is frozen. A change can block every
+          action of your bunker, withdrawals included, and leave you no way to move funds out.
         </Warning>
       )}
     </Field.Root>

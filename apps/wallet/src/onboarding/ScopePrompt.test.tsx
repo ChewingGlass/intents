@@ -71,10 +71,10 @@ describe("the scope prompt of a connected wallet", () => {
 
   it("warns that the authority of an existing scope can change it", () => {
     renderPrompt();
-    expect(screen.queryByText(/can stop every action/)).toBeNull();
+    expect(screen.queryByText(/can block every action/)).toBeNull();
 
     pick("Existing scope");
 
-    expect(screen.getByText(/can stop every action/)).toBeTruthy();
+    expect(screen.getByText(/can block every action/)).toBeTruthy();
   });
 });

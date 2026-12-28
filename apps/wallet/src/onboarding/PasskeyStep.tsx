@@ -39,8 +39,8 @@ export function PasskeyStep(props: {
     <Panel variant="elevated" size="sm">
       <Card.Title>Protect the key with a passkey</Card.Title>
       <Card.Description>
-        The passkey unlocks the key each time you sign. This browser stores the key only encrypted,
-        and never stores your 24 words.
+        You use the passkey each time you sign. This browser keeps the key encrypted and never
+        stores your 24 words.
       </Card.Description>
       {failure !== null && failure !== undefined && (
         <Alert.Root tone="danger">

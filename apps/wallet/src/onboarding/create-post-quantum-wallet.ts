@@ -28,7 +28,7 @@ export async function createPostQuantumWallet(
   onStep(0);
   const signer = await connectWallet(ownerWallet());
   if (signer.address !== owner || signer.kind !== OWNER_ML_DSA_44)
-    fail({ kind: "wallet", reason: `${OWNER_WALLET_NAME} holds another key than this one.` });
+    fail({ kind: "wallet", reason: `The ${OWNER_WALLET_NAME} wallet holds a different key.` });
 
   onStep(1);
 
@@ -38,6 +38,9 @@ export async function createPostQuantumWallet(
 function ownerWallet() {
   return (
     walletClient.wallet.getState().wallets.find((wallet) => wallet.name === OWNER_WALLET_NAME) ??
-    fail({ kind: "wallet", reason: `${OWNER_WALLET_NAME} is not registered in this page.` })
+    fail({
+      kind: "wallet",
+      reason: `The ${OWNER_WALLET_NAME} wallet is not available on this page. Reload the page and try again.`,
+    })
   );
 }

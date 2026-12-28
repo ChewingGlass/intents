@@ -14,9 +14,7 @@ export function ScopePrompt(props: { onChoose: (scope: NewWalletScope) => void }
   return (
     <Panel variant="elevated" size="sm" aria-label="Open your bunker">
       <Card.Title>Open your bunker</Card.Title>
-      <Card.Description>
-        Your wallet has no bunker yet. A custom list of entries needs one more approval.
-      </Card.Description>
+      <Card.Description>Your wallet has no bunker yet.</Card.Description>
       <ScopeChoice value={scope} disabled={false} onChange={setScope} />
       <Button
         className="self-start"

@@ -10,19 +10,19 @@ export function vaultFailureMessage(failure: VaultFailure): string {
     case "unsupported":
       return "This browser cannot create passkeys.";
     case "prf-unsupported":
-      return "This passkey provider cannot protect a key, because it does not support the PRF extension. Use 1Password, a passkey on your phone, or a security key.";
+      return "This passkey provider cannot protect a key. Use 1Password, a passkey on your phone, or a security key.";
     case "cancelled":
       return "The passkey prompt was cancelled. Nothing was saved.";
     case "authenticator-error":
-      return `The authenticator refused the request (${failure.name}).`;
+      return `Your passkey provider refused the request (${failure.name}). Try again.`;
     case "wrong-passkey":
-      return "The passkey that answered is not the passkey of this wallet.";
+      return "That passkey is not the one for this key. Choose the passkey that you created for it.";
     case "decryption-failed":
       return "The passkey did not unlock the stored key.";
     case "already-enrolled":
-      return "This browser already holds a key. Go back to the wallets and choose Post-quantum key under Connect wallet.";
+      return "This browser already has a key. To use it, go back and choose Post-quantum key under Connect wallet.";
     case "not-enrolled":
-      return "This browser holds no key.";
+      return "This browser has no saved key.";
     case "corrupt-record":
       return "The stored key is damaged.";
     case "storage-unavailable":

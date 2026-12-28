@@ -17,8 +17,7 @@ async function ownerOf(signer: OwnerSigner): Promise<Owner> {
   if (publicKey === null)
     return fail({
       kind: "wallet",
-      reason:
-        "This browser kept no public key for the owner. Restore the key from its recovery phrase.",
+      reason: "This browser does not have this key. Restore it from its 24 words.",
     });
 
   return {

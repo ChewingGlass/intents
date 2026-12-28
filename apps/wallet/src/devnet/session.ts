@@ -37,8 +37,8 @@ const PAYER_MINIMUM_LAMPORTS = 50_000_000n;
 
 export const SETUP_STEPS = [
   "Connecting your wallet",
-  "Finding your wallets",
-  "Opening your vault",
+  "Finding your bunkers",
+  "Opening your bunker",
 ] as const;
 
 /// What setup waits for: the owner's wallet to approve the transaction that funds the vault, or SOL
@@ -135,7 +135,7 @@ async function requireOwnerFunds(owner: OwnerSigner, minimum: bigint): Promise<v
 
   fail({
     kind: "underfunded",
-    need: `${owner.wallet.name} holds too little devnet SOL to open a wallet, which needs ${Number(OPENING_LAMPORTS) / 1e9} SOL.`,
+    need: `Opening a bunker takes ${Number(OPENING_LAMPORTS) / 1e9} devnet SOL, and ${owner.wallet.name} has less.`,
     address: owner.address,
   });
 }
@@ -210,7 +210,10 @@ export async function openScopedWallet(
 ): Promise<{ session: Session; follows: string }> {
   const { owner } = session;
   if (owner.kind === OWNER_ML_DSA_44)
-    return fail({ kind: "wallet", reason: "A scope of an ML-DSA-44 owner is not supported yet." });
+    return fail({
+      kind: "wallet",
+      reason: "A bunker with a post-quantum key cannot create a scoped bunker yet.",
+    });
 
   await requireOwnerFunds(owner, SCOPED_WALLET_LAMPORTS);
 

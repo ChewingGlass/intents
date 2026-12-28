@@ -7,17 +7,17 @@ const CAVEAT = {
   synced: {
     tone: "warning",
     title: "Your passkey syncs to other devices",
-    body: "Your passkey provider copies the passkey secret to its cloud. Elliptic curve cryptography protects that copy, and a quantum computer can break it. A passkey on a hardware security key does not sync. Your 24 words stay the only backup that no provider holds.",
+    body: "Your passkey provider keeps a copy in its cloud, protected by encryption that a quantum computer can break. A passkey on a hardware security key does not sync. Your 24 words are the only backup that no provider holds.",
   },
   "device-bound": {
     tone: "info",
     title: "Your passkey stays on this device",
-    body: "No provider holds a copy of the passkey. If you lose the device, restore the wallet from your 24 words.",
+    body: "No provider holds a copy. If you lose this device, restore your key from your 24 words.",
   },
   unknown: {
     tone: "warning",
-    title: "This browser did not say whether your passkey syncs",
-    body: "Treat it as synced: a passkey provider may hold a copy, protected by elliptic curve cryptography that a quantum computer can break. A passkey on a hardware security key does not sync.",
+    title: "Your passkey may sync to other devices",
+    body: "This browser does not say. Assume your provider keeps a copy, protected by encryption that a quantum computer can break. A passkey on a hardware security key does not sync.",
   },
 } as const satisfies Record<PasskeySync, { tone: "info" | "warning"; title: string; body: string }>;
 

@@ -38,7 +38,7 @@ export function Onboarding(props: { start: OnboardingMode; onClose: () => void }
           <Panel variant="elevated" size="sm">
             <Card.Title>Restore a key</Card.Title>
             <Card.Description>
-              Enter your 24 words to protect your key with a passkey in this browser.
+              Enter your 24 words to use your key in this browser.
             </Card.Description>
             <Button className="self-start" variant="secondary" onClick={() => setMode("restore")}>
               Restore
