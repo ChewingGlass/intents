@@ -6,12 +6,13 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use intents_accounts::ProgramHasher;
 use intents_spec::registry::guard::{GuardConfig, MintMode, MintRuleV1, TimingRuleV1, Unlisted};
-use intents_spec::registry::scope_rule;
+use intents_spec::registry::{scope_rule, ORGANIZATION_SEED};
 use intents_spec::wire::{Checked, PodU32, PodU64, Reserved};
 use intents_spec::Address as SpecAddress;
 use intents_spec::NameHasher;
 
 use crate::error::GuardError;
+use crate::state::REGISTRY;
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy)]
 pub struct MintRuleArgs {
@@ -29,11 +30,13 @@ pub struct TimingRuleArgs {
     pub cooldown: u32,
 }
 
-/// An interface at a major version, by its publisher and name. The guard hashes it to the key that
-/// the registry gives the interface's scope rule, so a signed message can name the interface.
+/// An interface at a major version, by the name of its organization and its own name. The guard
+/// derives the organization's registry account from the name and hashes the three to the key that
+/// the registry gives the interface's scope rule. A signed message then names the interface, and no
+/// address can name a publisher that is not an organization's account.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
 pub struct InterfaceRef {
-    pub publisher: Address,
+    pub organization: String,
     pub name: String,
     pub major: u16,
 }
@@ -103,9 +106,12 @@ impl TimingRuleArgs {
 
 impl InterfaceRef {
     pub fn key(&self) -> [u8; 32] {
+        let organization_hash = ProgramHasher::sha256(&[self.organization.as_bytes()]);
+        let seeds: [&[u8]; 2] = [ORGANIZATION_SEED, &organization_hash];
+        let publisher = Address::find_program_address(&seeds, &REGISTRY).0;
         let name_hash = ProgramHasher::sha256(&[self.name.as_bytes()]);
 
-        scope_rule::interface_key::<ProgramHasher>(&SpecAddress(self.publisher.to_bytes()), &name_hash, self.major)
+        scope_rule::interface_key::<ProgramHasher>(&SpecAddress(publisher.to_bytes()), &name_hash, self.major)
     }
 }
 

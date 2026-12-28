@@ -89,7 +89,7 @@
     },
     "guard.limitOutflow": {
       "implements": "solana.org/guard.limitOutflow@^1",
-      "message": "set the guard limit of scope {inputs.scope} as {inputs.authority}: at most {inputs.amount} {inputs.mint} may leave in each {inputs.windowSeconds} seconds; pay at most {inputs.maxRent} SOL of rent",
+      "message": "cap {inputs.mint} in scope {inputs.scope}: {inputs.amount} may leave at once, refilling evenly over {inputs.windowSeconds} s, so under twice that in any such span; uncapped tokens stay as they were, unlimited in a new guard; rent up to {inputs.maxRent} SOL",
       "recipe": {
         "kind": "static",
         "accounts": [
@@ -385,7 +385,7 @@
     },
     "guard.delayAction": {
       "implements": "solana.org/guard.delayAction@^1",
-      "message": "under scope {inputs.scope}, as {inputs.authority}: each {inputs.action} major {inputs.major} of {inputs.publisher} runs only {inputs.delaySeconds} seconds after its schedule, and {inputs.cooldownSeconds} seconds after the last; pay at most {inputs.maxRent} SOL of rent",
+      "message": "under scope {inputs.scope}, as {inputs.authority}: each {inputs.action} major {inputs.major} of {inputs.organization} runs only {inputs.delaySeconds} seconds after its schedule, and {inputs.cooldownSeconds} seconds after the last; pay at most {inputs.maxRent} SOL of rent",
       "recipe": {
         "kind": "static",
         "accounts": [
@@ -438,8 +438,8 @@
                 "encoding": "hex"
               },
               {
-                "value": "{inputs.publisher}",
-                "encoding": "address"
+                "value": "{inputs.organization}",
+                "encoding": "borsh"
               },
               {
                 "value": "{inputs.action}",
@@ -472,7 +472,7 @@
     },
     "guard.removeDelay": {
       "implements": "solana.org/guard.removeDelay@^1",
-      "message": "remove the delay and the cooldown of {inputs.action} major {inputs.major} of {inputs.publisher} from scope {inputs.scope} as {inputs.authority}",
+      "message": "remove the delay and the cooldown of {inputs.action} major {inputs.major} of {inputs.organization} from scope {inputs.scope} as {inputs.authority}",
       "recipe": {
         "kind": "static",
         "accounts": [
@@ -525,8 +525,8 @@
                 "encoding": "hex"
               },
               {
-                "value": "{inputs.publisher}",
-                "encoding": "address"
+                "value": "{inputs.organization}",
+                "encoding": "borsh"
               },
               {
                 "value": "{inputs.action}",

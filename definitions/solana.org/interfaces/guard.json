@@ -303,8 +303,8 @@
           "type": "address"
         },
         {
-          "name": "publisher",
-          "type": "address",
+          "name": "organization",
+          "type": "string",
           "labelKind": "registry.organization"
         },
         {
@@ -336,7 +336,7 @@
         }
       ],
       "outputs": [],
-      "display": "Wait {inputs.delaySeconds} seconds before each {inputs.action} major {inputs.major} of {inputs.publisher} under scope {inputs.scope}",
+      "display": "Wait {inputs.delaySeconds} seconds before each {inputs.action} major {inputs.major} of {inputs.organization} under scope {inputs.scope}",
       "keywords": [
         "delay",
         "cooldown",
@@ -355,12 +355,12 @@
         {
           "inputs": {
             "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
-            "publisher": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "organization": "solana.org",
             "action": "token.transfer",
             "major": "1",
             "delaySeconds": "3600"
           },
-          "sentence": "Wait 3600 seconds before each token.transfer major 1 of 9WzD…AWWM under scope 9WzD…AWWM"
+          "sentence": "Wait 3600 seconds before each token.transfer major 1 of solana.org under scope 9WzD…AWWM"
         }
       ]
     },
@@ -385,8 +385,8 @@
           "type": "address"
         },
         {
-          "name": "publisher",
-          "type": "address",
+          "name": "organization",
+          "type": "string",
           "labelKind": "registry.organization"
         },
         {
@@ -399,7 +399,7 @@
         }
       ],
       "outputs": [],
-      "display": "Remove the delay of {inputs.action} major {inputs.major} of {inputs.publisher} under scope {inputs.scope}",
+      "display": "Remove the delay of {inputs.action} major {inputs.major} of {inputs.organization} under scope {inputs.scope}",
       "keywords": [
         "delay",
         "wait",
@@ -416,11 +416,11 @@
         {
           "inputs": {
             "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
-            "publisher": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "organization": "solana.org",
             "action": "token.transfer",
             "major": "1"
           },
-          "sentence": "Remove the delay of token.transfer major 1 of 9WzD…AWWM under scope 9WzD…AWWM"
+          "sentence": "Remove the delay of token.transfer major 1 of solana.org under scope 9WzD…AWWM"
         }
       ]
     },

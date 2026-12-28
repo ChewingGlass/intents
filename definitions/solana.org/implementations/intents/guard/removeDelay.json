@@ -6,7 +6,7 @@
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "solana.org/guard.removeDelay@^1",
   "restrictions": "notStated",
-  "message": "remove the delay and the cooldown of {inputs.action} major {inputs.major} of {inputs.publisher} from scope {inputs.scope} as {inputs.authority}",
+  "message": "remove the delay and the cooldown of {inputs.action} major {inputs.major} of {inputs.organization} from scope {inputs.scope} as {inputs.authority}",
   "recipe": {
     "kind": "static",
     "accounts": [
@@ -59,8 +59,8 @@
             "encoding": "hex"
           },
           {
-            "value": "{inputs.publisher}",
-            "encoding": "address"
+            "value": "{inputs.organization}",
+            "encoding": "borsh"
           },
           {
             "value": "{inputs.action}",

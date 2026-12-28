@@ -317,14 +317,23 @@ fn system_transfer(from: &Address, to: &Address, lamports: u64) -> Instruction {
     Instruction { program_id: Address::default(), accounts, data }
 }
 
-/// The interface `interface` names, at major version 0.
+/// The interface `interface` names, at major version 0, of the organization `org{interface}`.
 fn action(interface: u8) -> InterfaceRef {
-    InterfaceRef { publisher: Address::new_from_array([interface; 32]), name: format!("action{interface}"), major: 0 }
+    InterfaceRef { organization: format!("org{interface}"), name: format!("action{interface}"), major: 0 }
+}
+
+/// The registry account of the organization `name`.
+fn organization(name: &str) -> SpecAddress {
+    let name_hash = anchor_lang::sha256(name.as_bytes());
+    let seeds: [&[u8]; 2] = [intents_spec::registry::ORGANIZATION_SEED, &name_hash];
+
+    spec(&Address::find_program_address(&seeds, &REGISTRY).0)
 }
 
 fn step(interface: u8, digest: u8) -> GuardStepV2 {
-    let name_hash = anchor_lang::sha256(action(interface).name.as_bytes());
-    let id = DocumentIdV1 { publisher: SpecAddress([interface; 32]), name_hash, ..Default::default() };
+    let named = action(interface);
+    let name_hash = anchor_lang::sha256(named.name.as_bytes());
+    let id = DocumentIdV1 { publisher: organization(&named.organization), name_hash, ..Default::default() };
 
     GuardStepV2 { digest: [digest; 32], interface: id, implementation: id }
 }
@@ -1149,4 +1158,17 @@ fn the_longest_delay_runs_after_a_schedule_of_the_longest_window() {
     harness.advance_seconds(i64::from(window - 1));
 
     harness.send_sol(SOL, 0).unwrap();
+}
+
+/// A delay on `guard.schedule` would need a schedule to schedule, so the guard refuses it.
+#[test]
+fn a_delay_on_guard_schedule_is_refused() {
+    let mut harness = Harness::new(&[], &[]).unwrap();
+    let schedule = InterfaceRef { organization: "solana.org".into(), name: "guard.schedule".into(), major: 1 };
+    let delayed = InterfaceTimingArgs { interface: schedule.clone(), delay: 60, cooldown: 0 };
+    let cooled = InterfaceTimingArgs { interface: schedule, delay: 0, cooldown: 60 };
+
+    let refused = harness.configure_with(&scope_guard::instruction::SetTiming { args: delayed });
+    assert!(refused_by(&refused, GuardError::DelayedSchedule));
+    harness.configure_with(&scope_guard::instruction::SetTiming { args: cooled }).unwrap();
 }

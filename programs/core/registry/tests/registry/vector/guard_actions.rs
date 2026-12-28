@@ -52,7 +52,13 @@ fn limit_outflow_creates_the_config_with_the_cap_of_one_mint() {
     let (mut changes, scope, vault) = guard_changes(guard_definitions!("limitOutflow"));
     let text = changes.run_named("guard.limitOutflow", &limit_inputs(&vault, &scope, 1_500_000_000)).unwrap();
 
-    assert!(text.contains("at most 1.5 SOL may leave in each 60 seconds"), "{text}");
+    assert!(
+        text.contains(&format!(
+            "cap SOL in scope {scope}: 1.5 may leave at once, refilling evenly over 60 s, so under twice that"
+        )),
+        "{text}"
+    );
+    assert!(text.contains("uncapped tokens stay as they were, unlimited in a new guard"), "{text}");
     let bytes = stored_config(&changes, &scope);
     let config = GuardConfig::parse_stored(&bytes).unwrap();
     let sol = intents_spec::Address([0; 32]);
@@ -90,11 +96,11 @@ fn delay_action_stores_the_key_of_the_named_interface() {
     let (mut changes, scope, vault) = guard_changes(guard_definitions!("delayAction"));
     let publisher = changes.setup.published.organization.address;
     let inputs = format!(
-        r#"{{"authority":"{vault}","scope":"{scope}","publisher":"{publisher}","action":"token.transfer","major":"1","delaySeconds":"3600"}}"#
+        r#"{{"authority":"{vault}","scope":"{scope}","organization":"solana.org","action":"token.transfer","major":"1","delaySeconds":"3600"}}"#
     );
     let text = changes.run_named("guard.delayAction", &inputs).unwrap();
 
-    assert!(text.contains("each token.transfer major 1 of"), "{text}");
+    assert!(text.contains("each token.transfer major 1 of solana.org"), "{text}");
     let bytes = stored_config(&changes, &scope);
     let config = GuardConfig::parse_stored(&bytes).unwrap();
     let interface = intents_spec::wire::DocumentIdV1 {

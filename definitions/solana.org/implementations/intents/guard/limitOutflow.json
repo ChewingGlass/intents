@@ -6,7 +6,7 @@
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "solana.org/guard.limitOutflow@^1",
   "restrictions": "notStated",
-  "message": "set the guard limit of scope {inputs.scope} as {inputs.authority}: at most {inputs.amount} {inputs.mint} may leave in each {inputs.windowSeconds} seconds; pay at most {inputs.maxRent} SOL of rent",
+  "message": "cap {inputs.mint} in scope {inputs.scope}: {inputs.amount} may leave at once, refilling evenly over {inputs.windowSeconds} s, so under twice that in any such span; uncapped tokens stay as they were, unlimited in a new guard; rent up to {inputs.maxRent} SOL",
   "recipe": {
     "kind": "static",
     "accounts": [

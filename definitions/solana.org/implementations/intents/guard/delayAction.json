@@ -6,7 +6,7 @@
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "solana.org/guard.delayAction@^1",
   "restrictions": "notStated",
-  "message": "under scope {inputs.scope}, as {inputs.authority}: each {inputs.action} major {inputs.major} of {inputs.publisher} runs only {inputs.delaySeconds} seconds after its schedule, and {inputs.cooldownSeconds} seconds after the last; pay at most {inputs.maxRent} SOL of rent",
+  "message": "under scope {inputs.scope}, as {inputs.authority}: each {inputs.action} major {inputs.major} of {inputs.organization} runs only {inputs.delaySeconds} seconds after its schedule, and {inputs.cooldownSeconds} seconds after the last; pay at most {inputs.maxRent} SOL of rent",
   "recipe": {
     "kind": "static",
     "accounts": [
@@ -59,8 +59,8 @@
             "encoding": "hex"
           },
           {
-            "value": "{inputs.publisher}",
-            "encoding": "address"
+            "value": "{inputs.organization}",
+            "encoding": "borsh"
           },
           {
             "value": "{inputs.action}",
