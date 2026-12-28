@@ -3,7 +3,7 @@
 import type { IntentRequest } from "@intents/command/fill/prepare";
 import { short } from "@intents/command/model/addresses";
 import { IMPLEMENTATION_DOCUMENTS, OFFERED } from "@intents/command/test/definitions";
-import { resetService } from "@intents/command/test/service";
+import { resetService, serviceState } from "@intents/command/test/service";
 import { BOB, USDC_MINT } from "@intents/command/test/wallet";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -234,4 +234,32 @@ it("shows the guarantees of one step without a step", async () => {
 
   expect(screen.queryByRole("region", { name: /^Step 1/ })).toBeNull();
   expect(screen.getAllByText(NO_OTHER)).toHaveLength(1);
+});
+
+/// The test swap reads its quote.
+const quoteRead = () => {
+  serviceState.implementations = serviceState.implementations.map((implementation) =>
+    implementation.id === "test.swap"
+      ? { ...implementation, reads: { quote: "test.swap.quote@^1" } }
+      : implementation
+  );
+};
+
+it("plans a first step typed with then once its read answers the minimum", async () => {
+  quoteRead();
+  serviceState.answers = () => true;
+  serviceState.minOut = () => "5000000";
+  type("swap 1 sol for usdc then send received usdc to bob");
+
+  await waitFor(() => expect(steps()).toEqual(["Step 1 swap 1 sol for usdc min out 5"]));
+  expect(box().value).toBe("send received usdc to bob");
+  await waitFor(() => expect(plannedLast()).toHaveLength(2));
+});
+
+it("names the first step typed with then whose read fails", async () => {
+  quoteRead();
+  type("swap 1 sol for usdc then send received usdc to bob");
+
+  expect(await screen.findByText(/^Step 1 · .*read does not answer/)).toBeTruthy();
+  expect(steps()).toEqual([]);
 });

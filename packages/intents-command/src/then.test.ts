@@ -4,10 +4,11 @@ import { acceptedRow } from "#/accept";
 import type { Scope } from "#/context";
 import { parse } from "#/parse";
 import { checked } from "#/problems";
+import { type Quote, quoteKey } from "#/quotes";
 import { hintAt } from "#/suggest";
 import { testContext } from "#/test/definitions";
 import { BOB } from "#/test/wallet";
-import { firstStep, type StepSplit } from "#/then";
+import { firstStep, type StepSplit, withQuotedFirstStep } from "#/then";
 import { wordsOf } from "#/words";
 
 const WALLET: Scope = { kind: "wallet" };
@@ -83,6 +84,16 @@ describe("then", () => {
     expect(parse(wordsOf("then send 2 sol to bob"), testContext()).action).toBeNull();
   });
 
+  it("splits after a command that misses only an input that a read fills", () => {
+    expect(steps("swap 1 sol for usdc then send 2 sol to bob")).toEqual([
+      "swap 1 sol for usdc",
+      "send 2 sol to bob",
+    ]);
+    expect(steps("swap 1 sol for then send 2 sol to bob")).toEqual([
+      "swap 1 sol for then send 2 sol to bob",
+    ]);
+  });
+
   it("is an ordinary word on a multisig's page", () => {
     const text = "send 1 sol to bob then send 2 sol to bob";
     expect(split(text, { kind: "multisig", name: "team" }).next).toBeNull();
@@ -93,6 +104,39 @@ describe("then", () => {
     const result = checked(parse(wordsOf("send 1 sol to bob th"), context), context);
     expect(result.problems).toEqual({});
     expect(result.missing).toEqual(["@extra"]);
+  });
+});
+
+describe("a first step that a read completes", () => {
+  const SWAP_THEN_SEND = "swap 1 sol for usdc then send 2 sol to bob";
+
+  /// The text of `text` once the reads of its first step answer with `quotes`.
+  function quotedText(text: string, quotes: [string, Quote][]) {
+    const base = testContext();
+    const stepSplit = firstStep(text, base);
+    const parsed = parse(wordsOf(stepSplit.command), base);
+    const command = quoteKey(parsed.action, parsed.values, parsed.acting);
+    const context = { ...base, quotes: { command, inputs: new Map(quotes) } };
+    return withQuotedFirstStep(text, stepSplit, parsed, context);
+  }
+
+  const quoted: Quote = { kind: "quoted", text: "5.1", decimals: 6, bound: "minimum", source: "" };
+
+  it("writes the quote as its row does, before then", () => {
+    expect(quotedText(SWAP_THEN_SEND, [["minOut", quoted]])).toBe(
+      "swap 1 sol for usdc min out 5.1 then send 2 sol to bob"
+    );
+  });
+
+  it("writes nothing while the read has not answered, or after it failed", () => {
+    expect(quotedText(SWAP_THEN_SEND, [])).toBeNull();
+    expect(quotedText(SWAP_THEN_SEND, [["minOut", { kind: "failed", message: "no" }]])).toBeNull();
+  });
+
+  it("writes nothing for one step, or for a step that states the value", () => {
+    expect(quotedText("swap 1 sol for usdc", [["minOut", quoted]])).toBeNull();
+    const stated = "swap 1 sol for usdc min out 4 then send 2 sol to bob";
+    expect(quotedText(stated, [["minOut", quoted]])).toBeNull();
   });
 });
 

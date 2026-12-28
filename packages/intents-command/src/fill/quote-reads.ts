@@ -63,6 +63,23 @@ export function quotedInputs(parsed: Parsed): QuotedInput[] {
   });
 }
 
+/// A quoted input with its key in the checks of the command. The key of a nested command's input
+/// starts with the key of its slot.
+export interface QuotedChip {
+  key: string;
+  quoted: QuotedInput;
+}
+
+/// Each input of the quoted transaction that a quote read fills.
+export function quotedChips(parsed: Parsed): QuotedChip[] {
+  const prefix = parsed.nested === null ? "" : `${parsed.nested.key}/`;
+
+  return quotedInputs(quotedTransaction(parsed)).map((quoted) => ({
+    key: `${prefix}${quoted.option.slot.key}`,
+    quoted,
+  }));
+}
+
 /// A quoted address as the slot reads it: the word of the choice that names it, such as a mint's
 /// symbol. An address that no choice names stays whole, because the slot reads only that.
 function quotedWord(quoted: QuotedInput, text: string, slot: SlotContext): string {

@@ -27,7 +27,7 @@ import { fittingChoices } from "./membership";
 import { spendsAmount } from "./outflows";
 import { optionAt, type Parsed, parseIn, type Role, readsBack, typedKey } from "./parse";
 import { rowRefusal } from "./probes";
-import { type Quote, quoteFor, quoteKey, quoteLabel } from "./quotes";
+import { type Quote, quotedWords, quoteFor, quoteKey, quoteLabel } from "./quotes";
 import { rankedActions } from "./rank";
 import { rowReadRefusal } from "./row-reads";
 import { proposedCommands, storable, typedStoreProblem } from "./stored-commands";
@@ -370,7 +370,7 @@ function freshQuote(slot: SlotContext, key: string): Extract<Quote, { kind: "quo
 function quoteRows(slot: SlotContext, unset: OptionStep[], typed: string): Suggestion[] {
   return unset.flatMap((option) => {
     const quote = freshQuote(slot, option.slot.key);
-    const word = [...option.words, quote?.text ?? ""].join(" ");
+    const word = quote === null ? "" : quotedWords(option, quote);
     if (quote === null || !startsWith(word, typed)) return [];
 
     return [

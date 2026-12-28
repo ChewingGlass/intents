@@ -11,7 +11,7 @@ import { commandAt, type Parsed, type Placement, parse } from "@intents/command/
 import { NO_PROBES, type Probes } from "@intents/command/probes";
 import { NO_QUOTES, type Quotes } from "@intents/command/quotes";
 import { hintAt } from "@intents/command/suggest";
-import { firstStep, type StepSplit } from "@intents/command/then";
+import { firstStep, type StepSplit, withQuotedFirstStep } from "@intents/command/then";
 import { wordsOf } from "@intents/command/words";
 import {
   type RemixiconComponentType,
@@ -204,6 +204,15 @@ function withLaterSteps(placement: Placement, text: string, split: StepSplit): P
   };
 }
 
+/// Writes the text in which a first step that a typed `then` ends takes the values that its reads
+/// answer, so that the step can plan. The caret goes to the end of the text.
+function useQuotedFirstStep(quoted: string | null, write: (next: Placement) => void) {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per answer.
+  useEffect(() => {
+    if (quoted !== null) write({ text: quoted, caret: quoted.length });
+  }, [quoted]);
+}
+
 /// The command's text, the flow it drives, and the history of commands that landed.
 function useCommand(props: Props) {
   const [text, setText] = useState("");
@@ -234,6 +243,8 @@ function useCommand(props: Props) {
     const placement = fitPlacement(parsed, found.fit, context);
     if (placement !== null) place(withLaterSteps(placement, text, split));
   }, [found?.command, found?.fit]);
+
+  useQuotedFirstStep(withQuotedFirstStep(text, split, parsed, context), (next) => written(next));
 
   // A landed plan clears the box for the next one. The landed card stays under the box.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per landing.

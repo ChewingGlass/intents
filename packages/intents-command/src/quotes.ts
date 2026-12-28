@@ -30,6 +30,10 @@ export type Quote =
 export const quoteLabel = (quote: Extract<Quote, { kind: "quoted" }>): string =>
   isAddress(quote.text) ? short(quote.text) : quote.text;
 
+/// The words that write a quoted value into the command, as the quote's row inserts them.
+export const quotedWords = (option: OptionStep, quote: Extract<Quote, { kind: "quoted" }>) =>
+  [...option.words, quote.text].join(" ");
+
 /// A quote as the command stands: its own, or one read for another command.
 export type QuoteState = Quote | { kind: "outdated" };
 
