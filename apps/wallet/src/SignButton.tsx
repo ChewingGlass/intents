@@ -12,7 +12,12 @@ const SIGN_LABEL = { draft: "Sign", signing: "Signing…", landing: "Landing…"
 
 /// `compact` shows an arrow on a phone while there is nothing to sign, so the box keeps its width.
 /// A command that can be signed always shows its word.
-export function SignButton(props: { flow: Flow; ready: boolean; compact: boolean }) {
+export function SignButton(props: {
+  flow: Flow;
+  ready: boolean;
+  compact: boolean;
+  className?: string;
+}) {
   const { flow } = props;
   const expired = props.ready && flow.validity?.kind === "expired";
   const refreshing = props.ready && flow.validity?.kind === "refreshing";
@@ -27,7 +32,7 @@ export function SignButton(props: { flow: Flow; ready: boolean; compact: boolean
       disabled={!signable && !expired}
       onMouseDown={(event) => event.preventDefault()}
       onClick={expired ? flow.refresh : flow.sign}
-      className={`shrink-0 ${iconOnly ? "max-sm:w-control-lg max-sm:px-0" : ""}`}
+      className={`shrink-0 ${iconOnly ? "max-sm:w-control-lg max-sm:px-0" : ""} ${props.className ?? ""}`}
     >
       <span className={iconOnly ? "max-sm:hidden" : ""}>{label}</span>
       {iconOnly &&

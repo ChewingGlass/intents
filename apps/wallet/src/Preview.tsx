@@ -20,7 +20,7 @@ import {
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import type { WalletState } from "@/data";
 import { useRentExemption } from "@/devnet/queries";
 import { actionWarning } from "@/model/action-warning";
@@ -42,6 +42,7 @@ import { Panel } from "@/Panel";
 import { ProposalEffect } from "@/ProposalWords";
 import { Warning } from "@/ScopeSettings";
 import { SOL_MINT } from "@/tokens";
+import { TOUCH_BUTTON } from "@/touch";
 import { ChainedAmounts } from "./EarlierSteps";
 import type { Flow, Preview } from "./Flow";
 import { useKeyboardHints } from "./media";
@@ -114,11 +115,18 @@ function GiveGet(props: { rows: Row[] }) {
   );
 }
 
+/// A guarantee that states a number, such as "at most 1 SOL". It shows in the strong style, so a
+/// person scans the bounds first. The standing guarantees show in the regular style.
+const BOUND = /\bat (most|least)\b/i;
+
 function Guarantees(props: { guarantees: readonly string[]; named: (text: string) => string }) {
   return (
     <ul className="flex flex-col gap-sm">
       {[...new Set(props.guarantees)].map((guarantee) => (
-        <li key={guarantee} className="flex items-start gap-xs type-body-sm text-strong">
+        <li
+          key={guarantee}
+          className={`flex items-start gap-xs text-strong ${BOUND.test(guarantee) ? "type-body-sm-strong" : "type-body-sm"}`}
+        >
           <RiCheckLine className="size-icon-sm shrink-0 text-success" aria-hidden />
           <span className="cap-trim min-w-0 wrap-anywhere">{props.named(guarantee)}</span>
         </li>
@@ -135,13 +143,14 @@ function Enforced(props: {
   named: (text: string) => string;
 }) {
   const grouped = props.steps.length > 1;
+  const headingId = useId();
 
   return (
-    <div className="flex min-w-0 flex-col gap-xs">
-      <span className="flex items-center gap-2xs type-body-xs-strong text-subtle">
-        <RiShieldCheckLine aria-hidden className="size-icon-xs text-success" />
+    <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-xs">
+      <h3 id={headingId} className="flex items-center gap-2xs type-body-sm-strong text-strong">
+        <RiShieldCheckLine aria-hidden className="size-icon-sm text-success" />
         Enforced onchain
-      </span>
+      </h3>
       {!grouped && <Guarantees guarantees={props.steps[0]?.guarantees ?? []} named={props.named} />}
       {grouped &&
         props.steps.map((step, position) => {
@@ -149,17 +158,17 @@ function Enforced(props: {
           return (
             // biome-ignore lint/suspicious/noArrayIndexKey: a step's position in the plan is its identity.
             <section key={position} aria-label={title} className="flex min-w-0 flex-col gap-xs">
-              <span className="type-body-xs text-subtle wrap-anywhere">{title}</span>
+              <span className="type-body-xs-strong text-subtle wrap-anywhere">{title}</span>
               <Guarantees guarantees={step.guarantees} named={props.named} />
             </section>
           );
         })}
-    </div>
+    </section>
   );
 }
 
 /// The relay's fee and the window that the text states, and the implementation that runs it.
-function metaLine(ready: Ready): string {
+function metaFacts(ready: Ready): string[] {
   const { text } = ready.planned.text;
   const fee = relayFee(text);
   const rent = rentCap(text);
@@ -173,11 +182,22 @@ function metaLine(ready: Ready): string {
   return [
     fee === null ? "" : `Relay fee ${fee}`,
     rent === null ? "" : `Rent up to ${rent}`,
-    until === null ? "" : `valid until ${until}`,
+    until === null ? "" : `Valid until ${until}`,
     ...implementations,
-  ]
-    .filter((part) => part !== "")
-    .join(" · ");
+  ].filter((part) => part !== "");
+}
+
+/// Each fact is one item, so a narrow screen wraps between facts and not inside a run-on line.
+function MetaFacts(props: { ready: Ready }) {
+  return (
+    <ul aria-label="Fees and terms" className="flex flex-wrap gap-x-md gap-y-2xs">
+      {metaFacts(props.ready).map((fact) => (
+        <li key={fact} className="min-w-0 type-body-xs text-subtle wrap-anywhere">
+          {fact}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /// A proposal whose multisig vault holds too little SOL to execute it. The proposal still lands,
@@ -241,9 +261,8 @@ export function CommandPreview(props: {
   names?: ReactNode;
 }) {
   const [textShown, setTextShown] = useState(false);
-  const hints = useKeyboardHints();
   const guardRent = useRentExemption(GUARD_ACCOUNT_MIN_BYTES).data;
-  const { preview, phase, validity } = props.flow;
+  const { preview, phase } = props.flow;
   if (preview.kind !== "ready") return null;
 
   const rows = rowsOf(preview, props.parsed, props.context);
@@ -309,6 +328,7 @@ export function CommandPreview(props: {
           trim="start"
           aria-expanded={textShown}
           startIcon={<RiCodeSSlashLine aria-hidden />}
+          className={TOUCH_BUTTON}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setTextShown(!textShown)}
         >
@@ -319,27 +339,41 @@ export function CommandPreview(props: {
             variant="ghost"
             size="sm"
             startIcon={<RiAddLine aria-hidden />}
+            className={TOUCH_BUTTON}
             onClick={props.onNextStep}
           >
             Add a next step
           </Button>
         )}
-        <span className="type-body-xs text-subtle">{metaLine(preview)}</span>
-        {validity !== null && <ValidityNote validity={validity} />}
-        {validity?.kind === "expired" && <RefreshButton onRefresh={props.flow.refresh} />}
-        {hints && (
-          <span className="ms-auto type-body-xs text-subtle max-md:hidden">
-            <Key>Enter</Key> signs · <Key>Esc</Key> {props.xray ? "closes the X-ray" : "clears"}
-          </span>
-        )}
       </div>
 
-      {phase === "draft" && (
-        <div className="flex justify-end pt-xs">
-          <SignButton flow={props.flow} ready compact={false} />
-        </div>
-      )}
+      <MetaFacts ready={preview} />
+
+      <SignRow flow={props.flow} xray={props.xray} />
     </Panel>
+  );
+}
+
+/// The validity and the Sign button at the foot of the preview. On a phone the button takes the
+/// full width under the countdown, so the thumb reaches it.
+function SignRow(props: { flow: Flow; xray: boolean }) {
+  const hints = useKeyboardHints();
+  const { phase, validity } = props.flow;
+  if (phase !== "draft" && validity === null) return null;
+
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-x-md gap-y-xs pt-xs max-md:flex-col max-md:items-stretch">
+      {hints && (
+        <span className="me-auto type-body-xs text-subtle max-md:hidden">
+          <Key>Enter</Key> signs · <Key>Esc</Key> {props.xray ? "closes the X-ray" : "clears"}
+        </span>
+      )}
+      {validity !== null && <ValidityNote validity={validity} />}
+      {validity?.kind === "expired" && <RefreshButton onRefresh={props.flow.refresh} />}
+      {phase === "draft" && (
+        <SignButton flow={props.flow} ready compact={false} className="max-md:w-full" />
+      )}
+    </div>
   );
 }
 
@@ -352,6 +386,7 @@ export function XRayToggle(props: { open: boolean; onToggle: () => void }) {
       trim="end"
       aria-expanded={props.open}
       startIcon={<RiScan2Line aria-hidden />}
+      className={TOUCH_BUTTON}
       onMouseDown={(event) => event.preventDefault()}
       onClick={props.onToggle}
     >
