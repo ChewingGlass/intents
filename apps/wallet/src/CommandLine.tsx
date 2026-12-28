@@ -42,6 +42,7 @@ import type { PlacedRoute } from "./RouteList";
 import { SignButton } from "./SignButton";
 import { SlotChips } from "./SlotChips";
 import { shownToken, TokenMark } from "./TokenMark";
+import { TOUCH_BUTTON } from "./touch";
 
 interface Props {
   inputRef: RefObject<HTMLTextAreaElement | null>;
@@ -165,6 +166,32 @@ function useFittedBox(
     box.style.paddingBottom = `${room + Math.max(0, ghost - text)}px`;
     box.style.height = `${Math.min(Math.max(text, ghost), most) + room}px`;
     shown.scrollTop = box.scrollTop;
+  });
+}
+
+/// Whether the ghost text moves a typed word. A ghost after a hyphen can move the line break before
+/// it, and the box has no ghost, so the overlay would then break the words at other places.
+export function ghostMovesWords(overlay: HTMLElement, ghost: HTMLElement): boolean {
+  const layout = () =>
+    [...overlay.querySelectorAll("[data-word]")]
+      .flatMap((word) => [...word.getClientRects()])
+      .map((rect) => `${rect.top} ${rect.left} ${rect.width}`)
+      .join();
+
+  ghost.hidden = true;
+  const without = layout();
+  ghost.hidden = false;
+  return layout() !== without;
+}
+
+/// Hides the ghost text when it would move a typed word, so each underline stays under its word.
+function useSteadyGhost(overlay: RefObject<HTMLDivElement | null>) {
+  useLayoutEffect(() => {
+    const shown = overlay.current;
+    const ghost = shown?.querySelector<HTMLElement>("[data-ghost]");
+    if (shown == null || ghost == null) return;
+
+    ghost.hidden = ghostMovesWords(shown, ghost);
   });
 }
 
@@ -441,6 +468,7 @@ function CommandInput({
   };
   const caretFrom = (input: HTMLTextAreaElement) => input.selectionStart ?? input.value.length;
   const { listShown } = box;
+  useSteadyGhost(overlay);
   useFittedBox(command.inputRef, overlay);
 
   const afterClick = useAfterClick();
@@ -515,7 +543,7 @@ function InputEnd({ command, box }: { command: Props; box: Box }) {
           size="sm"
           aria-label="Clear the command"
           icon={<RiCloseLine />}
-          className="shrink-0 text-subtle max-md:h-control-md max-md:w-control-md"
+          className={`shrink-0 text-subtle ${TOUCH_BUTTON}`}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => box.type("", 0)}
         />
@@ -614,6 +642,7 @@ function Overlay(props: {
           <span key={word.start}>
             <span>{gaps[index]}</span>
             <span
+              data-word
               className={`text-transparent underline decoration-2 underline-offset-6 ${active ? "decoration-(--content-brand)" : ROLE_UNDERLINE[role]}`}
             >
               {props.text.slice(word.start, word.end)}
@@ -623,7 +652,7 @@ function Overlay(props: {
       })}
       <span className="text-transparent">{props.text.slice(words.at(-1)?.end ?? 0)}</span>
       {props.ghost && (
-        <span className="text-muted">
+        <span data-ghost className="text-muted">
           {props.hint.completion}
           {props.hint.rest}
         </span>

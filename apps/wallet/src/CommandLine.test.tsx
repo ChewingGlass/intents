@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CommandLine } from "@/CommandLine";
+import { CommandLine, ghostMovesWords } from "@/CommandLine";
 import type { Flow } from "@/Flow";
 import { installDomStubs } from "@/test/dom";
 import { testWallet } from "@/test/wallet";
@@ -170,5 +170,36 @@ describe("then in the list", () => {
     expect(area.value).toBe(`${SEND}then `);
     expect(area.selectionStart).toBe(area.value.length);
     expect(calls.sign).not.toHaveBeenCalled();
+  });
+});
+
+describe("the ghost text", () => {
+  const rects = (...widths: number[]) =>
+    widths.map((width, line) => ({ top: line * 24, left: 0, width })) as unknown as DOMRectList;
+
+  const overlayWith = (moved: boolean) => {
+    const overlay = document.createElement("div");
+    const word = document.createElement("span");
+    const ghost = document.createElement("span");
+    word.dataset.word = "";
+    ghost.dataset.ghost = "";
+    overlay.append(word, ghost);
+    vi.spyOn(word, "getClientRects").mockImplementation(() =>
+      moved && !ghost.hidden ? rects(60, 40) : rects(100)
+    );
+    return { overlay, ghost };
+  };
+
+  it("moves a word when the word breaks at another place with the ghost after it", () => {
+    const { overlay, ghost } = overlayWith(true);
+
+    expect(ghostMovesWords(overlay, ghost)).toBe(true);
+  });
+
+  it("moves no word when each word keeps its place", () => {
+    const { overlay, ghost } = overlayWith(false);
+
+    expect(ghostMovesWords(overlay, ghost)).toBe(false);
+    expect(ghost.hidden).toBe(false);
   });
 });
