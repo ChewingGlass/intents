@@ -384,6 +384,7 @@ export function IntentPanel(props: Props) {
           context={context}
           xray={source !== null}
           onXRay={toggleXRay}
+          commands={[...command.earlier.map((step) => step.text), command.split.command.trim()]}
           onNextStep={addStep}
         />
       )}

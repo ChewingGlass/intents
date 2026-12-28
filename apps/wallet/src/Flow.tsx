@@ -34,6 +34,7 @@ import { useDebounced } from "@/devnet/queries";
 import { useSession } from "@/devnet/session-context";
 import { type LandedAmount, type Movement, movementsOf } from "@/model/movements";
 import { planSizeAdvice } from "@/model/plan-size";
+import { guaranteeCount, guaranteesByStep, type PlanStep } from "@/model/plan-steps";
 import { canSign, changedLines, type Validity } from "@/model/validity";
 import { heldBackNotice, rememberSigned } from "@/model/version-notices";
 import { inputAddresses } from "@/names";
@@ -66,7 +67,8 @@ export type Preview =
       kind: "ready";
       planned: Planned;
       newKeys: NewKey[];
-      guarantees: string[];
+      /// The plan's steps in order. The last one is the command in the box.
+      steps: PlanStep[];
       /// What the acting address gives and gets in every step, by each interface's flow checks.
       movements: Movement[];
       decimals: Map<string, number>;
@@ -96,7 +98,7 @@ export interface LandedCommand {
   before: Holding[];
   /// Each inflow for which the landed outputs report the amount received. A Vector submit reports no
   /// outputs, so the list is empty.
-  received: { movement: Movement; amount: LandedAmount }[];
+  received: { step: number; movement: Movement; amount: LandedAmount }[];
   decimals: Map<string, number>;
   /// The addresses among the intent's inputs, which the display writes short.
   addresses: string[];
@@ -332,7 +334,7 @@ function previewOf(
     return { kind: "problem", key: problem.key, message: problem.message };
   }
 
-  const guarantees = data.planned.text.guarantees.flat();
+  const byStep = guaranteesByStep(data.planned.text.guarantees.flat(), previous?.steps ?? []);
   const definition = parsed.action?.definition ?? null;
   const own =
     definition === null ? [] : movementsOf(definition, data.intent.inputs, parsed.acting.address);
@@ -341,7 +343,7 @@ function previewOf(
     kind: "ready",
     planned: data.planned,
     newKeys,
-    guarantees,
+    steps: byStep.map((guarantees) => ({ guarantees })),
     movements: [...(previous?.movements ?? []), ...own],
     decimals,
     added,
@@ -362,7 +364,7 @@ function landedCommand(signing: Signing, ran: Ran): LandedCommand {
   return {
     display: displayTitle(ready.planned.text.display),
     signature: ran.signatures.at(-1) ?? "",
-    promises: ready.guarantees.length,
+    promises: guaranteeCount(ready.steps),
     before: signing.before,
     received: [],
     decimals: ready.decimals,

@@ -175,27 +175,29 @@ function Enforced({ shown }: { shown: Shown }) {
     >
       <span className="type-body-xs text-subtle">Checked onchain</span>
       <ul className="flex flex-col gap-xs">
-        {ready.guarantees.map((sentence, condition) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: a guarantee's index is its postcondition's.
-          <li key={condition} className="flex items-start gap-xs type-body-sm">
-            <Icon aria-hidden className="mt-0.5 size-icon-xs shrink-0 text-success" />
-            <span className="flex min-w-0 flex-col wrap-anywhere">
-              <span>
-                {shown.named(sentence)}
-                {landed !== null && <span className="text-success"> · held</span>}
+        {ready.steps.flatMap(({ guarantees }, step) =>
+          guarantees.map((sentence, condition) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a guarantee's index is its postcondition's.
+            <li key={`${step}-${condition}`} className="flex items-start gap-xs type-body-sm">
+              <Icon aria-hidden className="mt-0.5 size-icon-xs shrink-0 text-success" />
+              <span className="flex min-w-0 flex-col wrap-anywhere">
+                <span>
+                  {shown.named(sentence)}
+                  {landed !== null && <span className="text-success"> · held</span>}
+                </span>
+                <Measured shown={shown} step={step} condition={condition} />
               </span>
-              <Measured shown={shown} condition={condition} />
-            </span>
-          </li>
-        ))}
+            </li>
+          ))
+        )}
       </ul>
     </Stage>
   );
 }
 
-function Measured(props: { shown: Shown; condition: number }) {
+function Measured(props: { shown: Shown; step: number; condition: number }) {
   const received = props.shown.source.landed?.received.find(
-    (entry) => entry.movement.condition === props.condition
+    (entry) => entry.step === props.step && entry.movement.condition === props.condition
   );
   if (received === undefined) return null;
 

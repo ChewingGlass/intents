@@ -38,6 +38,7 @@ vi.mock("@/devnet/queries", () => ({
 
 const FROM_SWAP = { intent: 0, output: "received" };
 const SWAP = "swap 1 sol for usdc min out 5";
+const NO_OTHER = "No other token leaves the vault";
 
 /// The answer of the service: each intent whose amount reads an earlier one reads the swap, at an
 /// estimate of 19.97.
@@ -55,10 +56,13 @@ function plannedFor(intents: readonly IntentRequest[]): Planned {
         ]
   );
 
+  // The review returns the guarantees of every step in one list.
+  const guarantees = intents.flatMap((intent) => [`Only ${intent.interface} runs`, NO_OTHER]);
+
   return {
     intents,
     preview: { chained, landedMints: [], heldBack: [], implementations: [] },
-    text: { text: display.join("\n"), display, guarantees: [[]], keptOutputs: [] },
+    text: { text: display.join("\n"), display, guarantees: [guarantees], keptOutputs: [] },
     serviceChosen: { issuedAt: 0, expiresAt: Date.now() / 1000 + 300, relayLamports: null },
   } as unknown as Planned;
 }
@@ -186,4 +190,24 @@ it("names the step that makes the plan too large for one text", async () => {
   expect(steps()).toEqual(["Step 1 send 0.1 sol to bob"]);
   expect(refusal.textContent).toMatch(/^Step 2 · the text is 1100 bytes/);
   expect(refusal.textContent).toContain("Step 2 makes the plan too large for one text.");
+});
+
+const enforced = (name: string) =>
+  [...screen.getByRole("region", { name }).querySelectorAll("li")].map((item) => item.textContent);
+
+it("shows the guarantees of each step under its step", async () => {
+  type(`${SWAP} then send received usdc to bob`);
+  await screen.findByRole("list", { name: "Amounts from earlier steps" });
+
+  const [swap, send] = plannedLast().map((intent) => intent.interface);
+  expect(enforced(`Step 1 · ${SWAP}`)).toEqual([`Only ${swap} runs`, NO_OTHER]);
+  expect(enforced("Step 2 · send received usdc to bob")).toEqual([`Only ${send} runs`, NO_OTHER]);
+});
+
+it("shows the guarantees of one step without a step", async () => {
+  type("send 0.1 sol to bob");
+  await screen.findByRole("button", { name: "Add a next step" });
+
+  expect(screen.queryByRole("region", { name: /^Step 1/ })).toBeNull();
+  expect(screen.getAllByText(NO_OTHER)).toHaveLength(1);
 });

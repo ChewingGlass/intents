@@ -28,6 +28,7 @@ import { actionWarning } from "@/model/action-warning";
 import { configProposalWarning } from "@/model/config-proposal";
 import type { Bound, Movement } from "@/model/movements";
 import { namedMultisig, namedProposal } from "@/model/named-proposal";
+import type { PlanStep } from "@/model/plan-steps";
 import { relayFee, rentCap, validUntil } from "@/model/text-lines";
 import {
   GUARD_ACCOUNT_MIN_BYTES,
@@ -118,22 +119,46 @@ function ServiceChoices(props: { chosen: VectorServiceChoices }) {
   );
 }
 
-/// The registry's guarantees, rendered from the reviewed intent. Two steps can share a sentence.
-function Enforced(props: { guarantees: string[]; named: (text: string) => string }) {
+function Guarantees(props: { guarantees: readonly string[]; named: (text: string) => string }) {
+  return (
+    <ul className="flex flex-col gap-sm">
+      {[...new Set(props.guarantees)].map((guarantee) => (
+        <li key={guarantee} className="flex items-start gap-xs type-body-sm text-strong">
+          <RiCheckLine className="size-icon-sm shrink-0 text-success" aria-hidden />
+          <span className="cap-trim min-w-0 wrap-anywhere">{props.named(guarantee)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/// The registry's guarantees, rendered from the reviewed intent. Each step checks its own when it
+/// runs, so a plan of several steps shows them under their step.
+function Enforced(props: {
+  steps: readonly PlanStep[];
+  commands: readonly string[];
+  named: (text: string) => string;
+}) {
+  const grouped = props.steps.length > 1;
+
   return (
     <div className="flex min-w-0 flex-col gap-xs">
       <span className="flex items-center gap-2xs type-body-xs-strong text-subtle">
         <RiShieldCheckLine aria-hidden className="size-icon-xs text-success" />
         Enforced onchain
       </span>
-      <ul className="flex flex-col gap-sm">
-        {[...new Set(props.guarantees)].map((guarantee) => (
-          <li key={guarantee} className="flex items-start gap-xs type-body-sm text-strong">
-            <RiCheckLine className="size-icon-sm shrink-0 text-success" aria-hidden />
-            <span className="cap-trim min-w-0 wrap-anywhere">{props.named(guarantee)}</span>
-          </li>
-        ))}
-      </ul>
+      {!grouped && <Guarantees guarantees={props.steps[0]?.guarantees ?? []} named={props.named} />}
+      {grouped &&
+        props.steps.map((step, position) => {
+          const title = [`Step ${position + 1}`, props.commands[position] ?? []].flat().join(" · ");
+          return (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a step's position in the plan is its identity.
+            <section key={position} aria-label={title} className="flex min-w-0 flex-col gap-xs">
+              <span className="type-body-xs text-subtle wrap-anywhere">{title}</span>
+              <Guarantees guarantees={step.guarantees} named={props.named} />
+            </section>
+          );
+        })}
     </div>
   );
 }
@@ -213,6 +238,8 @@ export function CommandPreview(props: {
   context: CommandContext<WalletState>;
   xray: boolean;
   onXRay: () => void;
+  /// The command of each step of the plan, as the person typed it.
+  commands: readonly string[];
   /// Starts a next step in the same plan, or `null` when the plan cannot take one, as on a multisig.
   onNextStep: (() => void) | null;
 }) {
@@ -245,7 +272,7 @@ export function CommandPreview(props: {
 
       <div className={`grid items-start gap-lg ${rows.length > 0 ? "md:grid-cols-2" : ""}`}>
         {rows.length > 0 && <GiveGet rows={rows} />}
-        <Enforced guarantees={preview.guarantees} named={named} />
+        <Enforced steps={preview.steps} commands={props.commands} named={named} />
       </div>
 
       {preview.planned.preview.chained.some((inputs) => inputs.length > 0) && (
