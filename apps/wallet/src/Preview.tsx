@@ -171,7 +171,8 @@ function Enforced(props: {
   );
 }
 
-/// The relay's fee and the window that the text states, and the implementation that runs it.
+/// The relay's fee and the window that the text states, and the implementation that runs it. Two
+/// steps of one implementation name it once.
 function metaFacts(ready: Ready): string[] {
   const { text } = ready.planned.text;
   const fee = relayFee(text);
@@ -187,7 +188,7 @@ function metaFacts(ready: Ready): string[] {
     fee === null ? "" : `Relay fee ${fee}`,
     rent === null ? "" : `Rent up to ${rent}`,
     until === null ? "" : `Valid until ${until}`,
-    ...implementations,
+    ...new Set(implementations),
   ].filter((part) => part !== "");
 }
 
