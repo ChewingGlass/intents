@@ -28,6 +28,7 @@ import { actionWarning } from "@/model/action-warning";
 import { configProposalWarning } from "@/model/config-proposal";
 import type { Bound, Movement } from "@/model/movements";
 import { namedMultisig, namedProposal } from "@/model/named-proposal";
+import { netMovements } from "@/model/plan-net";
 import type { PlanStep } from "@/model/plan-steps";
 import { relayFee, rentCap, validUntil } from "@/model/text-lines";
 import {
@@ -53,6 +54,8 @@ type Ready = Extract<Preview, { kind: "ready" }>;
 const DIRECTION = { gives: "You give at most", gets: "You get at least" };
 
 interface Row {
+  /// The step's label, or `null` in a plan of one step.
+  step: string | null;
   movement: Movement;
   token: ShownToken;
   quantity: string;
@@ -65,16 +68,19 @@ export function boundQuantity(bound: Bound, token: ShownToken): string {
     : unitsQuantity(bound.units, bound.decimals ?? token.decimals);
 }
 
-/// The rows whose mint and bound an input holds. A mint that only an output names shows no row.
+/// What the plan moves for the vault, as rows. A movement without a known mint or bound shows no row.
 function rowsOf(ready: Ready, parsed: Parsed, context: CommandContext<WalletState>): Row[] {
-  return ready.movements.flatMap((movement) => {
+  const holdings = [...parsed.acting.holdings, ...ready.added];
+  const grouped = ready.steps.length > 1;
+
+  return netMovements(ready.steps, ready.planned.preview.chained).flatMap(({ step, movement }) => {
     const { mint, bound } = movement;
     if (mint === null || bound === null) return [];
 
-    const { holdings } = parsed.acting;
     const token = shownToken(mint, context.wallet, holdings, ready.decimals);
     return [
       {
+        step: grouped ? `Step ${step + 1}` : null,
         movement,
         token,
         quantity: boundQuantity(bound, token),
@@ -94,7 +100,9 @@ function GiveGet(props: { rows: Row[] }) {
             <TokenMark token={row.token} size="md" />
           </List.Media>
           <List.Content>
-            <List.Description>{DIRECTION[row.movement.direction]}</List.Description>
+            <List.Description>
+              {[row.step ?? [], DIRECTION[row.movement.direction]].flat().join(" · ")}
+            </List.Description>
             <List.Title className="type-body-lg-strong wrap-anywhere">
               {row.quantity} <Named name={row.name} />
             </List.Title>

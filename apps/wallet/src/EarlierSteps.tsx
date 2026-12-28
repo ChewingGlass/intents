@@ -36,8 +36,8 @@ export function EarlierSteps(props: {
   );
 }
 
-/// Each amount that a step reads from an earlier one. The reference is what the owner signs. The
-/// estimate is the service's, and the text does not state it.
+/// Each amount that a step reads from an earlier one, which stays inside the plan. The reference is
+/// what the owner signs. The estimate is the service's, and the text does not state it.
 export function ChainedAmounts(props: {
   ready: ReadyPreview;
   context: CommandContext<WalletState>;
@@ -54,7 +54,7 @@ export function ChainedAmounts(props: {
           <TokenMark token={token} size="md" />
         </List.Media>
         <List.Content>
-          <List.Description>Step {position + 1} gives</List.Description>
+          <List.Description>Step {position + 1} · Spends</List.Description>
           <List.Title className="type-body-lg-strong wrap-anywhere">
             All {name} that step {from.intent + 1} adds
           </List.Title>

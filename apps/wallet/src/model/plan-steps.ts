@@ -2,16 +2,20 @@
 // for the whole plan. The wallet plans a step after the steps before it, so each earlier plan states
 // how many of those guarantees its steps have.
 
+import type { Movement } from "./movements";
+
 export interface PlanStep {
   /// The sentence of each postcondition of the step, in the order that verification checks them.
   guarantees: string[];
+  /// What the acting address gives and gets in the step, by its interface's flow checks.
+  movements: Movement[];
 }
 
 /// The guarantees of `plan` by step. The steps before the last one take as many sentences as they
 /// had in `earlier`, the plan up to them. The last step takes the rest.
 export function guaranteesByStep(
   plan: readonly string[],
-  earlier: readonly PlanStep[]
+  earlier: readonly Pick<PlanStep, "guarantees">[]
 ): string[][] {
   const split = earlier.reduce<{ steps: string[][]; start: number }>(
     (parts, step) => {
@@ -25,5 +29,5 @@ export function guaranteesByStep(
 }
 
 /// How many guarantees the plan holds over all its steps.
-export const guaranteeCount = (steps: readonly PlanStep[]): number =>
+export const guaranteeCount = (steps: readonly Pick<PlanStep, "guarantees">[]): number =>
   steps.reduce((count, step) => count + step.guarantees.length, 0);

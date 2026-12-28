@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import type { IntentRequest } from "@intents/command/fill/prepare";
+import { short } from "@intents/command/model/addresses";
 import { IMPLEMENTATION_DOCUMENTS, OFFERED } from "@intents/command/test/definitions";
 import { resetService } from "@intents/command/test/service";
 import { BOB, USDC_MINT } from "@intents/command/test/wallet";
@@ -202,6 +203,29 @@ it("shows the guarantees of each step under its step", async () => {
   const [swap, send] = plannedLast().map((intent) => intent.interface);
   expect(enforced(`Step 1 · ${SWAP}`)).toEqual([`Only ${swap} runs`, NO_OTHER]);
   expect(enforced("Step 2 · send received usdc to bob")).toEqual([`Only ${send} runs`, NO_OTHER]);
+});
+
+/// The label and the bound of each row, without the token's mark.
+const giveGet = () =>
+  [...screen.getByRole("list", { name: "What the vault gives and gets" }).children].map(
+    (row) => /(Step \d · )?You .*/.exec(row.textContent ?? "")?.[0]
+  );
+
+it("shows what the plan gives and gets, without what a later step spends whole", async () => {
+  type(`${SWAP} then send received usdc to bob`);
+  await screen.findByRole("list", { name: "Amounts from earlier steps" });
+
+  expect(giveGet()).toEqual(["Step 1 · You give at most1 SOL"]);
+});
+
+it("shows what one step gives and gets without a step", async () => {
+  type(SWAP);
+  await screen.findByRole("button", { name: "Add a next step" });
+
+  expect(giveGet()).toEqual([
+    "You give at most1 SOL",
+    `You get at least5 USDC (${short(USDC_MINT)})`,
+  ]);
 });
 
 it("shows the guarantees of one step without a step", async () => {

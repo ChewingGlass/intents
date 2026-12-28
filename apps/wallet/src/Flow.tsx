@@ -32,7 +32,7 @@ import { describeUnknown, failedTransaction, isPreviewExpired } from "@/devnet/e
 import { type Planned, planIntents, type Ran, run, signPlanned } from "@/devnet/intent";
 import { useDebounced } from "@/devnet/queries";
 import { useSession } from "@/devnet/session-context";
-import { type LandedAmount, type Movement, movementsOf } from "@/model/movements";
+import { type LandedAmount, type Movement, movementsOf, withPlannedMints } from "@/model/movements";
 import { planSizeAdvice } from "@/model/plan-size";
 import { guaranteeCount, guaranteesByStep, type PlanStep } from "@/model/plan-steps";
 import { canSign, changedLines, type Validity } from "@/model/validity";
@@ -69,8 +69,6 @@ export type Preview =
       newKeys: NewKey[];
       /// The plan's steps in order. The last one is the command in the box.
       steps: PlanStep[];
-      /// What the acting address gives and gets in every step, by each interface's flow checks.
-      movements: Movement[];
       decimals: Map<string, number>;
       /// An empty holding of each token that a step of the plan adds and the vault lacks.
       added: Holding[];
@@ -311,6 +309,29 @@ function failedPreview(error: unknown, ran?: Planned): Extract<Preview, { kind: 
   };
 }
 
+/// The steps of the plan. The earlier steps keep their movements, and the command in the box adds its
+/// own, with the mints that the plan states for its landed outputs.
+function stepsOf(
+  data: Extract<Planning, { kind: "ready" }>,
+  parsed: Parsed,
+  previous: ReadyPreview | undefined
+): PlanStep[] {
+  const earlier = previous?.steps ?? [];
+  const definition = parsed.action?.definition ?? null;
+  const own =
+    definition === null
+      ? []
+      : withPlannedMints(
+          movementsOf(definition, data.intent.inputs, parsed.acting.address),
+          definition,
+          data.planned.preview.landedMints.at(-1) ?? []
+        );
+
+  return guaranteesByStep(data.planned.text.guarantees.flat(), earlier).map(
+    (guarantees, position) => ({ guarantees, movements: earlier[position]?.movements ?? own })
+  );
+}
+
 function previewOf(
   planning: ReturnType<typeof usePlanning>,
   fitting: ReturnType<typeof useFit>,
@@ -334,17 +355,12 @@ function previewOf(
     return { kind: "problem", key: problem.key, message: problem.message };
   }
 
-  const byStep = guaranteesByStep(data.planned.text.guarantees.flat(), previous?.steps ?? []);
-  const definition = parsed.action?.definition ?? null;
-  const own =
-    definition === null ? [] : movementsOf(definition, data.intent.inputs, parsed.acting.address);
   const { newKeys, decimals, added, matched, bookAtPlan } = data;
   return {
     kind: "ready",
     planned: data.planned,
     newKeys,
-    steps: byStep.map((guarantees) => ({ guarantees })),
-    movements: [...(previous?.movements ?? []), ...own],
+    steps: stepsOf(data, parsed, previous),
     decimals,
     added,
     matched,

@@ -3,7 +3,7 @@ import { VAULT } from "@intents/command/test/wallet";
 import { describe, expect, it } from "vitest";
 
 import { SOL_MINT } from "@/tokens";
-import { landedAmount, movementsOf } from "./movements";
+import { landedAmount, movementsOf, withPlannedMints } from "./movements";
 
 // biome-ignore lint/security/noSecrets: a public devnet address.
 const USDC = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
@@ -26,6 +26,7 @@ describe("movementsOf", () => {
         condition: 0,
         mintReference: "{inputs.sell}",
         mint: SOL_MINT,
+        amountReference: "{inputs.amount}",
         bound: { kind: "decimal", text: "0.001" },
       },
       {
@@ -33,6 +34,7 @@ describe("movementsOf", () => {
         condition: 1,
         mintReference: "{inputs.buy}",
         mint: USDC,
+        amountReference: "{inputs.minOut}",
         bound: { kind: "units", units: 22297n, decimals: null },
       },
     ]);
@@ -88,5 +90,17 @@ describe("movementsOf", () => {
       mint: SHARES,
     });
     expect(landedAmount(gets, deposit, {})).toBeNull();
+  });
+
+  it("takes an output's mint from the mint that the plan states for its landed output", () => {
+    const deposit = definition("chewing.glass/vault.deposit");
+    const inputs = { owner: VAULT, asset: USDC, amount: { decimal: "0.01" }, minShares: "900" };
+    const movements = movementsOf(deposit, inputs, VAULT);
+    const mints = (landed: { output: string; mint: string }[]) =>
+      withPlannedMints(movements, deposit, landed).map((movement) => movement.mint);
+
+    expect(mints([{ output: "sharesMinted", mint: SHARES }])).toEqual([USDC, SHARES]);
+    expect(mints([{ output: "assetsDeposited", mint: USDC }])).toEqual([USDC, null]);
+    expect(mints([])).toEqual([USDC, null]);
   });
 });
