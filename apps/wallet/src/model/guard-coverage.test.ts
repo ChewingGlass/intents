@@ -50,6 +50,7 @@ function document(
     message: "",
     postConditions: invoked === null ? [] : [{ invokesOnly: invoked }],
     accountKinds: owners.map((owner) => ({ name: "kind", owner, authorities: [] })),
+    restrictions: "notStated",
   };
 }
 

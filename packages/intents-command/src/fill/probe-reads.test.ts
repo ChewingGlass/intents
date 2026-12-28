@@ -53,6 +53,8 @@ function refusing(failed: { input: string; message: string }[]): CommandService 
         recipe: "static",
         approved: true,
         deprecation: null,
+        restrictions: "notStated",
+        newestRestrictions: null,
         status: "doesNotApply",
         reason: one.message,
         failed: one,

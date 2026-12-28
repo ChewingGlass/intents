@@ -65,6 +65,8 @@ function candidate(implementation: TestImplementation, inputs: Record<string, un
     recipe: implementation.recipe ?? "program",
     approved: true,
     deprecation: null,
+    restrictions: "notStated",
+    newestRestrictions: null,
     status: applies ? "applies" : "doesNotApply",
     reason: null,
     inputs: null,

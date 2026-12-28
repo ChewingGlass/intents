@@ -102,6 +102,8 @@ class Stub {
         recipe: "static",
         approved: true,
         deprecation: null,
+        restrictions: "notStated",
+        newestRestrictions: null,
         status: "applies",
         reason: null,
         failed: null,

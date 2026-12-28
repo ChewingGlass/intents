@@ -88,6 +88,7 @@ pub use program::{
     ResolvedDocument, Stub, Stubs, STUB_PREFIX,
 };
 pub use published::PublishedError;
+pub use restrictions::implementation_restrictions;
 pub use scope::Field;
 pub use spans::{Span, SpanIndex};
 pub use ux::ux_findings;

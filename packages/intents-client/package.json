@@ -16,6 +16,7 @@
     "./rpc": "./src/rpc.ts",
     "./persisted": "./src/persisted.ts",
     "./decimal": "./src/decimal.ts",
+    "./restrictions": "./src/restrictions.ts",
     "./new-keys": "./src/new-keys.ts",
     "./store": "./src/store.ts",
     "./fixtures/migrated-wallet.json": "./src/fixtures/migrated-wallet.json",

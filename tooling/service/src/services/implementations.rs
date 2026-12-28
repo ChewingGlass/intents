@@ -42,6 +42,9 @@ pub(crate) struct Candidate {
     pub(crate) approved: bool,
     pub(crate) choice: VersionChoice,
     pub(crate) deprecation: Option<intents_registry_client::Deprecation>,
+    /// The newest published version, when it is not `choice`. A client applies the stricter of the
+    /// restrictions of the two.
+    pub(crate) newest: Option<VersionChoice>,
 }
 
 /// Whether an implementation applies to the inputs. `DoesNotApply` is a failed `applies` check of the
@@ -63,6 +66,9 @@ struct Evaluated {
     fit: Fit,
     /// The deprecation as JSON, or `null`.
     deprecation: Value,
+    restrictions: Value,
+    /// `{ "version", "restrictions" }` of the newest published version, or `null` when it is `version`.
+    newest_restrictions: Value,
 }
 
 /// A body of `{ "interface", "inputs", "payers": { "fee", "rent" }, "all" }`. `all` adds the
@@ -106,6 +112,7 @@ impl ImplementationSearch<'_> {
         let documents: Vec<_> = accounts.by_ref().take(candidates.len()).collect();
         let organizations: Vec<_> = accounts.collect();
         let nested = self.nested_documents(&request.inputs).await?;
+        let newest = newest_restrictions(self.chain, &candidates).await?;
 
         let evaluations =
             candidates.iter().zip(documents).zip(organizations).map(|((candidate, document), organization)| {
@@ -116,8 +123,9 @@ impl ImplementationSearch<'_> {
         let replacements: Vec<Address> =
             candidates.iter().filter_map(|candidate| candidate.deprecation?.replaced_by).collect();
         let ids = crate::resources::index_ids(self.chain, &replacements).await?;
-        evaluated.iter_mut().zip(&candidates).for_each(|(evaluated, candidate)| {
+        evaluated.iter_mut().zip(&candidates).zip(newest).for_each(|((evaluated, candidate), newest)| {
             evaluated.deprecation = crate::resources::deprecation_json(candidate.deprecation, &ids);
+            evaluated.newest_restrictions = newest;
         });
         evaluated.sort_by(rank);
 
@@ -204,8 +212,41 @@ pub(crate) fn candidate(
     let approved = interface_view.approves(&address) && entry.approved;
 
     (all || approved).then(|| {
-        Ok(Candidate { address, approved, choice: VersionChoice::of(&view, &entry)?, deprecation: view.deprecation() })
+        let newest =
+            view.versions().filter(|newer| !newer.removed).last().filter(|newer| newer.version != entry.version);
+
+        Ok(Candidate {
+            address,
+            approved,
+            choice: VersionChoice::of(&view, &entry)?,
+            deprecation: view.deprecation(),
+            newest: newest.map(|newer| VersionChoice::of(&view, &newer)).transpose()?,
+        })
     })
+}
+
+/// For each candidate, `{ "version", "restrictions" }` of its newest published version, or `null`
+/// when that is the version it plans. One read fetches every newest document.
+async fn newest_restrictions(chain: &CachedRpc, candidates: &[Candidate]) -> Result<Vec<Value>, ServiceError> {
+    let newest: Vec<&VersionChoice> = candidates.iter().filter_map(|candidate| candidate.newest.as_ref()).collect();
+    let addresses = newest.iter().map(|choice| choice.address()).collect::<Result<Vec<_>, _>>()?;
+    let mut documents = chain.accounts(&addresses, Freshness::Published).await?.into_iter().zip(newest);
+
+    candidates
+        .iter()
+        .map(|candidate| {
+            let Some(_) = candidate.newest else { return Ok(Value::Null) };
+            let Some((account, choice)) = documents.next() else { return Ok(Value::Null) };
+            let restrictions = restrictions_of(&choice.document(account)?)?;
+
+            Ok(json!({ "version": choice.version.to_string(), "restrictions": restrictions }))
+        })
+        .collect()
+}
+
+fn restrictions_of(bytes: &[u8]) -> Result<Value, ServiceError> {
+    intents_compiler::implementation_restrictions(bytes)
+        .map_err(|error| ServiceError::refused(ErrorCode::WrongDocument, error.to_string()))
 }
 
 async fn evaluate(
@@ -232,9 +273,19 @@ async fn evaluate(
     let id = format!("{}/{}", implementation.organization, String::from_utf8_lossy(view.name().unwrap_or_default()));
     let version = candidate.choice.version.to_string();
     let recipe = view.recipe().map_err(|error| ServiceError::refused(ErrorCode::WrongDocument, error.to_string()))?;
+    let restrictions = restrictions_of(&implementation.bytes)?;
     let fit = fit(chain, request, documents, &implementation, &format!("{id}@{version}")).await;
 
-    Ok(Evaluated { id, version, recipe, approved: candidate.approved, fit, deprecation: Value::Null })
+    Ok(Evaluated {
+        id,
+        version,
+        recipe,
+        approved: candidate.approved,
+        fit,
+        deprecation: Value::Null,
+        restrictions,
+        newest_restrictions: Value::Null,
+    })
 }
 
 /// Compiles the intent against the implementation, then resolves its accounts until every
@@ -387,6 +438,8 @@ impl Evaluated {
             "recipe": recipe_name(self.recipe),
             "approved": self.approved,
             "deprecation": self.deprecation,
+            "restrictions": self.restrictions,
+            "newestRestrictions": self.newest_restrictions,
             "status": status,
             "reason": reason,
             "closest": closest,
@@ -457,6 +510,8 @@ mod tests {
             approved: true,
             fit: failed(&interface, &implementation, &format!("ore.com/{name}@1.0.0"), error),
             deprecation: Value::Null,
+            restrictions: restrictions_of(&implementation.bytes).unwrap(),
+            newest_restrictions: Value::Null,
         }
     }
 
@@ -480,6 +535,36 @@ mod tests {
         assert_eq!(ore["failed"], json!({ "input": "owner", "message": "the owner has no ORE miner" }));
         assert_eq!(sol["closest"], false);
         assert_eq!(sol["failed"], json!({ "input": "mint", "message": "the mint is not SOL" }));
+    }
+
+    /// Each candidate carries its restrictions, and the newest version's only when that is another version.
+    #[test]
+    fn each_candidate_states_its_restrictions() {
+        let listed = miner_claims(ORE);
+
+        assert!(listed.iter().all(|one| one["restrictions"] == "notStated" && one["newestRestrictions"].is_null()));
+    }
+
+    #[test]
+    fn a_candidate_reads_stated_restrictions_from_the_bytes() {
+        let mut catalog = Catalog::default().with_publisher("ore.com", Address([7; 32]));
+        catalog.compile_interface(ore!("interfaces/miner/claim.json")).unwrap();
+        let stated = r#""restrictions": { "prohibited": ["US"], "geographicallyRestricted": true }"#;
+        let definition =
+            ore!("implementations/ore/miner/claim/ore.json").replace(r#""restrictions": "notStated""#, stated);
+        let bytes = catalog.compile_implementation(&definition).unwrap().bytes.clone();
+
+        assert_eq!(
+            restrictions_of(&bytes).unwrap(),
+            json!({
+                "prohibited": ["US"],
+                "qualifiedOnly": [],
+                "requiresKyc": null,
+                "requiresKyb": null,
+                "geographicallyRestricted": true,
+                "protocolScreens": null,
+            })
+        );
     }
 
     #[test]

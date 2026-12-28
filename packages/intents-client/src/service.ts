@@ -175,6 +175,42 @@ export interface ImplementationDefinition {
   postConditions?: PostCondition[];
   /// The kinds of accounts whose authority keys rule 3 keeps.
   accountKinds?: AccountKind[];
+  /// The region and compliance restrictions that the publisher states. A hint: nothing onchain reads
+  /// it, and the owner does not sign it.
+  restrictions: Restrictions;
+}
+
+/// An ISO 3166-1 alpha-2 code in upper case, such as `US`.
+export type CountryCode = string;
+
+/// `true` or `false` when the publisher knows the answer, and `null` when it is unknown.
+export type RestrictionAnswer = boolean | null;
+
+/// What a publisher states about who may take part, in the vocabulary of the Earn API of the
+/// Solana Developer Platform. Each list is sorted and holds each code once.
+export interface StatedRestrictions {
+  /// Where a participant may not be located, resident or organized.
+  prohibited: CountryCode[];
+  /// Where only qualified, professional or accredited investors may take part.
+  qualifiedOnly: CountryCode[];
+  requiresKyc: RestrictionAnswer;
+  requiresKyb: RestrictionAnswer;
+  geographicallyRestricted: RestrictionAnswer;
+  /// The protocol refuses users that are not eligible, so the lists are not the gate.
+  protocolScreens: RestrictionAnswer;
+  termsUrl?: string;
+  /// The day that the publisher last read the terms, such as `2026-11-30`.
+  reviewedAt?: string;
+}
+
+/// `"notStated"` means that the publisher states nothing. It never means "no restrictions".
+export type Restrictions = "notStated" | StatedRestrictions;
+
+/// The restrictions of the newest published version, when it is not the version that the service
+/// evaluated. A client applies the stricter of the two (`stricterRestrictions`).
+export interface NewestRestrictions {
+  version: string;
+  restrictions: Restrictions;
 }
 
 /// The accounts of `owner` whose data starts with `discriminator`, and is `dataLength` bytes long
@@ -299,6 +335,8 @@ export interface Candidate {
   failed?: { input: string | null; message: string | null } | null;
   /// The inputs with each amount in base units, as this implementation reads them, when it applies.
   inputs: Record<string, unknown> | null;
+  restrictions: Restrictions;
+  newestRestrictions: NewestRestrictions | null;
 }
 
 export interface PlannedInstruction {

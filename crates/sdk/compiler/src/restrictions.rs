@@ -238,6 +238,12 @@ pub(crate) fn json(draft: &Draft) -> Value {
     Value::Object(object)
 }
 
+/// The `restrictions` of a published implementation, as the decompiler writes them. A client reads
+/// them without the interface or the organizations that a decompile needs.
+pub fn implementation_restrictions(bytes: &[u8]) -> Result<Value, SpecError> {
+    of_view(&Implementation::parse(bytes)?).map(|draft| json(&draft))
+}
+
 /// The restrictions of a document, as the build reads them.
 pub(crate) fn of_view(view: &Implementation<'_>) -> Result<Draft, SpecError> {
     match view.restrictions()? {

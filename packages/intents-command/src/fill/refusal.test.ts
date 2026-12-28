@@ -16,6 +16,8 @@ function refused(id: string, input: string, message: string): Candidate {
     recipe: "program",
     approved: true,
     deprecation: null,
+    restrictions: "notStated",
+    newestRestrictions: null,
     status: "doesNotApply",
     reason: "applies check 0 does not hold",
     failed: { input, message },
