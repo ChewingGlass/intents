@@ -1,0 +1,13 @@
+/* The wallet generates these tokens from its `theme.config.ts`, so both apps share one theme. */
+@import "tailwindcss";
+@import "../../wallet/generated/tailwind.css";
+@import "../../wallet/generated/tokens.css";
+@import "@solana/ui/styles.css";
+
+body {
+  background: var(--base-page);
+}
+
+[data-mode="dark"] {
+  color-scheme: dark;
+}

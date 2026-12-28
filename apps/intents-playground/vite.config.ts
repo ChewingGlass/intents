@@ -1,3 +1,4 @@
+import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
 /// `VITE_PLAYGROUND_SERVICE` and `VITE_PLAYGROUND_RPC` point the page at another service and its
@@ -15,6 +16,7 @@ const RPC = process.env.VITE_PLAYGROUND_RPC ?? "http://127.0.0.1:8899";
 export default defineConfig({
   resolve: { alias: { "@": new URL("./src", import.meta.url).pathname } },
   esbuild: { jsx: "automatic" },
+  plugins: [tailwindcss()],
   define: {
     "import.meta.env.VITE_PLAYGROUND_SERVICE": JSON.stringify(SERVICE),
     "import.meta.env.VITE_PLAYGROUND_RPC": JSON.stringify(RPC),
