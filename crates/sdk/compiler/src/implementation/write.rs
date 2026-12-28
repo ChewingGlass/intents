@@ -80,7 +80,7 @@ impl Build<'_, '_> {
             compute_nodes: &self.compute_nodes,
             computed_outputs: &self.computed_outputs,
             read_bindings: &self.read_bindings,
-            funder_slots: &self.funder_slots,
+            funder_slots: &[],
             account_kinds: &self.account_kinds,
             authorities: &self.authorities,
             stated_signers: self.stated_signers.unwrap_or_default(),

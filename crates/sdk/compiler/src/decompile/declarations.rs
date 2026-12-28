@@ -1,8 +1,8 @@
-//! An implementation's funder slots and account kinds, as `funderSlots` and `accountKinds`,
-//! and its stated signers, as `statedSigners`.
+//! An implementation's account kinds, as `accountKinds`, and its stated signers, as
+//! `statedSigners`.
 
+use intents_spec::AccountKindV1;
 use intents_spec::AddressSource;
-use intents_spec::{AccountKindV1, FunderSlotV1};
 use serde_json::Value;
 
 use super::implementation::Document;
@@ -11,12 +11,6 @@ use super::DecompileError;
 use crate::encoding::to_hex;
 
 impl Document<'_, '_> {
-    pub(super) fn funder_slots(&self) -> Result<Option<Value>, DecompileError> {
-        let slots = self.view.funder_slots()?.iter().map(|slot| self.funder_slot(slot));
-
-        Ok(non_empty(slots.collect::<Result<_, _>>()?))
-    }
-
     pub(super) fn account_kinds(&self) -> Result<Option<Value>, DecompileError> {
         let kinds = self.view.account_kinds()?.iter().map(|kind| self.account_kind(kind));
 
@@ -29,17 +23,6 @@ impl Document<'_, '_> {
         let pda = pda.get("pda").cloned().unwrap_or(Value::Null);
 
         Ok(Some(object([("pda", pda), ("first", Value::from(signers.first_signer_seed.to_string()))])))
-    }
-
-    fn funder_slot(&self, slot: &FunderSlotV1) -> Result<Value, DecompileError> {
-        let data_prefix = self.view.text(slot.data_prefix)?;
-
-        Ok(sparse_object([
-            ("program", Some(Value::from(self.names.value(slot.program.get()?)?))),
-            ("dataPrefix", (!data_prefix.is_empty()).then(|| Value::from(to_hex(data_prefix)))),
-            ("account", Some(Value::from(u8::from(slot.account).to_string()))),
-            ("prefund", prefund(slot.prefund_lamports.get())),
-        ]))
     }
 
     fn account_kind(&self, kind: &AccountKindV1) -> Result<Value, DecompileError> {
@@ -62,8 +45,4 @@ impl Document<'_, '_> {
             ("authorities", Some(Value::Array(authorities.collect::<Result<_, DecompileError>>()?))),
         ]))
     }
-}
-
-fn prefund(max_lamports: u64) -> Option<Value> {
-    (max_lamports > 0).then(|| object([("maxLamports", Value::from(max_lamports.to_string()))]))
 }

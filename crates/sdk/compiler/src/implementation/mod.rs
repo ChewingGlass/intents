@@ -29,8 +29,8 @@ pub(crate) use runs::RUNS;
 use intents_spec::wire::{Accounts, ComputeNodes};
 use intents_spec::wire::{DocumentIdV1, SemverV1, Text};
 use intents_spec::{
-    AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, FunderSlotV1, InstructionV1, LandedV1, NameV1,
-    OutputBindingV1, PostConditionV1, ReadBindingV1, SegmentV1, StatedSignersV1,
+    AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, InstructionV1, LandedV1, NameV1, OutputBindingV1,
+    PostConditionV1, ReadBindingV1, SegmentV1, StatedSignersV1,
 };
 use intents_spec::{ImplementationInputKindV1, ImplementationSourcedInputV1, InputV1, ReadInputV1};
 use intents_spec::{Index, Runs, SpecError};
@@ -97,7 +97,6 @@ struct Build<'c, 's> {
     computed_outputs: Vec<Index<ComputeNodes>>,
     literals: LiteralTable,
     landed: Vec<LandedV1>,
-    funder_slots: Vec<FunderSlotV1>,
     account_kinds: Vec<AccountKindV1>,
     authorities: Vec<AuthorityV1>,
     stated_signers: Option<StatedSignersV1>,
@@ -135,7 +134,6 @@ impl<'c, 's> Build<'c, 's> {
             computed_outputs: Vec::new(),
             literals: LiteralTable::default(),
             landed: Vec::new(),
-            funder_slots: Vec::new(),
             account_kinds: Vec::new(),
             authorities: Vec::new(),
             stated_signers: None,

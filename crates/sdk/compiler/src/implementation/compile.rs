@@ -128,7 +128,7 @@ fn read_sections(
     build.read_recipe_names(object);
 
     if let Some(slots) = object.field("funderSlots") {
-        build.read_funder_slots(&slots);
+        build.refuse_funder_slots(&slots);
     }
 
     if let Some(kinds) = object.field("accountKinds") {

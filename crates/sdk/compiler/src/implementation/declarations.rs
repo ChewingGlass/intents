@@ -1,19 +1,18 @@
 //! What the implementation declares about the programs that its span calls (`DESIGN.md`
-//! 4.5). Each funder slot is `{ "program", "dataPrefix", "account", "prefund": { "maxLamports" } }`,
-//! and each account kind is `{ "name", "owner", "discriminator", "dataLength", "authorities": [{
-//! "offset", "tag" }] }`. A program or an owner is an address or `{accounts.<name>}`. Bytes are hex,
-//! and integers are strings.
+//! 4.5). Each account kind is `{ "name", "owner", "discriminator", "dataLength", "authorities": [{
+//! "offset", "tag" }] }`. An owner is an address or `{accounts.<name>}`. Bytes are hex, and integers
+//! are strings.
 //!
 //! `statedSigners` is `{ "pda": { "program", "seeds" }, "first": "0" }`. Each signer input
 //! of the stated intent other than the stated payer is the program address of the seeds and one more
 //! byte, `first` plus the input's place among those inputs.
 
-use intents_spec::wire::{PodU16, PodU64};
+use intents_spec::wire::PodU16;
 use intents_spec::{
     key_fits_after_tag, kind_name_fits, AddressSource, BaseType, Interface, Place, ValueRef, MAX_KIND_NAME_BYTES,
     MAX_MATCH_BYTES, MAX_TAG_BYTES,
 };
-use intents_spec::{AccountKindV1, AccountPosition, AccountV1, AuthorityV1, FunderSlotV1, StatedSignersV1};
+use intents_spec::{AccountKindV1, AccountV1, AuthorityV1, StatedSignersV1};
 
 use super::accounts::{read_integer, Table};
 use super::Build;
@@ -23,11 +22,14 @@ use crate::envelope::reported;
 use crate::reader::Node;
 
 impl Build<'_, '_> {
-    /// Reads the funder slots after the recipe, so that a program can name any account.
-    pub(super) fn read_funder_slots(&mut self, node: &Node<'_>) {
-        let Some(nodes) = node.array(self.sink) else { return };
+    /// `funderSlots` no longer exists. The guards measure each payer that is no signer input, so a
+    /// payer needs no slot.
+    pub(super) fn refuse_funder_slots(&mut self, node: &Node<'_>) {
+        let diagnostic = Diagnostic::new(Code::UnknownKey, &node.pointer, "unknown key `funderSlots`").at_key();
 
-        nodes.iter().for_each(|slot| self.read_funder_slot(slot));
+        self.sink.push(
+            diagnostic.help("the field no longer exists: the registry measures each payer, so a payer needs no slot"),
+        );
     }
 
     pub(super) fn read_account_kinds(&mut self, node: &Node<'_>) {
@@ -38,7 +40,7 @@ impl Build<'_, '_> {
 
     /// Whether the implementation declares anything.
     pub(super) fn declares(&self) -> bool {
-        !(self.funder_slots.is_empty() && self.account_kinds.is_empty())
+        !self.account_kinds.is_empty()
     }
 
     /// A read and remote outputs build no instructions, so they declare nothing.
@@ -52,7 +54,7 @@ impl Build<'_, '_> {
                     pointer,
                     "this recipe builds no instructions, so it declares nothing",
                 )
-                .help("declare `funderSlots` and `accountKinds` in the implementation of the step that builds"),
+                .help("declare `accountKinds` in the implementation of the step that builds"),
             );
         }
     }
@@ -93,38 +95,6 @@ impl Build<'_, '_> {
         if let Some(first) = first {
             self.stated_signers = Some(StatedSignersV1 { program: program.into(), seeds, first_signer_seed: first });
         }
-    }
-
-    fn read_funder_slot(&mut self, node: &Node<'_>) {
-        let Some(mut object) = node.object(self.sink) else { return };
-
-        let program = object.required("program", self.sink).and_then(|program| self.read_declared_program(&program));
-        let data_prefix = object
-            .field("dataPrefix")
-            .map_or(Some(Vec::new()), |prefix| self.read_match_bytes(&prefix, MAX_MATCH_BYTES));
-        let account = object
-            .required("account", self.sink)
-            .and_then(|account| read_integer::<u8>(&account, self.sink).map(AccountPosition::new));
-        let prefund = object.field("prefund").map_or(Some(0), |prefund| self.read_prefund(&prefund));
-        object.finish(self.sink);
-
-        if let (Some(program), Some(data_prefix), Some(account), Some(prefund_lamports)) =
-            (program, data_prefix, account, prefund)
-        {
-            let data_prefix = self.pool.add(&data_prefix);
-            let prefund_lamports = PodU64::new(prefund_lamports);
-            self.funder_slots.push(FunderSlotV1 { program: program.into(), account, data_prefix, prefund_lamports });
-        }
-    }
-
-    /// `{ "maxLamports" }`: the most lamports that the slot's instruction puts above the rent-exempt
-    /// minimums of the accounts that it funds.
-    fn read_prefund(&mut self, node: &Node<'_>) -> Option<u64> {
-        let mut object = node.object(self.sink)?;
-        let max = object.required("maxLamports", self.sink).and_then(|max| read_integer::<u64>(&max, self.sink));
-        object.finish(self.sink);
-
-        max
     }
 
     fn read_account_kind(&mut self, node: &Node<'_>) {

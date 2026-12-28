@@ -391,50 +391,32 @@ fn declared(fields: &str) -> Result<crate::CompiledImplementation, crate::diagno
     compile_implementation(&text, &catalog())
 }
 
-/// A funder slot names a program by address or account, a data prefix, and an account index.
+/// An account kind names its owner, a discriminator, a length, and each authority with its tag.
 #[test]
-fn compiles_a_funder_slot_and_an_account_kind() {
-    let fields = r#""funderSlots": [{ "program": "{accounts.to}", "dataPrefix": "02000000", "account": "1" }],
-      "accountKinds": [{ "name": "test vault", "owner": "11111111111111111111111111111111", "discriminator": "aa",
+fn compiles_an_account_kind() {
+    let fields = r#""accountKinds": [{ "name": "test vault", "owner": "11111111111111111111111111111111", "discriminator": "aa",
                          "dataLength": "41", "authorities": [{ "offset": "9", "tag": "01" }] }]"#;
     let compiled = declared(fields).unwrap();
     let implementation = Implementation::parse(&compiled.bytes).unwrap();
-    let [slot] = implementation.funder_slots().unwrap() else { panic!("one slot") };
     let [kind] = implementation.account_kinds().unwrap() else { panic!("one kind") };
     let [authority] = implementation.kind_authorities(kind).unwrap() else { panic!("one authority") };
 
-    assert_eq!(implementation.text(slot.data_prefix).unwrap(), [2, 0, 0, 0]);
-    assert_eq!(slot.account, intents_spec::AccountPosition::new(1));
-    assert!(slot.program.get().unwrap().account().is_some());
     assert_eq!(implementation.text(kind.name).unwrap(), b"test vault");
     assert_eq!((kind.data_len.get(), authority.offset.get()), (41, 9));
     assert_eq!(implementation.text(authority.tag).unwrap(), [1]);
 }
 
-/// A slot's prefund bounds what its instruction puts above the rent-exempt minimums. A slot with no
-/// prefund holds zero.
+/// `funderSlots` no longer exists, and its finding says so.
 #[test]
-fn compiles_a_funder_slot_s_prefund() {
-    let slot =
-        |prefund: &str| format!(r#""funderSlots": [{{ "program": "{{accounts.to}}", "account": "1"{prefund} }}]"#);
-    let prefund_of = |fields: &str| {
-        let compiled = declared(fields).unwrap();
-        let implementation = Implementation::parse(&compiled.bytes).unwrap();
-        let [slot] = implementation.funder_slots().unwrap() else { panic!("one slot") };
+fn refuses_funder_slots_as_a_key_that_no_longer_exists() {
+    let report = declared(r#""funderSlots": [{ "program": "{accounts.to}", "account": "1" }]"#).unwrap_err();
 
-        slot.prefund_lamports.get()
-    };
-
-    assert_eq!(prefund_of(&slot(r#", "prefund": { "maxLamports": "3953280" }"#)), 3_953_280);
-    assert_eq!(prefund_of(&slot("")), 0);
-
-    let number = declared(&slot(r#", "prefund": { "maxLamports": 5 }"#)).unwrap_err();
-    assert!(number.codes().contains(&Code::WrongType), "{:?}", number.codes());
+    assert_eq!(report.codes(), [Code::UnknownKey]);
+    assert!(format!("{report:?}").contains("no longer exists"), "{report:?}");
 }
 
 #[test]
-fn refuses_a_slot_program_that_is_an_input_and_a_kind_with_no_authority() {
-    let input = r#""funderSlots": [{ "program": "{inputs.to}", "account": "0" }]"#;
+fn refuses_a_kind_with_no_authority_or_a_long_tag() {
     let no_authority =
         r#""accountKinds": [{ "name": "vault", "owner": "11111111111111111111111111111111", "authorities": [] }]"#;
     let long_tag = r#""accountKinds": [{ "name": "vault", "owner": "11111111111111111111111111111111",
@@ -442,7 +424,6 @@ fn refuses_a_slot_program_that_is_an_input_and_a_kind_with_no_authority() {
     let tag_before_start = r#""accountKinds": [{ "name": "vault", "owner": "11111111111111111111111111111111",
                                                "authorities": [{ "offset": "0", "tag": "01" }] }]"#;
 
-    assert!(declared(input).unwrap_err().codes().contains(&Code::InvalidValue));
     assert!(declared(no_authority).unwrap_err().codes().contains(&Code::MissingKey));
     assert!(declared(long_tag).unwrap_err().codes().contains(&Code::LimitExceeded));
     assert!(declared(tag_before_start).unwrap_err().codes().contains(&Code::InvalidValue));

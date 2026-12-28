@@ -116,7 +116,6 @@ pub fn decompile_implementation(
         ("landed", document.landed()?),
         ("postConditions", non_empty(post_conditions)),
         ("names", non_empty(labels)),
-        ("funderSlots", document.funder_slots()?),
         ("accountKinds", document.account_kinds()?),
         ("statedSigners", document.stated_signers()?),
     ]))
