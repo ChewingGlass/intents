@@ -1,80 +1,99 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ScopePrompt } from "@/onboarding/ScopePrompt";
 import { installDomStubs } from "@/test/dom";
+
+vi.mock("@/devnet/catalog", async () => {
+  const { CATALOG } = await import("@/test/catalog");
+  return { useCatalog: () => ({ data: CATALOG, isPending: false, isError: false }) };
+});
 
 afterEach(cleanup);
 
 function renderPrompt() {
   installDomStubs();
   const onChoose = vi.fn();
-  render(<ScopePrompt onChoose={onChoose} />);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ScopePrompt onChoose={onChoose} />
+    </QueryClientProvider>
+  );
 
   return onChoose;
 }
 
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const pick = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
+const openAdvanced = () => act(() => fireEvent.click(screen.getByText("Advanced")));
 
 describe("the scope prompt of a connected wallet", () => {
-  it("preselects the default scope and opens the bunker with one click", () => {
+  it("says what the bunker can do from the start, and opens it with one click", () => {
     const onChoose = renderPrompt();
-    expect((screen.getByRole("radio", { name: "Default" }) as HTMLInputElement).ariaChecked).toBe(
-      "true"
-    );
+    expect(screen.getByText(/From the start, your bunker can use chewing.glass/)).toBeTruthy();
 
     click("Open bunker");
 
     expect(onChoose).toHaveBeenCalledExactlyOnceWith({ kind: "default" });
   });
 
-  it("starts custom entries from the defaults and refuses a list that strands the bunker", () => {
+  it("opens with a publisher that the defaults lack, as one list of entries", () => {
     const onChoose = renderPrompt();
-    pick("Custom entries");
+    expect(screen.getByText(/not available in US/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Also allow ore.com" }));
+    click("Open bunker");
+
+    expect(onChoose).toHaveBeenCalledWith({
+      kind: "custom",
+      entries: ["org:solana.org", "org:chewing.glass", "org:ore.com"],
+    });
+  });
+
+  it("writes custom rules and refuses a list that strands the bunker", async () => {
+    const onChoose = renderPrompt();
+    await openAdvanced();
+    pick("Write the rules");
     expect(screen.getByText("org:solana.org")).toBeTruthy();
 
-    click("Remove org:solana.org");
+    click("Remove org:chewing.glass");
     expect(screen.getByRole("alert").textContent).toContain("scope.widen");
     expect(
       (screen.getByRole("button", { name: "Open bunker" }) as HTMLButtonElement).disabled
     ).toBe(true);
 
-    fireEvent.change(screen.getByLabelText("Entry to add"), { target: { value: "org:ore.com" } });
+    fireEvent.change(screen.getByLabelText("Rule to add"), { target: { value: "org:ore.com" } });
     click("Add");
-    fireEvent.change(screen.getByLabelText("Entry to add"), {
-      target: { value: "org:solana.org" },
+    fireEvent.change(screen.getByLabelText("Rule to add"), {
+      target: { value: "org:chewing.glass" },
     });
     click("Add");
     click("Open bunker");
 
     expect(onChoose).toHaveBeenCalledWith({
       kind: "custom",
-      entries: ["org:ore.com", "org:solana.org"],
+      entries: ["org:solana.org", "org:ore.com", "org:chewing.glass"],
     });
   });
 
-  it("needs a scope address for an existing scope", () => {
+  it("joins a list that someone else controls, with its warning", async () => {
     const onChoose = renderPrompt();
-    pick("Existing scope");
+    expect(screen.queryByText(/can block every action/)).toBeNull();
+    await openAdvanced();
+    pick("Join a list that someone else controls");
+
+    expect(screen.getByText(/can block every action/)).toBeTruthy();
     expect(
       (screen.getByRole("button", { name: "Open bunker" }) as HTMLButtonElement).disabled
     ).toBe(true);
-
-    fireEvent.change(screen.getByLabelText("Scope address"), { target: { value: "ScopeAddress" } });
+    fireEvent.change(screen.getByLabelText("Address of the list"), {
+      target: { value: "ScopeAddress" },
+    });
     click("Open bunker");
 
     expect(onChoose).toHaveBeenCalledWith({ kind: "existing", address: "ScopeAddress" });
-  });
-
-  it("warns that the authority of an existing scope can change it", () => {
-    renderPrompt();
-    expect(screen.queryByText(/can block every action/)).toBeNull();
-
-    pick("Existing scope");
-
-    expect(screen.getByText(/can block every action/)).toBeTruthy();
   });
 });

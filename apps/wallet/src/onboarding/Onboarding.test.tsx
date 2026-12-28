@@ -81,6 +81,10 @@ vi.mock("@/devnet/ml-dsa-44-wallet", () => ({
   },
 }));
 
+vi.mock("@/devnet/catalog", async () => {
+  const { CATALOG } = await import("@/test/catalog");
+  return { useCatalog: () => ({ data: CATALOG, isPending: false, isError: false }) };
+});
 vi.mock("@/devnet/wallets", () => ({
   walletClient: { wallet: { getState: () => ({ wallets: [{ name: "Post-quantum key" }] }) } },
   connectWallet: async (wallet: { name: string }) => ({
@@ -261,13 +265,14 @@ describe("the create flow", () => {
     await screen.findByText("Open your bunker");
   }
 
-  const pickScope = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
+  const pickScope = (name: string) => {
+    fireEvent.click(screen.getByText("Advanced"));
+    fireEvent.click(screen.getByRole("radio", { name }));
+  };
 
   it("opens with the default scope unless the person picks another", async () => {
     await reachTheOpenStep();
-    expect((screen.getByRole("radio", { name: "Default" }) as HTMLInputElement).ariaChecked).toBe(
-      "true"
-    );
+    expect(screen.getByText(/From the start, your bunker can use chewing.glass/)).toBeTruthy();
 
     click("Open bunker");
     await screen.findByRole("button", { name: "Go to your bunker" });
@@ -277,36 +282,40 @@ describe("the create flow", () => {
 
   it("starts custom entries from the defaults and refuses a list that strands the bunker", async () => {
     await reachTheOpenStep();
-    pickScope("Custom entries");
+    pickScope("Write the rules");
     expect(screen.getByText("org:solana.org")).toBeTruthy();
 
-    click("Remove org:solana.org");
+    click("Remove org:chewing.glass");
     expect(screen.getByRole("alert").textContent).toContain("scope.widen");
     expect(
       (screen.getByRole("button", { name: "Open bunker" }) as HTMLButtonElement).disabled
     ).toBe(true);
 
-    fireEvent.change(screen.getByLabelText("Entry to add"), { target: { value: "org:ore.com" } });
+    fireEvent.change(screen.getByLabelText("Rule to add"), { target: { value: "org:ore.com" } });
     click("Add");
-    fireEvent.change(screen.getByLabelText("Entry to add"), {
-      target: { value: "org:solana.org" },
+    fireEvent.change(screen.getByLabelText("Rule to add"), {
+      target: { value: "org:chewing.glass" },
     });
     click("Add");
     click("Open bunker");
     await screen.findByRole("button", { name: "Go to your bunker" });
 
-    expect(chain.choices).toEqual([{ kind: "custom", entries: ["org:ore.com", "org:solana.org"] }]);
+    expect(chain.choices).toEqual([
+      { kind: "custom", entries: ["org:solana.org", "org:ore.com", "org:chewing.glass"] },
+    ]);
   });
 
   it("opens under a pasted scope address and shows the refusal of a missing scope", async () => {
     chain.refusal = "The scope account does not exist.";
     await reachTheOpenStep();
-    pickScope("Existing scope");
+    pickScope("Join a list that someone else controls");
     expect(
       (screen.getByRole("button", { name: "Open bunker" }) as HTMLButtonElement).disabled
     ).toBe(true);
 
-    fireEvent.change(screen.getByLabelText("Scope address"), { target: { value: "ScopeAddress" } });
+    fireEvent.change(screen.getByLabelText("Address of the list"), {
+      target: { value: "ScopeAddress" },
+    });
     click("Open bunker");
     await screen.findByText("The scope account does not exist.");
 
