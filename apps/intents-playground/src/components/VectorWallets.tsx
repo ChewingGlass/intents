@@ -40,11 +40,7 @@ export function VectorWallets() {
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-(--container-prose) flex-col gap-xl py-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))] max-md:ps-[max(16px,env(safe-area-inset-left,0px))] max-md:pe-[max(16px,env(safe-area-inset-right,0px))]">
-      <Link
-        href="#registry"
-        variant="standalone"
-        className="inline-flex w-fit items-center gap-2xs"
-      >
+      <Link href="#registry" variant="inline" className="inline-flex w-fit items-center gap-2xs">
         <RiArrowLeftLine aria-hidden className="size-icon-sm" />
         Back to registry
       </Link>

@@ -114,29 +114,31 @@ function Workspace({ registry, selection, form, wallets, output, onOutput }: Wor
           wallets={wallets}
           implementation={implementation}
         />
-        <SidePanel
-          tab={tab}
-          request={form.request}
-          requestKey={JSON.stringify({ request: form.request, tamper, malicious })}
-          listed={selection.listed}
-          implementation={implementation}
-          recipe={selected?.recipe ?? null}
-          read={form.document?.read === true}
-          organizations={registry.organizations}
-          wallets={wallets}
-          output={output}
-          onOutput={onOutput}
-          tamper={tamper}
-          malicious={malicious}
-          onMalicious={(on) => adapter.mutate(on)}
-          ready={holds.length === 0}
-          holds={holds}
-          feePayer={form.feePayer}
-          onFeePayer={form.setFeePayer}
-          onTab={setTab}
-          onTamper={setTamper}
-          onSent={refreshRing}
-        />
+        {selection.listed?.shown != null && (
+          <SidePanel
+            tab={tab}
+            request={form.request}
+            requestKey={JSON.stringify({ request: form.request, tamper, malicious })}
+            listed={selection.listed}
+            implementation={implementation}
+            recipe={selected?.recipe ?? null}
+            read={form.document?.read === true}
+            organizations={registry.organizations}
+            wallets={wallets}
+            output={output}
+            onOutput={onOutput}
+            tamper={tamper}
+            malicious={malicious}
+            onMalicious={(on) => adapter.mutate(on)}
+            ready={holds.length === 0}
+            holds={holds}
+            feePayer={form.feePayer}
+            onFeePayer={form.setFeePayer}
+            onTab={setTab}
+            onTamper={setTamper}
+            onSent={refreshRing}
+          />
+        )}
       </div>
       {adapter.isError && (
         <Notice tone="danger">The Jupiter wrapper does not answer on :8791.</Notice>

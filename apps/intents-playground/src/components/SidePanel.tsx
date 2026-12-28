@@ -208,7 +208,7 @@ function ImplementationTab({
   return (
     <>
       <div className="flex min-w-0 flex-col gap-2xs">
-        <h2 className="type-heading-xs text-strong wrap-anywhere">{implementation.id}</h2>
+        <h2 className="type-body-md-strong text-strong wrap-anywhere">{implementation.id}</h2>
         <p className="type-body-sm text-subtle">
           {implementation.shown} · {published?.document.cluster ?? "unknown cluster"} ·{" "}
           {published === null ? "unknown" : recipeOf(published.document)} recipe ·{" "}

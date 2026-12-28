@@ -24,7 +24,7 @@ export function InterfaceTab({
   return (
     <>
       <div className="flex min-w-0 flex-col gap-2xs">
-        <h2 className="type-heading-xs text-strong wrap-anywhere">{listed.id}</h2>
+        <h2 className="type-body-md-strong text-strong wrap-anywhere">{listed.id}</h2>
         <p className="type-body-sm text-subtle">
           {listed.shown} · {listed.approveNewVersions ? "approves" : "does not approve"} new
           versions of approved implementations
