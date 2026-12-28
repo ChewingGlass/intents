@@ -81,6 +81,11 @@ struct Args {
     /// INTENTS_PROVIDER_ORIGINS.
     #[arg(long, value_parser = endpoint_policy)]
     endpoints: Option<EndpointPolicy>,
+
+    /// A JSON file of organization profiles, `{ "<organization>": { "name", ... } }`, which the
+    /// service states in place of fetching each organization's own file.
+    #[arg(long)]
+    organization_profiles: Option<std::path::PathBuf>,
 }
 
 fn keyed_rpc(text: &str) -> Result<String, String> {
@@ -149,6 +154,19 @@ async fn relay(args: &Args) -> Result<Option<intents_service::kora::KoraRelay>, 
     Ok(Some(relay))
 }
 
+/// The profiles that the file at `path` states, and a fetch of every other organization's file.
+fn profiles(path: Option<&std::path::Path>) -> Result<intents_service::profiles::OrganizationProfiles, String> {
+    let stated = match path {
+        None => Default::default(),
+        Some(path) => {
+            let text = std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
+            serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))?
+        }
+    };
+
+    intents_service::profiles::OrganizationProfiles::new(stated, true)
+}
+
 async fn run(args: Args) -> Result<(), String> {
     let ws = args.ws.clone().map_or_else(|| websocket_url(&args.rpc), Ok)?;
     let simulate_in = if args.simulate_on_rpc { SimulateIn::Rpc } else { SimulateIn::Process };
@@ -169,6 +187,7 @@ async fn run(args: Args) -> Result<(), String> {
         orca_pools: intents_service::OrcaPools::default(),
         remote: RemoteTransport::new(endpoints).map_err(|error| error.to_string())?,
         cluster: args.cluster,
+        profiles: profiles(args.organization_profiles.as_deref())?,
     };
 
     let service = Arc::new(service);

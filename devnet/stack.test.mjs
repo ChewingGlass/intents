@@ -31,6 +31,8 @@ test("the service sends through Kora and charges the relay fee in SOL", () => {
     "5000",
     "--relay-mint",
     "11111111111111111111111111111111",
+    "--organization-profiles",
+    "devnet/organization-profiles.json",
   ]);
   assert.equal(STACK.relayFee, "5000");
 });

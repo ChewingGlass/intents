@@ -5,8 +5,9 @@
 //! | :-- | :-- | :-- |
 //! | `GET /health` | | `ok` once the service has listed the registry, and `503 registryLoading` before |
 //! | `GET /metrics` | | Request, RPC, and cache counters, in the Prometheus text format |
-//! | `GET /v1/registry` | | Every organization, interface, and implementation, without documents |
+//! | `GET /v1/registry` | | The config, the scope defaults, and every organization, interface, and implementation, without documents |
 //! | `GET /v1/organizations` | | Every organization |
+//! | `GET /v1/organizations/{name}` | | What one organization publishes, whether the scope defaults allow it, and its profile |
 //! | `GET /v1/interfaces`, `GET /v1/implementations`, `GET /v1/circuits` | | Every index of that kind |
 //! | `GET /v1/{kind}/{organization}/{name}` | | One index: its head, versions, and authorities |
 //! | `GET /v1/{kind}/{organization}/{name}/versions/{version}` | | One version, with its document as definition JSON |
@@ -72,7 +73,7 @@ type Shared = axum::extract::State<Arc<Service>>;
 use http::with_limits;
 
 use services::{
-    amounts, describe, destinations, implementations, intents, labels, landed, nested, orca_route, planning, read,
-    read_batch, registry, resources, shielded, stated_intents, stored_executes, unmet,
+    amounts, describe, destinations, implementations, intents, labels, landed, nested, orca_route, organizations,
+    planning, read, read_batch, registry, resources, shielded, stated_intents, stored_executes, unmet,
 };
-pub use services::{history, kora, listing, prover, vectors, warm};
+pub use services::{history, kora, listing, profiles, prover, vectors, warm};

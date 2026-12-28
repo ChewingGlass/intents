@@ -4,6 +4,7 @@ use std::num::NonZeroU64;
 use super::execution::{plan, Answered};
 use super::inputs::{PlanTerms, PlannerInputs};
 use super::references::references;
+use crate::error::UsedDocuments;
 use crate::registry::{catalog, HeldBackVersion, IntentReference, Registry, WalletAge};
 use crate::requests::plan::PlanRequest as ApiPlanRequest;
 use crate::stored_executes::{add_stored_executes, take_stored_executes, FoundExecute};
@@ -232,7 +233,7 @@ pub(crate) async fn planned_until(
 
     let answered = plan(service, &plan_request, answer)
         .await
-        .map_err(|refusal| refusal.naming_scope_of(&interfaces(&references)).with_slot_time(age.slot_time))?;
+        .map_err(|refusal| refusal.naming_scope_of(&used_documents(&references)).with_slot_time(age.slot_time))?;
 
     Ok(match answered {
         Answered::Plan(plan) => {
@@ -244,16 +245,19 @@ pub(crate) async fn planned_until(
     })
 }
 
-/// The interface of each intent of the request once, with the intents inside other intents.
-fn interfaces(references: &[IntentReference]) -> Vec<Id> {
-    let mut seen = HashSet::new();
+/// The interface and the implementation of each intent of the request once, with the intents inside
+/// other intents.
+fn used_documents(references: &[IntentReference]) -> UsedDocuments {
+    let once = |ids: &mut dyn Iterator<Item = &Id>| {
+        let mut seen = HashSet::new();
 
-    references
-        .iter()
-        .map(|reference| &reference.interface.id)
-        .filter(|id| seen.insert(id.to_string()))
-        .cloned()
-        .collect()
+        ids.filter(|id| seen.insert(id.to_string())).cloned().collect()
+    };
+
+    UsedDocuments {
+        interfaces: once(&mut references.iter().map(|reference| &reference.interface.id)),
+        implementations: once(&mut references.iter().map(|reference| &reference.implementation.id)),
+    }
 }
 
 /// Sets each stated signer that the request leaves out to the address that the implementation

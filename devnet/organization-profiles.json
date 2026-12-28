@@ -1,0 +1,36 @@
+{
+  "solana.org": {
+    "name": "solana.org",
+    "description": "The core Solana definitions: tokens, staking, programs, multisigs, and the actions of the bunker itself.",
+    "url": "https://solana.org",
+    "programs": {
+      "bpf": "BPF Loader",
+      "intents": "Intents registry",
+      "pmp": "Program Metadata",
+      "splStakePool": "SPL Stake Pool",
+      "splToken": "SPL Token",
+      "squads": "Squads v4",
+      "stakeProgram": "Stake",
+      "system": "System",
+      "token2022": "Token-2022",
+      "vector": "Vector"
+    }
+  },
+  "chewing.glass": {
+    "name": "chewing.glass",
+    "description": "Integrations of protocols. Each protocol team can publish its own later, under its own domain.",
+    "url": "https://chewing.glass",
+    "programs": {
+      "hastra": "Hastra",
+      "jupiter": "Jupiter Lend",
+      "kamino": "Kamino",
+      "marinade": "Marinade",
+      "metaplex": "Metaplex",
+      "ondo": "Ondo",
+      "orca": "Orca Whirlpools",
+      "privacyRings": "Privacy Rings",
+      "pumpFun": "pump.fun",
+      "testProvider": "Test provider"
+    }
+  }
+}

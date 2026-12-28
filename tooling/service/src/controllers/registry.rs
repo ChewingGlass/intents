@@ -10,9 +10,14 @@ use serde_json::Value;
 
 use crate::http::{middleware::Endpoint, Body};
 use crate::requests::planning::MatchesRequest;
-use crate::{implementations, registry::IndexKey, resources, ServiceError, Shared};
+use crate::{implementations, organizations, registry::IndexKey, resources, ServiceError, Shared};
 
 type Answer = Result<Json<Value>, ServiceError>;
+
+#[derive(Deserialize)]
+struct OrganizationPath {
+    name: String,
+}
 
 #[derive(Deserialize)]
 struct IndexPath {
@@ -47,6 +52,7 @@ pub(super) fn routes() -> Vec<Endpoint> {
     vec![
         Endpoint::lookup("/v1/registry", "registry", get(registry)),
         Endpoint::lookup("/v1/organizations", "organizations", get(organizations)),
+        Endpoint::lookup("/v1/organizations/{name}", "organization", get(organization)),
         Endpoint::lookup("/v1/interfaces", "interfaces", get(interfaces)),
         Endpoint::lookup("/v1/implementations", "implementations", get(implementations)),
         Endpoint::lookup("/v1/circuits", "circuits", get(circuits)),
@@ -83,6 +89,10 @@ async fn registry(State(service): Shared) -> Answer {
 
 async fn organizations(State(service): Shared) -> Answer {
     resources::organizations(&service.chain, &service.registry).await.map(Json)
+}
+
+async fn organization(State(service): Shared, Path(path): Path<OrganizationPath>) -> Answer {
+    organizations::organization(&service.chain, &service.registry, &service.profiles, &path.name).await.map(Json)
 }
 
 async fn interfaces(State(service): Shared) -> Answer {

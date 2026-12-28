@@ -3,7 +3,12 @@
 
 import { z } from "zod";
 
-import type { LabelEntry as GeneratedLabelEntry, LabelList, RentCap } from "#/service-types";
+import type {
+  LabelEntry as GeneratedLabelEntry,
+  LabelList,
+  OrganizationSummary,
+  RentCap,
+} from "#/service-types";
 
 /// One entry of a labels list, as the service generates its type.
 export type LabelEntry = GeneratedLabelEntry;
@@ -272,6 +277,11 @@ export interface ListedImplementation extends ListedIndex {
   /// The id of the interface that it implements.
   interface: string | null;
   approved: boolean;
+  /// The first part of its name, which its program file calls `programName`, such as `kamino`.
+  programName: string;
+  /// The restrictions that its shown version states, or `null` when the answer did not read that
+  /// version.
+  restrictions: Restrictions | null;
 }
 
 /// The registry's admin, and whether only the admin creates organizations. With the authorities
@@ -286,9 +296,17 @@ export interface RegistryConfig {
   definitionPauseAdmin: string | null;
 }
 
+/// The rules that each new wallet scope starts with, and its maximum message age in seconds.
+export interface ScopeDefaults {
+  rules: string[];
+  maximumAge: number;
+}
+
 export interface Registry {
   /// `null` before the registry holds its config.
   config: RegistryConfig | null;
+  /// `null` before the registry admin writes the scope defaults.
+  scopeDefaults: ScopeDefaults | null;
   organizations: { name: string; address: string; authority: string }[];
   interfaces: ListedInterface[];
   implementations: ListedImplementation[];
@@ -709,6 +727,9 @@ function registryRoutes({ get, send }: ServiceTransport) {
           shown: shown(listed),
         })),
       })),
+    /// What one organization publishes, whether new bunkers allow it, and its profile.
+    organization: (name: string) =>
+      get(`/v1/organizations/${encodeURIComponent(name)}`, handTyped<OrganizationSummary>()),
     circuitVersion: (id: string, version: string) =>
       get(
         `/v1/circuits/${idPath(id)}/versions/${version}`,

@@ -54,7 +54,8 @@ export const koraArguments = (repo, port) => [
 ];
 
 /// The arguments of the intents service, which listens on `listen` and sends through the Kora relay
-/// at `kora`.
+/// at `kora`. The service states the organizations' profiles from `devnet/organization-profiles.json`,
+/// because devnet's organizations host no profile of their own.
 export const serviceArguments = (listen, kora) => [
   "--cluster",
   "devnet",
@@ -66,6 +67,8 @@ export const serviceArguments = (listen, kora) => [
   STACK.relayFee,
   "--relay-mint",
   STACK.relayMint,
+  "--organization-profiles",
+  "devnet/organization-profiles.json",
 ];
 
 /// The fee payer that the Kora relay at `kora` answers with for `apiKey`, or `undefined` when it

@@ -19,7 +19,9 @@ use crate::{Client, ClientError};
 
 mod transport;
 
-pub use transport::{is_public, EndpointPolicy, RemoteEndpoint, RemoteReply, RemoteTransport, MAX_ANSWER_BYTES};
+pub use transport::{
+    is_public, EndpointPolicy, PublicDocuments, RemoteEndpoint, RemoteReply, RemoteTransport, MAX_ANSWER_BYTES,
+};
 
 /// What an endpoint answered. A provider's transaction can name accounts through lookup tables, so
 /// the planner reads it only after the caller fetches them.

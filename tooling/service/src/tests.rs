@@ -52,6 +52,7 @@ pub(crate) fn service_over(chain: CachedRpc) -> Service {
         orca_pools: crate::OrcaPools::default(),
         remote: RemoteTransport::new(EndpointPolicy::Public).unwrap(),
         cluster: Cluster::Mainnet,
+        profiles: crate::profiles::OrganizationProfiles::new(Default::default(), false).unwrap(),
     }
 }
 

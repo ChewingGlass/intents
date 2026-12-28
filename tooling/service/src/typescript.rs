@@ -36,6 +36,12 @@ fn declarations() -> String {
         LabelList::decl(&config),
         LabelEntry::decl(&config),
         RentCap::decl(&config),
+        crate::organizations::OrganizationSummary::decl(&config),
+        crate::organizations::DocumentCounts::decl(&config),
+        crate::organizations::ProgramSummary::decl(&config),
+        crate::organizations::RestrictionTallies::decl(&config),
+        crate::profiles::Profile::decl(&config),
+        crate::profiles::ProfileSource::decl(&config),
     ];
 
     declarations

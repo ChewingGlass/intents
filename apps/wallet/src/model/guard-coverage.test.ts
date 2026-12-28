@@ -32,6 +32,8 @@ function listed(id: string, overrides: Partial<ListedImplementation> = {}): List
     paused: false,
     interface: "solana.org/token.transfer",
     approved: true,
+    programName: id.split("/")[1]?.split(".")[0] ?? "",
+    restrictions: "notStated",
     ...overrides,
   };
 }

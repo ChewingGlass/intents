@@ -18,6 +18,12 @@ use intents_planner::{PlanError, Simulation, SlotTime, VerifyError};
 
 use crate::refusal_text::{is_out_of_scope, refusal_text, too_new_code};
 
+/// The interfaces and the implementations that a plan's intents name, each once.
+pub(crate) struct UsedDocuments {
+    pub(crate) interfaces: Vec<Id>,
+    pub(crate) implementations: Vec<Id>,
+}
+
 /// The stable code of a refusal. A client branches on the code and shows the message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -78,6 +84,7 @@ pub enum ErrorCode {
     UnknownCircuit,
     UnknownImplementation,
     UnknownInterface,
+    UnknownOrganization,
     Unproven,
     Unresolved,
     VectorWallet,
@@ -182,21 +189,31 @@ impl ServiceError {
         }
     }
 
-    /// Names the `interfaces` of the plan when the scope refused it. Any other refusal stays the same.
-    pub(crate) fn naming_scope_of(self, interfaces: &[Id]) -> Self {
+    /// Names the organizations that publish the plan's `implementations` when the scope refused it.
+    /// A scope permits an implementation by the organization that publishes it, not by its
+    /// interface's. Any other refusal stays the same.
+    pub(crate) fn naming_scope_of(self, used: &UsedDocuments) -> Self {
         if self.code != ErrorCode::OutOfScope {
             return self;
         }
 
-        let ids = interfaces.iter().map(Id::to_string).collect::<Vec<_>>();
-        let message = match interfaces {
+        let mut organizations: Vec<&str> = used.implementations.iter().map(|id| id.organization.as_str()).collect();
+        organizations.sort_unstable();
+        organizations.dedup();
+        let message = match organizations.as_slice() {
             [] => self.message,
-            [only] => {
-                format!("This bunker's scope does not allow this action of {}: {}.", only.organization, only.name)
-            }
-            _ => format!("This bunker's scope does not allow one of these actions: {}.", ids.join(", ")),
+            [only] => format!("Your bunker does not allow actions from {only}. Allow it on the Scope page to use this."),
+            [rest @ .., last] => format!(
+                "Your bunker does not allow actions from one of {} and {last}. Allow them on the Scope page to use this.",
+                rest.join(", ")
+            ),
         };
-        let details = json!({ "logs": self.details.get("logs"), "interfaces": ids });
+        let details = json!({
+            "logs": self.details.get("logs"),
+            "organizations": organizations,
+            "implementations": used.implementations.iter().map(Id::to_string).collect::<Vec<_>>(),
+            "interfaces": used.interfaces.iter().map(Id::to_string).collect::<Vec<_>>(),
+        });
 
         Self { message, details, ..self }
     }
@@ -542,22 +559,41 @@ mod tests {
                 logs: registry_failure(6056),
             })
         };
-        let id = |text| Id::parse(text).unwrap();
-        let claim = refused().naming_scope_of(&[id("ore.com/miner.claim")]);
-        let both = refused().naming_scope_of(&[id("ore.com/miner.claim"), id("solana.org/token.transfer")]);
+        let id = |text: &str| Id::parse(text).unwrap();
+        let used = |pairs: &[(&str, &str)]| UsedDocuments {
+            interfaces: pairs.iter().map(|(interface, _)| id(interface)).collect(),
+            implementations: pairs.iter().map(|(_, implementation)| id(implementation)).collect(),
+        };
+        let swap = refused().naming_scope_of(&used(&[("solana.org/token.swap", "chewing.glass/orca.whirlpools.swap")]));
+        let both = refused().naming_scope_of(&used(&[
+            ("solana.org/token.swap", "chewing.glass/orca.whirlpools.swap"),
+            ("ore.com/miner.claim", "ore.com/ore.miner.claim.sol"),
+        ]));
 
-        assert_eq!(claim.code, ErrorCode::OutOfScope);
-        assert_eq!(claim.message, "This bunker's scope does not allow this action of ore.com: miner.claim.");
-        assert_eq!(claim.details, json!({ "logs": registry_failure(6056), "interfaces": ["ore.com/miner.claim"] }));
+        assert_eq!(swap.code, ErrorCode::OutOfScope);
+        assert_eq!(
+            swap.message,
+            "Your bunker does not allow actions from chewing.glass. Allow it on the Scope page to use this."
+        );
+        assert_eq!(
+            swap.details,
+            json!({
+                "logs": registry_failure(6056),
+                "organizations": ["chewing.glass"],
+                "implementations": ["chewing.glass/orca.whirlpools.swap"],
+                "interfaces": ["solana.org/token.swap"],
+            })
+        );
         assert_eq!(
             both.message,
-            "This bunker's scope does not allow one of these actions: ore.com/miner.claim, solana.org/token.transfer."
+            "Your bunker does not allow actions from one of chewing.glass and ore.com. Allow them on the Scope page to use this."
         );
     }
 
     #[test]
     fn a_refusal_that_is_not_of_the_scope_names_no_action() {
-        let refusal = ServiceError::refused(ErrorCode::Plan, "other").naming_scope_of(&[Id::parse("a.com/b").unwrap()]);
+        let used = UsedDocuments { interfaces: vec![Id::parse("a.com/b").unwrap()], implementations: vec![] };
+        let refusal = ServiceError::refused(ErrorCode::Plan, "other").naming_scope_of(&used);
 
         assert_eq!((refusal.code, refusal.message.as_str()), (ErrorCode::Plan, "other"));
     }

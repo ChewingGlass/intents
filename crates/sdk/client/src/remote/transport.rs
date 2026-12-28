@@ -191,6 +191,58 @@ impl RemoteTransport {
     }
 }
 
+/// A client for a small JSON document at a public HTTPS name, such as an organization's profile.
+/// It has the safeguards of [`RemoteTransport`] under [`EndpointPolicy::Public`], its own timeout,
+/// and its own size limit.
+pub struct PublicDocuments {
+    http: reqwest::Client,
+    max_bytes: usize,
+}
+
+impl PublicDocuments {
+    #[allow(clippy::disallowed_methods, reason = "the transport builds each client, with its limits")]
+    pub fn new(timeout: Duration, max_bytes: usize) -> Result<Self, ClientError> {
+        let http = reqwest::Client::builder()
+            .timeout(timeout)
+            .connect_timeout(timeout)
+            .redirect(reqwest::redirect::Policy::none())
+            .no_proxy()
+            .https_only(true)
+            .dns_resolver(Arc::new(PublicAddresses))
+            .build()
+            .map_err(|error| ClientError::Remote(error.to_string()))?;
+
+        Ok(Self { http, max_bytes })
+    }
+
+    /// GETs `url`, which must be public HTTPS at a host name, and reads its JSON. A status other
+    /// than a success, a redirect among them, is an error.
+    pub async fn get_json(&self, url: &str) -> Result<Value, ClientError> {
+        let endpoint = RemoteEndpoint::parse(url, EndpointPolicy::Public)?;
+        let mut response = self.http.get(endpoint.url).send().await.map_err(failed)?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(ClientError::Remote(format!("the document answers {}", status.as_u16())));
+        }
+
+        let max = count(self.max_bytes);
+        if response.content_length().is_some_and(|bytes| bytes > max) {
+            return Err(ClientError::Remote(format!("the document is larger than {} bytes", self.max_bytes)));
+        }
+
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(failed)? {
+            if count(bytes.len().saturating_add(chunk.len())) > max {
+                return Err(ClientError::Remote(format!("the document is larger than {} bytes", self.max_bytes)));
+            }
+
+            bytes.extend_from_slice(&chunk);
+        }
+
+        json(&bytes)
+    }
+}
+
 /// The blocking twin of [`RemoteTransport`], for a caller with no runtime, such as the CLI.
 pub(crate) struct BlockingTransport {
     http: reqwest::blocking::Client,
@@ -502,5 +554,16 @@ mod tests {
         let reply = transport.post_json(&small, &Value::Null).await.unwrap();
         assert_eq!(reply.answer, serde_json::json!({ "ok": true }));
         assert!(transport.post_json(&large, &Value::Null).await.is_err());
+    }
+
+    /// A public document is HTTPS at a host name, and the name must resolve to a public address.
+    #[tokio::test]
+    async fn a_public_document_refuses_a_local_url_and_a_name_of_this_machine() {
+        let documents = PublicDocuments::new(Duration::from_secs(2), 1024).unwrap();
+        let local = serve_once(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}".to_vec());
+
+        assert!(documents.get_json(&local).await.unwrap_err().to_string().contains("neither public HTTPS"));
+        let error = documents.get_json("https://localhost/.well-known/intents-organization.json").await.unwrap_err();
+        assert!(error.to_string().contains("error sending request"), "{error}");
     }
 }

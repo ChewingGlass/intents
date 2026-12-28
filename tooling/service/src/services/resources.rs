@@ -13,12 +13,15 @@ use serde_json::{json, Map, Value};
 
 use intents_chain::{CachedRpc, Freshness, ProgramAccount};
 use intents_client::json::{base58, base64};
-use intents_compiler::{decompile_circuit, decompile_implementation, decompile_interface, Id, Organizations};
+use intents_compiler::{
+    decompile_circuit, decompile_implementation, decompile_interface, implementation_restrictions, Id, Organizations,
+};
 use intents_planner::Account;
 use intents_registry_client::{
-    config_address, version_address, ConfigView, Deprecation, IndexView, OrganizationView, VersionEntry,
-    INDEX_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, REGISTRY_PROGRAM,
+    config_address, scope_defaults_address, version_address, ConfigView, Deprecation, IndexView, OrganizationView,
+    VersionEntry, INDEX_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, REGISTRY_PROGRAM,
 };
+use intents_spec::registry::scope::{ScopeDefaults, ScopeEntry};
 
 use crate::listing::RegistryListing;
 use intents_spec::wire::{DocumentKind, SemverV1};
@@ -37,16 +40,20 @@ struct NamedIndex {
     address: Address,
     data: Vec<u8>,
     id: Option<Id>,
+    /// The shown version's document, which names the index.
+    document: Option<Vec<u8>>,
 }
 
-/// `GET /v1/registry`: the config, and every organization, interface, and implementation, without
-/// documents. With the authorities of each organization and index, a client can leave out the
-/// administration actions that an address cannot sign.
+/// `GET /v1/registry`: the config, the rules that each new wallet scope starts with, and every
+/// organization, interface, and implementation, without documents. With the authorities of each
+/// organization and index, a client can leave out the administration actions that an address
+/// cannot sign.
 pub async fn registry(chain: &CachedRpc, listing: &RegistryListing) -> Result<Value, ServiceError> {
     let snapshot = Snapshot::read(chain, listing).await?;
 
     Ok(json!({
         "config": config_json(chain).await?,
+        "scopeDefaults": scope_defaults_json(chain).await?,
         "organizations": snapshot.organizations(),
         "interfaces": snapshot.summaries(DocumentKind::Interface, None),
         "implementations": snapshot.summaries(DocumentKind::Implementation, None),
@@ -100,7 +107,7 @@ pub async fn index(chain: &CachedRpc, key: IndexKey) -> Result<Value, ServiceErr
         DocumentKind::Implementation | DocumentKind::Intent => {
             let interface = interface_of(chain, &view, &index.address).await?;
 
-            implementation_summary(&id, &index.address, &view, interface.as_ref())
+            implementation_summary(&id, &index.address, &view, interface.as_ref(), None)
         }
     };
     if let Some(summary) = summary.as_object_mut() {
@@ -262,7 +269,7 @@ impl Snapshot {
                 let name = document.as_deref().and_then(document_name);
                 let id = organization.zip(name).map(|(organization, name)| Id { organization, name });
 
-                NamedIndex { address: index.address, data: index.account.data, id }
+                NamedIndex { address: index.address, data: index.account.data, id, document }
             })
             .collect();
 
@@ -291,6 +298,7 @@ impl Snapshot {
                         &index.address,
                         &view,
                         self.interface(&view, &index.address).as_ref(),
+                        index.document.as_deref(),
                     ),
                 };
                 if let Some(summary) = summary.as_object_mut() {
@@ -426,16 +434,23 @@ fn index_fields(id: &Id, address: &Address, view: &IndexView<'_>) -> Map<String,
     fields.into_iter().map(|(key, value)| (key.to_owned(), value)).collect()
 }
 
+/// `document` is the shown version's, whose `restrictions` the summary holds. Without it they are
+/// `null`.
 fn implementation_summary(
     id: &Id,
     address: &Address,
     view: &IndexView<'_>,
     interface: Option<&NamedInterface>,
+    document: Option<&[u8]>,
 ) -> Value {
+    let restrictions = document.and_then(|bytes| implementation_restrictions(bytes).ok());
+
     json!({
         "id": id.to_string(),
         "organization": id.organization,
         "name": id.name,
+        "programName": program_name(id),
+        "restrictions": restrictions,
         "address": base58(address),
         "interface": interface.map(|interface| interface.id.to_string()),
         "approved": interface.is_some_and(|interface| interface.approves),
@@ -458,6 +473,29 @@ fn document_name(document: &[u8]) -> Option<String> {
     };
 
     name.map(text)
+}
+
+/// The prefix of an implementation's name that its program file calls `programName`, such as
+/// `kamino` of `kamino.vault.deposit`.
+fn program_name(id: &Id) -> &str {
+    id.name.split('.').next().unwrap_or_default()
+}
+
+/// The rules of the registry's scope defaults and their maximum message age, or `null` before the
+/// admin writes them.
+async fn scope_defaults_json(chain: &CachedRpc) -> Result<Value, ServiceError> {
+    let address = scope_defaults_address().map_err(ServiceError::bad_document)?;
+    let mut accounts = chain.accounts(&[address], Freshness::Live).await?.into_iter();
+    let Some(account) = accounts.next().flatten().filter(|account| account.owner == REGISTRY_PROGRAM) else {
+        return Ok(Value::Null);
+    };
+    let defaults = ScopeDefaults::parse(&account.data).map_err(ServiceError::bad_document)?;
+    let rules = defaults.entries.iter().map(ScopeEntry::rule).collect::<Result<Vec<_>, _>>();
+
+    Ok(json!({
+        "rules": rules.map_err(ServiceError::bad_document)?,
+        "maximumAge": defaults.header.maximum_age.get(),
+    }))
 }
 
 /// The registry config. The listing returns `null` before the config exists.

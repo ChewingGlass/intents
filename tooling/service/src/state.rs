@@ -23,6 +23,8 @@ pub struct Service {
     pub remote: RemoteTransport,
     /// The cluster that the Vector texts name, as their builds name it.
     pub cluster: Cluster,
+    /// The organizations' profiles, from the config or from their domains.
+    pub profiles: crate::profiles::OrganizationProfiles,
 }
 
 impl Service {
