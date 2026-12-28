@@ -44,6 +44,446 @@
           "sentence": "Schedule guard intent 9WzD…AWWM for scope EPjF…Dt1v"
         }
       ]
+    },
+    "guard.limitOutflow": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "solana.org/intents.guard.limitOutflow": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "mint",
+          "type": "mint",
+          "labelKind": "mint"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.mint}"
+            }
+          }
+        },
+        {
+          "name": "windowSeconds",
+          "type": "u32"
+        },
+        {
+          "name": "maxRent",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "11111111111111111111111111111111"
+            }
+          },
+          "default": "5000000"
+        }
+      ],
+      "outputs": [],
+      "display": "Let at most {inputs.amount} {inputs.mint} leave every {inputs.windowSeconds} seconds under scope {inputs.scope}",
+      "keywords": [
+        "spending limit",
+        "outflow",
+        "per day",
+        "cap"
+      ],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.authority}",
+            "mint": "11111111111111111111111111111111",
+            "max": "{inputs.maxRent}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "mint": "USDC",
+            "amount": "500",
+            "windowSeconds": "86400"
+          },
+          "sentence": "Let at most 500 USDC leave every 86400 seconds under scope 9WzD…AWWM"
+        }
+      ]
+    },
+    "guard.removeOutflowLimit": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "solana.org/intents.guard.removeOutflowLimit": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "mint",
+          "type": "mint",
+          "labelKind": "mint"
+        }
+      ],
+      "outputs": [],
+      "display": "Remove the guard limit of {inputs.mint} under scope {inputs.scope}",
+      "keywords": [
+        "spending limit",
+        "outflow"
+      ],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "mint": "USDC"
+          },
+          "sentence": "Remove the guard limit of USDC under scope 9WzD…AWWM"
+        }
+      ]
+    },
+    "guard.blockUnlistedTokens": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "solana.org/intents.guard.blockUnlistedTokens": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "maxRent",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "11111111111111111111111111111111"
+            }
+          },
+          "default": "5000000"
+        }
+      ],
+      "outputs": [],
+      "display": "Block every token without a guard limit under scope {inputs.scope}",
+      "keywords": [
+        "spending limit",
+        "unlisted"
+      ],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.authority}",
+            "mint": "11111111111111111111111111111111",
+            "max": "{inputs.maxRent}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+          },
+          "sentence": "Block every token without a guard limit under scope 9WzD…AWWM"
+        }
+      ]
+    },
+    "guard.allowUnlistedTokens": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "solana.org/intents.guard.allowUnlistedTokens": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "maxRent",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "11111111111111111111111111111111"
+            }
+          },
+          "default": "5000000"
+        }
+      ],
+      "outputs": [],
+      "display": "Let every token without a guard limit leave under scope {inputs.scope}",
+      "keywords": [
+        "spending limit",
+        "unlisted"
+      ],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.authority}",
+            "mint": "11111111111111111111111111111111",
+            "max": "{inputs.maxRent}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+          },
+          "sentence": "Let every token without a guard limit leave under scope 9WzD…AWWM"
+        }
+      ]
+    },
+    "guard.delayAction": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "solana.org/intents.guard.delayAction": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "publisher",
+          "type": "address",
+          "labelKind": "registry.organization"
+        },
+        {
+          "name": "action",
+          "type": "string"
+        },
+        {
+          "name": "major",
+          "type": "u16"
+        },
+        {
+          "name": "delaySeconds",
+          "type": "u32"
+        },
+        {
+          "name": "cooldownSeconds",
+          "type": "u32",
+          "default": "0"
+        },
+        {
+          "name": "maxRent",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "11111111111111111111111111111111"
+            }
+          },
+          "default": "5000000"
+        }
+      ],
+      "outputs": [],
+      "display": "Wait {inputs.delaySeconds} seconds before each {inputs.action} major {inputs.major} of {inputs.publisher} under scope {inputs.scope}",
+      "keywords": [
+        "delay",
+        "cooldown",
+        "timelock"
+      ],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.authority}",
+            "mint": "11111111111111111111111111111111",
+            "max": "{inputs.maxRent}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "publisher": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "action": "token.transfer",
+            "major": "1",
+            "delaySeconds": "3600"
+          },
+          "sentence": "Wait 3600 seconds before each token.transfer major 1 of 9WzD…AWWM under scope 9WzD…AWWM"
+        }
+      ]
+    },
+    "guard.removeDelay": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "solana.org/intents.guard.removeDelay": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "publisher",
+          "type": "address",
+          "labelKind": "registry.organization"
+        },
+        {
+          "name": "action",
+          "type": "string"
+        },
+        {
+          "name": "major",
+          "type": "u16"
+        }
+      ],
+      "outputs": [],
+      "display": "Remove the delay of {inputs.action} major {inputs.major} of {inputs.publisher} under scope {inputs.scope}",
+      "keywords": [
+        "delay",
+        "wait",
+        "cooldown"
+      ],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "publisher": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "action": "token.transfer",
+            "major": "1"
+          },
+          "sentence": "Remove the delay of token.transfer major 1 of 9WzD…AWWM under scope 9WzD…AWWM"
+        }
+      ]
+    },
+    "guard.register": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "solana.org/intents.guard.register": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "payer",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "wallet",
+          "type": "address"
+        },
+        {
+          "name": "maxRent",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "11111111111111111111111111111111"
+            }
+          },
+          "default": "75000000"
+        }
+      ],
+      "outputs": [],
+      "display": "Start the guard counter of {inputs.wallet} under scope {inputs.scope}",
+      "keywords": [
+        "guard",
+        "register",
+        "counter"
+      ],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.payer}",
+            "mint": "11111111111111111111111111111111",
+            "max": "{inputs.maxRent}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "wallet": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+          },
+          "sentence": "Start the guard counter of 9WzD…AWWM under scope 9WzD…AWWM"
+        }
+      ]
     }
   }
 }

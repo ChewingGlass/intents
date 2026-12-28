@@ -1,0 +1,77 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "solana.org/intents.guard.allowUnlistedTokens",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "solana.org/guard.allowUnlistedTokens@^1",
+  "restrictions": "notStated",
+  "message": "let any amount of a token without a guard limit leave under scope {inputs.scope}, as {inputs.authority}; pay at most {inputs.maxRent} SOL of rent",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "authority",
+        "address": "{inputs.authority}",
+        "signer": true,
+        "writable": true
+      },
+      {
+        "name": "scope",
+        "address": "{inputs.scope}"
+      },
+      {
+        "name": "config",
+        "writable": true,
+        "address": {
+          "pda": {
+            "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "seeds": [
+              {
+                "value": "guard",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.scope}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "systemProgram",
+        "address": "11111111111111111111111111111111"
+      }
+    ],
+    "instructions": [
+      {
+        "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+        "accounts": [
+          "authority",
+          "scope",
+          "config",
+          "systemProgram"
+        ],
+        "data": [
+          {
+            "value": "18cea36d0b3f2cd2",
+            "encoding": "hex"
+          },
+          {
+            "value": "01",
+            "encoding": "hex"
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+        "11111111111111111111111111111111"
+      ]
+    }
+  ]
+}

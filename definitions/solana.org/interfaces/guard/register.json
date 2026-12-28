@@ -1,0 +1,64 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/guard.register",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.guard.register": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "payer",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "wallet",
+      "type": "address"
+    },
+    {
+      "name": "maxRent",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "11111111111111111111111111111111"
+        }
+      },
+      "default": "75000000"
+    }
+  ],
+  "outputs": [],
+  "display": "Start the guard counter of {inputs.wallet} under scope {inputs.scope}",
+  "keywords": [
+    "guard",
+    "register",
+    "counter"
+  ],
+  "postConditions": [
+    {
+      "outflow": {
+        "from": "{inputs.payer}",
+        "mint": "11111111111111111111111111111111",
+        "max": "{inputs.maxRent}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "wallet": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+      },
+      "sentence": "Start the guard counter of 9WzD…AWWM under scope 9WzD…AWWM"
+    }
+  ]
+}

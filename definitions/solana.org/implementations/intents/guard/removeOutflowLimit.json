@@ -1,0 +1,77 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "solana.org/intents.guard.removeOutflowLimit",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "solana.org/guard.removeOutflowLimit@^1",
+  "restrictions": "notStated",
+  "message": "remove the guard limit of {inputs.mint} from scope {inputs.scope} as {inputs.authority}; the guard then applies its rule for unlisted tokens to {inputs.mint}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "authority",
+        "address": "{inputs.authority}",
+        "signer": true,
+        "writable": true
+      },
+      {
+        "name": "scope",
+        "address": "{inputs.scope}"
+      },
+      {
+        "name": "config",
+        "writable": true,
+        "address": {
+          "pda": {
+            "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "seeds": [
+              {
+                "value": "guard",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.scope}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "systemProgram",
+        "address": "11111111111111111111111111111111"
+      }
+    ],
+    "instructions": [
+      {
+        "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+        "accounts": [
+          "authority",
+          "scope",
+          "config",
+          "systemProgram"
+        ],
+        "data": [
+          {
+            "value": "9979038e6eefdac3",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.mint}",
+            "encoding": "address"
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+        "11111111111111111111111111111111"
+      ]
+    }
+  ]
+}

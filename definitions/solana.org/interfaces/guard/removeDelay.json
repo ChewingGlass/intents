@@ -1,0 +1,63 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/guard.removeDelay",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.guard.removeDelay": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "publisher",
+      "type": "address",
+      "labelKind": "registry.organization"
+    },
+    {
+      "name": "action",
+      "type": "string"
+    },
+    {
+      "name": "major",
+      "type": "u16"
+    }
+  ],
+  "outputs": [],
+  "display": "Remove the delay of {inputs.action} major {inputs.major} of {inputs.publisher} under scope {inputs.scope}",
+  "keywords": [
+    "delay",
+    "wait",
+    "cooldown"
+  ],
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "publisher": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "action": "token.transfer",
+        "major": "1"
+      },
+      "sentence": "Remove the delay of token.transfer major 1 of 9WzD…AWWM under scope 9WzD…AWWM"
+    }
+  ]
+}

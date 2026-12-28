@@ -1,0 +1,85 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/guard.delayAction",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.guard.delayAction": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "publisher",
+      "type": "address",
+      "labelKind": "registry.organization"
+    },
+    {
+      "name": "action",
+      "type": "string"
+    },
+    {
+      "name": "major",
+      "type": "u16"
+    },
+    {
+      "name": "delaySeconds",
+      "type": "u32"
+    },
+    {
+      "name": "cooldownSeconds",
+      "type": "u32",
+      "default": "0"
+    },
+    {
+      "name": "maxRent",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "11111111111111111111111111111111"
+        }
+      },
+      "default": "5000000"
+    }
+  ],
+  "outputs": [],
+  "display": "Wait {inputs.delaySeconds} seconds before each {inputs.action} major {inputs.major} of {inputs.publisher} under scope {inputs.scope}",
+  "keywords": [
+    "delay",
+    "cooldown",
+    "timelock"
+  ],
+  "postConditions": [
+    {
+      "outflow": {
+        "from": "{inputs.authority}",
+        "mint": "11111111111111111111111111111111",
+        "max": "{inputs.maxRent}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "publisher": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "action": "token.transfer",
+        "major": "1",
+        "delaySeconds": "3600"
+      },
+      "sentence": "Wait 3600 seconds before each token.transfer major 1 of 9WzD…AWWM under scope 9WzD…AWWM"
+    }
+  ]
+}

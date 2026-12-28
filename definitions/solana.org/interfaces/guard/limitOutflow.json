@@ -1,0 +1,81 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/guard.limitOutflow",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.guard.limitOutflow": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "mint",
+      "type": "mint",
+      "labelKind": "mint"
+    },
+    {
+      "name": "amount",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{inputs.mint}"
+        }
+      }
+    },
+    {
+      "name": "windowSeconds",
+      "type": "u32"
+    },
+    {
+      "name": "maxRent",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "11111111111111111111111111111111"
+        }
+      },
+      "default": "5000000"
+    }
+  ],
+  "outputs": [],
+  "display": "Let at most {inputs.amount} {inputs.mint} leave every {inputs.windowSeconds} seconds under scope {inputs.scope}",
+  "keywords": [
+    "spending limit",
+    "outflow",
+    "per day",
+    "cap"
+  ],
+  "postConditions": [
+    {
+      "outflow": {
+        "from": "{inputs.authority}",
+        "mint": "11111111111111111111111111111111",
+        "max": "{inputs.maxRent}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "mint": "USDC",
+        "amount": "500",
+        "windowSeconds": "86400"
+      },
+      "sentence": "Let at most 500 USDC leave every 86400 seconds under scope 9WzD…AWWM"
+    }
+  ]
+}

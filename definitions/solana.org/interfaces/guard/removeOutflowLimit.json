@@ -1,0 +1,52 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/guard.removeOutflowLimit",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.guard.removeOutflowLimit": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "mint",
+      "type": "mint",
+      "labelKind": "mint"
+    }
+  ],
+  "outputs": [],
+  "display": "Remove the guard limit of {inputs.mint} under scope {inputs.scope}",
+  "keywords": [
+    "spending limit",
+    "outflow"
+  ],
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "mint": "USDC"
+      },
+      "sentence": "Remove the guard limit of USDC under scope 9WzD…AWWM"
+    }
+  ]
+}

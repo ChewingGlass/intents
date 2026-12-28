@@ -1,0 +1,101 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "solana.org/intents.guard.register",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "solana.org/guard.register@^1",
+  "restrictions": "notStated",
+  "message": "create the guard counter of {inputs.wallet} under scope {inputs.scope}, paid by {inputs.payer}; pay at most {inputs.maxRent} SOL of rent",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "payer",
+        "address": "{inputs.payer}",
+        "signer": true,
+        "writable": true
+      },
+      {
+        "name": "scope",
+        "address": "{inputs.scope}"
+      },
+      {
+        "name": "config",
+        "address": {
+          "pda": {
+            "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "seeds": [
+              {
+                "value": "guard",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.scope}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "wallet",
+        "address": "{inputs.wallet}"
+      },
+      {
+        "name": "counter",
+        "writable": true,
+        "address": {
+          "pda": {
+            "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "seeds": [
+              {
+                "value": "breaker",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.scope}",
+                "encoding": "address"
+              },
+              {
+                "value": "{inputs.wallet}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "systemProgram",
+        "address": "11111111111111111111111111111111"
+      }
+    ],
+    "instructions": [
+      {
+        "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+        "accounts": [
+          "payer",
+          "scope",
+          "config",
+          "wallet",
+          "counter",
+          "systemProgram"
+        ],
+        "data": [
+          {
+            "value": "d37c430fd3c2b2f0",
+            "encoding": "hex"
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+        "11111111111111111111111111111111"
+      ]
+    }
+  ]
+}

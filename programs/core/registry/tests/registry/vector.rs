@@ -33,6 +33,7 @@ mod book_change;
 mod cancel;
 mod envelope;
 pub(crate) mod guard;
+mod guard_actions;
 mod host;
 mod large_intents;
 pub(crate) mod mldsa44;

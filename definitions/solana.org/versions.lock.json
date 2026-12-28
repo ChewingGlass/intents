@@ -17,6 +17,48 @@
     "implements": "",
     "facets": "93f14b30c42b216873ccc96805d7019aff42b01e6d515b819c0bc53f482bde0e"
   },
+  "solana.org/guard.allowUnlistedTokens": {
+    "version": "1.0.0",
+    "sha256": "3f376262b309a5332a7e7dc2ca4e309e908a1312094cd5110e868e289d0de365",
+    "implements": "",
+    "facets": "e0ed2ee8efc9b218af1237878cf8b8e6a06ee577427efe7483f78e5c3b832135"
+  },
+  "solana.org/guard.blockUnlistedTokens": {
+    "version": "1.0.0",
+    "sha256": "9ec1b19c1a7378898138d549b72ea390ce886b06f645d3c54e45fdf55af30ecc",
+    "implements": "",
+    "facets": "e0ed2ee8efc9b218af1237878cf8b8e6a06ee577427efe7483f78e5c3b832135"
+  },
+  "solana.org/guard.delayAction": {
+    "version": "1.0.0",
+    "sha256": "73b858aa293aec3516e445d662cf7a7addbbaa6818cee39b79a6a5fa6ac6f94c",
+    "implements": "",
+    "facets": "8b28eeead8dd99f80227ee712a42f5afcfd1eefc6ecb610209956ae113369606"
+  },
+  "solana.org/guard.limitOutflow": {
+    "version": "1.0.0",
+    "sha256": "c8a9932baf2c29bec256a67da7e4a006191083344025b7f7561d0b506d17083d",
+    "implements": "",
+    "facets": "40df54f9f1a0793b8394c2fbd8f2d55e59a88751f38c75a1623a6171cd7f86f4"
+  },
+  "solana.org/guard.register": {
+    "version": "1.0.0",
+    "sha256": "2d42e4c39af64664b41d680079ba1559b7bd16b7050ab4a5c38b15c6ba59870c",
+    "implements": "",
+    "facets": "d2d260073054710f65aa6f452798fbab0d2e1b8e027fe3ff3752a5984565a763"
+  },
+  "solana.org/guard.removeDelay": {
+    "version": "1.0.0",
+    "sha256": "634fe80ac276ac90230b77d8d05c8c9a7f9e1cbff46a2f57660e608a192471eb",
+    "implements": "",
+    "facets": "41bdec8b467d7a86029dee1924331fe40896b9ec6455ae43c56c8c1e791624d2"
+  },
+  "solana.org/guard.removeOutflowLimit": {
+    "version": "1.0.0",
+    "sha256": "1f23d215fe73d34ef5962f74f16bb7a408d2c24652dd59572a567d08f04c80ed",
+    "implements": "",
+    "facets": "42679febd8adc19b72e4daaf4c1ce8683c871abd803c4b672d37b91593cb0c13"
+  },
   "solana.org/guard.schedule": {
     "version": "1.0.0",
     "sha256": "0bc0ddc01ec0305227b83515b574f5bc4e3be12e2dfef2af74b18927514a843c",
@@ -29,9 +71,51 @@
     "implements": "solana.org/bunker.open@^1.0.1",
     "facets": "78cbf7ce24cc199dfbb7bfd9b4dfd666656a33d0f0bd5589d51ea3339f3e1333"
   },
+  "solana.org/intents.guard.allowUnlistedTokens": {
+    "version": "1.0.0",
+    "sha256": "1b999729452ded3f4731b8d7a0c066a4958b736f0a30fff24896b224ac3fb828",
+    "implements": "solana.org/guard.allowUnlistedTokens@^1",
+    "facets": "963f37bcc0074ddf11549193507e32492f6eaa140dd05f777dd1537d6b65b1c6"
+  },
+  "solana.org/intents.guard.blockUnlistedTokens": {
+    "version": "1.0.0",
+    "sha256": "3e9370fc7d1d5b364086b3212d6e6a16b95daba9f0b9afe731ff3a4173e56f7a",
+    "implements": "solana.org/guard.blockUnlistedTokens@^1",
+    "facets": "1653fc4686ce83cd763197887a74418217ddb6bf347da988ed5c5ec0c46177ad"
+  },
+  "solana.org/intents.guard.delayAction": {
+    "version": "1.0.0",
+    "sha256": "3ef7c76e19357df650508a69ae8068b512289d0c95c92fb87b7577d8bfbfcc0c",
+    "implements": "solana.org/guard.delayAction@^1",
+    "facets": "d69e4bd2d15e3cb86f2ff36b8703235e0a5c7a16295882d47f6837124e35cda7"
+  },
+  "solana.org/intents.guard.limitOutflow": {
+    "version": "1.0.0",
+    "sha256": "2b481f9b7ff290df38bc387877dc6e80e86d6aad60194b00efb468c2a8788130",
+    "implements": "solana.org/guard.limitOutflow@^1",
+    "facets": "922b4f9be1c68c7766855665524a9c4646ee468184a355863f8cb586988cfc63"
+  },
+  "solana.org/intents.guard.register": {
+    "version": "1.0.0",
+    "sha256": "30b16ee62696edd88afe9a776cc6e45ff566c7fc76ca529644973e9710b399f0",
+    "implements": "solana.org/guard.register@^1",
+    "facets": "97a1644f9bafafaf13a9742a2a8a7196a55f91a9a0e75124d553b743adae3389"
+  },
+  "solana.org/intents.guard.removeDelay": {
+    "version": "1.0.0",
+    "sha256": "c6de49436e20c5712c173f04419f3982617cd7f1231539994a86557c2ad7ba27",
+    "implements": "solana.org/guard.removeDelay@^1",
+    "facets": "58dd852130d64ac2eecc278b63cb607921aec8014f7ef1957f1197bdaa3a0980"
+  },
+  "solana.org/intents.guard.removeOutflowLimit": {
+    "version": "1.0.0",
+    "sha256": "843cb3a00c6b5334eae2455d278f594c2cbd401ce890c25a301867e45a419bb8",
+    "implements": "solana.org/guard.removeOutflowLimit@^1",
+    "facets": "2bec7fd4b266dd729189c1b8eea8de62db8c01d81a25381a9207053f42fd7c3e"
+  },
   "solana.org/intents.guard.schedule": {
-    "version": "1.0.1",
-    "sha256": "aad7743ed38e9d05d66188cb9b825af635d3917b36d1c826454a3a3de0134c6f",
+    "version": "1.0.2",
+    "sha256": "dcd60da1969cc9a1176cdb545efe8949687c6e2c4dac3987b43a301f497f94f8",
     "implements": "solana.org/guard.schedule@^1",
     "facets": "0114384353e88827d2b6f7829fafdbdf0d05b969378a85d79b0bcca6d994fe89"
   },

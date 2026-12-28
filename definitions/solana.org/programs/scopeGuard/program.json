@@ -78,11 +78,568 @@
         {
           "name": "scope breaker",
           "owner": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
-          "discriminator": "632f091b1104d290",
+          "discriminator": "f06a80f8cdf5b1ce",
           "authorities": [
             {
-              "offset": "48"
+              "offset": "63"
             }
+          ]
+        }
+      ]
+    },
+    "guard.limitOutflow": {
+      "implements": "solana.org/guard.limitOutflow@^1",
+      "message": "set the guard limit of scope {inputs.scope} as {inputs.authority}: at most {inputs.amount} {inputs.mint} may leave in each {inputs.windowSeconds} seconds; pay at most {inputs.maxRent} SOL of rent",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "authority",
+            "address": "{inputs.authority}",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "name": "scope",
+            "address": "{inputs.scope}"
+          },
+          {
+            "name": "config",
+            "writable": true,
+            "address": {
+              "pda": {
+                "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+                "seeds": [
+                  {
+                    "value": "guard",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.scope}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          }
+        ],
+        "instructions": [
+          {
+            "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "accounts": [
+              "authority",
+              "scope",
+              "config",
+              "systemProgram"
+            ],
+            "data": [
+              {
+                "value": "b9bf9f5dd5cce3cf",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.mint}",
+                "encoding": "address"
+              },
+              {
+                "value": "{inputs.windowSeconds}",
+                "encoding": "u32le"
+              },
+              {
+                "value": "01",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.amount}",
+                "encoding": "u64le"
+              }
+            ]
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "11111111111111111111111111111111"
+          ]
+        }
+      ]
+    },
+    "guard.removeOutflowLimit": {
+      "implements": "solana.org/guard.removeOutflowLimit@^1",
+      "message": "remove the guard limit of {inputs.mint} from scope {inputs.scope} as {inputs.authority}; the guard then applies its rule for unlisted tokens to {inputs.mint}",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "authority",
+            "address": "{inputs.authority}",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "name": "scope",
+            "address": "{inputs.scope}"
+          },
+          {
+            "name": "config",
+            "writable": true,
+            "address": {
+              "pda": {
+                "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+                "seeds": [
+                  {
+                    "value": "guard",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.scope}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          }
+        ],
+        "instructions": [
+          {
+            "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "accounts": [
+              "authority",
+              "scope",
+              "config",
+              "systemProgram"
+            ],
+            "data": [
+              {
+                "value": "9979038e6eefdac3",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.mint}",
+                "encoding": "address"
+              }
+            ]
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "11111111111111111111111111111111"
+          ]
+        }
+      ]
+    },
+    "guard.blockUnlistedTokens": {
+      "implements": "solana.org/guard.blockUnlistedTokens@^1",
+      "message": "make the guard of scope {inputs.scope} refuse each loss of a token that it has no limit for, as {inputs.authority}; it needs a limit for SOL; pay at most {inputs.maxRent} SOL of rent",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "authority",
+            "address": "{inputs.authority}",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "name": "scope",
+            "address": "{inputs.scope}"
+          },
+          {
+            "name": "config",
+            "writable": true,
+            "address": {
+              "pda": {
+                "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+                "seeds": [
+                  {
+                    "value": "guard",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.scope}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          }
+        ],
+        "instructions": [
+          {
+            "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "accounts": [
+              "authority",
+              "scope",
+              "config",
+              "systemProgram"
+            ],
+            "data": [
+              {
+                "value": "18cea36d0b3f2cd2",
+                "encoding": "hex"
+              },
+              {
+                "value": "00",
+                "encoding": "hex"
+              }
+            ]
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "11111111111111111111111111111111"
+          ]
+        }
+      ]
+    },
+    "guard.allowUnlistedTokens": {
+      "implements": "solana.org/guard.allowUnlistedTokens@^1",
+      "message": "let any amount of a token without a guard limit leave under scope {inputs.scope}, as {inputs.authority}; pay at most {inputs.maxRent} SOL of rent",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "authority",
+            "address": "{inputs.authority}",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "name": "scope",
+            "address": "{inputs.scope}"
+          },
+          {
+            "name": "config",
+            "writable": true,
+            "address": {
+              "pda": {
+                "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+                "seeds": [
+                  {
+                    "value": "guard",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.scope}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          }
+        ],
+        "instructions": [
+          {
+            "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "accounts": [
+              "authority",
+              "scope",
+              "config",
+              "systemProgram"
+            ],
+            "data": [
+              {
+                "value": "18cea36d0b3f2cd2",
+                "encoding": "hex"
+              },
+              {
+                "value": "01",
+                "encoding": "hex"
+              }
+            ]
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "11111111111111111111111111111111"
+          ]
+        }
+      ]
+    },
+    "guard.delayAction": {
+      "implements": "solana.org/guard.delayAction@^1",
+      "message": "under scope {inputs.scope}, as {inputs.authority}: each {inputs.action} major {inputs.major} of {inputs.publisher} runs only {inputs.delaySeconds} seconds after its schedule, and {inputs.cooldownSeconds} seconds after the last; pay at most {inputs.maxRent} SOL of rent",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "authority",
+            "address": "{inputs.authority}",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "name": "scope",
+            "address": "{inputs.scope}"
+          },
+          {
+            "name": "config",
+            "writable": true,
+            "address": {
+              "pda": {
+                "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+                "seeds": [
+                  {
+                    "value": "guard",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.scope}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          }
+        ],
+        "instructions": [
+          {
+            "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "accounts": [
+              "authority",
+              "scope",
+              "config",
+              "systemProgram"
+            ],
+            "data": [
+              {
+                "value": "0ed862b936bdfd87",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.publisher}",
+                "encoding": "address"
+              },
+              {
+                "value": "{inputs.action}",
+                "encoding": "borsh"
+              },
+              {
+                "value": "{inputs.major}",
+                "encoding": "u16le"
+              },
+              {
+                "value": "{inputs.delaySeconds}",
+                "encoding": "u32le"
+              },
+              {
+                "value": "{inputs.cooldownSeconds}",
+                "encoding": "u32le"
+              }
+            ]
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "11111111111111111111111111111111"
+          ]
+        }
+      ]
+    },
+    "guard.removeDelay": {
+      "implements": "solana.org/guard.removeDelay@^1",
+      "message": "remove the delay and the cooldown of {inputs.action} major {inputs.major} of {inputs.publisher} from scope {inputs.scope} as {inputs.authority}",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "authority",
+            "address": "{inputs.authority}",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "name": "scope",
+            "address": "{inputs.scope}"
+          },
+          {
+            "name": "config",
+            "writable": true,
+            "address": {
+              "pda": {
+                "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+                "seeds": [
+                  {
+                    "value": "guard",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.scope}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          }
+        ],
+        "instructions": [
+          {
+            "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "accounts": [
+              "authority",
+              "scope",
+              "config",
+              "systemProgram"
+            ],
+            "data": [
+              {
+                "value": "58867d8d096c5765",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.publisher}",
+                "encoding": "address"
+              },
+              {
+                "value": "{inputs.action}",
+                "encoding": "borsh"
+              },
+              {
+                "value": "{inputs.major}",
+                "encoding": "u16le"
+              }
+            ]
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "11111111111111111111111111111111"
+          ]
+        }
+      ]
+    },
+    "guard.register": {
+      "implements": "solana.org/guard.register@^1",
+      "message": "create the guard counter of {inputs.wallet} under scope {inputs.scope}, paid by {inputs.payer}; pay at most {inputs.maxRent} SOL of rent",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "payer",
+            "address": "{inputs.payer}",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "name": "scope",
+            "address": "{inputs.scope}"
+          },
+          {
+            "name": "config",
+            "address": {
+              "pda": {
+                "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+                "seeds": [
+                  {
+                    "value": "guard",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.scope}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "wallet",
+            "address": "{inputs.wallet}"
+          },
+          {
+            "name": "counter",
+            "writable": true,
+            "address": {
+              "pda": {
+                "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+                "seeds": [
+                  {
+                    "value": "breaker",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.scope}",
+                    "encoding": "address"
+                  },
+                  {
+                    "value": "{inputs.wallet}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          }
+        ],
+        "instructions": [
+          {
+            "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "accounts": [
+              "payer",
+              "scope",
+              "config",
+              "wallet",
+              "counter",
+              "systemProgram"
+            ],
+            "data": [
+              {
+                "value": "d37c430fd3c2b2f0",
+                "encoding": "hex"
+              }
+            ]
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "11111111111111111111111111111111"
           ]
         }
       ]
