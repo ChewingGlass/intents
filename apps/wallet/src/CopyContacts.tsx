@@ -11,6 +11,7 @@ import type { Contact, WalletState } from "./data";
 import { type MissingContacts, missingContacts, nextCopyBatch } from "./model/copy-contacts";
 import { walletLabel } from "./model/wallet-label";
 import type { RowCommands } from "./RowActions";
+import { TOUCH_BUTTON } from "./touch";
 
 interface Source {
   name: string;
@@ -47,7 +48,7 @@ function SourceCopy(props: { source: Source; commands: RowCommands }) {
         <Button
           size="sm"
           variant="secondary"
-          className="self-start max-md:h-control-md"
+          className={`self-start ${TOUCH_BUTTON}`}
           onClick={() => props.commands.onStart(naming.placement)}
         >
           {batch.later === 0
@@ -83,7 +84,7 @@ export function CopyFromAnotherBunker(props: { wallet: WalletState; commands: Ro
         size="sm"
         variant="ghost"
         trim="start"
-        className="self-start max-md:h-control-md"
+        className={`self-start ${TOUCH_BUTTON}`}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >

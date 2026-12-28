@@ -12,6 +12,7 @@ import type { MultisigAccount, Proposal } from "@/data";
 import { voteButtons } from "@/model/votes";
 import { NarrowVotes, proposalActions } from "@/ProposalActions";
 import { testWallet } from "@/test/wallet";
+import { TOUCH_BUTTON } from "@/touch";
 
 afterEach(cleanup);
 
@@ -64,7 +65,7 @@ describe("the votes of a proposal row below md", () => {
     render(<NarrowVotes buttons={buttonsOf(active)} onStart={onStart} />);
 
     const approve = screen.getByRole("button", { name: "Approve transaction" });
-    expect(approve.className).toContain("max-md:h-control-md");
+    expect(approve.className).toContain(TOUCH_BUTTON);
     expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
     expect(screen.getByRole("button", { name: "More actions" })).toBeTruthy();
 

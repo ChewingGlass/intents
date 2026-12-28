@@ -7,6 +7,8 @@ import {
 } from "@intents/command/fill/fit";
 import type { Parsed, Placement } from "@intents/command/parse";
 
+import { TOUCH_BUTTON } from "./touch";
+
 type RouteFit = Extract<Fit, { kind: "route" }>;
 
 /// The routes that route selection quoted, and the command without the values that a route writes.
@@ -50,7 +52,7 @@ export function RouteList(props: {
           <li key={JSON.stringify(option.values)}>
             <button
               type="button"
-              className="text-left hover:underline aria-[current=true]:type-body-xs-strong max-md:min-h-10"
+              className={`text-left hover:underline aria-[current=true]:type-body-xs-strong ${TOUCH_BUTTON}`}
               aria-current={chosen(option, fit, parsed)}
               onClick={() => {
                 const placement = routeOptionPlacement(parsed, fit, option, props.context);
