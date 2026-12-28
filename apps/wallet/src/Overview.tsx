@@ -2,7 +2,7 @@ import { heldText, numberBalanceText, SOL_DECIMALS } from "@intents/command/mode
 import { capitalized } from "@intents/command/model/inputs";
 import { STAKE_KIND } from "@intents/command/model/live";
 import { placeName, type StakeStatus } from "@intents/command/model/wallet";
-import { RiDropLine, RiImageLine, RiStackLine } from "@remixicon/react";
+import { RiDropLine, RiHandCoinLine, RiImageLine, RiStackLine } from "@remixicon/react";
 import { Address } from "@solana/ui/address";
 import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";
@@ -133,7 +133,7 @@ export function Positions(props: { wallet: WalletState; commands?: RowCommands }
           <List.Item key={position.place}>
             <List.Media>
               <Avatar.Root size="md" color={position.asset === SOL_MINT ? "violet" : "sky"}>
-                <Avatar.Fallback>{position.label.slice(0, 1)}</Avatar.Fallback>
+                <RiHandCoinLine aria-hidden />
               </Avatar.Root>
             </List.Media>
             <List.Content>

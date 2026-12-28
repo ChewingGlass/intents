@@ -1,5 +1,6 @@
 import { short } from "@intents/command/model/addresses";
 import {
+  RiAccountCircleLine,
   RiAddLine,
   RiBookOpenFill,
   RiBookOpenLine,
@@ -18,7 +19,6 @@ import {
   RiWallet3Line,
 } from "@remixicon/react";
 import { Address } from "@solana/ui/address";
-import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";
 import { icon } from "@solana/ui/icon";
 import { Menu } from "@solana/ui/menu";
@@ -243,9 +243,7 @@ function AccountMenu(props: SidebarProps) {
   return (
     <Menu.Root>
       <Sidebar.Item render={<Menu.Trigger />}>
-        <Avatar.Root color="violet">
-          <Avatar.Fallback>{props.wallet.ownerWallet.slice(0, 1)}</Avatar.Fallback>
-        </Avatar.Root>
+        <RiAccountCircleLine aria-hidden />
         {props.wallet.ownerWallet} · {short(props.wallet.owner)}
       </Sidebar.Item>
       <Menu.Portal>
