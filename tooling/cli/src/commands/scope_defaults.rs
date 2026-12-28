@@ -92,8 +92,7 @@ mod tests {
 
     use super::*;
 
-    fn stored(cluster: Cluster, maximum_age: u32) -> Vec<u8> {
-        let rules = cluster.scope_default_rules();
+    fn stored(rules: &[&str], maximum_age: u32) -> Vec<u8> {
         let header = ScopeDefaultsHeader {
             version: SCOPE_DEFAULTS_VERSION,
             reserved: Reserved::ZERO,
@@ -118,14 +117,17 @@ mod tests {
     #[test]
     fn defaults_with_the_cluster_contents_match() {
         for cluster in [Cluster::Localnet, Cluster::Devnet, Cluster::Mainnet] {
-            assert_eq!(matches_cluster(&stored(cluster, MAXIMUM_AGE), cluster), Ok(true));
+            assert_eq!(matches_cluster(&stored(cluster.scope_default_rules(), MAXIMUM_AGE), cluster), Ok(true));
         }
     }
 
     #[test]
     fn defaults_with_another_age_or_rules_do_not_match() {
-        assert_eq!(matches_cluster(&stored(Cluster::Devnet, 120), Cluster::Devnet), Ok(false));
-        assert_eq!(matches_cluster(&stored(Cluster::Mainnet, MAXIMUM_AGE), Cluster::Devnet), Ok(false));
+        let devnet = Cluster::Devnet.scope_default_rules();
+        let wider = [devnet, &["org:chewing.glass"]].concat();
+
+        assert_eq!(matches_cluster(&stored(devnet, 120), Cluster::Devnet), Ok(false));
+        assert_eq!(matches_cluster(&stored(&wider, MAXIMUM_AGE), Cluster::Devnet), Ok(false));
     }
 
     #[test]

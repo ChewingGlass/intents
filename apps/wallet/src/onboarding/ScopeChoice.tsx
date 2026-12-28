@@ -19,7 +19,7 @@ const KINDS: readonly { kind: Kind; label: string }[] = [
 ];
 
 const DESCRIPTION: Record<Kind, string> = {
-  default: "Your bunker can use actions from solana.org and chewing.glass.",
+  default: "Your bunker can use actions from solana.org.",
   custom: "Start from the defaults, then add or remove entries.",
   existing: "Your bunker follows a scope that someone else controls. Paste its address.",
 };

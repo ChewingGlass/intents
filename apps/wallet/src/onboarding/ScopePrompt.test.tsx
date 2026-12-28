@@ -34,7 +34,7 @@ describe("the scope prompt of a connected wallet", () => {
   it("starts custom entries from the defaults and refuses a list that strands the bunker", () => {
     const onChoose = renderPrompt();
     pick("Custom entries");
-    expect(screen.getByText("org:chewing.glass")).toBeTruthy();
+    expect(screen.getByText("org:solana.org")).toBeTruthy();
 
     click("Remove org:solana.org");
     expect(screen.getByRole("alert").textContent).toContain("scope.widen");
@@ -52,7 +52,7 @@ describe("the scope prompt of a connected wallet", () => {
 
     expect(onChoose).toHaveBeenCalledWith({
       kind: "custom",
-      entries: ["org:chewing.glass", "org:ore.com", "org:solana.org"],
+      entries: ["org:ore.com", "org:solana.org"],
     });
   });
 

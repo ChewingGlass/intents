@@ -70,7 +70,7 @@ impl Cluster {
     /// The rules that the registry admin writes to the scope defaults. Each new wallet scope starts with them.
     pub const fn scope_default_rules(self) -> &'static [&'static str] {
         match self {
-            Self::Localnet | Self::Devnet => &["org:solana.org", "org:chewing.glass"],
+            Self::Localnet | Self::Devnet => &["org:solana.org"],
             Self::Mainnet => &["org:solana.org"],
         }
     }

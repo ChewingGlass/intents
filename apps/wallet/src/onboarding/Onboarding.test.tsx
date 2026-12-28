@@ -271,7 +271,7 @@ describe("the create flow", () => {
   it("starts custom entries from the defaults and refuses a list that strands the bunker", async () => {
     await reachTheOpenStep();
     pickScope("Custom entries");
-    expect(screen.getByText("org:chewing.glass")).toBeTruthy();
+    expect(screen.getByText("org:solana.org")).toBeTruthy();
 
     click("Remove org:solana.org");
     expect(screen.getByRole("alert").textContent).toContain("scope.widen");
@@ -288,9 +288,7 @@ describe("the create flow", () => {
     click("Open bunker");
     await screen.findByRole("button", { name: "Go to your bunker" });
 
-    expect(chain.choices).toEqual([
-      { kind: "custom", entries: ["org:chewing.glass", "org:ore.com", "org:solana.org"] },
-    ]);
+    expect(chain.choices).toEqual([{ kind: "custom", entries: ["org:ore.com", "org:solana.org"] }]);
   });
 
   it("opens under a pasted scope address and shows the refusal of a missing scope", async () => {

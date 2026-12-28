@@ -1,6 +1,6 @@
 // A Vector wallet through the service. An Ed25519 owner creates a wallet with its own scope, which holds
 // the registry's default entries, and widens the scope with a `scope.widen` that the owner signs. The
-// owner creates a wallet with custom entries (the create, then one signed text with a widen and a narrow, which
+// owner creates a wallet with custom entries (the create, then one signed text with a widen, which
 // also runs through Kora as one flow with one relay fee), a wallet that follows a shared scope, and a
 // wallet that follows a scope that does not exist, which the service refuses. Every create makes an
 // own scope. A wallet leaves the shared scope and joins it again with a signed follow, and a Migrate
@@ -94,7 +94,7 @@ const WALLET_FUNDS = 10_000_000;
 const SENT_LAMPORTS = 1_000_000;
 const GUARD_CAP_LAMPORTS = "5000000";
 const SCOPE_RENT_CAP = "4000000";
-const SCOPE_DEFAULT_RULES = ["org:solana.org", "org:chewing.glass"];
+const SCOPE_DEFAULT_RULES = ["org:solana.org"];
 const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const PYUSD = "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo";
 const LAUNCH_LAMPORTS = "10000000";
@@ -703,6 +703,7 @@ async function mlDsaWallet(payer) {
   console.log(`ML-DSA-44 mint with a generated key through Kora: ${await mlDsaMint({ owner, payer, wallet: created })}`);
   console.log(`ML-DSA-44 large mint through Kora with a buffer: ${await bufferedMint({ owner, payer, wallet: created })}`);
   if (!DEVNET) {
+    await allowOrganization({ owner, payer, wallet: created, organization: "chewing.glass" });
     console.log(`ML-DSA-44 pump.fun launch through Kora: ${await relayedLaunch({ owner, payer, wallet: created })}`);
     console.log(`ML-DSA-44 PYUSD send through Kora: ${await relayedPyusdSend({ owner, payer, wallet: created })}`);
   }
@@ -1026,6 +1027,20 @@ async function runIntent({ owner, payer, wallet, intent }) {
   return landSubmitted(submitted, payer);
 }
 
+/// The new scope defaults allow only solana.org, so an action of another organization first needs one
+/// signed widen that allows that organization.
+async function allowOrganization({ owner, payer, wallet, organization }) {
+  const scope = await ownScopeAddress(wallet.systemWallet);
+  const widen = {
+    interface: "solana.org/scope.widen@^1",
+    implementation: "solana.org/intents.scope.widen@^1",
+    inputs: { authority: wallet.systemWallet, scope, entries: [`org:${organization}`], maxRent: SCOPE_RENT_CAP },
+  };
+  const plan = { spec: "intents@1", kind: "plan", intents: [widen], payers: { fee: payer.address } };
+  await signedEdit({ owner, payer, wallet, plan, label: `allow ${organization} in the own scope ${scope}` });
+  expect((await readScope(scope)).rules.includes(`org:${organization}`), `the own scope allows ${organization}`);
+}
+
 /// A new wallet has its own scope. The owner widens it with a `scope.widen` that the wallet's system
 /// wallet signs as the scope's authority, with no Migrate. The scope then holds the new entry, and a
 /// transfer lands under it.
@@ -1051,14 +1066,15 @@ async function widenWallet(owner, payer) {
 /// A wallet with custom entries: the create, then one text that opens the bunker and edits the own
 /// scope. The scope then holds exactly the custom entries.
 async function customEntriesWallet(owner, payer) {
-  const created = await createOwn(owner, payer, 3, { entries: ["org:chewing.glass", "org:ore.com"], name: "Savings" });
+  const created = await createOwn(owner, payer, 3, { entries: ["org:solana.org", "org:ore.com"], name: "Savings" });
   console.log(`send under the custom entries: ${await transfer({ owner, payer, wallet: created, relay: false })}`);
 }
 
-/// A wallet with custom entries through Kora: the open step, the widen and the narrow run as one flow
-/// that pays the relay fee once, after its last step.
+/// A wallet with custom entries through Kora: the open step and the widen run as one flow that pays the
+/// relay fee once, after its last step. The only default, `org:solana.org`, permits the widen, so the
+/// entries keep it.
 async function relayedCustomEntriesWallet(owner, payer) {
-  const created = await createOwn(owner, payer, 6, { entries: ["org:chewing.glass", "org:ore.com"], relay: true });
+  const created = await createOwn(owner, payer, 6, { entries: ["org:solana.org", "org:ore.com"], relay: true });
   console.log(`send after the relayed open: ${await transfer({ owner, payer, wallet: created, relay: true })}`);
 }
 
@@ -1154,17 +1170,16 @@ async function editScope(owner, payer, wallet) {
 
   const direct = { spec: "intents@1", kind: "plan", intents: widenAndAge("org:ore.com", "200"), payers: { fee: payer.address } };
   await signedEdit({ owner, payer, wallet, plan: direct, label: "edit the own scope: widen, set the age" });
-  await signedEdit({ owner, payer, wallet, plan: narrow("org:solana.org"), label: "narrow the own scope" });
   const edited = await readScope(scope);
-  expect(edited.rules.join() === "org:chewing.glass,org:ore.com", `the scope holds the edited rules: ${edited.rules.join(", ")}`);
+  expect(edited.rules.join() === "org:ore.com,org:solana.org", `the scope holds the edited rules: ${edited.rules.join(", ")}`);
   expect((await maximumAge()) === 200, "the scope holds the new maximum message age");
 
-  const allThree = { spec: "intents@1", kind: "plan", intents: [...widenAndAge("org:solana.org", "250"), ...narrow("org:ore.com").intents] };
+  const allThree = { spec: "intents@1", kind: "plan", intents: [...widenAndAge("org:chewing.glass", "250"), ...narrow("org:ore.com").intents] };
   const tooLong = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan: allThree, relay: true })
     .then(() => null, (error) => error.message);
   expect(tooLong?.includes("the registry returns at most 1024") === true, `the relayed flow of three changes is too long (${tooLong})`);
 
-  const relayed = { spec: "intents@1", kind: "plan", intents: widenAndAge("org:solana.org", "250") };
+  const relayed = { spec: "intents@1", kind: "plan", intents: widenAndAge("org:chewing.glass", "250") };
   const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan: relayed, relay: true });
   console.log(prepared.text);
   expect(prepared.text.match(/^Relay: /gm)?.length === 1, "the flow text states the relay fee once");
@@ -1184,7 +1199,7 @@ async function scopedWallet(owner, payer) {
     owner: owner.address,
     scopeIndex: 0,
     walletIndex: 0,
-    rules: ["org:chewing.glass"],
+    rules: ["org:solana.org"],
     guardLamports: GUARD_CAP_LAMPORTS,
   };
   const setup = await call(SERVICE, "/v1/vector-wallets/setup", body);
@@ -1317,8 +1332,8 @@ const VOTE_MAJORS = { approve: 2, execute: 4 };
 
 /// A vote on the stored transaction of `voter`, which the service reads from its check.
 const vote = (verb, voter) => ({
-  interface: `chewing.glass/multisig.${verb}@^${VOTE_MAJORS[verb]}`,
-  implementation: `chewing.glass/squads.v4.${verb}@^${VOTE_MAJORS[verb]}`,
+  interface: `solana.org/multisig.${verb}@^${VOTE_MAJORS[verb]}`,
+  implementation: `solana.org/squads.v4.${verb}@^${VOTE_MAJORS[verb]}`,
   inputs: voter,
 });
 

@@ -4,7 +4,7 @@
 import { checkOwnScopeEntries } from "@intents/client/own-scope";
 
 /// The default entries of the devnet registry. The scope that the service creates holds these.
-export const DEFAULT_ENTRIES: readonly string[] = ["org:solana.org", "org:chewing.glass"];
+export const DEFAULT_ENTRIES: readonly string[] = ["org:solana.org"];
 
 /// Why the registry or the owner could not use `entries`, or `null` when they are usable.
 export function entryRefusal(entries: readonly string[]): string | null {

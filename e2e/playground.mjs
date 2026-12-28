@@ -37,7 +37,7 @@ for (const { address } of wallets.slice(0, 2)) {
 
 await rpc("surfnet_setTokenAccount", [PROVIDER_WALLET, USDC, { amount: 0 }, TOKEN_PROGRAM]);
 
-// The `authority` wallet is the registry's admin, so it admits `chewing.glass`.
+// The `authority` wallet is the registry's admin, so it admits `solana.org` and `chewing.glass`.
 await publishDefinitions(rpc, RPC, authority);
 
 wallets.forEach(({ name, address }) => console.log(`  ${name.padEnd(9)} ${address}`));
