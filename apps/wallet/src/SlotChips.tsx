@@ -20,6 +20,7 @@ import { useKeyboardHints } from "./media";
 import { planProblem } from "./plan-problem";
 import { type PlacedRoute, RouteList } from "./RouteList";
 import { ExplorerLinks } from "./TransactionFailure";
+import { TOUCH_BUTTON } from "./touch";
 
 interface Chip {
   key: string;
@@ -96,16 +97,16 @@ function ChipItem(props: {
       {chip.value !== "" && <span className="truncate text-strong">{shortened(chip.value)}</span>}
     </>
   );
-  const shape = `inline-flex max-w-full items-baseline gap-1 rounded-full border px-2 py-0.5 type-body-xs max-md:min-h-10 max-md:items-center max-md:px-sm ${tone}`;
+  const shape = `inline-flex max-w-full items-baseline gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 type-body-xs ${tone}`;
 
   return (
-    <li aria-current={props.active ? "step" : undefined} className="max-w-full">
+    <li aria-current={props.active ? "step" : undefined} className="max-w-full max-sm:shrink-0">
       {props.onJump === null ? (
         <span className={shape}>{body}</span>
       ) : (
         <button
           type="button"
-          className={`cursor-pointer hover:border-default-hover focus-visible:focus-ring outline-none ${shape}`}
+          className={`cursor-pointer hover:border-default-hover focus-visible:focus-ring outline-none ${TOUCH_BUTTON} ${shape}`}
           onMouseDown={(event) => event.preventDefault()}
           onClick={props.onJump}
         >
@@ -119,7 +120,7 @@ function ChipItem(props: {
 /// An input that a read fills, in the place where its value shows once the read answers.
 function PendingChip(props: { input: PendingInput }) {
   return (
-    <li aria-busy="true" className="max-w-full">
+    <li aria-busy="true" className="max-w-full max-sm:shrink-0">
       <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-dashed border-default px-2 py-0.5 type-body-xs text-subtle">
         <Spinner aria-hidden />
         {props.input.label}
@@ -133,7 +134,10 @@ function Status(props: { flow: Flow; wallet: string; complete: boolean }) {
   const { phase, preview } = props.flow;
   const hints = useKeyboardHints();
   const line = (spin: boolean, text: string) => (
-    <span role="status" className="ms-auto flex items-center gap-xs type-body-xs text-brand">
+    <span
+      role="status"
+      className="ms-auto flex items-center gap-xs type-body-xs text-brand max-sm:ms-0"
+    >
       {spin && <Spinner aria-hidden />}
       {text}
     </span>
@@ -188,8 +192,12 @@ export function SlotChips(props: {
   return (
     <div className="flex flex-col gap-2xs px-xs">
       <div className="flex flex-wrap items-center gap-x-md gap-y-2xs">
-        <ul className="flex min-w-0 flex-wrap items-center gap-2xs" aria-label="Slots">
-          <li className="inline-flex items-center rounded-full bg-inverse px-2 py-0.5 type-body-xs-strong text-inverse-strong">
+        {/* On a phone the chips keep one row that scrolls. Its padding holds each chip's tap area. */}
+        <ul
+          className="flex min-w-0 flex-wrap items-center gap-2xs max-sm:-my-2.5 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:py-2.5 max-sm:[scrollbar-width:none]"
+          aria-label="Slots"
+        >
+          <li className="inline-flex shrink-0 items-center rounded-full bg-inverse px-2 py-0.5 type-body-xs-strong text-inverse-strong">
             {action.phrase.verb}
           </li>
           {chipsOf(props.parsed, props.context, "").map((chip) => (

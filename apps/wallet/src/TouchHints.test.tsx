@@ -108,6 +108,48 @@ describe("on a touch screen", () => {
   });
 });
 
+describe("a whole command on a touch screen", () => {
+  const area = () => screen.getByRole("combobox", { name: "Command" });
+
+  it("keeps the list closed under its preview until the person taps the box", async () => {
+    shown(true);
+    type(SWAP);
+    await screen.findByRole("region", { name: "Preview" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    fireEvent.click(area());
+    expect(screen.getByRole("listbox")).toBeTruthy();
+  });
+
+  const pickVia = (coarse: boolean) => {
+    shown(coarse);
+    type(`${SWAP} via `);
+    const [first] = screen.getAllByRole("option");
+    if (first === undefined) throw new Error("The list offers no route");
+    fireEvent.click(first);
+    expect((area() as HTMLTextAreaElement).value).toMatch(/ via \S+ $/);
+  };
+
+  it("closes the list when a picked row completes it", () => {
+    pickVia(true);
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("keeps the options after a picked row with a mouse", () => {
+    pickVia(false);
+    expect(screen.getByRole("listbox")).toBeTruthy();
+  });
+
+  it("opens the list for a space that the person types", async () => {
+    shown(true);
+    type(SWAP);
+    await screen.findByRole("region", { name: "Preview" });
+
+    type(`${SWAP} `);
+    expect(screen.getByRole("listbox")).toBeTruthy();
+  });
+});
+
 describe("with a mouse", () => {
   it("names the keys, at any width", async () => {
     shown(false);

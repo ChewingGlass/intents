@@ -78,6 +78,9 @@ interface BoxState {
   draft: string;
   /// The slot whose chip the person clicked, until the text or the caret changes.
   chosen: string | null;
+  /// On a touch screen, whether the person asked for the list of a whole command: they tapped the
+  /// box or typed a space. The space that a picked row ends with does not ask.
+  asked: boolean;
 }
 
 const CLOSED: BoxState = {
@@ -87,6 +90,7 @@ const CLOSED: BoxState = {
   browsing: -1,
   draft: "",
   chosen: null,
+  asked: false,
 };
 
 /// The box shows this many lines of a long command, and then scrolls.
@@ -268,17 +272,19 @@ function useBoxState(props: Pick<Props, "inputRef" | "placement" | "text">) {
       highlight: FIRST,
       browsing: -1,
       chosen,
+      asked: chosen !== null,
     }));
   }
 
   return { box, setBox, nextCaret };
 }
 
-function showsSuggestions(props: Props, box: BoxState, hint: Hint, atEnd: boolean) {
+function showsSuggestions(props: Props, box: BoxState, hint: Hint, touch: boolean) {
   const complete = props.parsed.action !== null && isComplete(checked(props.parsed, props.context));
-  // A whole command keeps the list closed so its preview shows, until a space asks for options.
-  const resting =
-    complete && atEnd && !/\s$/.test(props.text) && props.flow.preview.kind !== "problem";
+  const atEnd = box.caret >= props.text.length;
+  // A whole command keeps the list closed so its preview shows, until the person asks for options.
+  const asked = touch ? box.asked : /\s$/.test(props.text);
+  const resting = complete && atEnd && !asked && props.flow.preview.kind !== "problem";
   // After a landing the card under the bar matters more than the list of actions.
   const landedShown = props.text === "" && props.landed !== null;
   return (
@@ -293,7 +299,7 @@ function useCommandBox(props: Props) {
   const hint = hintAt(props.text, caret, props.context, box.chosen);
   const { phase, preview } = props.flow;
   const atEnd = caret === props.text.length;
-  const listShown = showsSuggestions(props, box, hint, atEnd);
+  const listShown = showsSuggestions(props, box, hint, !useKeyboardHints());
 
   const write = (text: string, next: Partial<BoxState>) => {
     nextCaret.current = next.caret ?? text.length;
@@ -301,6 +307,7 @@ function useCommandBox(props: Props) {
       ...current,
       highlight: FIRST,
       chosen: null,
+      asked: false,
       ...next,
       caret: nextCaret.current ?? 0,
     }));
@@ -328,6 +335,7 @@ function useCommandBox(props: Props) {
       highlight: FIRST,
       browsing: -1,
       chosen: null,
+      asked: /\s$/.test(text),
     }));
     props.onText(text);
   };
@@ -519,6 +527,7 @@ function CommandInput({
             }}
             onScroll={(event) => followScroll(event.currentTarget)}
             onFocus={() => box.setBox((current) => ({ ...current, open: true }))}
+            onClick={() => box.setBox((current) => ({ ...current, open: true, asked: true }))}
             onBlur={() => afterClick(closeList)}
             onKeyDown={(event) => onKey(event, command, box)}
           />
