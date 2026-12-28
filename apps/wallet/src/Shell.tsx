@@ -3,8 +3,6 @@ import {
   RiAddLine,
   RiBookOpenFill,
   RiBookOpenLine,
-  RiBuilding2Fill,
-  RiBuilding2Line,
   RiContactsBook3Fill,
   RiContactsBook3Line,
   RiExternalLinkLine,
@@ -31,6 +29,7 @@ import { type ReactNode, useState } from "react";
 import { REGISTRY_URL } from "@/devnet/config";
 import { followedRow } from "@/devnet/followed-multisigs";
 import { waitsOnVault } from "@/model/votes";
+import { ACTION_SOURCES_HASH } from "./action-sources";
 
 import type { MultisigAccount, WalletState } from "./data";
 import { RowActions, type RowCommands } from "./RowActions";
@@ -43,7 +42,6 @@ const TeamIcon = icon(RiTeamLine, RiTeamFill);
 const ScopeIcon = icon(RiFilter3Line, RiFilter3Fill);
 const KeyIcon = icon(RiKey2Line, RiKey2Fill);
 const RegistryIcon = icon(RiBookOpenLine, RiBookOpenFill);
-const OrganizationsIcon = icon(RiBuilding2Line, RiBuilding2Fill);
 
 export type Route =
   | { page: "wallet" }
@@ -51,7 +49,6 @@ export type Route =
   | { page: "scope" }
   | { page: "rotation" }
   | { page: "wallets" }
-  | { page: "organizations" }
   | { page: "join" }
   | { page: "multisig"; address: string }
   | { page: "batch"; address: string; index: string };
@@ -69,7 +66,12 @@ export function hashOf(route: Route): string {
 
 const BATCH_HASH = /^#ms-([^/]+)\/batch\/(\d+)$/;
 
+/// The page that the hash of a removed page or of a section opens.
+const SCOPE_HASHES = ["#organizations", ACTION_SOURCES_HASH];
+
 export function routeOf(hash: string): Route | null {
+  if (SCOPE_HASHES.includes(hash)) return { page: "scope" };
+
   const [, address, index] = BATCH_HASH.exec(hash) ?? [];
   if (address !== undefined && index !== undefined)
     return { page: "batch", address: decodeURIComponent(address), index };
@@ -83,7 +85,6 @@ export function routeOf(hash: string): Route | null {
     hash === "#scope" ||
     hash === "#rotation" ||
     hash === "#wallets" ||
-    hash === "#organizations" ||
     hash === "#join"
   )
     return { page: hash.slice(1) } as Route;
@@ -199,10 +200,6 @@ function VaultLinks(props: Pick<SidebarProps, "route" | "current">) {
       <Sidebar.Item href="#rotation" selected={is({ page: "rotation" })}>
         <KeyIcon />
         Owner key
-      </Sidebar.Item>
-      <Sidebar.Item href="#organizations" selected={is({ page: "organizations" })}>
-        <OrganizationsIcon />
-        Organizations
       </Sidebar.Item>
     </Sidebar.Group>
   );

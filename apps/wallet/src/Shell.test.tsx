@@ -74,6 +74,15 @@ describe("the sidebar", () => {
     });
   });
 
+  it("has no item for the removed organizations page", () => {
+    expect(sidebar()).not.toContain("Organizations");
+  });
+
+  it("opens the scope page for the hash of the action sources and of the removed page", () => {
+    expect(routeOf("#action-sources")).toEqual({ page: "scope" });
+    expect(routeOf("#organizations")).toEqual({ page: "scope" });
+  });
+
   it("routes a batch's page by its multisig and its index", () => {
     const route = { page: "batch" as const, address: OPS, index: "7" };
 

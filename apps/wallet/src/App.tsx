@@ -48,7 +48,6 @@ import { MultisigPage } from "./Multisig";
 import { JoinMultisig } from "./MultisigJoin";
 import { withOffers } from "./model/proposal-offer";
 import { siblingsOf, walletLabel } from "./model/wallet-label";
-import { OrganizationsPage } from "./Organizations";
 import { BalanceCards, Collectibles, Positions } from "./Overview";
 import { RotationPage } from "./Rotation";
 import { NamePrompt, type RowCommands } from "./RowActions";
@@ -301,20 +300,22 @@ function RoutePage(props: {
     case "contacts":
       return <ContactsPage {...shared} commands={walletCommands.commands} />;
     case "scope":
-      return <ScopePage onLanded={state.onLanded} onOpened={props.onSession} />;
+      return (
+        <ScopePage
+          sources={{
+            listed: [...new Set(listed)],
+            enabled: chosen.organizations,
+            onEnabled: chosen.choose,
+          }}
+          onLanded={state.onLanded}
+          onOpened={props.onSession}
+        />
+      );
     case "wallets":
       return (
         <WalletsPage
           onSwitch={(wallet: VectorWallet) => props.onSession(actingAs(props.session, wallet))}
           onOpened={props.onSession}
-        />
-      );
-    case "organizations":
-      return (
-        <OrganizationsPage
-          listed={[...new Set(listed)]}
-          enabled={chosen.organizations}
-          onEnabled={chosen.choose}
         />
       );
     case "rotation":

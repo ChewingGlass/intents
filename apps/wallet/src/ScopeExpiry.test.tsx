@@ -72,7 +72,11 @@ function openReview() {
   installDomStubs();
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ScopePage onLanded={() => undefined} onOpened={() => undefined} />
+      <ScopePage
+        sources={{ listed: [], enabled: [], onEnabled: () => undefined }}
+        onLanded={() => undefined}
+        onOpened={() => undefined}
+      />
     </QueryClientProvider>
   );
   fireEvent.change(screen.getByLabelText("Add rules"), { target: { value: "org:ore.com" } });

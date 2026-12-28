@@ -10,6 +10,7 @@ import { NOTHING_OFFERED, type Offered } from "@intents/command/model/offered";
 import { commandAt, type Parsed, type Placement, parse } from "@intents/command/parse";
 import { NO_PROBES, type Probes } from "@intents/command/probes";
 import { NO_QUOTES, type Quotes } from "@intents/command/quotes";
+import { hintAt } from "@intents/command/suggest";
 import { firstStep, type StepSplit } from "@intents/command/then";
 import { wordsOf } from "@intents/command/words";
 import {
@@ -43,6 +44,7 @@ import { loadHistory, saveHistory } from "@/devnet/kept-history";
 import { useHistory } from "@/devnet/queries";
 import { recentInterfaces } from "@/devnet/recent-interfaces";
 import { namedText } from "@/names";
+import { ACTION_SOURCES_HASH, sourcesOff } from "./action-sources";
 import { CommandLine } from "./CommandLine";
 import type { Landed, WalletState } from "./data";
 import { EarlierSteps } from "./EarlierSteps";
@@ -390,6 +392,8 @@ export function IntentPanel(props: Props) {
 
       {source !== null && <XRay source={source} wallet={props.wallet} onClose={closeXRay} />}
 
+      {parsed.action === null && <NoActionMatch text={command.text} context={context} />}
+
       {parsed.action === null && (
         <ActionChips
           actions={rank(actionsIn(context.offered, context.scope.kind), context)}
@@ -399,6 +403,21 @@ export function IntentPanel(props: Props) {
         />
       )}
     </section>
+  );
+}
+
+/// Tells a person whose command matches no action that a source that is off may publish it.
+export function NoActionMatch(props: { text: string; context: CommandContext }) {
+  const { text, context } = props;
+  const off = sourcesOff(context.offered);
+  if (text.trim() === "" || off.length === 0) return null;
+  if (hintAt(text, text.length, context).items.length > 0) return null;
+
+  return (
+    <p role="status" className="type-body-xs text-subtle">
+      No action matches this command. The actions of {off.join(", ")} are off.{" "}
+      <Link href={ACTION_SOURCES_HASH}>Turn them on in Action sources</Link>.
+    </p>
   );
 }
 
@@ -429,8 +448,7 @@ function ActionChips(props: {
     </Suggestion.Item>
   );
 
-  const { organizations, chosen = organizations } = props.offered;
-  const off = organizations.filter((name) => !chosen.includes(name));
+  const off = sourcesOff(props.offered);
 
   return (
     <div className="flex flex-col gap-xs">
@@ -452,7 +470,7 @@ function ActionChips(props: {
       {more && off.length > 0 && (
         <p className="type-body-xs text-subtle">
           The actions of {off.join(", ")} are off. Turn them on in{" "}
-          <Link href="#organizations">Organizations</Link>.
+          <Link href={ACTION_SOURCES_HASH}>Action sources</Link>.
         </p>
       )}
     </div>

@@ -94,7 +94,11 @@ function renderPage() {
   installDomStubs();
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ScopePage onLanded={() => undefined} onOpened={() => undefined} />
+      <ScopePage
+        sources={{ listed: [], enabled: [], onEnabled: () => undefined }}
+        onLanded={() => undefined}
+        onOpened={() => undefined}
+      />
     </QueryClientProvider>
   );
 }

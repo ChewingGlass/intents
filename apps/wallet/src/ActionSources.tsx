@@ -1,35 +1,46 @@
-// The registry's organizations, each on or off for the command bar, in the order that ranks them.
-// An organization's definitions are its own claims, so one that the person did not enable offers no
-// command. When two enabled organizations publish one verb, the higher one reads a command first.
+// The registry's sources of actions, each on or off for the command bar, in the order that ranks
+// them. A source's definitions are its own claims, so one that the person did not turn on offers no
+// command. When two sources that are on publish one verb, the higher one reads a command first.
 
 import { RiArrowDownLine, RiArrowUpLine } from "@remixicon/react";
 import { Button } from "@solana/ui/button";
 import { Checkbox } from "@solana/ui/checkbox";
 import { List } from "@solana/ui/list";
 
+import { useEffect, useRef } from "react";
+
 import { moved } from "@/devnet/organizations";
-import { Page } from "./Shell";
+import { ACTION_SOURCES_HASH, ACTION_SOURCES_ID } from "./action-sources";
 
 interface Props {
-  /// Every organization that the registry lists.
+  /// Every source that the registry lists.
   listed: readonly string[];
-  /// The enabled organizations, the highest ranked first.
+  /// The sources that are on, the highest ranked first.
   enabled: readonly string[];
   onEnabled: (enabled: readonly string[]) => void;
 }
 
-export function OrganizationsPage(props: Props) {
+export function ActionSources(props: Props) {
   const { enabled } = props;
+  const section = useRef<HTMLElement>(null);
   const others = props.listed.filter((name) => !enabled.includes(name));
   const toggle = (name: string, on: boolean) =>
     props.onEnabled(on ? [...enabled, name] : enabled.filter((one) => one !== name));
 
+  useEffect(() => {
+    if (location.hash === ACTION_SOURCES_HASH) section.current?.scrollIntoView();
+  }, []);
+
   return (
-    <Page
-      title="Organizations"
-      description="The command bar offers the actions of the organizations that you turn on. An organization's definitions are its own claims, so turn one on only when you trust it. When two publish the same verb, the higher one reads a command first, and the other's name before the verb picks it."
-    >
-      <List.Root aria-label="Organizations">
+    <section ref={section} id={ACTION_SOURCES_ID} className="flex scroll-mt-md flex-col gap-xs">
+      <h2 className="type-heading-xs text-strong">Action sources</h2>
+      <p className="type-body-sm text-subtle">
+        The command bar offers the actions of the sources that are on. A source's definitions are
+        its own claims, so turn one on only when you trust it. When two sources publish the same
+        verb, the higher source reads a command first. This choice is kept in this browser. It is
+        not part of the onchain scope.
+      </p>
+      <List.Root aria-label="Action sources">
         {[...enabled, ...others].map((name) => {
           const at = enabled.indexOf(name);
           return (
@@ -73,6 +84,6 @@ export function OrganizationsPage(props: Props) {
           );
         })}
       </List.Root>
-    </Page>
+    </section>
   );
 }

@@ -11,7 +11,7 @@ import { Input } from "@solana/ui/input";
 import { Radio } from "@solana/ui/radio";
 import { RadioGroup } from "@solana/ui/radio-group";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { SCOPE_LOCK_LABEL, SCOPE_LOCKS, type ScopeView, scopeKey, useScope } from "@/devnet/scope";
 import { type DelayedEdit, pendingChangeKey, rememberDelayedEdit } from "@/devnet/scope-change";
 import {
@@ -35,6 +35,7 @@ import { useSession } from "@/devnet/session-context";
 import { durationText, estimatedText, type SlotTime, useSlotTime } from "@/devnet/version-age";
 import { lamportsOf } from "@/model/sol-amount";
 import { Panel } from "@/Panel";
+import { ActionSources } from "./ActionSources";
 import type { Landed } from "./data";
 import { PendingScopeChange } from "./ScopeChange";
 import { FollowedScope, GuardCoverage, ScopeGuards, ScopeRules, Warning } from "./ScopeSettings";
@@ -49,6 +50,7 @@ const hours = (count: number) => (count === 1 ? "1 hour" : `${count} hours`);
 /// The authority of an own scope is the bunker, so the owner edits it, until the bunker moves the
 /// authority to another account.
 export function ScopePage(props: {
+  sources: ComponentProps<typeof ActionSources>;
   onLanded: (landed: Landed) => void;
   onOpened: (session: Session) => void;
 }) {
@@ -68,6 +70,7 @@ export function ScopePage(props: {
       <WaitingChange scope={scope} onLanded={props.onLanded} />
       <EditScope scope={scope} onLanded={props.onLanded} />
       <NewScopedWallet onLanded={props.onLanded} onOpened={props.onOpened} />
+      <ActionSources {...props.sources} />
     </Page>
   );
 }
