@@ -65,7 +65,8 @@ pub(crate) struct NewAccountGuard {
 
 pub(crate) struct GuardInputs<'g> {
     pub(crate) conditions: Vec<Condition<'g>>,
-    /// The signer inputs, whose authorities rule 3 keeps.
+    /// The keys whose authorities rule 3 keeps: the signer inputs, and after [`Self::measure_payers`]
+    /// the payers.
     pub(crate) owners: Vec<Address>,
     pub(crate) remote: Option<RemoteBuild>,
     pub(crate) accounts: &'g [GuardedAccount<'g>],
@@ -92,6 +93,16 @@ pub(crate) struct Classified<'g> {
 }
 
 impl<'g> GuardInputs<'g> {
+    /// Gives each payer that is no signer input the guards of a signer input under `noOtherOutflows`
+    /// (rule 5). Its lamport bound stays the payer's own.
+    pub(crate) fn measure_payers(mut self) -> Self {
+        let measured: Vec<&'g Address> = self.payers.measured(&self.owners).collect();
+
+        self.owners.extend(measured.iter().copied());
+        self.conditions.extend(measured.into_iter().map(|from| Condition::NoOtherOutflows { from }));
+        self
+    }
+
     /// The snapshot of the guards in `scope`, with the values of the accounts before the span.
     pub(crate) fn snapshot(&self, scope: Scope) -> Result<Snapshot, GuardError> {
         let classified: Vec<Classified<'g>> =

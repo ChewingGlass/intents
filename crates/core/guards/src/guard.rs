@@ -77,7 +77,8 @@ impl<'g> Guard<'g, '_> {
                 .map(|input| input.address)
                 .collect(),
             kinds: self.recipe.account_kinds()?.collect::<Result<Vec<_>, _>>()?,
-        })
+        }
+        .measure_payers())
     }
 }
 

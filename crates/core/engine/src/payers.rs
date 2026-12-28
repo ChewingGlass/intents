@@ -131,6 +131,17 @@ impl<'a> Payers<'a> {
         address == self.fee || address == self.rent
     }
 
+    /// Each payer that is no signer input, once. Rule 5 of `DESIGN.md` 4.5 gives it the guards of
+    /// a signer input under `noOtherOutflows`.
+    pub fn measured<'s>(&self, signer_inputs: &'s [Address]) -> impl Iterator<Item = &'a Address> + 's
+    where
+        'a: 's,
+    {
+        let rent = Some(self.rent).filter(|rent| rent != &self.fee);
+
+        [Some(self.fee), rent].into_iter().flatten().filter(move |payer| !signer_inputs.contains(payer))
+    }
+
     /// The rent payer for the placeholder, or the address itself for any other address.
     #[cfg(not(target_os = "solana"))]
     pub fn replace_placeholder<'b>(&self, address: &'b Address) -> &'b Address
@@ -147,6 +158,8 @@ impl<'a> Payers<'a> {
 
 #[cfg(test)]
 mod tests {
+    use alloc::vec::Vec;
+
     use super::*;
 
     #[test]
@@ -217,6 +230,17 @@ mod tests {
         assert_eq!(system_funding(call(&create), None), Some(SystemFunding { lamports: 890_880, space: 0 }));
         assert_eq!(system_funding(call(&seeded), None), Some(SystemFunding { lamports: 1_461_600, space: 82 }));
         assert_eq!(system_funding(call(&[8, 0, 0, 0]), None), None);
+    }
+
+    #[test]
+    fn measures_each_payer_that_is_no_signer_input_once() {
+        let (fee, rent, signer) = (Address([1; 32]), Address([2; 32]), Address([3; 32]));
+        let measured = |payers: Payers<'_>, inputs: &[Address]| payers.measured(inputs).copied().collect::<Vec<_>>();
+
+        assert_eq!(measured(Payers { fee: &fee, rent: &rent }, &[signer]), [fee, rent]);
+        assert_eq!(measured(Payers { fee: &fee, rent: &fee }, &[]), [fee]);
+        assert_eq!(measured(Payers { fee: &fee, rent: &rent }, &[rent]), [fee]);
+        assert_eq!(measured(Payers { fee: &signer, rent: &signer }, &[signer]), []);
     }
 
     #[test]

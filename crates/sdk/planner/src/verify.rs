@@ -97,6 +97,9 @@ pub(crate) struct Verification<'v, 'a> {
     /// The interface requires these signers and the postconditions guard them, so a payer that is
     /// one may sit anywhere and fund an account in any instruction.
     signer_inputs: Vec<Address>,
+    /// The payers that are no signer input, which rule 5 guards as a signer input under
+    /// `noOtherOutflows`.
+    measured_payers: Vec<Address>,
     funder_slots: Vec<FunderSlot<'a>>,
     account_kinds: Vec<DeclaredKind<'a>>,
     rent: Rent,
@@ -123,13 +126,15 @@ impl<'v, 'a> Verification<'v, 'a> {
         let values = Values { outputs, ..Values::new(recipe, &NoAccounts) };
         let funder_slots = recipe.funder_slots()?.collect::<Result<_, _>>()?;
         let account_kinds = recipe.account_kinds()?.collect::<Result<_, _>>()?;
+        let signer_inputs = signer_inputs(recipe)?;
 
         Ok(Self {
             values,
             snapshots,
             instructions,
             fee,
-            signer_inputs: signer_inputs(recipe)?,
+            measured_payers: recipe.payers().measured(&signer_inputs).copied().collect(),
+            signer_inputs,
             funder_slots,
             account_kinds,
             rent,
@@ -186,6 +191,13 @@ impl<'v, 'a> Verification<'v, 'a> {
             return Err(PlanError::CheckFailed(format!(
                 "the rent payer loses {rent_payer_loss} lamports, more than the {rent_payer_allowance} of the new accounts' rent"
             )));
+        }
+
+        let conditions = self.conditions()?;
+        for payer in &self.measured_payers {
+            if !self.no_other_outflows(payer, &conditions)? {
+                return Err(PlanError::CheckFailed("a payer that is no signer input loses a token".into()));
+            }
         }
 
         let guarded_payers: Vec<Address> =
@@ -276,8 +288,8 @@ impl<'v, 'a> Verification<'v, 'a> {
         })
     }
 
-    /// Whether each declared authority that a signer input holds before the transaction keeps its
-    /// bytes after it.
+    /// Whether each declared authority that a signer input or a measured payer holds before the
+    /// transaction keeps its bytes after it.
     fn declared_authorities_hold(&self) -> Result<bool, PlanError> {
         let guarded = |snapshot: &'v Snapshot, account: &'v Account| GuardedAccount {
             address: &snapshot.address,
@@ -286,10 +298,12 @@ impl<'v, 'a> Verification<'v, 'a> {
             data: &account.data,
         };
 
+        let kept = [&self.signer_inputs[..], &self.measured_payers].concat();
+
         self.snapshots.iter().try_fold(true, |hold, snapshot| {
             let (before, after) = (guarded(snapshot, &snapshot.before), guarded(snapshot, &snapshot.after));
 
-            let held = declared_authorities_hold(&self.account_kinds, &self.signer_inputs, &before, &after);
+            let held = declared_authorities_hold(&self.account_kinds, &kept, &before, &after);
 
             Ok::<_, PlanError>(hold && held.map_err(PlanError::Guard)?)
         })
@@ -698,6 +712,27 @@ mod tests {
         assert!(check(&declared(&slot("")), minimum.saturating_add(1)).is_err(), "no prefund is declared");
         assert_eq!(check(&prefunded, minimum.saturating_add(1_000)), Ok(minimum.saturating_add(1_000)));
         assert!(check(&prefunded, minimum.saturating_add(1_001)).is_err(), "the prefund is bounded");
+    }
+
+    /// The payer is no signer input, so it loses no token, and it may gain one.
+    #[test]
+    fn a_payer_that_is_no_signer_input_loses_no_token() {
+        let compiled = Compiled::spl_transfer();
+        let payer = account(PAYER);
+        let recipe = recipe(&compiled, &payer);
+        let holding = |amount: u64| Account {
+            owner: intents_engine::token::TOKEN_PROGRAM,
+            lamports: 1,
+            data: [&account(MINT).0[..], &payer.0, &amount.to_le_bytes(), &[0; 93]].concat(),
+        };
+        let check = |after: u64| {
+            let snapshots = [Snapshot { address: account(TO), before: holding(5), after: holding(after) }];
+
+            Verification::new(&recipe, &[], &snapshots, &[], 0, Rent::HIGHEST).unwrap().check_payers()
+        };
+
+        assert_eq!(check(6), Ok(()));
+        assert!(check(4).is_err_and(|error| error.to_string().contains("loses a token")));
     }
 
     #[test]

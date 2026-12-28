@@ -2,8 +2,9 @@
 //! read, malformed token accounts and mints included, random postconditions over a small pool of keys
 //! and mints, random payers, signers and declared kinds, and a static or a remote build. The snapshot
 //! never panics. A span that changes nothing meets every guard when no postcondition asks for value
-//! to arrive or to leave a closed account. A span fails that re-owns a signer's token account, assigns
-//! a signing System account, or takes a lamport from a fee payer that no postcondition lets spend.
+//! to arrive or to leave a closed account. A span fails that re-owns a signer's token account, debits
+//! or re-owns a token account of a payer that is no signer input, assigns a signing System account, or
+//! takes a lamport from a fee payer that no postcondition lets spend.
 
 extern crate std;
 
@@ -384,7 +385,7 @@ fn snapshot(case: &Case, scope: Scope) -> Result<Snapshot, GuardError> {
         kinds: if case.declared { kinds().to_vec() } else { Vec::new() },
     };
 
-    inputs.snapshot(scope)
+    inputs.measure_payers().snapshot(scope)
 }
 
 /// Whether the guards of `case` in `scope` refuse the accounts that `change` makes of its states. A
@@ -440,6 +441,41 @@ proptest! {
                 });
 
                 prop_assert!(reowned);
+            }
+        }
+    }
+
+    /// A payer that is no signer input loses no token and keeps each token account's owner, unless
+    /// a postcondition lets that payer send or close the mint.
+    #[test]
+    fn a_payer_that_is_no_signer_input_keeps_its_token_accounts(case in case()) {
+        let measured: Vec<Address> = Payers { fee: &case.fee, rent: &case.rent }.measured(&case.owners).copied().collect();
+        let released = |owner: &Address, mint: &Address| case.conditions.iter().any(|condition| matches!(
+            condition,
+            Check::Outflow { from, mint: of, .. } | Check::Closes { from, mint: of } if from == owner && of == mint
+        ));
+        let measured_holding = |state: &State| {
+            let account = GuardedAccount { address: &state.address, owner: &state.owner, lamports: state.lamports, data: &state.data };
+            crate::guards::holding(&account)
+                .is_some_and(|held| measured.contains(&held.authority) && !released(&held.authority, &held.mint))
+        };
+
+        for target in case.states.iter().filter(|state| measured_holding(state)) {
+            let at_target = |change: fn(&mut State)| move |state: &mut State| {
+                if state.address == target.address {
+                    change(state);
+                }
+            };
+            let debit = |state: &mut State| {
+                let amount = u64::from_le_bytes(state.data[64..72].try_into().unwrap());
+                state.data[64..72].copy_from_slice(&amount.wrapping_sub(1).to_le_bytes());
+            };
+            let reown = |state: &mut State| state.data[32..64].copy_from_slice(&[99; 32]);
+
+            prop_assert!(refuses(&case, Scope::Every, at_target(debit)));
+
+            for scope in scopes() {
+                prop_assert!(refuses(&case, scope, at_target(reown)));
             }
         }
     }

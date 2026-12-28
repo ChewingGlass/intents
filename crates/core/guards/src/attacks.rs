@@ -1,6 +1,7 @@
 //! The invariant, as a table of attack shapes: the attacker controls every instruction of the span,
 //! and the only thing it cannot change is the signed intent. No signer input loses value or
-//! authority beyond what the postconditions state. Each row adds one account to an SPL Token
+//! authority beyond what the postconditions state. The payer `PAYER` is no signer input, and it
+//! loses no token and no authority. Each row adds one account to an SPL Token
 //! transfer of 100 tokens from `FROM`, with its state before and after the span, and states whether
 //! the guards hold. The honest rows show what a normal use of the same account may still do.
 //!
@@ -359,6 +360,39 @@ fn rows() -> Vec<Row> {
             t22(fee_token(FROM)),
             true
         ),
+        row(
+            "a payer's token account is debited",
+            token_state(token(OTHER_MINT, PAYER, 5)),
+            token_state(token(OTHER_MINT, PAYER, 4)),
+            false
+        ),
+        row(
+            "a payer's token account is credited",
+            token_state(token(OTHER_MINT, PAYER, 5)),
+            token_state(token(OTHER_MINT, PAYER, 6)),
+            true
+        ),
+        row(
+            "a payer's token account passes",
+            token_state(token(OTHER_MINT, PAYER, 5)),
+            token_state(token(OTHER_MINT, THIEF, 5)),
+            false
+        ),
+        row(
+            "a payer's token account gets a delegate",
+            token_state(token_with(PAYER, None, None)),
+            token_state(token_with(PAYER, Some(THIEF), None)),
+            false
+        ),
+        row(
+            "a payer's token account gets a close authority",
+            token_state(token_with(PAYER, None, None)),
+            token_state(token_with(PAYER, None, Some(THIEF))),
+            false
+        ),
+        row("a payer's mint grows", token_state(mint(PAYER, 5)), token_state(mint(PAYER, 6)), false),
+        row("a payer's mint authority passes", token_state(mint(PAYER, 5)), token_state(mint(THIEF, 5)), false),
+        row("a payer's nonce authority passes", system(SOL, nonce(PAYER, 1)), system(SOL, nonce(THIEF, 1)), false),
         sender_row("a funded sender passes to a program", SOL, state(POOL_PROGRAM, SOL, Vec::new())),
         sender_row("an empty sender passes to a program", 0, state(POOL_PROGRAM, 0, Vec::new())),
         sender_row("an empty sender passes to a program that funds it", 0, state(POOL_PROGRAM, SOL, Vec::new())),

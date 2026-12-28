@@ -432,6 +432,62 @@ fn an_undeclared_funder_slot_is_refused() {
     assert_eq!(setup.svm.get_balance(&setup.to.pubkey()), None);
 }
 
+/// The honest transfer, then a debit of a token account of `payer` that `payer` signs.
+fn transfer_and_payer_debit(
+    setup: &mut crate::execute::Transfer,
+    payer: &anchor_lang::Address,
+) -> Result<Vec<intents_planner::Instruction>, Failure> {
+    let mint = Keypair::new().pubkey();
+    let (source, destination) = (Keypair::new().pubkey(), Keypair::new().pubkey());
+    crate::token::set_mint(&mut setup.svm, &mint, 6)?;
+    crate::token::set_token_account(&mut setup.svm, &source, &mint, payer, 1_000)?;
+    crate::token::set_token_account(&mut setup.svm, &destination, &mint, &Keypair::new().pubkey(), 0)?;
+
+    let meta =
+        |address: &anchor_lang::Address, role| intents_planner::AccountMeta { address: spec_address(address), role };
+    let debit = intents_planner::Instruction {
+        program: spec_address(&crate::token::TOKEN_PROGRAM),
+        accounts: vec![
+            meta(&source, intents_spec::AccountRole::Writable),
+            meta(&destination, intents_spec::AccountRole::Writable),
+            meta(payer, intents_spec::AccountRole::WritableSigner),
+        ],
+        data: [&[3][..], &1_000u64.to_le_bytes()].concat(),
+    };
+
+    Ok(vec![system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL), debit])
+}
+
+/// [`IMPLEMENTATION`] that also lists the token program, with `funder_slots` as its funder slots.
+fn listing_token(funder_slots: &str) -> &'static str {
+    let token_program = crate::token::TOKEN_PROGRAM;
+    let listed = IMPLEMENTATION.replace(
+        r#""invokesOnly": ["11111111111111111111111111111111"]"#,
+        &format!(r#""invokesOnly": ["11111111111111111111111111111111", "{token_program}"]"#),
+    );
+    let with_slots = listed.replacen("\n}", &format!(",\n  \"funderSlots\": {funder_slots}\n}}"), 1);
+
+    Box::leak(with_slots.into_boxed_str())
+}
+
+/// The payer is no signer input, so the guards keep its tokens, also in a slot that the
+/// implementation declares.
+#[test]
+fn a_payer_loses_no_token_in_a_declared_slot() {
+    let token_program = crate::token::TOKEN_PROGRAM;
+    let slots = format!(r#"[{{ "program": "{token_program}", "dataPrefix": "03", "account": "2" }}]"#);
+    let mut setup = crate::execute::Transfer::new(listing_token(&slots)).unwrap();
+    let text = setup.intent("remote-transfer", &crate::client::system_program(), SOL);
+    let fee_payer = setup.fee_payer.pubkey();
+    let instructions = transfer_and_payer_debit(&mut setup, &fee_payer).unwrap();
+    let bundle = setup.bundle(&[setup.supplied_step(&text, instructions, true).unwrap()]).unwrap();
+
+    let failed = setup.send(&bundle).unwrap_err();
+
+    assert!(failed.is(RegistryError::PostconditionFailed), "{failed}");
+    assert_eq!(setup.svm.get_balance(&setup.to.pubkey()), None);
+}
+
 /// A supplied instruction of a program that `invokesOnly` does not list fails, even when the planner
 /// never saw it.
 #[test]
