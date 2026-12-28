@@ -34,7 +34,12 @@ function failure(step: PlanningStep, parsed: Parsed, context: CommandContext, fl
   const problems = problemLines(parsed, context, planProblem(flow), null).map((line) => line.text);
   if (!(refused || (readsDone && problems.length > 0))) return null;
 
-  return { kind: "failed" as const, text: step.text, problems, cause: refused ? "plan" : "command" } as const;
+  return {
+    kind: "failed",
+    text: step.text,
+    problems,
+    cause: refused ? "plan" : "command",
+  } as const;
 }
 
 /// A step whose command had a problem plans again when the problem is gone, as it is when the
