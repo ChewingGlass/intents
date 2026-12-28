@@ -94,11 +94,11 @@ describe("the preview below md", () => {
     expect(columns).not.toMatch(/(^|\s)grid-cols-2/);
   });
 
-  it("puts a Sign button of the full width at its foot", async () => {
+  it("puts a Sign button at its foot that takes the width beside the countdown", async () => {
     const shown = await preview();
     const sign = within(shown).getByRole("button", { name: "Sign" });
 
-    expect(sign.className).toContain("max-md:w-full");
+    expect(sign.className).toContain("max-md:flex-1");
   });
 
   it("lists each fee and term as its own item", async () => {

@@ -53,6 +53,10 @@ import { RefreshButton, RefreshedChanges, ValidityNote } from "./Validity";
 
 type Ready = Extract<Preview, { kind: "ready" }>;
 
+/// On a phone the preview's text buttons stand at the start of their own lines, so each one's icon
+/// lines up with the text above it, as `trim="start"` does.
+const PHONE_TRIM_START = "max-md:ms-[calc(-1*var(--btn-pad))]";
+
 const DIRECTION = { gives: "You give at most", gets: "You get at least" };
 
 interface Row {
@@ -105,7 +109,7 @@ function GiveGet(props: { rows: Row[] }) {
             <List.Description>
               {[row.step ?? [], DIRECTION[row.movement.direction]].flat().join(" · ")}
             </List.Description>
-            <List.Title className="type-body-lg-strong wrap-anywhere">
+            <List.Title className="type-body-lg-strong wrap-anywhere max-md:whitespace-normal">
               {row.quantity} <Named name={row.name} />
             </List.Title>
           </List.Content>
@@ -187,12 +191,19 @@ function metaFacts(ready: Ready): string[] {
   ].filter((part) => part !== "");
 }
 
-/// Each fact is one item, so a narrow screen wraps between facts and not inside a run-on line.
+/// Each fact is one item, so a narrow screen wraps between facts and not inside a run-on line. On a
+/// phone a dot parts the facts, so they read as one line.
 function MetaFacts(props: { ready: Ready }) {
   return (
-    <ul aria-label="Fees and terms" className="flex flex-wrap gap-x-md gap-y-2xs">
+    <ul
+      aria-label="Fees and terms"
+      className="flex flex-wrap gap-x-md gap-y-2xs max-md:gap-x-2xs max-md:gap-y-0"
+    >
       {metaFacts(props.ready).map((fact) => (
-        <li key={fact} className="min-w-0 type-body-xs text-subtle wrap-anywhere">
+        <li
+          key={fact}
+          className="min-w-0 type-body-xs text-subtle wrap-anywhere max-md:not-last:after:ms-2xs max-md:not-last:after:content-['·']"
+        >
           {fact}
         </li>
       ))}
@@ -273,12 +284,21 @@ export function CommandPreview(props: {
   const moves = rows.length > 0 || chains;
 
   return (
-    <Panel variant="elevated" size="sm" render={<section aria-label="Preview" />}>
-      <Card.Row className="flex-wrap">
+    <Panel
+      variant="elevated"
+      size="sm"
+      className="max-md:gap-md"
+      render={<section aria-label="Preview" />}
+    >
+      <Card.Row className="flex-wrap max-md:flex-col max-md:gap-0">
         <Card.Title className="wrap-anywhere">
           {named(displayTitle(preview.planned.text.display))}
         </Card.Title>
-        <XRayToggle open={props.xray} onToggle={props.onXRay} />
+        <XRayToggle
+          open={props.xray}
+          onToggle={props.onXRay}
+          className={`max-md:me-0 ${PHONE_TRIM_START}`}
+        />
       </Card.Row>
 
       {props.names}
@@ -291,9 +311,9 @@ export function CommandPreview(props: {
         <Warning key={notice}>{notice}</Warning>
       ))}
 
-      <div className={`grid items-start gap-lg ${moves ? "md:grid-cols-2" : ""}`}>
+      <div className={`grid items-start gap-lg max-md:gap-sm ${moves ? "md:grid-cols-2" : ""}`}>
         {moves && (
-          <div className="flex min-w-0 flex-col gap-md">
+          <div className="flex min-w-0 flex-col gap-md max-md:-my-xs max-md:gap-0">
             {rows.length > 0 && <GiveGet rows={rows} />}
             {chains && <ChainedAmounts ready={preview} context={props.context} />}
           </div>
@@ -321,7 +341,7 @@ export function CommandPreview(props: {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-x-md gap-y-2xs">
+      <div className="flex flex-wrap items-center gap-x-md gap-y-2xs max-md:flex-col max-md:items-start max-md:gap-0">
         <Button
           variant="ghost"
           size="sm"
@@ -339,7 +359,7 @@ export function CommandPreview(props: {
             variant="ghost"
             size="sm"
             startIcon={<RiAddLine aria-hidden />}
-            className={TOUCH_BUTTON}
+            className={`${TOUCH_BUTTON} ${PHONE_TRIM_START}`}
             onClick={props.onNextStep}
           >
             Add a next step
@@ -355,14 +375,14 @@ export function CommandPreview(props: {
 }
 
 /// The validity and the Sign button at the foot of the preview. On a phone the button takes the
-/// full width under the countdown, so the thumb reaches it.
+/// width that the countdown leaves, so the thumb reaches it.
 function SignRow(props: { flow: Flow; xray: boolean }) {
   const hints = useKeyboardHints();
   const { phase, validity } = props.flow;
   if (phase !== "draft" && validity === null) return null;
 
   return (
-    <div className="flex flex-wrap items-center justify-end gap-x-md gap-y-xs pt-xs max-md:flex-col max-md:items-stretch">
+    <div className="flex flex-wrap items-center justify-end gap-x-md gap-y-xs pt-xs">
       {hints && (
         <span className="me-auto type-body-xs text-subtle max-md:hidden">
           <Key>Enter</Key> signs · <Key>Esc</Key> {props.xray ? "closes the X-ray" : "clears"}
@@ -371,14 +391,19 @@ function SignRow(props: { flow: Flow; xray: boolean }) {
       {validity !== null && <ValidityNote validity={validity} />}
       {validity?.kind === "expired" && <RefreshButton onRefresh={props.flow.refresh} />}
       {phase === "draft" && (
-        <SignButton flow={props.flow} ready compact={false} className="max-md:w-full" />
+        <SignButton
+          flow={props.flow}
+          ready
+          compact={false}
+          className="max-md:min-w-40 max-md:flex-1"
+        />
       )}
     </div>
   );
 }
 
 /// Opens the X-ray of the command, or closes it. It keeps the focus in the command bar.
-export function XRayToggle(props: { open: boolean; onToggle: () => void }) {
+export function XRayToggle(props: { open: boolean; onToggle: () => void; className?: string }) {
   return (
     <Button
       variant="ghost"
@@ -386,7 +411,7 @@ export function XRayToggle(props: { open: boolean; onToggle: () => void }) {
       trim="end"
       aria-expanded={props.open}
       startIcon={<RiScan2Line aria-hidden />}
-      className={TOUCH_BUTTON}
+      className={`${TOUCH_BUTTON} ${props.className ?? ""}`}
       onMouseDown={(event) => event.preventDefault()}
       onClick={props.onToggle}
     >

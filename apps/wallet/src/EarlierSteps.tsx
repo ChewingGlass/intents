@@ -9,6 +9,7 @@ import type { EarlierStep } from "@/earlier-steps";
 import type { ReadyPreview } from "@/Flow";
 import { nameText, shownName } from "@/names";
 import { shownToken, TokenMark, unitsQuantity } from "@/TokenMark";
+import { TOUCH_BUTTON } from "@/touch";
 
 /// What a step shows besides its words: a spinner while it plans, or the problems of a step that
 /// failed, each with the step's number.
@@ -39,7 +40,7 @@ export function EarlierSteps(props: {
   if (props.steps.length === 0) return null;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-sm">
+    <div className="flex flex-wrap items-center justify-between gap-sm max-sm:flex-nowrap max-sm:items-start">
       <ol aria-label="Earlier steps" className="flex min-w-0 flex-col gap-2xs type-body-sm">
         {props.steps.map((step, position) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: a step's position in the plan is its identity.
@@ -50,7 +51,7 @@ export function EarlierSteps(props: {
         ))}
       </ol>
       {props.onEditLast !== null && (
-        <Button variant="ghost" size="sm" onClick={props.onEditLast}>
+        <Button variant="ghost" size="sm" className={TOUCH_BUTTON} onClick={props.onEditLast}>
           Edit step {props.steps.length}
         </Button>
       )}
@@ -107,8 +108,10 @@ export function ChainedAmounts(props: {
           <List.Description>
             Step {position + 1} · {spends ? "You spend" : "Uses"}
           </List.Description>
-          <List.Title className="type-body-lg-strong wrap-anywhere">{shown.title}</List.Title>
-          <List.Description>
+          <List.Title className="type-body-lg-strong wrap-anywhere max-md:whitespace-normal">
+            {shown.title}
+          </List.Title>
+          <List.Description className="max-md:whitespace-normal">
             Estimate, not in what you sign: about {shown.estimate}
           </List.Description>
         </List.Content>
