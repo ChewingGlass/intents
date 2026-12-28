@@ -44,7 +44,7 @@ export function RouteList(props: {
   const { fit } = route;
   return (
     <section className="flex flex-col gap-3xs type-body-xs" aria-label="Routes">
-      <p className="text-subtle">{fit.rule ?? "These quotes do not rank. Pick a route."}</p>
+      <p className="text-subtle">{fit.rule ?? "Pick a route."}</p>
       <ul className="flex flex-col gap-3xs">
         {fit.options.map((option) => (
           <li key={JSON.stringify(option.values)}>

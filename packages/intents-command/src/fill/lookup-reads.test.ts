@@ -112,7 +112,7 @@ describe("lookups of a withdrawal", () => {
 
     expect(slots).toEqual(["shares", "vault"]);
     expect(checked(parsed, context)).toEqual({
-      problems: { shares: "all waits for the position read" },
+      problems: { shares: "all waits for the position lookup" },
       missing: ["minAmount"],
     });
     expect(lookupsWanted(parsed, context)).toBe(true);
@@ -208,7 +208,7 @@ describe("lookups of a withdrawal", () => {
 
     expect(context.lookups).not.toBe(NO_LOOKUPS);
     expect(checked(read(other, context), context).problems).toEqual({
-      shares: "all waits for the position read",
+      shares: "all waits for the position lookup",
     });
   });
 });

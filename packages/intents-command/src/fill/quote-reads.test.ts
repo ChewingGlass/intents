@@ -415,7 +415,7 @@ describe("quotes of stated bounds", () => {
 
     expect(quotedFit(parsed, context.quotes)).toEqual({ kind: "none" });
     expect(checked(parsed, context).problems).toEqual({
-      pool: "No implementation applies without a pool, and no listed pool fits these values. Enter a pool address.",
+      pool: "This needs a pool, and no listed pool fits these values. Enter a pool address.",
     });
     expect(quotedFit(read(`${POOLLESS_SWAP} pool orca sol/usdc`, context), context.quotes)).toBe(
       undefined

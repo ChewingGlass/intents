@@ -146,7 +146,8 @@ function Status(props: { flow: Flow; wallet: string; complete: boolean }) {
       return line(false, "Landed");
     case "draft":
       if (preview.kind === "ready") return line(false, "Press Enter to sign");
-      if (props.complete && preview.kind === "planning") return line(true, "Planning the text…");
+      if (props.complete && preview.kind === "planning")
+        return line(true, "Preparing the preview…");
       return line(false, "Tab completes");
   }
 }

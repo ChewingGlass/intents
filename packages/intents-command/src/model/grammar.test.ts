@@ -59,7 +59,7 @@ describe("grammar", () => {
       "via",
     ]);
     expect(phrase?.options.find((option) => option.slot.key === "pool")).toMatchObject({
-      fallback: "the implementation's read",
+      fallback: "looked up for you",
       implementation: true,
     });
   });

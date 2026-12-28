@@ -63,7 +63,7 @@ export function TextReview<Text extends ReviewedText>(props: Props<Text>) {
     lateSignature: lapsed,
   });
 
-  if (reviewed.isPending) return <p className="type-body-xs text-subtle">Preparing the text…</p>;
+  if (reviewed.isPending) return <p className="type-body-xs text-subtle">Preparing the message…</p>;
   if (reviewed.isError)
     return (
       <>

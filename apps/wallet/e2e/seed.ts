@@ -184,7 +184,7 @@ async function signCommand(page: Page, text: string): Promise<void> {
   await page
     .getByRole("region", { name: "Command" })
     .locator("[aria-live=polite]")
-    .filter({ hasText: /promises? held onchain/ })
+    .filter({ hasText: /guarantees? held onchain/ })
     .waitFor({ timeout: 150_000 })
     .catch(async (error: unknown) => {
       await page.screenshot({ path: "test-results/seed-landing-failure.png", fullPage: true });

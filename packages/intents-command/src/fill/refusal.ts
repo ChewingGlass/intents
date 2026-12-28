@@ -54,5 +54,5 @@ export function refusalOf(
   if (only !== undefined && messages.length === 1) return { input, message: only };
 
   const lines = about.map((one) => `${one.name}: ${one.message}`);
-  return { input, message: ["No implementation takes this value.", ...lines].join("\n") };
+  return { input, message: ["No route takes this value.", ...lines].join("\n") };
 }

@@ -215,7 +215,7 @@ it("keeps the earlier steps and names the step that has a problem", async () => 
   );
   expect(box().value).toBe("send 0.3 sol to bob");
   await waitFor(() =>
-    expect(stepProblems()).toEqual(["Step 2 · to: nobody is no contact or address"])
+    expect(stepProblems()).toEqual(["Step 2 · to: nobody is not a contact or an address"])
   );
   expect(screen.getByRole("button", { name: "Edit step 2" })).toBeTruthy();
 });
@@ -233,7 +233,7 @@ it("names the step that makes the plan too large for one text", async () => {
   const refusal = await screen.findByText(/Plan fewer intents/);
   expect(steps()).toEqual(["Step 1 send 0.1 sol to bob"]);
   expect(refusal.textContent).toMatch(/^Step 2 · the text is 1100 bytes/);
-  expect(refusal.textContent).toContain("Step 2 makes the plan too large for one text.");
+  expect(refusal.textContent).toContain("Step 2 makes this too large to sign at once.");
 });
 
 const enforced = (name: string) =>
@@ -399,7 +399,7 @@ describe("a typed then", () => {
     type(`${SWAP} then send r`);
 
     expect(steps()).toEqual([`Step 1 ${SWAP}`]);
-    expect(await screen.findByText("step 1 is still planning")).toBeTruthy();
+    expect(await screen.findByText("step 1 is still being prepared")).toBeTruthy();
   });
 
   it("shows the problem of a plan that fails, with its step", async () => {

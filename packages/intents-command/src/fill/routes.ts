@@ -247,7 +247,7 @@ function rankedFit(action: Action, routes: Route[], namesVia: boolean): Fit {
       ? `Ranked by the ${RANK_WORDS[rank]} ${bound?.words}.`
       : best === null
         ? null
-        : "One route quotes.";
+        : "Only one route has a quote.";
 
   return {
     kind: "route",

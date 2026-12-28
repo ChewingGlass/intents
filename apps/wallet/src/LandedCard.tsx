@@ -39,7 +39,7 @@ export function LandedCard(props: {
 }) {
   const { landed, context } = props;
   const changes = holdingChanges(landed.before, topActing(context).holdings);
-  const promises = `${landed.promises} of ${landed.promises} ${landed.promises === 1 ? "promise" : "promises"} held onchain`;
+  const promises = `${landed.promises} of ${landed.promises} ${landed.promises === 1 ? "guarantee" : "guarantees"} held onchain`;
 
   return (
     <Panel variant="outlined" size="sm" render={<section aria-live="polite" />}>

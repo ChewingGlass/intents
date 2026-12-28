@@ -29,7 +29,7 @@ describe("problems", () => {
     const context = testContext({ book: [{ name: "vault 0", address: VAULT, kind: "wallet" }] });
     const problems = (text: string) => checked(parse(wordsOf(text), context), context).problems;
     expect(problems("exact payment of 1 sol to vault 0")).toEqual({
-      to: "vault 0 is this vault, which sends it",
+      to: "vault 0 is the sender",
     });
     expect(problems("issue 1 glas to vault 0")).toEqual({});
   });
@@ -104,7 +104,7 @@ describe("problems", () => {
 
   it("names the value of a list that fails its type", () => {
     expect(check("create multisig of bob, carol needing 1").problems).toEqual({
-      members: "carol is no contact or address",
+      members: "carol is not a contact or an address",
     });
     expect(check(`create multisig of bob, ${VOTE} needing 1`).problems).toEqual({});
   });
@@ -119,7 +119,7 @@ describe("problems", () => {
 
   it("finds a value that fails its type", () => {
     expect(check("send 1 usdc to carol").problems).toEqual({
-      to: "carol is no contact or address",
+      to: "carol is not a contact or an address",
     });
     expect(check("send x usdc to bob").problems).toEqual({
       amount: "an amount is a number, such as 1.5, or all",

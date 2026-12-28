@@ -120,9 +120,9 @@ describe("suggest", () => {
     const hint = at("send 1 sol to bob ");
     expect(hint.items.map((item) => [item.label, item.detail])).toEqual([
       ["memo", "none"],
-      ["via", "the one that applies"],
-      ["then", "add a next step to this plan"],
-      ["none", "leave the options out"],
+      ["via", "picked for you"],
+      ["then", "add another step"],
+      ["none", "skip the options"],
     ]);
     expect(at("send 1 sol to bob ").items.at(-1)?.insert).toBe("");
   });

@@ -30,7 +30,7 @@ describe("address slots by kind", () => {
   });
 
   it("says that a contact's name is no program", () => {
-    expect(problems("upgrade carol").program).toBe("carol is no address and no known program");
+    expect(problems("upgrade carol").program).toBe("carol is not an address or a known program");
   });
 
   it("offers the owner's other wallets as recipients of a send, by name", () => {

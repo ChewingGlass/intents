@@ -42,7 +42,7 @@ describe("refusals", () => {
     expect(refusalOf(deposit, candidates, "vault")).toEqual({
       input: "vault",
       message: [
-        "No implementation takes this value.",
+        "No route takes this value.",
         "hastra: the vault is not Hastra PRIME",
         "kamino lend: the vault takes USDC",
       ].join("\n"),

@@ -164,8 +164,7 @@ describe("route selection", () => {
     expect(quotes.inputs.get("minOut")).toMatchObject({
       kind: "unrouted",
       key: "pool",
-      message:
-        "No implementation applies without a pool, and no listed pool fits these values. Enter a pool address.",
+      message: "This needs a pool, and no listed pool fits these values. Enter a pool address.",
     });
   });
   it("writes another route of the list with its quote, and keeps the list for the routed command", async () => {
@@ -216,7 +215,7 @@ describe("route selection", () => {
 
     expect(await route("swap 1 usdc for sol", null)).toMatchObject({
       values: { pool: "Orca SOL/USDC" },
-      rule: "One route quotes.",
+      rule: "Only one route has a quote.",
     });
   });
 });

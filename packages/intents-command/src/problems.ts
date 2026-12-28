@@ -68,7 +68,7 @@ function allProblem(held: Holding | undefined, step: SlotStep, slot: SlotContext
   const unbound = unboundLookupInputs(slot.action, slot.values).length > 0;
   switch (lookup?.kind) {
     case "loading":
-      return unbound ? null : `all waits for the ${reads.join(" and ")} read`;
+      return unbound ? null : `all waits for the ${reads.join(" and ")} lookup`;
     case "failed":
       return lookup.message;
     case "found":
@@ -139,7 +139,7 @@ function amountProblem(step: SlotStep, typed: string, slot: SlotContext): string
 /// token or address.
 function mintProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
   const known = knownMints(slot, step.type.labelKind);
-  if (!namesAddress(known, typed)) return `${typed} is no token or mint here`;
+  if (!namesAddress(known, typed)) return `${typed} is not a known token or mint`;
   if (!sendsMint(slot.action, step.key)) return null;
 
   const held = slot.acting.holdings.some((holding) => holding.mint === resolvedValue(known, typed));
@@ -154,8 +154,8 @@ function addressProblem(step: SlotStep, typed: string, slot: SlotContext): strin
     return `${typed} is a token, and this slot takes ${contacts ? "a contact or an address" : "an address"}`;
 
   return contacts
-    ? `${typed} is no contact or address`
-    : `${typed} is no address and no known ${step.label.toLowerCase()}`;
+    ? `${typed} is not a contact or an address`
+    : `${typed} is not an address or a known ${step.label.toLowerCase()}`;
 }
 
 /// Why the verb cannot act on the proposal of an index, when the wallet read the multisig's open
@@ -230,7 +230,7 @@ function addressValueProblem(
 
   const address = resolvedValue(choices, typed);
   if (receivesAt(slot.action, step.key) && address === slot.acting.address)
-    return `${typed} is this vault, which sends it`;
+    return `${typed} is the sender`;
 
   const account = refusesMultisigAccount(slot.action, step)
     ? multisigAccountProblem(typed, address, slot)

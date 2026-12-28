@@ -130,5 +130,5 @@ const HINTS: Record<SlotKind, string> = {
   string: "any text, in quotes if it has spaces",
   bool: "yes or no",
   intent: "a command",
-  implementation: "which implementation runs it",
+  implementation: "which route runs it",
 };

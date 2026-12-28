@@ -253,7 +253,7 @@ function sourceChoice({ from, mint, planning }: ChainSource, slot: SlotContext):
     names: [],
     label: `all ${token} from step ${number}`,
     detail: planning
-      ? `step ${number} is still planning`
+      ? `step ${number} is still being prepared`
       : `what step ${number} adds, known only when it runs`,
     value: from.output,
   };

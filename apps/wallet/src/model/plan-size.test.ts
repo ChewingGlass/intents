@@ -7,9 +7,9 @@ const TOO_LONG =
 
 it("names the step that made the plan too large", () => {
   expect(planSizeAdvice(TOO_LONG, 3)).toBe(
-    `${TOO_LONG}\nStep 3 makes the plan too large for one text. Clear it and sign steps 1 to 2, then plan it in a new text.`
+    `${TOO_LONG}\nStep 3 makes this too large to sign at once. Remove it and sign steps 1 to 2, then enter it as a new command.`
   );
-  expect(planSizeAdvice(TOO_LONG, 2)).toContain("Clear it and sign step 1,");
+  expect(planSizeAdvice(TOO_LONG, 2)).toContain("Remove it and sign step 1,");
 });
 
 it("keeps a refusal of one command, and any other refusal, as it is", () => {

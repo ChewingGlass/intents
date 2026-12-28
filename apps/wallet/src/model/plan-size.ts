@@ -8,5 +8,5 @@ export function planSizeAdvice(message: string, steps: number): string {
   if (steps < 2 || !PLAN_FEWER.test(message)) return message;
 
   const earlier = steps === 2 ? "step 1" : `steps 1 to ${steps - 1}`;
-  return `${message}\nStep ${steps} makes the plan too large for one text. Clear it and sign ${earlier}, then plan it in a new text.`;
+  return `${message}\nStep ${steps} makes this too large to sign at once. Remove it and sign ${earlier}, then enter it as a new command.`;
 }

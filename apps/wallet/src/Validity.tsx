@@ -59,7 +59,7 @@ export function RefreshedChanges(props: { changes: string[] | null }) {
   if (props.changes === null) return null;
 
   if (props.changes.length === 0)
-    return <p className="type-body-xs text-subtle">The new preview states the same values.</p>;
+    return <p className="type-body-xs text-subtle">Nothing changed in the new preview.</p>;
 
   return (
     <div className="flex flex-col gap-2xs" role="status">

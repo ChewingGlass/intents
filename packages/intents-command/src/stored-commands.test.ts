@@ -39,7 +39,7 @@ describe("a command that a proposal stores", () => {
 describe("a wallet's command on a multisig's page", () => {
   it("points to the proposal that runs it, and Tab writes that", () => {
     const text = "send 1 sol to bob";
-    expect(hint(text).header?.hint).toBe("a multisig runs this through a proposal");
+    expect(hint(text).header?.hint).toBe("the multisig members vote on this first");
     expect(labels(text)).toEqual([`propose transaction ${text}`]);
     expect(hint(text).tab).toBe(`propose transaction ${text} `);
     expect(hint(text).start).toBe(0);

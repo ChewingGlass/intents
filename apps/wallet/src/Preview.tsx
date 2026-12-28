@@ -223,8 +223,8 @@ export function CommandPreview(props: {
 
       {!/^[\x20-\x7e\n]*$/.test(preview.planned.text.text) && (
         <p className="type-body-xs text-subtle">
-          This text holds characters beyond plain ASCII. A hardware wallet shows only its hash, so
-          read the text here before you approve it.
+          This message has characters that a hardware wallet cannot show, so it shows only a hash.
+          Read the message here before you sign.
         </p>
       )}
 

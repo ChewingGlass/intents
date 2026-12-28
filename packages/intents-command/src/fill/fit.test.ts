@@ -91,11 +91,10 @@ describe("fitOf", () => {
     expect(fit).toEqual({ kind: "none" });
     expect(placement).toBeNull();
     if (preparation.kind !== "problem") throw new Error("the command applies");
-    expect(preparation.message).toMatch(/^No implementation applies\./);
+    expect(preparation.message).toMatch(/^No route can run this with these values\./);
     expect(problemAfterFit(parsed, fit, preparation)).toEqual({
       key: "pool",
-      message:
-        "No implementation applies without a pool, and no listed pool fits these values. Enter a pool address.",
+      message: "This needs a pool, and no listed pool fits these values. Enter a pool address.",
     });
   });
 

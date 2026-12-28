@@ -78,13 +78,13 @@ type Hinted = Omit<Hint, "start" | "end">;
 const LIMIT = 40;
 const OPTIONS = "[options]";
 const COMPLETE: Header = { label: "Complete", hint: "nothing more to type" };
-const CHAINS: Header = { label: "Complete", hint: "or add a next step to the plan with then" };
+const CHAINS: Header = { label: "Complete", hint: "or type then to add another step" };
 const NEXT_STEP: Suggestion = {
   id: "then",
   insert: `${THEN} `,
   word: THEN,
   label: THEN,
-  detail: "add a next step to this plan",
+  detail: "add another step",
 };
 /// Writes nothing, so the command ends without options and the list closes.
 const LEAVE_OUT: Suggestion = {
@@ -92,7 +92,7 @@ const LEAVE_OUT: Suggestion = {
   insert: "",
   word: "",
   label: "none",
-  detail: "leave the options out",
+  detail: "skip the options",
 };
 
 const startsWith = (text: string, typed: string) =>
@@ -439,12 +439,12 @@ function optionsHint(
   const listed = via ? options : [...quoted, ...options, ...next];
   const items = !typed && !via && unset.length > 0 ? [...listed, LEAVE_OUT] : listed;
   const header = via
-    ? { label: "Implementation", hint: "several apply, so pick one with via" }
+    ? { label: "Route", hint: "more than one route can run this, so pick one with via" }
     : unset.length === 0
       ? chains
         ? CHAINS
         : COMPLETE
-      : { label: "Options", hint: "each shows what the wallet sends without it" };
+      : { label: "Options", hint: "each shows the value used if you skip it" };
   const pending = via ? ["via", placeholder("implementation")] : optionsGhost(unset);
 
   return {
@@ -677,7 +677,7 @@ function verbHeader(
     items.length === 0
       ? nothing
       : proposed.length > 0
-        ? "a multisig runs this through a proposal"
+        ? "the multisig members vote on this first"
         : "what to do";
   return { label: "Action", hint };
 }

@@ -241,7 +241,7 @@ function lookupOptions(definition: InterfaceDefinition): OptionStep[] {
     if (role.kind !== "lookup" || type === null) return [];
 
     const slot = slotStep(input.name, input.name, type);
-    const fallback = `the ${words(role.output)} of the ${words(role.read)} read`;
+    const fallback = `the ${words(role.output)} from the ${words(role.read)} lookup`;
     return [{ words: nameWords(input.name), slot, fallback }];
   });
 }
@@ -298,15 +298,15 @@ function implementationOptions(
     if (type === null) return [];
 
     const slot = slotStep(input.name, input.name, type);
-    const fallback = input.from === undefined ? "none" : "the implementation's read";
+    const fallback = input.from === undefined ? "none" : "looked up for you";
     return [{ words: nameWords(input.name), slot, fallback, implementation: true }];
   });
 }
 
 const VIA_OPTION: OptionStep = {
   words: ["via"],
-  slot: { ...slotStep(VIA, "implementation", IMPLEMENTATION_TYPE), label: "Implementation" },
-  fallback: "the one that applies",
+  slot: { ...slotStep(VIA, "implementation", IMPLEMENTATION_TYPE), label: "Route" },
+  fallback: "picked for you",
 };
 
 /// The grammar of an interface in a scope, or null when its display has no verb or a stated input

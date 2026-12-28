@@ -158,7 +158,7 @@ function exactUnits(name: string, value: string, decimals: number): string {
     decimals > 255 ||
     fraction.length > decimals
   )
-    throw new Problem(name, "The amount does not fit the mint's decimal precision.");
+    throw new Problem(name, "This token does not allow that many decimal places.");
 
   const units = BigInt(whole + fraction.padEnd(decimals, "0"));
   if (units > (1n << 64n) - 1n) throw new Problem(name, "The amount is above the maximum.");
@@ -230,7 +230,8 @@ class Preparer {
 
     try {
       const resolve = this.service.resolveIntentAmounts;
-      if (resolve === undefined) throw new Error("The amount's mint cannot be verified.");
+      if (resolve === undefined)
+        throw new Error("The wallet cannot check which token this amount is in.");
 
       return { ...intent, inputs: await resolve(intent, payer) };
     } catch (error) {
@@ -261,8 +262,7 @@ class Preparer {
     const own = inflowInputs(document.postConditions ?? []).find(
       (key) => !receivesAt(action, key) && inputs[key] === parsed.acting.address
     );
-    if (own !== undefined)
-      throw new Problem(own, `${parsed.values[own] ?? own} is this vault, which sends it`);
+    if (own !== undefined) throw new Problem(own, `${parsed.values[own] ?? own} is the sender`);
   }
 
   /// The implementation that applies to the command, its inputs, and the reads that fill the rest.
@@ -441,7 +441,8 @@ class Preparer {
 
     if ("decimals" in unit) {
       const decimals = statedDecimals(unit, inputs);
-      if (decimals === null) throw new Problem(name, "The amount's decimals are unavailable.");
+      if (decimals === null)
+        throw new Problem(name, "The wallet cannot find this token's decimals.");
 
       return decimals;
     }
@@ -452,7 +453,10 @@ class Preparer {
         ? (lookedUpOutput(this.lookupOutputs(), unit.mint) ?? unit.mint)
         : inputs[reference];
     if (typeof mint !== "string" || !isAddress(mint))
-      throw new Problem(name, "The amount's mint cannot be verified before planning.");
+      throw new Problem(
+        name,
+        "The wallet does not know which token this amount is in. Enter the token first."
+      );
 
     return this.service.mintDecimals(mint);
   }
@@ -630,10 +634,10 @@ class Preparer {
         (candidate) =>
           `${implementationName(candidate.id, action.id)}: ${candidate.reason ?? candidate.status}`
       );
-      throw new Problem(VIA, ["No implementation applies.", ...reasons].join("\n"));
+      throw new Problem(VIA, ["No route can run this with these values.", ...reasons].join("\n"));
     }
     if (second !== undefined)
-      throw new Problem(VIA, "Several implementations apply. Pick one with via.");
+      throw new Problem(VIA, "More than one route can run this. Pick one with via.");
 
     return only;
   }
@@ -707,7 +711,10 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 function signingVectorAccount(input: Input, { context, acting }: SlotContext): string {
   const { vault, vectorAccount } = context.wallet;
   if (vectorAccount === undefined || acting.stored === true || acting.address !== vault)
-    throw new Problem(input.name, "Only the bunker itself can sign this, in its own text.");
+    throw new Problem(
+      input.name,
+      "Only the bunker itself can sign this. A proposal or a stored command cannot."
+    );
 
   return vectorAccount;
 }

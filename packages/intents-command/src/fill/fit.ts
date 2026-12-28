@@ -254,7 +254,7 @@ export function fitProblem(parsed: Parsed, fit: Fit): FitProblem | null {
     case "none":
       return {
         key,
-        message: `No implementation applies without a ${words}, and no listed ${words} fits these values. Enter a ${words} address.`,
+        message: `This needs a ${words}, and no listed ${words} fits these values. Enter a ${words} address.`,
       };
     case "one":
       return { key, message: `The listed ${words} ${fit.value} fits these values. Pick it.` };
@@ -273,7 +273,7 @@ function routeProblem(parsed: Parsed, fit: Extract<Fit, { kind: "route" }>): Fit
   const count = fit.options.length;
   const message =
     fit.rule === null
-      ? `${count} routes fit, and their quotes do not rank. Pick one with via.`
+      ? `${count} routes fit, and their quotes cannot be compared. Pick one with via.`
       : count > 1
         ? `Of ${count} routes that fit, ${route} quotes best. Pick it.`
         : `The route ${route} fits these values. Pick it.`;

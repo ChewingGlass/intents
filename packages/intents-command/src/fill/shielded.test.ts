@@ -46,7 +46,7 @@ describe("a shielded implementation", () => {
     const two = [SHIELDED, PUBLIC, transfer("token2022", "program")];
 
     expect(await chosenIn(send, two)).toMatchObject({
-      message: "Several implementations apply. Pick one with via.",
+      message: "More than one route can run this. Pick one with via.",
     });
   });
 });

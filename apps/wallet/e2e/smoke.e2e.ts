@@ -111,7 +111,7 @@ test("a small send signs and lands on devnet (spends 0.001 devnet SOL)", async (
 
   // After it lands, the command bar clears and shows the landed card in its place.
   const bar = page.getByRole("region", { name: "Command" });
-  const landed = bar.locator("[aria-live=polite]").filter({ hasText: /promises? held onchain/ });
+  const landed = bar.locator("[aria-live=polite]").filter({ hasText: /guarantees? held onchain/ });
   const failed = bar.getByText(/failed|refused/i);
   await expect(landed.or(failed).first()).toBeVisible({ timeout: 150_000 });
   await expect(failed).toHaveCount(0);
