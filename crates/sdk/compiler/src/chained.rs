@@ -1,7 +1,9 @@
 //! An input that reads a measured output of an earlier intent of a plan, such as
 //! `{ "from": { "intent": 0, "output": "received" } }`. The intent states zero for the input, and
-//! `execute` replaces the zero with what the earlier intent added (`DESIGN.md`, 4.7). The simulation
-//! of the plan checks that the output and the spend are of one holding.
+//! `execute` replaces the zero with the output's value (`DESIGN.md`, 4.7). An increase is a `u64`
+//! that an outflow takes, and one input reads it. The simulation of the plan checks that the output
+//! and the spend are of one holding. A field goes to any input of its type, and any number of inputs
+//! read it.
 
 use intents_spec::invocation::execute_args::ChainedInputV1;
 use intents_spec::wire::{Inputs, MeasuredOutputs};
@@ -43,12 +45,16 @@ pub(crate) fn read_reference(
     let reference = Reference::read(node, field, sink)?;
     let resolved = match target.sources.earlier {
         None => Err(reference.refuse("is not in a plan that the registry runs")),
-        Some(earlier) => reference.resolve(target.index, target.documents, earlier).and_then(|chained| {
-            let read_before = earlier.iter().flatten().flat_map(|intent| &intent.chained).chain(target.read);
+        Some(earlier) => reference.resolve(target.index, target.documents, earlier).and_then(|resolved| {
+            let mut read_before = earlier.iter().flatten().flat_map(|intent| &intent.chained).chain(target.read);
+            let read_again = resolved.is_some_and(|resolved| {
+                resolved.source == Source::Increase
+                    && read_before.any(|other| read_same_output(other, &resolved.chained))
+            });
 
-            match chained.filter(|chained| read_before.into_iter().any(|other| read_same_output(other, chained))) {
-                Some(_) => Err(reference.refuse("is the second that reads it")),
-                None => Ok(chained),
+            match read_again {
+                true => Err(reference.refuse("is the second that reads it")),
+                false => Ok(resolved.map(|resolved| resolved.chained)),
             }
         }),
     };
@@ -58,6 +64,20 @@ pub(crate) fn read_reference(
 
         None
     })
+}
+
+/// What the output that a reference reads measures.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Source {
+    Increase,
+    Field,
+}
+
+/// A reference in binary form, and what its output measures.
+#[derive(Clone, Copy)]
+struct Resolved {
+    chained: ChainedInputV1,
+    source: Source,
 }
 
 /// A reference as the JSON states it, with the place of the input that holds it.
@@ -91,25 +111,29 @@ impl<'n> Reference<'n> {
         index: Index<Inputs>,
         documents: TargetDocuments<'_>,
         earlier: EarlierIntents<'_, '_>,
-    ) -> Result<Option<ChainedInputV1>, Diagnostic> {
-        if self.input.shape.optional || self.input.shape.value_type != AMOUNT {
-            return Err(self.refuse("is no required `u64`"));
-        }
-
+    ) -> Result<Option<Resolved>, Diagnostic> {
         let source =
             earlier.get(usize::from(self.intent)).ok_or_else(|| self.refuse("can read only an earlier intent"))?;
         let Some(source) = source else { return Ok(None) };
-        let output = self.measured_output(source)?;
+        let (output, measured) = self.measured_output(source)?;
+        let chained = ChainedInputV1 { input: index, step: Index::new(self.intent), output };
 
-        match documents.spends(index) {
-            Ok(Some(true)) => Ok(Some(ChainedInputV1 { input: index, step: Index::new(self.intent), output })),
-            Ok(Some(false)) => Err(self.refuse("is not the most that an outflow takes")),
-            Ok(None) => Err(self.refuse("belongs to a recipe that cannot build at the amount")),
-            Err(error) => Err(self.refuse(&error.to_string())),
+        let spent = match (documents.spends(index), measured) {
+            (Err(error), _) => return Err(self.refuse(&error.to_string())),
+            (Ok(None), _) => return Err(self.refuse("belongs to a recipe that cannot build at the amount")),
+            (Ok(Some(spent)), Source::Increase) => spent,
+            (Ok(Some(_)), Source::Field) => true,
+        };
+
+        match spent {
+            true => Ok(Some(Resolved { chained, source: measured })),
+            false => Err(self.refuse("is not the most that an outflow takes")),
         }
     }
 
-    fn measured_output(&self, source: &CompiledIntent<'_>) -> Result<Index<MeasuredOutputs>, Diagnostic> {
+    /// An increase is a `u64` into a required `u64`. A field goes into a required input of exactly its
+    /// type.
+    fn measured_output(&self, source: &CompiledIntent<'_>) -> Result<(Index<MeasuredOutputs>, Source), Diagnostic> {
         let measured_outputs = &source.interface.schema.measured_outputs;
         let names = || measured_outputs.iter().map(|output| output.name.as_str());
         let Some((output, index)) = measured_outputs.iter().zip(0u8..).find(|(output, _)| output.name == self.output)
@@ -122,9 +146,17 @@ impl<'n> Reference<'n> {
             });
         };
 
-        match output.shape.value_type == AMOUNT && source.measures_increase(index).unwrap_or(false) {
-            true => Ok(Index::new(index)),
-            false => Err(self.refuse("reads an output that is no measured increase in `u64`")),
+        let wanted = output.shape.value_type;
+        let fits = |wanted: ValueType| !self.input.shape.optional && self.input.shape.value_type == wanted;
+
+        match source.measurement(index).unwrap_or(None) {
+            Some(Source::Increase) if wanted == AMOUNT && fits(AMOUNT) => Ok((Index::new(index), Source::Increase)),
+            Some(Source::Increase) if wanted == AMOUNT => Err(self.refuse("is no required `u64`")),
+            Some(Source::Field) if fits(wanted) => Ok((Index::new(index), Source::Field)),
+            Some(Source::Field) => Err(self.refuse("is no required input of the field's type")),
+            Some(Source::Increase) | None => {
+                Err(self.refuse("reads an output that is no measured increase in `u64` and no field"))
+            }
         }
     }
 
@@ -143,14 +175,16 @@ fn read_same_output(first: &ChainedInputV1, second: &ChainedInputV1) -> bool {
 }
 
 impl CompiledIntent<'_> {
-    fn measures_increase(&self, output: u8) -> Result<bool, SpecError> {
+    /// What the implementation measures output `output` as, when a later intent can read it.
+    fn measurement(&self, output: u8) -> Result<Option<Source>, SpecError> {
         let implementation = Implementation::parse(&self.implementation.bytes)?;
         let binding =
             implementation.implementation_measured_outputs()?.iter().find(|binding| u8::from(binding.output) == output);
 
         Ok(match binding.map(|binding| binding.source()).transpose()? {
-            Some(Measurement::Increase { .. }) => true,
-            Some(Measurement::Decrease { .. } | Measurement::Field { .. }) | None => false,
+            Some(Measurement::Increase { .. }) => Some(Source::Increase),
+            Some(Measurement::Field { .. }) => Some(Source::Field),
+            Some(Measurement::Decrease { .. }) | None => None,
         })
     }
 }
@@ -324,6 +358,95 @@ mod tests {
                 "`minOut` cannot read `received` of intent 0: the input is not the most that an outflow takes"
             ]
         );
+    }
+
+    const RECORD_INTERFACE: &str = r#"{
+      "spec": "intents@1", "kind": "interface", "id": "chewing.glass/test.record", "version": "1.0.0",
+      "inputs": [{ "name": "authority", "type": "address", "signer": true }, { "name": "value", "type": "u64" }],
+      "outputs": [],
+      "display": "record {inputs.value} as {inputs.authority}",
+      "measuredOutputs": [{ "name": "recorded", "type": "u64" }, { "name": "wide", "type": "u128" }]
+    }"#;
+    const RECORD: &str = r#"{
+      "spec": "intents@1", "kind": "implementation", "id": "chewing.glass/test-record", "version": "1.0.0",
+      "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+      "implements": "chewing.glass/test.record@^1",
+      "message": "record {inputs.value} as {inputs.authority}",
+      "recipe": {
+        "kind": "static",
+        "accounts": [{ "name": "authority", "address": "{inputs.authority}", "writable": true, "signer": true }],
+        "instructions": [{
+          "program": "4nYmBfPS3y66obVLJzRpXZvnj7TjsrLykNj5CWGu4MyS",
+          "accounts": ["authority"],
+          "data": [{ "value": "{inputs.value}", "encoding": "u64le" }]
+        }]
+      },
+      "measured": {
+        "recorded": { "field": { "account": "{accounts.authority}", "owner": "4nYmBfPS3y66obVLJzRpXZvnj7TjsrLykNj5CWGu4MyS", "offset": "8" } },
+        "wide": { "field": { "account": "{accounts.authority}", "owner": "4nYmBfPS3y66obVLJzRpXZvnj7TjsrLykNj5CWGu4MyS", "offset": "8" } }
+      },
+      "postConditions": [{ "invokesOnly": ["4nYmBfPS3y66obVLJzRpXZvnj7TjsrLykNj5CWGu4MyS"] }]
+    }"#;
+    const FIELD: &str = r#"{ "from": { "intent": 0, "output": "recorded" } }"#;
+
+    /// `PLAN` with a record in place of the swap, and `amount`, `minOut` and `pool` as `amount`,
+    /// `min_out` and `pool` give them.
+    fn record_plan(amount: &str, min_out: &str, pool: &str) -> String {
+        let swap = PLAN.split_once("{\n          \"interface\": \"chewing.glass/token.swap@^2\"").unwrap().1;
+        let swap = swap.split_once("},\n        {").unwrap().0;
+        let record = r#"
+          "interface": "chewing.glass/test.record@^1",
+          "implementation": "chewing.glass/test-record@^1",
+          "inputs": { "authority": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", "value": "7" }
+        "#;
+        let plan = edit(PLAN, &format!("\"interface\": \"chewing.glass/token.swap@^2\"{swap}"), record);
+        let plan = edit(&plan, &format!("\"amount\": {REFERENCE}"), &format!("\"amount\": {amount}"));
+        let plan = edit(&plan, "\"minOut\": \"400000000\"", &format!("\"minOut\": {min_out}"));
+
+        edit(&plan, "\"Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb\"", pool)
+    }
+
+    fn field_catalog() -> Catalog {
+        let mut catalog = chain_catalog();
+        catalog.compile_interface(RECORD_INTERFACE).unwrap();
+        catalog.compile_implementation(RECORD).unwrap();
+
+        catalog
+    }
+
+    /// A field goes to any input of its type, and two inputs read it. `minOut` bounds no outflow.
+    #[test]
+    fn two_inputs_read_one_field() {
+        let plan = record_plan(FIELD, FIELD, "\"Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb\"");
+        let catalog = field_catalog();
+        let compiled = catalog.compile_plan(&plan).unwrap();
+        let read = |input| ChainedInputV1 { input: Index::new(input), step: Index::new(0), output: Index::new(0) };
+
+        assert_eq!(compiled.intents[1].chained, [read(2), read(3)]);
+    }
+
+    #[test]
+    fn refuses_a_field_in_an_input_of_another_type() {
+        let wide = FIELD.replace("recorded", "wide");
+        let cases = [
+            (record_plan("\"1\"", "\"1\"", FIELD), "/intents/1/inputs/pool", "`pool` cannot read `recorded`"),
+            (
+                record_plan(&wide, "\"1\"", "\"Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb\""),
+                "/intents/1/inputs/amount",
+                "`amount` cannot read `wide`",
+            ),
+        ];
+
+        for (plan, pointer, start) in cases {
+            let Report { diagnostics, .. } = field_catalog().compile_plan(&plan).unwrap_err();
+            let [diagnostic] = diagnostics.try_into().unwrap();
+
+            assert_eq!(diagnostic.pointer, pointer);
+            assert_eq!(
+                diagnostic.message,
+                format!("{start} of intent 0: the input is no required input of the field's type")
+            );
+        }
     }
 
     #[test]
