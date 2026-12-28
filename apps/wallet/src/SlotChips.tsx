@@ -4,6 +4,7 @@
 
 import { choicesFor, resolvedValue } from "@intents/command/choices";
 import type { CommandContext } from "@intents/command/context";
+import { type PendingInput, pendingInputs } from "@intents/command/fill/pending-inputs";
 import { isAddress } from "@intents/command/model/addresses";
 import type { SlotStep } from "@intents/command/model/grammar";
 import type { Parsed, Placement, Role } from "@intents/command/parse";
@@ -113,6 +114,18 @@ function ChipItem(props: {
   );
 }
 
+/// An input that a read fills, in the place where its value shows once the read answers.
+function PendingChip(props: { input: PendingInput }) {
+  return (
+    <li aria-busy="true" className="max-w-full">
+      <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-dashed border-default px-2 py-0.5 type-body-xs text-subtle">
+        <Spinner aria-hidden />
+        {props.input.label}
+      </span>
+    </li>
+  );
+}
+
 /// What Enter does now, or what the signing waits for.
 function Status(props: { flow: Flow; wallet: string; complete: boolean }) {
   const { phase, preview } = props.flow;
@@ -183,6 +196,7 @@ export function SlotChips(props: {
   const activeKey = props.active?.kind === "slot" ? props.active.key : null;
   const jumps = draft && props.parsed.nested === null;
   const quoted = draft ? quoteLines(props.parsed, props.context) : [];
+  const pending = draft ? pendingInputs(props.parsed, props.context) : [];
 
   return (
     <div className="flex flex-col gap-2xs px-xs">
@@ -199,6 +213,9 @@ export function SlotChips(props: {
               problem={chip.key in result.problems}
               onJump={jumps ? () => props.onJump(chip.key) : null}
             />
+          ))}
+          {pending.map((input) => (
+            <PendingChip key={input.key} input={input} />
           ))}
         </ul>
         <Status

@@ -18,6 +18,7 @@ import {
 import { resetService, serviceState, testCommandService } from "#/test/service";
 import { BOB, SOL, testWallet, USDC_MINT, VAULT, VOTE } from "#/test/wallet";
 import { wordsOf } from "#/words";
+import { pendingInputs } from "./pending-inputs";
 import { prepare } from "./prepare";
 import { quotedFit, quotesOf, quotesWanted } from "./quote-reads";
 import type { CommandService } from "./service";
@@ -321,6 +322,24 @@ describe("quotes of stated bounds", () => {
     expect(quotesWanted(read(`${DEPOSIT} min shares 5`, context), context)).toBe(true);
     expect(quotesWanted(read("deposit 1 usdc into", context), context)).toBe(false);
     expect(quotesWanted(read("send 1 sol to bob", context), context)).toBe(false);
+  });
+
+  it("marks a quoted input as pending until its read answers", async () => {
+    const waiting = { ...testContext(), quotes: NO_QUOTES };
+    const pending = pendingInputs(read(SWAP, waiting), waiting);
+
+    expect(pending).toEqual([{ key: "minOut", label: "min out" }]);
+    expect(pendingInputs(read(`${SWAP} min out 5`, waiting), waiting)).toEqual([]);
+    expect(pendingInputs(read("swap 0.001 sol for", waiting), waiting)).toEqual([]);
+
+    const answered = await quoted(SWAP, quoting("990000"));
+    expect(pendingInputs(read(SWAP, answered), answered)).toEqual([]);
+
+    const failed = await quoted(SWAP, failing);
+    expect(pendingInputs(read(SWAP, failed), failed)).toEqual([]);
+
+    const outdated = { ...answered, quotes: { ...answered.quotes, command: "another command" } };
+    expect(pendingInputs(read(SWAP, outdated), outdated)).toEqual(pending);
   });
 
   it("states a failed match as the problem of each quoted input", async () => {

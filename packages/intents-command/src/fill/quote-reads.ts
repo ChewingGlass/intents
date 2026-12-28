@@ -31,7 +31,7 @@ import { type RouteFill, routable, routesOf } from "./routes";
 import type { CommandService } from "./service";
 
 /// A stated bound and the read output that suggests it.
-interface QuotedInput {
+export interface QuotedInput {
   input: Input;
   option: OptionStep;
   read: string;
@@ -50,7 +50,7 @@ type ReadOutcome =
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-function quotedInputs(parsed: Parsed): QuotedInput[] {
+export function quotedInputs(parsed: Parsed): QuotedInput[] {
   const { action } = parsed;
   if (action === null) return [];
 
