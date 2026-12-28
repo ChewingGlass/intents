@@ -5,11 +5,19 @@
 import type { CommandContext } from "@intents/command/context";
 import { implementationName } from "@intents/command/model/actions";
 import { displayTitle } from "@intents/command/model/display-words";
-import type { Holding } from "@intents/command/model/holdings";
+import { type Holding, unitsText } from "@intents/command/model/holdings";
 import { capitalized } from "@intents/command/model/inputs";
 import { withoutVersion } from "@intents/command/model/offered";
 import type { Parsed } from "@intents/command/parse";
 import { sentUnits, vaultCommand } from "@intents/command/sends";
+import type { VectorServiceChoices } from "@intents/verifier";
+import {
+  RiAddLine,
+  RiCheckLine,
+  RiCodeSSlashLine,
+  RiScan2Line,
+  RiShieldCheckLine,
+} from "@remixicon/react";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
@@ -21,7 +29,8 @@ import { configProposalWarning } from "@/model/config-proposal";
 import type { Bound, Movement } from "@/model/movements";
 import { namedMultisig, namedProposal } from "@/model/named-proposal";
 import { netMovements } from "@/model/plan-net";
-import { relayFee, rentCap } from "@/model/text-lines";
+import type { PlanStep } from "@/model/plan-steps";
+import { relayFee, rentCap, validUntil } from "@/model/text-lines";
 import {
   GUARD_ACCOUNT_MIN_BYTES,
   proposeWarning,
@@ -33,12 +42,11 @@ import { namedText, type ShownName, shownName } from "@/names";
 import { Panel } from "@/Panel";
 import { ProposalEffect } from "@/ProposalWords";
 import { Warning } from "@/ScopeSettings";
-import { SOL_MINT } from "@/tokens";
+import { SOL, SOL_MINT } from "@/tokens";
 import { ChainedAmounts } from "./EarlierSteps";
-import { Enforced } from "./Enforced";
 import type { Flow, Preview } from "./Flow";
 import { TextBox } from "./SignedText";
-import { Named, type ShownToken, shownToken, TokenLogoMedia, unitsQuantity } from "./TokenMark";
+import { Named, type ShownToken, shownToken, TokenMark, unitsQuantity } from "./TokenMark";
 import { RefreshButton, RefreshedChanges, ValidityNote } from "./Validity";
 
 type Ready = Extract<Preview, { kind: "ready" }>;
@@ -88,7 +96,9 @@ function GiveGet(props: { rows: Row[] }) {
       {props.rows.map((row, position) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: two steps can move one mint the same way.
         <List.Item key={position}>
-          <TokenLogoMedia token={row.token} size="md" />
+          <List.Media>
+            <TokenMark token={row.token} size="md" />
+          </List.Media>
           <List.Content>
             <List.Description>
               {[row.step ?? [], DIRECTION[row.movement.direction]].flat().join(" · ")}
@@ -103,11 +113,70 @@ function GiveGet(props: { rows: Row[] }) {
   );
 }
 
-/// The relay's fee and the rent cap that the text states, and the implementations that run it.
+/// What the service chose and the review only bounded: the validity window and the relay fee.
+function ServiceChoices(props: { chosen: VectorServiceChoices }) {
+  const { issuedAt, expiresAt, relayLamports } = props.chosen;
+  const time = (seconds: number) => new Date(seconds * 1000).toLocaleString();
+  const solText = (lamports: string) => `${unitsText(BigInt(lamports), SOL.decimals)} SOL`;
+
+  return (
+    <p className="type-body-xs text-subtle">
+      Valid from {time(issuedAt)} to {time(expiresAt)}.
+      {relayLamports === null ? "" : ` Relay fee ${solText(relayLamports)}.`}
+    </p>
+  );
+}
+
+function Guarantees(props: { guarantees: readonly string[]; named: (text: string) => string }) {
+  return (
+    <ul className="flex flex-col gap-sm">
+      {[...new Set(props.guarantees)].map((guarantee) => (
+        <li key={guarantee} className="flex items-start gap-xs type-body-sm text-strong">
+          <RiCheckLine className="size-icon-sm shrink-0 text-success" aria-hidden />
+          <span className="cap-trim min-w-0 wrap-anywhere">{props.named(guarantee)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/// The registry's guarantees, rendered from the reviewed intent. Each step checks its own when it
+/// runs, so a plan of several steps shows them under their step.
+function Enforced(props: {
+  steps: readonly PlanStep[];
+  commands: readonly string[];
+  named: (text: string) => string;
+}) {
+  const grouped = props.steps.length > 1;
+
+  return (
+    <div className="flex min-w-0 flex-col gap-xs">
+      <span className="flex items-center gap-2xs type-body-xs-strong text-subtle">
+        <RiShieldCheckLine aria-hidden className="size-icon-xs text-success" />
+        Enforced onchain
+      </span>
+      {!grouped && <Guarantees guarantees={props.steps[0]?.guarantees ?? []} named={props.named} />}
+      {grouped &&
+        props.steps.map((step, position) => {
+          const title = [`Step ${position + 1}`, props.commands[position] ?? []].flat().join(" · ");
+          return (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a step's position in the plan is its identity.
+            <section key={position} aria-label={title} className="flex min-w-0 flex-col gap-xs">
+              <span className="type-body-xs text-subtle wrap-anywhere">{title}</span>
+              <Guarantees guarantees={step.guarantees} named={props.named} />
+            </section>
+          );
+        })}
+    </div>
+  );
+}
+
+/// The relay's fee and the window that the text states, and the implementation that runs it.
 function metaLine(ready: Ready): string {
   const { text } = ready.planned.text;
   const fee = relayFee(text);
   const rent = rentCap(text);
+  const until = validUntil(text);
   const implementations = ready.planned.intents.map((intent) =>
     capitalized(
       implementationName(withoutVersion(intent.implementation), withoutVersion(intent.interface))
@@ -117,6 +186,7 @@ function metaLine(ready: Ready): string {
   return [
     fee === null ? "" : `Relay fee ${fee}`,
     rent === null ? "" : `Rent up to ${rent}`,
+    until === null ? "" : `valid until ${until}`,
     ...implementations,
   ]
     .filter((part) => part !== "")
@@ -199,7 +269,10 @@ export function CommandPreview(props: {
         <Card.Title className="wrap-anywhere">
           {named(displayTitle(preview.planned.text.display))}
         </Card.Title>
+        <XRayToggle open={props.xray} onToggle={props.onXRay} />
       </Card.Row>
+
+      {props.names}
 
       <MultisigNotes ready={preview} parsed={props.parsed} wallet={wallet} />
 
@@ -209,13 +282,16 @@ export function CommandPreview(props: {
         <Warning key={notice}>{notice}</Warning>
       ))}
 
-      {rows.length > 0 && <GiveGet rows={rows} />}
-
-      <Enforced steps={preview.steps} commands={props.commands} named={named} />
+      <div className={`grid items-start gap-lg ${rows.length > 0 ? "md:grid-cols-2" : ""}`}>
+        {rows.length > 0 && <GiveGet rows={rows} />}
+        <Enforced steps={preview.steps} commands={props.commands} named={named} />
+      </div>
 
       {preview.planned.preview.chained.some((inputs) => inputs.length > 0) && (
         <ChainedAmounts ready={preview} context={props.context} />
       )}
+
+      <ServiceChoices chosen={preview.planned.serviceChosen} />
 
       {warning !== null && <p className="type-body-xs text-danger">{warning}</p>}
 
@@ -237,31 +313,31 @@ export function CommandPreview(props: {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-x-xs gap-y-2xs">
-        <span className="type-body-xs text-subtle">{metaLine(preview)}</span>
-        {validity !== null && <ValidityNote validity={validity} />}
-        {validity?.kind === "expired" && <RefreshButton onRefresh={props.flow.refresh} />}
-      </div>
-
-      {props.names}
-
       <div className="flex flex-wrap items-center gap-x-md gap-y-2xs">
         <Button
           variant="ghost"
           size="sm"
           trim="start"
           aria-expanded={textShown}
+          startIcon={<RiCodeSSlashLine aria-hidden />}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setTextShown(!textShown)}
         >
           {textShown ? "Hide exactly what you sign" : "Show exactly what you sign"}
         </Button>
         {props.onNextStep !== null && (
-          <Button variant="ghost" size="sm" onClick={props.onNextStep}>
+          <Button
+            variant="ghost"
+            size="sm"
+            startIcon={<RiAddLine aria-hidden />}
+            onClick={props.onNextStep}
+          >
             Add a next step
           </Button>
         )}
-        <XRayToggle open={props.xray} onToggle={props.onXRay} />
+        <span className="type-body-xs text-subtle">{metaLine(preview)}</span>
+        {validity !== null && <ValidityNote validity={validity} />}
+        {validity?.kind === "expired" && <RefreshButton onRefresh={props.flow.refresh} />}
         <span className="ms-auto type-body-xs text-subtle max-md:hidden">
           <Key>Enter</Key> signs · <Key>Esc</Key> {props.xray ? "closes the X-ray" : "clears"}
         </span>
@@ -278,6 +354,7 @@ export function XRayToggle(props: { open: boolean; onToggle: () => void }) {
       size="sm"
       trim="end"
       aria-expanded={props.open}
+      startIcon={<RiScan2Line aria-hidden />}
       onMouseDown={(event) => event.preventDefault()}
       onClick={props.onToggle}
     >

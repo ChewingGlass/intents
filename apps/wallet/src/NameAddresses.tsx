@@ -196,15 +196,15 @@ export function UnnamedLine(props: {
 
   const one = rows.length === 1;
   return (
-    <div className="flex flex-col gap-xs">
-      <div className="flex flex-wrap items-center gap-x-xs gap-y-2xs">
-        <span className="type-body-xs text-subtle">
+    <div className="flex flex-col gap-sm rounded-item bg-brand-subtle p-sm">
+      <div className="flex flex-wrap items-center justify-between gap-x-sm gap-y-xs">
+        <span className="type-body-sm text-strong">
           {one
             ? "1 address has no name. Name it so what you sign is easier to read."
             : `${rows.length} addresses have no name. Name them so what you sign is easier to read.`}
         </span>
         {!open && (
-          <Button size="xs" variant="ghost" onClick={() => setOpen(true)}>
+          <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
             {one ? "Name it" : "Name them"}
           </Button>
         )}

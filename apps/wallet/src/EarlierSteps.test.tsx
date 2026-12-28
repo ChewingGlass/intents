@@ -239,21 +239,9 @@ it("names the step that makes the plan too large for one text", async () => {
 const enforced = (name: string) =>
   [...screen.getByRole("region", { name }).querySelectorAll("li")].map((item) => item.textContent);
 
-const showGuarantees = () => fireEvent.click(screen.getByRole("button", { name: "Show" }));
-
-it("folds the guarantees of a two step plan and counts them", async () => {
-  type(`${SWAP} then send received usdc to bob`);
-  await screen.findByRole("list", { name: "Amounts from earlier steps" });
-
-  expect(screen.getByText("4 guarantees enforced onchain")).toBeTruthy();
-  expect(screen.queryByText(NO_OTHER)).toBeNull();
-  expect(screen.queryByRole("region", { name: /^Step 1/ })).toBeNull();
-});
-
 it("shows the guarantees of each step under its step", async () => {
   type(`${SWAP} then send received usdc to bob`);
   await screen.findByRole("list", { name: "Amounts from earlier steps" });
-  showGuarantees();
 
   const [swap, send] = plannedLast().map((intent) => intent.interface);
   expect(enforced(`Step 1 · ${SWAP}`)).toEqual([`Only ${swap} runs`, NO_OTHER]);
@@ -287,43 +275,8 @@ it("shows the guarantees of one step without a step", async () => {
   type("send 0.1 sol to bob");
   await screen.findByRole("button", { name: "Add a next step" });
 
-  expect(screen.getByText("2 guarantees enforced onchain")).toBeTruthy();
-  expect(screen.queryByText(NO_OTHER)).toBeNull();
-
-  showGuarantees();
-
   expect(screen.queryByRole("region", { name: /^Step 1/ })).toBeNull();
   expect(screen.getAllByText(NO_OTHER)).toHaveLength(1);
-
-  fireEvent.click(screen.getByRole("button", { name: "Hide" }));
-
-  expect(screen.queryByText(NO_OTHER)).toBeNull();
-});
-
-it("shows a mark only for a token that has an image", async () => {
-  type(SWAP);
-  await screen.findByRole("button", { name: "Add a next step" });
-
-  const [gives, gets] = [
-    ...screen.getByRole("list", { name: "What the vault gives and gets" }).children,
-  ];
-  expect(gives?.querySelectorAll("[aria-hidden]")).toHaveLength(1);
-  expect(gets?.querySelectorAll("[aria-hidden]")).toHaveLength(0);
-});
-
-it("states the relay fee once and no validity window", async () => {
-  calls.planIntents.mockImplementation(async (intents: IntentRequest[]) => {
-    const planned = plannedFor(intents);
-    const text = `send 0.1 sol to bob\nRelay: 0.000005 SOL to Relayer\nValid: until 07:41:37 UTC`;
-
-    return { ...planned, text: { ...planned.text, text } };
-  });
-  type("send 0.1 sol to bob");
-  await screen.findByRole("button", { name: "Add a next step" });
-
-  const preview = screen.getByRole("region", { name: "Preview" });
-  expect(preview.textContent?.match(/Relay fee/g)).toHaveLength(1);
-  expect(preview.textContent).not.toMatch(/Valid from|valid until/);
 });
 
 /// The test swap reads its quote.

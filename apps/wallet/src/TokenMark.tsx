@@ -5,7 +5,6 @@ import { short } from "@intents/command/model/addresses";
 import { formatAmount, type Holding, unitsText } from "@intents/command/model/holdings";
 import { labelsOfKind } from "@intents/command/model/offered";
 import { Avatar } from "@solana/ui/avatar";
-import { List } from "@solana/ui/list";
 
 import type { WalletState } from "@/data";
 import { useTokenImage } from "@/devnet/token-image";
@@ -80,23 +79,5 @@ export function TokenMark(props: {
       {image !== null && <Avatar.Image src={image} alt="" referrerPolicy="no-referrer" />}
       <Avatar.Fallback>{props.token.symbol.slice(0, 2)}</Avatar.Fallback>
     </Avatar.Root>
-  );
-}
-
-/// The token's image as the media of a list row. A token without an image gives no media, so its
-/// row is text only.
-export function TokenLogoMedia(props: {
-  token: Pick<ShownToken, "mint" | "uri" | "image">;
-  size?: "xs" | "sm" | "md";
-}) {
-  const image = useTokenImage(props.token);
-  if (image === null) return null;
-
-  return (
-    <List.Media>
-      <Avatar.Root size={props.size} color={mintColor(props.token.mint)} aria-hidden>
-        <Avatar.Image src={image} alt="" referrerPolicy="no-referrer" />
-      </Avatar.Root>
-    </List.Media>
   );
 }

@@ -8,7 +8,7 @@ import type { WalletState } from "@/data";
 import type { EarlierStep } from "@/earlier-steps";
 import type { ReadyPreview } from "@/Flow";
 import { nameText, shownName } from "@/names";
-import { shownToken, TokenLogoMedia, unitsQuantity } from "@/TokenMark";
+import { shownToken, TokenMark, unitsQuantity } from "@/TokenMark";
 
 /// What a step shows besides its words: a spinner while it plans, or the problems of a step that
 /// failed, each with the step's number.
@@ -96,10 +96,12 @@ export function ChainedAmounts(props: {
     return (
       <List.Item key={`${position}-${input.input}`}>
         {estimate.mint !== null && (
-          <TokenLogoMedia
-            token={shownToken(estimate.mint, wallet, [], props.ready.decimals)}
-            size="md"
-          />
+          <List.Media>
+            <TokenMark
+              token={shownToken(estimate.mint, wallet, [], props.ready.decimals)}
+              size="md"
+            />
+          </List.Media>
         )}
         <List.Content>
           <List.Description>
