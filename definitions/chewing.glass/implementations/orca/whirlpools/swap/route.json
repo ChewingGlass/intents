@@ -5,6 +5,7 @@
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.swap.route@^1",
+  "restrictions": "notStated",
   "annotations": {
     "endpoint": "The service lists the Whirlpools of the two mints in both orders, prices the amount over each pool's tick arrays, and returns the pool with the most output. The devnet tree points at https://bunker.chewing.glass/api/v1/endpoints/orca/whirlpools/route."
   },

@@ -8,6 +8,7 @@
     "builder": "The address is a placeholder until kamino-builder is deployed."
   },
   "implements": "chewing.glass/vault.withdraw@^1.4",
+  "restrictions": "notStated",
   "reads": {
     "quote": "chewing.glass/kamino.lend.vault.withdraw.quote@^1.1.2"
   },

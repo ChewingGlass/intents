@@ -1,5 +1,5 @@
 //! The checks of what the client-hint tables hold: applies messages, compute nodes, read
-//! bindings, and the kinds and sources of implementation inputs. No program reads a hint, so
+//! bindings, the kinds and sources of implementation inputs, and the restrictions. No program reads a hint, so
 //! `publish` skips these checks, and every offchain reader runs them through
 //! `Implementation::parse`. A document whose hints fail them still publishes, and no client can use
 //! it.
@@ -22,6 +22,7 @@ impl Implementation<'_> {
         self.validate_applies_messages()?;
         self.validate_read_bindings()?;
         self.validate_compute(counts)?;
+        self.validate_restrictions()?;
         self.check_implementation_input_hints(counts)
     }
 }

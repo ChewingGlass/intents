@@ -5,6 +5,7 @@
   "version": "4.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.execute@^4",
+  "restrictions": "notStated",
   "runs": "direct",
   "reads": {
     "stored": "chewing.glass/squads.v4.storedIntent@^3"

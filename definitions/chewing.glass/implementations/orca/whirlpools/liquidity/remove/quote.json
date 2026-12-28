@@ -5,6 +5,7 @@
   "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/liquidity.remove.quote@^1",
+  "restrictions": "notStated",
   "annotations": {
     "price": "The amounts of the share of the liquidity at the pool's price, rounded down, less the slippage. Wrapped SOL reads as the System program. The builder refuses a mint that is not a Whirlpool position."
   },

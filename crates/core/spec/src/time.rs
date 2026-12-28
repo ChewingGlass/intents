@@ -57,6 +57,109 @@ pub fn write_utc_clock(unix_seconds: u64, out: &mut Vec<u8>) {
     out.extend_from_slice(&[h1, h2, b':', m1, m2, b':', s1, s2]);
 }
 
+/// A day of the proleptic Gregorian calendar from 1970-01-01, such as `2026-11-30`. The one
+/// constructor refuses a day that does not exist, such as `2026-02-30`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CalendarDay {
+    year: u16,
+    month: u8,
+    day: u8,
+}
+
+impl CalendarDay {
+    /// The day, or `None` when the calendar has no such day or it is before 1970.
+    pub fn new(year: u16, month: u8, day: u8) -> Option<Self> {
+        let days = days_from_civil(CivilDate { year: year.into(), month: month.into(), day: day.into() })?;
+        let round_trip = civil_date(days);
+        let exists = round_trip.year == u64::from(year)
+            && round_trip.month == u64::from(month)
+            && round_trip.day == u64::from(day);
+
+        exists.then_some(Self { year, month, day })
+    }
+
+    /// `2026-11-30`, with four digits of year and two of month and day.
+    pub fn parse(text: &str) -> Option<Self> {
+        let [y1, y2, y3, y4, b'-', m1, m2, b'-', d1, d2] = *text.as_bytes() else { return None };
+        let number = |digits: &[u8]| -> Option<u16> { core::str::from_utf8(digits).ok()?.parse().ok() };
+        let all_digits = [y1, y2, y3, y4, m1, m2, d1, d2].iter().all(u8::is_ascii_digit);
+
+        if !all_digits {
+            return None;
+        }
+
+        let month = u8::try_from(number(&[m1, m2])?).ok()?;
+        let day = u8::try_from(number(&[d1, d2])?).ok()?;
+
+        Self::new(number(&[y1, y2, y3, y4])?, month, day)
+    }
+
+    /// The day that holds `unix_seconds`, in UTC. A day after year 65535 is `None`.
+    pub fn of_unix_seconds(unix_seconds: u64) -> Option<Self> {
+        let CivilDate { year, month, day } = civil_date(unix_seconds.div_euclid(86_400));
+
+        Self::new(year.try_into().ok()?, month.try_into().ok()?, day.try_into().ok()?)
+    }
+
+    pub fn year(self) -> u16 {
+        self.year
+    }
+
+    pub fn month(self) -> u8 {
+        self.month
+    }
+
+    pub fn day(self) -> u8 {
+        self.day
+    }
+
+    /// The days from 1970-01-01. The constructor keeps the day on or after it, so this never fails.
+    pub fn days_since_epoch(self) -> u64 {
+        days_from_civil(CivilDate { year: self.year.into(), month: self.month.into(), day: self.day.into() })
+            .unwrap_or_default()
+    }
+
+    /// The days from `earlier` to this day, or zero when `earlier` is later.
+    pub fn days_after(self, earlier: Self) -> u64 {
+        self.days_since_epoch().saturating_sub(earlier.days_since_epoch())
+    }
+}
+
+impl core::fmt::Display for CalendarDay {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let mut text = String::with_capacity(10);
+        push_integer(&mut text, self.year.into(), 4);
+        text.push('-');
+        push_integer(&mut text, self.month.into(), 2);
+        text.push('-');
+        push_integer(&mut text, self.day.into(), 2);
+
+        f.write_str(&text)
+    }
+}
+
+/// Howard Hinnant's `days_from_civil`, or `None` for a month outside 1 to 12 or a day before 1970.
+fn days_from_civil(date: CivilDate) -> Option<u64> {
+    let CivilDate { year, month, day } = date;
+
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+
+    let year = year.checked_sub(u64::from(month <= 2))?;
+    let era = year.div_euclid(400);
+    let year_of_era = year.checked_sub(era.checked_mul(400)?)?;
+    let shifted_month = if month > 2 { month.checked_sub(3)? } else { month.checked_add(9)? };
+    let day_of_year = shifted_month.checked_mul(153)?.checked_add(2)?.div_euclid(5).checked_add(day)?.checked_sub(1)?;
+    let day_of_era = year_of_era
+        .checked_mul(365)?
+        .checked_add(year_of_era.div_euclid(4))?
+        .checked_sub(year_of_era.div_euclid(100))?
+        .checked_add(day_of_year)?;
+
+    era.checked_mul(146_097)?.checked_add(day_of_era)?.checked_sub(719_468)
+}
+
 /// Howard Hinnant's `civil_from_days`, for days since 1970-01-01.
 fn civil_date(days: u64) -> CivilDate {
     let shifted = days.saturating_add(719_468);
@@ -116,6 +219,39 @@ mod tests {
 
             let time = utc_time(unix_seconds);
             prop_assert!(time.as_bytes().ends_with(&[clock.as_slice(), b"Z"].concat()));
+        }
+    }
+
+    #[test]
+    fn a_calendar_day_exists_or_does_not_construct() {
+        let day = CalendarDay::parse("2026-11-30").unwrap();
+
+        assert_eq!((day.year(), day.month(), day.day()), (2026, 11, 30));
+        assert_eq!(alloc::format!("{day}"), "2026-11-30");
+        assert_eq!(CalendarDay::parse("2024-02-29").map(|day| day.days_since_epoch()), Some(19_782));
+        assert_eq!(CalendarDay::of_unix_seconds(1_794_686_400), CalendarDay::new(2026, 11, 14));
+
+        for refused in ["2026-02-29", "2026-13-01", "2026-00-10", "2026-04-31", "1969-12-31", "2026-1-30", "x"] {
+            assert_eq!(CalendarDay::parse(refused), None, "{refused}");
+        }
+    }
+
+    #[test]
+    fn days_after_counts_the_days_between() {
+        let reviewed = CalendarDay::parse("2026-06-30").unwrap();
+        let today = CalendarDay::parse("2026-12-28").unwrap();
+
+        assert_eq!(today.days_after(reviewed), 181);
+        assert_eq!(reviewed.days_after(today), 0);
+    }
+
+    proptest! {
+        #[test]
+        fn a_day_round_trips_through_its_days(days in 0u64..8_000_000) {
+            let CivilDate { year, month, day } = civil_date(days);
+            let day = CalendarDay::new(year.try_into().unwrap(), month.try_into().unwrap(), day.try_into().unwrap());
+
+            prop_assert_eq!(day.map(CalendarDay::days_since_epoch), Some(days));
         }
     }
 

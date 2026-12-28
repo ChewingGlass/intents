@@ -5,6 +5,7 @@
   "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/liquidity.collect.quote@^1",
+  "restrictions": "notStated",
   "annotations": {
     "fees": "The fees at the position's checkpoint and the fee growth inside its range since then, as collect_fees_quote of orca_whirlpools_core computes them. Fees only grow until a collect. Wrapped SOL reads as the System program."
   },

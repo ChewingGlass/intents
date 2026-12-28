@@ -8,6 +8,7 @@
     "rent": "The owner funds a new wrapped SOL account, and the close returns that rent to the owner in the same transaction. The owner's lamports fall by the amount. The rent cap counts only the output token account, which the rent payer funds."
   },
   "implements": "chewing.glass/token.swap@^2.2",
+  "restrictions": "notStated",
   "inputs": [
     {
       "name": "pool",

@@ -5,6 +5,7 @@
   "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/registry.createOrganization@^1",
+  "restrictions": "notStated",
   "message": "create the organization {inputs.name} with the authority {inputs.authority}, as {inputs.creator}",
   "recipe": {
     "kind": "program",

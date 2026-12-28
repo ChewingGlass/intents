@@ -17,5 +17,5 @@ markers! {
     ImplementationAddresses, ImplementationInputKinds, ImplementationMeasuredOutputs,
     ImplementationInputSources, ImplementationInputs, ImplementationLiterals, ImplementationPostConditions,
     ImplementationReadInputs, InputKinds, InputSources, Inputs, InstructionAccounts, Instructions, IntentInputs, Keywords, LabelKinds, Literals, MeasuredOutputs, Names, OutputAccounts, Outputs, PostConditions,
-    ReadBindings, ReadInputs, Reads, Seeds, Segments, Sources, Steps, OutputIntentSources,
+    ProhibitedCountries, QualifiedOnlyCountries, ReadBindings, ReadInputs, Reads, Seeds, Segments, Sources, Steps, OutputIntentSources,
 }

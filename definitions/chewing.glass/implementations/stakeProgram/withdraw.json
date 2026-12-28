@@ -8,6 +8,7 @@
     "close": "The Stake program closes an account that a withdrawal empties, so a later stakeProgram.delegate can use its seed again. It refuses the whole balance of an account that has active stake or a lockup in force."
   },
   "implements": "chewing.glass/stake.withdraw@^1",
+  "restrictions": "notStated",
   "reads": {
     "quote": "chewing.glass/stakeProgram.withdraw.quote@^1"
   },

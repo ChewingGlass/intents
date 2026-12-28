@@ -9,6 +9,7 @@
     "assets": "The collateral is priced as klend redeems it, as kamino.lend.vault.withdraw.quote does. The collateral of a reserve with no supply redeems for nothing. The asset of a wrapped SOL reserve is the System program, for SOL."
   },
   "implements": "chewing.glass/vault.position@^1.2",
+  "restrictions": "notStated",
   "applies": [
     {
       "account": "{inputs.vault}",

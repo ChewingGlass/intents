@@ -8,6 +8,7 @@
     "endpoint": "The local Jupiter swap wrapper of the prototype, adapters/jupiter.mjs. A published implementation names a hosted wrapper."
   },
   "implements": "chewing.glass/vault.withdraw@^1.4",
+  "restrictions": "notStated",
   "applies": [
     {
       "value": "{inputs.vault}",

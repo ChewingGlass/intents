@@ -5,6 +5,7 @@
   "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/registry.unapprove@^1.2",
+  "restrictions": "notStated",
   "message": "unapprove {inputs.implementation} for {inputs.interface} as {inputs.authority}; approved versions after: {outputs.approved}",
   "recipe": {
     "kind": "program",

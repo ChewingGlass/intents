@@ -21,6 +21,7 @@ mod inputs;
 mod measured;
 mod names;
 mod read_bindings;
+mod restrictions;
 mod segment;
 mod shielded;
 mod stated_signers;
@@ -47,6 +48,9 @@ pub use inputs::ImplementationInputKindV1;
 pub use measured::{Measurement, MeasurementV1};
 pub use names::{NameAddress, NameV1};
 pub use read_bindings::ReadBindingV1;
+#[cfg(not(target_os = "solana"))]
+pub use restrictions::{is_https_url, Restrictions, StatedRestrictions};
+pub use restrictions::{Answer, CountryCodeV1, RestrictionsV1, ReviewDayV1, Statement, COUNTRIES};
 pub use segment::Segment;
 pub use shielded::{ShieldedEntry, ShieldedProtocol, ShieldedV1};
 pub use stated_signers::{StatedSigners, StatedSignersV1};
@@ -180,6 +184,18 @@ pub struct ImplementationDoc {
     pub id_text: Text,
     /// The accounts whose bytes a segment of an instruction reads, one bit for each account.
     pub read_accounts: PodU64,
+    /// The region and compliance restrictions that the publisher states (`restrictions.rs`).
+    #[hint]
+    pub restrictions: RestrictionsV1,
+    /// The terms that the restrictions come from, or empty.
+    #[text(max = TEMPLATE_BYTES, hint)]
+    pub restrictions_terms_url: Text,
+    /// Where a participant may not be located, resident or organized, in order.
+    #[table(max = COUNTRIES, hint)]
+    pub prohibited_countries: Table<CountryCodeV1>,
+    /// Where only qualified, professional or accredited investors may take part, in order.
+    #[table(max = COUNTRIES, hint)]
+    pub qualified_only_countries: Table<CountryCodeV1>,
     pub reserved: Reserved<2>,
 }
 

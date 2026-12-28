@@ -5,6 +5,7 @@
   "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vector.close@^1.0.1",
+  "restrictions": "notStated",
   "runs": "direct",
   "message": "close Vector account {inputs.vector} and send its own lamports to {inputs.receiver}, not the funds of its vault",
   "recipe": {

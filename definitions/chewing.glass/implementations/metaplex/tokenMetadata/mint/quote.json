@@ -5,6 +5,7 @@
   "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/collectible.mint.quote@^1",
+  "restrictions": "notStated",
   "annotations": {
     "size": "The mint, the metadata account, the master edition and the token account hold 82, 679, 282 and 165 bytes. Rent adds 128 bytes for each account, and the call adds the first, so the bytes add 3 times 128. Token Metadata's fee is 0.01 SOL."
   },

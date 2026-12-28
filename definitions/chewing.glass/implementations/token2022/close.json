@@ -8,6 +8,7 @@
     "amount": "The burn reads the whole balance at byte 64 of the account when the plan builds it. verify_intent reads it again when the transaction runs, so a balance that changed in between fails the transaction."
   },
   "implements": "chewing.glass/token.close@^1.1",
+  "restrictions": "notStated",
   "applies": [
     {
       "value": "{inputs.mint}",

@@ -8,6 +8,7 @@
     "release": "Hastra v0.0.6, source commit 121e4cc600b976a97faa018359e00bda48113ec2. vault-mint mints wYLDS 1:1 for USDC, so vault-stake stakes the same amount."
   },
   "implements": "chewing.glass/vault.deposit@^1.3",
+  "restrictions": "notStated",
   "applies": [
     {
       "value": "{inputs.vault}",

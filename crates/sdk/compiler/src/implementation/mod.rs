@@ -107,6 +107,7 @@ struct Build<'c, 's> {
     read_inputs: Vec<ReadInputV1>,
     /// The outputs of each read binding's read interface, in the order of `read_bindings`.
     bound_reads: Vec<own_inputs::BoundRead>,
+    restrictions: crate::restrictions::Draft,
 }
 
 impl<'c, 's> Build<'c, 's> {
@@ -143,6 +144,7 @@ impl<'c, 's> Build<'c, 's> {
             own_input_sources: Vec::new(),
             read_inputs: Vec::new(),
             bound_reads: Vec::new(),
+            restrictions: crate::restrictions::Draft::NotStated,
         }
     }
 

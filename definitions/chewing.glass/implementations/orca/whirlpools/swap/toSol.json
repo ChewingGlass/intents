@@ -8,6 +8,7 @@
     "rent": "The owner funds a temporary wrapped SOL account, and the close returns that rent to the owner in the same transaction. The owner's lamports rise by the SOL that the pool pays. The rent payer funds nothing."
   },
   "implements": "chewing.glass/token.swap@^2.2",
+  "restrictions": "notStated",
   "inputs": [
     {
       "name": "pool",

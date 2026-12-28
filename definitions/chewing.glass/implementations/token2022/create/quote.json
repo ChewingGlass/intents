@@ -5,6 +5,7 @@
   "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.create.quote@^1",
+  "restrictions": "notStated",
   "annotations": {
     "size": "A Token-2022 mint with a metadata pointer and token metadata holds 319 bytes before the name, the symbol and the uri."
   },

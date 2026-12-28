@@ -5,6 +5,7 @@
   "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/liquidity.position@^1",
+  "restrictions": "notStated",
   "annotations": {
     "value": "The amounts are what the liquidity holds at the pool's price, rounded down as a withdrawal rounds them. A price is in base units of token B for one whole token A. Wrapped SOL reads as the System program. The fees are what the position owes now, which a collect pays at least."
   },

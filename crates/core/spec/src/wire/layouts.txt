@@ -19,6 +19,19 @@ StatedSignersV1 (5 bytes)
    2   2 seeds: Range<Seeds>
    4   1 first_signer_seed: u8
 
+RestrictionsV1 (9 bytes)
+   0   1 statement: Checked<Statement, 1>
+   1   1 requires_kyc: Checked<Answer, 1>
+   2   1 requires_kyb: Checked<Answer, 1>
+   3   1 geographically_restricted: Checked<Answer, 1>
+   4   1 protocol_screens: Checked<Answer, 1>
+   5   4 reviewed_at: ReviewDayV1
+
+ReviewDayV1 (4 bytes)
+   0   2 year: PodU16
+   2   1 month: u8
+   3   1 day: u8
+
 ScopeHeader (524 bytes)
    0   1 version: u8
    1   1 lock: Checked<ScopeLock, 1>

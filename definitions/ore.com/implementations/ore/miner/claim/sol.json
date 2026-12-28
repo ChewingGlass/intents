@@ -9,6 +9,7 @@
     "recipe": "Explicit: the ORE IDL names 6 checkpoint accounts, and the program takes 8."
   },
   "implements": "ore.com/miner.claim@^1.1",
+  "restrictions": "notStated",
   "applies": [
     {
       "value": "{inputs.mint}",

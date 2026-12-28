@@ -5,6 +5,7 @@
   "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/registry.setAdmin@^1",
+  "restrictions": "notStated",
   "message": "move the registry admin from {inputs.admin} to {inputs.newAdmin}",
   "recipe": {
     "kind": "static",

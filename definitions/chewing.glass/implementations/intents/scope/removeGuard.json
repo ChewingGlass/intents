@@ -5,6 +5,7 @@
   "version": "1.3.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/scope.removeGuard@^1",
+  "restrictions": "notStated",
   "message": "remove guard {inputs.program} from scope {inputs.scope} as {inputs.authority}; before the change, the scope has {outputs.previous}; under a loosening delay, this change replaces any waiting one and needs a second signature after the delay",
   "recipe": {
     "kind": "program",

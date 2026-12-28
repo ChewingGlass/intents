@@ -5,6 +5,7 @@
   "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/liquidity.close@^1",
+  "restrictions": "notStated",
   "annotations": {
     "release": "Whirlpool 8.0.0: close_position_with_token_extensions for a Token-2022 position mint, and close_position for an SPL Token one, which leaves the mint. The builder refuses a position that holds liquidity, fees or rewards."
   },

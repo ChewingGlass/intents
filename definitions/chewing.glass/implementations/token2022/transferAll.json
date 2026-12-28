@@ -9,6 +9,7 @@
     "extensions": "A Token-2022 mint with a transfer hook needs accounts that a static recipe cannot name, so its transfer fails. A mint with a transfer fee config takes token2022.transferAll.withTransferFee."
   },
   "implements": "chewing.glass/token.transferAll@^1.1",
+  "restrictions": "notStated",
   "applies": [
     {
       "value": "{inputs.mint}",

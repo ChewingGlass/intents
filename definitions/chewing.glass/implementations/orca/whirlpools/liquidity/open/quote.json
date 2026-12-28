@@ -5,6 +5,7 @@
   "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/liquidity.open.quote@^1",
+  "restrictions": "notStated",
   "annotations": {
     "tokens": "Whirlpool 8.0.0: token_mint_a at 101 and token_mint_b at 181. SOL as the System program reads as wrapped SOL. The quote fails unless token A and token B are the pool's two mints in that order. An open mints one position token."
   },

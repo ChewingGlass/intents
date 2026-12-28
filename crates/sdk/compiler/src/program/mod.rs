@@ -31,6 +31,9 @@ mod include;
 mod layout;
 mod lower;
 mod message;
+mod restriction_sets;
+#[cfg(test)]
+mod restriction_tests;
 mod stub;
 #[cfg(test)]
 mod tests;
@@ -54,10 +57,11 @@ pub use idls::{idl_texts, IdlTexts};
 pub use include::Origin;
 use include::{Includes, RawEntry};
 use lower::{Lowered, Lowering};
+use restriction_sets::RestrictionSets;
 pub use stub::{stubs, Stub, Stubs, STUB_PREFIX};
 
 /// The order of the keys of an implementation, as the decompiler writes them. Other keys follow.
-pub(crate) const KEY_ORDER: [&str; 19] = [
+pub(crate) const KEY_ORDER: [&str; 20] = [
     "spec",
     "kind",
     "id",
@@ -66,6 +70,7 @@ pub(crate) const KEY_ORDER: [&str; 19] = [
     "index",
     "annotations",
     "implements",
+    "restrictions",
     "runs",
     "inputs",
     "reads",
@@ -179,6 +184,7 @@ struct ProgramFile<'v> {
     program_name: &'v str,
     cluster: &'v Value,
     entries: Vec<ProgramEntry>,
+    restriction_sets: RestrictionSets,
 }
 
 /// An entry of the `instructions` map, or of the `implementations` map, which holds the documents
@@ -330,11 +336,14 @@ fn read_file<'v>(value: &'v Value, path: Option<&Path>, sink: &mut Sink) -> Opti
         })
         .collect();
 
+    let restriction_sets = RestrictionSets::read(value.get("restrictions"), sink);
+
     Some(ProgramFile {
         organization: string("organization")?,
         program_name: string("programName")?,
         cluster: value.get("cluster")?,
         entries,
+        restriction_sets,
     })
 }
 
@@ -495,6 +504,8 @@ fn implementation(file: &ProgramFile<'_>, entry: &Entry, idls: &Idls, sink: &mut
     document.insert("cluster".into(), file.cluster.clone());
     document.insert("version".into(), Value::from("1.0.0"));
     document.extend(entry.passed.clone());
+    let restrictions = file.restriction_sets.resolve(entry.passed.get("restrictions"), &entry.pointer, sink)?;
+    document.insert("restrictions".into(), restrictions);
     document.extend(message.map(|text| ("message".to_owned(), Value::from(text))));
     let single = lowered.is_some() && !entry.builder && entry.calls.is_empty();
     if let (Some(idl), None) = (idl.filter(|_| single), document.get("postConditions")) {

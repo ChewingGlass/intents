@@ -11,6 +11,7 @@
     "executable": "The proposal is approved and its time lock has passed."
   },
   "implements": "chewing.glass/multisig.proposals@^4",
+  "restrictions": "notStated",
   "applies": [
     {
       "account": "{inputs.multisig}",

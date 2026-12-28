@@ -5,6 +5,7 @@
   "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/scope.addGuard@^1",
+  "restrictions": "notStated",
   "message": "add guard {inputs.program} with config {inputs.config} to scope {inputs.scope} as {inputs.authority}, in addition to {outputs.previous}",
   "recipe": {
     "kind": "program",

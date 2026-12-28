@@ -5,6 +5,7 @@
   "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/bunker.open@^1.0.1",
+  "restrictions": "notStated",
   "message": "open bunker {inputs.owner} as {inputs.name}, where the name is public on-chain",
   "recipe": {
     "kind": "static",

@@ -5,6 +5,7 @@
   "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/stake.liquid.quote@^2",
+  "restrictions": "notStated",
   "annotations": {
     "layout": "Marinade State: msol_price u64 at 512, SOL per mSOL in 32-bit fixed point."
   },

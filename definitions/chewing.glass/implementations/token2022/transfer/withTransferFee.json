@@ -8,6 +8,7 @@
     "builder": "The address is the id of the token-2022-builder program."
   },
   "implements": "chewing.glass/token.transfer@^1.1",
+  "restrictions": "notStated",
   "applies": [
     {
       "account": "{inputs.mint}",

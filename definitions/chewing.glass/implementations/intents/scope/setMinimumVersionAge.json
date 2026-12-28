@@ -5,6 +5,7 @@
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/scope.setMinimumVersionAge@^1",
+  "restrictions": "notStated",
   "message": "set minimum age of scope {inputs.scope} for a version to {inputs.seconds} seconds and a builder deploy to {inputs.builderSlots} slots as {inputs.authority}, in place of {outputs.previous}; under a loosening delay, a shorter age replaces any waiting change and needs a second signature after the delay",
   "recipe": {
     "kind": "program",

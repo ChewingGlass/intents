@@ -222,7 +222,7 @@ fn names_the_input_that_a_typo_meant() {
     let rendered = report.render("system-transfer/1.0.0.json", &text);
 
     assert_eq!(report.codes(), [Code::UnknownReference]);
-    assert!(rendered.contains("--> system-transfer/1.0.0.json:25:22"), "{rendered}");
+    assert!(rendered.contains("--> system-transfer/1.0.0.json:26:22"), "{rendered}");
     assert!(rendered.contains("did you mean `{inputs.amount}`?"), "{rendered}");
 }
 
@@ -593,4 +593,78 @@ fn a_direct_implementation_refuses_a_remote_recipe() {
     let direct = edit(REMOTE_TRANSFER, r#""implements""#, r#""runs": "direct", "implements""#);
 
     assert_eq!(compiled_codes(&direct), [Code::DirectRecipe]);
+}
+
+const STATED_RESTRICTIONS: &str = r#""restrictions": {
+    "prohibited": ["US", "CA", "US"],
+    "qualifiedOnly": ["GB"],
+    "requiresKyc": null,
+    "geographicallyRestricted": true,
+    "termsUrl": "https://example.com/terms",
+    "reviewedAt": "2026-11-30"
+  }"#;
+
+fn decompiled(bytes: &[u8]) -> serde_json::Value {
+    let interface = catalog().interfaces().next().unwrap().bytes.clone();
+    let organizations = [(crate::test_support::SOLANA_ORG, "chewing.glass".to_owned())].into_iter().collect();
+
+    crate::decompile_implementation(bytes, &interface, &organizations).unwrap()
+}
+
+#[test]
+fn stated_restrictions_compile_and_decompile_to_the_same_bytes() {
+    let text = edit(SYSTEM_TRANSFER, r#""restrictions": "notStated""#, STATED_RESTRICTIONS);
+    let compiled = compile_implementation(&text, &catalog()).unwrap();
+    let decompiled = decompiled(&compiled.bytes);
+    let recompiled = compile_implementation(&decompiled.to_string(), &catalog()).unwrap();
+
+    assert_eq!(
+        decompiled["restrictions"],
+        serde_json::json!({
+            "prohibited": ["CA", "US"],
+            "qualifiedOnly": ["GB"],
+            "requiresKyc": null,
+            "requiresKyb": null,
+            "geographicallyRestricted": true,
+            "protocolScreens": null,
+            "termsUrl": "https://example.com/terms",
+            "reviewedAt": "2026-11-30",
+        })
+    );
+    assert_eq!(recompiled.bytes, compiled.bytes);
+}
+
+#[test]
+fn restrictions_that_are_not_stated_are_zero_and_the_decompiler_writes_them() {
+    let without_key = edit(SYSTEM_TRANSFER, "  \"restrictions\": \"notStated\",\n", "");
+    let stated = compile_implementation(SYSTEM_TRANSFER, &catalog()).unwrap();
+    let absent = compile_implementation(&without_key, &catalog()).unwrap();
+    let implementation = Implementation::parse(&stated.bytes).unwrap();
+
+    assert_eq!(absent.bytes, stated.bytes);
+    assert_eq!(implementation.restrictions(), Ok(intents_spec::Restrictions::NotStated));
+    assert_eq!(decompiled(&absent.bytes)["restrictions"], "notStated");
+}
+
+#[test]
+fn the_compiler_refuses_restrictions_that_do_not_read() {
+    for restrictions in [
+        r#""restrictions": { "prohibited": ["us"] }"#,
+        r#""restrictions": { "prohibited": ["XX"] }"#,
+        r#""restrictions": { "termsUrl": "http://example.com/terms" }"#,
+        r#""restrictions": "none""#,
+    ] {
+        let text = edit(SYSTEM_TRANSFER, r#""restrictions": "notStated""#, restrictions);
+
+        assert_eq!(compiled_codes(&text), [Code::InvalidValue], "{restrictions}");
+    }
+}
+
+#[test]
+fn an_interface_states_no_restrictions() {
+    let text = edit(TOKEN_TRANSFER, r#""kind": "interface","#, r#""kind": "interface", "restrictions": "notStated","#);
+    let report = publishers().compile_interface(&text).unwrap_err();
+
+    assert_eq!(report.codes(), [Code::UnknownKey]);
+    assert!(report.diagnostics.iter().any(|diagnostic| diagnostic.pointer == "/restrictions"));
 }

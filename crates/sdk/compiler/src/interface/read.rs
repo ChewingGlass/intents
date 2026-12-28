@@ -76,6 +76,10 @@ impl Build {
 
         let pointer = object.pointer().to_owned();
 
+        if let Some(restrictions) = object.field("restrictions") {
+            self.refuse_restrictions(&restrictions);
+        }
+
         self.check_read(&pointer, &drafts, &schema, post_conditions.len());
         self.check_measured(&pointer, &schema);
         object.finish(&mut self.sink);
@@ -375,6 +379,14 @@ impl Build {
                 .help("name it in the display, give it `from`, `default` or `new`, or make it optional"),
             );
         }
+    }
+
+    /// A deposit and a withdraw of one interface can have other terms, so each implementation states
+    /// its own restrictions.
+    fn refuse_restrictions(&mut self, node: &Node<'_>) {
+        let diagnostic = Diagnostic::new(Code::UnknownKey, &node.pointer, "unknown key `restrictions`").at_key();
+
+        self.sink.push(diagnostic.help("an interface states no restrictions; state them on each implementation"));
     }
 }
 

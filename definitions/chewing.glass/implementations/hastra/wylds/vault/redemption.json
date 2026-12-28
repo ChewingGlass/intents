@@ -5,6 +5,7 @@
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vault.redemption@^1",
+  "restrictions": "notStated",
   "annotations": {
     "release": "Hastra v0.0.6, source commit 121e4cc600b976a97faa018359e00bda48113ec2. A request escrows wYLDS itself and pays USDC."
   },

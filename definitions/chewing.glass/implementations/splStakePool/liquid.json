@@ -9,6 +9,7 @@
     "update": "When the pool's last update is before the current epoch, stake-builder runs the pool's permissionless epoch update before the deposit. The builder refuses the update of a validator list of more than 23 validators, such as mainnet Jito's, because one transaction cannot hold its stake accounts. The quote reads the pool before the update, so the epoch's rewards lower the pool tokens below the quote, within the slippage."
   },
   "implements": "chewing.glass/stake.liquid@^2.1",
+  "restrictions": "notStated",
   "reads": {
     "quote": "chewing.glass/splStakePool.liquid.quote@^2"
   },

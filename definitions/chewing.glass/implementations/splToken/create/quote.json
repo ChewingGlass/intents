@@ -5,6 +5,7 @@
   "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.create.quote@^1",
+  "restrictions": "notStated",
   "annotations": {
     "size": "A classic mint holds 82 bytes. Token Metadata's largest metadata account holds 679 bytes, and its fee for a new one is 0.01 SOL, as of December 2026."
   },

@@ -8,6 +8,7 @@
     "release": "Whirlpool 8.0.0: increase_liquidity_by_token_amounts_v2, which buys the most liquidity that the maximums allow at the live price. The builder refuses mints that are not the pool's two mints in order, and an owner that does not hold the position token."
   },
   "implements": "chewing.glass/liquidity.add@^3",
+  "restrictions": "notStated",
   "message": "add liquidity to Orca Whirlpool position {inputs.position} of {inputs.owner}: deposit at most {inputs.maxA} of {inputs.tokenA} and {inputs.maxB} of {inputs.tokenB} within {inputs.slippageBps} bps of plan price {outputs.planPrice} of {inputs.tokenB} per {inputs.tokenA}",
   "recipe": {
     "kind": "program",

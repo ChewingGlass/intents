@@ -18,7 +18,7 @@ use crate::registry::guard_hook::{GuardClaimHeadV2, GuardStepV2};
 use crate::registry::labels::{KindV1, LabelV1, LabelsHeaderV1};
 use crate::registry::scope::{GuardTarget, ScopeDefaultsHeader, ScopeEntry, ScopeGuardsV3, ScopeHeader, ScopeLimit};
 use crate::wire::{DocumentHeaderV1, DocumentIdV1, Entry, SemverV1};
-use crate::StatedSignersV1;
+use crate::{RestrictionsV1, ReviewDayV1, StatedSignersV1};
 
 const SNAPSHOT: &str = include_str!("layouts.txt");
 const SNAPSHOT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/wire/layouts.txt");
@@ -38,6 +38,8 @@ fn layouts() -> String {
         describe::<DocumentIdV1>("DocumentIdV1"),
         describe::<SemverV1>("SemverV1"),
         describe::<StatedSignersV1>("StatedSignersV1"),
+        describe::<RestrictionsV1>("RestrictionsV1"),
+        describe::<ReviewDayV1>("ReviewDayV1"),
         describe::<ScopeHeader>("ScopeHeader"),
         describe::<ScopeGuardsV3>("ScopeGuardsV3"),
         describe::<GuardTarget>("GuardTarget"),

@@ -5,6 +5,7 @@
   "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/guard.schedule@^1",
+  "restrictions": "notStated",
   "message": "schedule intent digest {inputs.digest} for scope {inputs.scope} of {inputs.wallet}",
   "recipe": {
     "kind": "static",

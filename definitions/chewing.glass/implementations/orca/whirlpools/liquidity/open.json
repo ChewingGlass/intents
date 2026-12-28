@@ -10,6 +10,7 @@
     "rent": "The rent payer funds the position, the position mint, the position token account and each new tick array. Whirlpool funds the position account, which holds 216 bytes, as an account of 440 bytes. The planner counts every lamport of the new position account as rent, so the rent cap holds that extra rent on every cluster. A SOL side moves through the owner's temporary wrapped SOL account, which the owner funds and the transaction closes."
   },
   "implements": "chewing.glass/liquidity.open@^3",
+  "restrictions": "notStated",
   "reads": {
     "quote": "chewing.glass/orca.whirlpools.liquidity.open.quote@^1.0.2"
   },

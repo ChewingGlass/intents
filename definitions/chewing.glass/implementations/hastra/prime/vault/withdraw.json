@@ -9,6 +9,7 @@
     "legacyTicket": "vault-stake takes an optional legacy ticket. The program address in its place means none, as Anchor reads it."
   },
   "implements": "chewing.glass/vault.withdraw@^1.4",
+  "restrictions": "notStated",
   "applies": [
     {
       "value": "{inputs.vault}",

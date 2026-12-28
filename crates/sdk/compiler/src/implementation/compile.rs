@@ -139,6 +139,11 @@ fn read_sections(
         build.read_stated_signers(&signers, interface);
     }
 
+    if let Some(restrictions) = object.field("restrictions") {
+        build.restrictions = crate::restrictions::read_restrictions(&restrictions, build.sink)
+            .unwrap_or(crate::restrictions::Draft::NotStated);
+    }
+
     build.check_declarations_build(recipe.as_ref(), object.pointer());
 
     ImplementationSections { message, recipe }

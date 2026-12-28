@@ -5,6 +5,7 @@
   "version": "1.1.5",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/labels.add@^1.2",
+  "restrictions": "notStated",
   "message": "label {inputs.addresses} as {inputs.labels} of kinds {inputs.kinds} in book of {inputs.owner}, where these names are public on-chain",
   "recipe": {
     "kind": "static",

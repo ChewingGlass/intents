@@ -5,6 +5,7 @@
   "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vector.migrate@^2",
+  "restrictions": "notStated",
   "runs": "direct",
   "applies": [
     {

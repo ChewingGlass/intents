@@ -8,6 +8,7 @@
     "wholeBalance": "The program reads an amount of u64::MAX as the whole balance. The liquidity inflow refuses such a deposit, because the vault must receive the stated amount."
   },
   "implements": "chewing.glass/vault.deposit@^1.3",
+  "restrictions": "notStated",
   "applies": [
     {
       "account": "{inputs.vault}",

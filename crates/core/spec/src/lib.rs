@@ -70,13 +70,13 @@ mod test_support;
 pub use chain::account::{account_fixed, account_fixed_mut};
 pub use circuit::{Circuit, ProofSystem};
 pub use error::SpecError;
+#[cfg(not(target_os = "solana"))]
+pub use implementation::{is_https_url, BinaryNode, BinaryOp, Restrictions, StatedRestrictions};
 pub use implementation::{
     key_fits_after_tag, kind_name_fits, AddressSource, Applies, AppliesKind, ComputeNode, Encoding, Fits,
     Implementation, InstructionCount, Measurement, NameAddress, RecipeKind, RecipeParts, Runs, Segment, ShieldedEntry,
     ShieldedProtocol, StatedSigners, Tier, KEY_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES,
 };
-#[cfg(not(target_os = "solana"))]
-pub use implementation::{BinaryNode, BinaryOp};
 pub use intent::{Intent, IntentVersions, Versioned};
 pub use intents_spec_derive::{document, Entry};
 #[cfg(not(target_os = "solana"))]
@@ -107,9 +107,10 @@ pub use wire::{Index, Range, Table, TableOf, Text};
 
 pub use circuit::CircuitDoc;
 pub use implementation::{
-    AccountFlags, AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, Discriminator, DocumentRefV1,
-    ImplementationDoc, ImplementationInputKindV1, ImplementationSourcedInputV1, InstructionV1, MeasurementV1, NameV1,
-    OutputAccountV1, ReadBindingV1, SegmentV1, ShieldedV1, StatedSignersV1,
+    AccountFlags, AccountKindV1, AccountV1, Answer, AppliesV1, AuthorityV1, ComputeNodeV1, CountryCodeV1,
+    Discriminator, DocumentRefV1, ImplementationDoc, ImplementationInputKindV1, ImplementationSourcedInputV1,
+    InstructionV1, MeasurementV1, NameV1, OutputAccountV1, ReadBindingV1, RestrictionsV1, ReviewDayV1, SegmentV1,
+    ShieldedV1, StatedSignersV1, Statement, COUNTRIES,
 };
 pub use intent::IntentDoc;
 pub use interface::{

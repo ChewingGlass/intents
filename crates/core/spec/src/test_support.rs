@@ -44,7 +44,17 @@ pub(crate) struct Fixture {
     pub(crate) runs: Runs,
     pub(crate) implements: crate::wire::DocumentIdV1,
     pub(crate) id_text: Text,
+    pub(crate) restrictions: FixtureRestrictions,
     pool: Pool,
+}
+
+/// The restrictions hint of a fixture, which is not stated by default.
+#[derive(Default)]
+pub(crate) struct FixtureRestrictions {
+    pub(crate) fixed: crate::RestrictionsV1,
+    pub(crate) terms_url: Text,
+    pub(crate) prohibited: Vec<crate::CountryCodeV1>,
+    pub(crate) qualified_only: Vec<crate::CountryCodeV1>,
 }
 
 /// An implementation's own inputs and its read bindings.
@@ -102,6 +112,7 @@ impl Fixture {
             runs: Runs::Execute,
             implements: InterfaceFixture::token_transfer().id(),
             id_text,
+            restrictions: FixtureRestrictions::default(),
             pool,
         }
     }
@@ -146,6 +157,10 @@ impl Fixture {
             runs: self.runs.into(),
             id_text: self.id_text,
             read_accounts: crate::wire::PodU64::new(SegmentV1::read_accounts(&self.segments).unwrap().bits()),
+            restrictions: self.restrictions.fixed,
+            restrictions_terms_url: self.restrictions.terms_url,
+            prohibited_countries: &self.restrictions.prohibited,
+            qualified_only_countries: &self.restrictions.qualified_only,
             pool: &self.pool.bytes,
         };
 

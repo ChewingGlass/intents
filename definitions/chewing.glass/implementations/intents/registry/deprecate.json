@@ -5,6 +5,7 @@
   "version": "1.1.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/registry.deprecate@^1.1",
+  "restrictions": "notStated",
   "message": "deprecate {outputs.kind} {inputs.document} as {inputs.authority}; replaced by {inputs.replacement}; end of life {outputs.endOfLife}; stated end of life {inputs.endOfLife}",
   "recipe": {
     "kind": "program",

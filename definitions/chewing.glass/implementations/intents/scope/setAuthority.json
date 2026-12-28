@@ -5,6 +5,7 @@
   "version": "1.2.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/scope.setAuthority@^1",
+  "restrictions": "notStated",
   "message": "set authority of scope {inputs.scope} to {inputs.newAuthority} as {inputs.authority}, in place of {outputs.previous}; only the new authority can then change the scope; under a loosening delay, this change replaces any waiting one and needs a second signature after the delay",
   "recipe": {
     "kind": "program",

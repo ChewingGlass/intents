@@ -10,6 +10,7 @@
   },
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vault.requestDeposit@^1.2",
+  "restrictions": "notStated",
   "annotations": {
     "provider": "A local stand-in, crates/testing/test-provider, for a provider that signs its own transactions, such as Plume's nOPAL mint. Its share mint is nOPAL's, for the display only."
   },

@@ -9,6 +9,7 @@
     "rent": "The creator funds the mint with mintRent lamports. The mint grows when the metadata is written, so mintRent must be the rent of its final size: 319 bytes plus the UTF-8 bytes of the name, the symbol and the uri. The rent payer funds the creator's token account."
   },
   "implements": "chewing.glass/token.create@^3.3",
+  "restrictions": "notStated",
   "reads": {
     "quote": "chewing.glass/token2022.create.quote@^1.0.1"
   },

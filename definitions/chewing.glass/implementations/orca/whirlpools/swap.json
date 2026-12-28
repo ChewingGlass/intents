@@ -8,6 +8,7 @@
     "builder": "The address is a placeholder until orca-builder is deployed."
   },
   "implements": "chewing.glass/token.swap@^2.2",
+  "restrictions": "notStated",
   "inputs": [
     {
       "name": "pool",

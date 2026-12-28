@@ -8,6 +8,7 @@
     "wholeBalance": "The program reads an amount of u64::MAX as the whole balance. The message states the shares as a maximum, so it stays true. The inflow holds the minimum."
   },
   "implements": "chewing.glass/vault.withdraw@^1.4",
+  "restrictions": "notStated",
   "applies": [
     {
       "account": "{inputs.vault}",

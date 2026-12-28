@@ -5,6 +5,7 @@
   "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/stake.liquid.quote@^2",
+  "restrictions": "notStated",
   "annotations": {
     "layout": "SPL stake pool: total_lamports u64 at 258, pool_token_supply u64 at 266. The SOL deposit fee is left to the slippage."
   },

@@ -5,6 +5,7 @@
   "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/scope.cancelChange@^1",
+  "restrictions": "notStated",
   "message": "cancel the change of scope {inputs.scope} that waits for the loosening delay as {inputs.authority}: the last recorded loosening or new authority",
   "recipe": {
     "kind": "program",

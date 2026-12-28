@@ -9,6 +9,7 @@
     "vault": "Squads vault 0, which proposals run from."
   },
   "implements": "chewing.glass/multisig.state@^1",
+  "restrictions": "notStated",
   "applies": [
     {
       "account": "{inputs.multisig}",

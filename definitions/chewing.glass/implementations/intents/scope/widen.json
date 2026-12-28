@@ -5,6 +5,7 @@
   "version": "1.2.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/scope.widen@^1",
+  "restrictions": "notStated",
   "message": "add rules to scope {inputs.scope} as {inputs.authority}: {inputs.entries}; pay at most {inputs.maxRent} SOL of rent; under a loosening delay, this change replaces any waiting one and needs a second signature after the delay",
   "recipe": {
     "kind": "program",

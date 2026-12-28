@@ -5,6 +5,7 @@
   "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.metadata@^1",
+  "restrictions": "notStated",
   "annotations": {
     "layout": "metaplex-builder reads the mint's Token Metadata account. A mint without one states empty texts.",
     "collectible": "A mint with a master edition, no decimals and a supply of one."

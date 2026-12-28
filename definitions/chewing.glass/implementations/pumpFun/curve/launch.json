@@ -8,6 +8,7 @@
     "release": "Pump create_v2 and buy_exact_quote_in_v3, as pump-fun/pump-public-docs of 2026-11-27 states them, checked against devnet and mainnet transactions."
   },
   "implements": "chewing.glass/token.launch@^1.4",
+  "restrictions": "notStated",
   "reads": {
     "quote": "chewing.glass/pumpFun.curve.launch.quote@^1.0.2"
   },

@@ -5,6 +5,7 @@
   "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/stake.liquid.value@^1.1",
+  "restrictions": "notStated",
   "annotations": {
     "layout": "SPL stake pool: pool_mint at 162, total_lamports u64 at 258, pool_token_supply u64 at 266."
   },

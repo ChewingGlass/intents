@@ -5,6 +5,7 @@
   "version": "2.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.approveBatch@^2",
+  "restrictions": "notStated",
   "reads": {
     "batch": "chewing.glass/squads.v4.batch@^2",
     "part": "chewing.glass/squads.v4.batch.part@^1"

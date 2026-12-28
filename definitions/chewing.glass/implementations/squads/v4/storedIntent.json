@@ -5,6 +5,7 @@
   "version": "3.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.storedIntent@^3",
+  "restrictions": "notStated",
   "annotations": {
     "intent": "The intent of the one step of the `execute` that the vault transaction stores.",
     "execute": "The instruction data of that `execute`, which a vote states as its stored `execute`."

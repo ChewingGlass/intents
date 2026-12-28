@@ -77,4 +77,10 @@
  341   1 runs: value
  342   4 id_text: text, max 256 bytes
  346   8 read_accounts: value
- 354   2 reserved: value
+ 354   9 restrictions: value, hint
+ 363   4 restrictions_terms_url: text, max 256 bytes, hint
+ 367   3 prohibited_countries: table of CountryCodeV1 (2 bytes), max 249, hint
+           0   2 code: [u8; 2]
+ 370   3 qualified_only_countries: table of CountryCodeV1 (2 bytes), max 249, hint
+           0   2 code: [u8; 2]
+ 373   2 reserved: value

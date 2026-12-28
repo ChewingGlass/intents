@@ -10,6 +10,7 @@
     "nextReview": "The number of the first transaction that the member did not review. The next part of an approval starts with it."
   },
   "implements": "chewing.glass/multisig.batch@^2",
+  "restrictions": "notStated",
   "applies": [
     {
       "account": "{inputs.multisig}",

@@ -9,6 +9,7 @@
     "rent": "CreateV1 creates the mint because the mint signs. The owner pays the rent of the mint, the metadata, the master edition and the token account, and Token Metadata's creation fee. maxPrice bounds all of them."
   },
   "implements": "chewing.glass/collectible.mint@^1.3",
+  "restrictions": "notStated",
   "reads": {
     "quote": "chewing.glass/metaplex.tokenMetadata.mint.quote@^1.0.1"
   },

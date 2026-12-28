@@ -9,6 +9,7 @@
     "builder": "The address is a placeholder until ore-builder is deployed."
   },
   "implements": "ore.com/stake.deposit@^1.1",
+  "restrictions": "notStated",
   "message": "stake {inputs.amount} ORE from {inputs.owner} in ORE staking, and keep its auto-compound fee",
   "recipe": {
     "kind": "program",

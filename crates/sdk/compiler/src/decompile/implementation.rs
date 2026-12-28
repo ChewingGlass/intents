@@ -101,6 +101,7 @@ pub fn decompile_implementation(
         ("version", Some(Value::from(view.id().version.to_string()))),
         ("cluster", Some(Value::from(cluster_text(view.cluster())))),
         ("implements", Some(Value::from(implements))),
+        ("restrictions", Some(crate::restrictions::json(&crate::restrictions::of_view(&view)?))),
         (
             "runs",
             Some(view.runs()?)

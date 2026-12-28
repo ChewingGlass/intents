@@ -8,6 +8,7 @@
     "release": "ORE Stake 0.3.0, source commit 7628af733d9338e9560b353ef731a66efe9db3c8, which OtterSec verified against the mainnet program."
   },
   "implements": "ore.com/stake.claim@^1.1",
+  "restrictions": "notStated",
   "applies": [
     {
       "account": "{accounts.stake}",

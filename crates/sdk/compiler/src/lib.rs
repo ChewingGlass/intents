@@ -51,6 +51,7 @@ mod read_inputs;
 mod reader;
 mod reference;
 mod resolve;
+mod restrictions;
 mod scope;
 mod spans;
 mod suggest;

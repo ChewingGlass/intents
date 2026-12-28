@@ -5,6 +5,7 @@
   "version": "1.0.5",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.transfer@^1.1",
+  "restrictions": "notStated",
   "applies": [
     {
       "account": "{inputs.mint}",

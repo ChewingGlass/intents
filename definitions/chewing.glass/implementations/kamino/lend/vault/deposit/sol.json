@@ -8,6 +8,7 @@
     "rent": "The owner funds a new wrapped SOL account, and the close returns that rent to the owner in the same transaction. The owner's lamports fall by the amount. The rent cap counts only the collateral account, which the rent payer funds."
   },
   "implements": "chewing.glass/vault.deposit@^1.3",
+  "restrictions": "notStated",
   "reads": {
     "quote": "chewing.glass/kamino.lend.vault.deposit.quote@^1.1.2"
   },

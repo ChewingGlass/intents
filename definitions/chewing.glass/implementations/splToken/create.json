@@ -9,6 +9,7 @@
     "rent": "The creator funds the mint with mintRent lamports, the rent of 82 bytes, and pays Token Metadata for the metadata account's rent and its creation fee. maxCost bounds all three. The rent payer funds the creator's token account."
   },
   "implements": "chewing.glass/token.create@^3.3",
+  "restrictions": "notStated",
   "reads": {
     "quote": "chewing.glass/splToken.create.quote@^1.0.1"
   },

@@ -8,6 +8,7 @@
     "rent": "The owner funds a temporary wrapped SOL account, and the close returns that rent to the owner in the same transaction. The owner's lamports rise by the SOL that klend pays. The rent payer funds nothing."
   },
   "implements": "chewing.glass/vault.withdraw@^1.4",
+  "restrictions": "notStated",
   "reads": {
     "quote": "chewing.glass/kamino.lend.vault.withdraw.quote@^1.1.2"
   },

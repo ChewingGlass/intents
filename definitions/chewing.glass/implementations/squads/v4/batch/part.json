@@ -8,6 +8,7 @@
     "executes": "The instruction data of each stored `execute`, in order, which an approval states. A stored message of another form reads as no bytes."
   },
   "implements": "chewing.glass/multisig.batch.part@^1",
+  "restrictions": "notStated",
   "applies": [
     {
       "account": "{inputs.multisig}",

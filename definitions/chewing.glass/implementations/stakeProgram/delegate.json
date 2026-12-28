@@ -5,6 +5,7 @@
   "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/stake.delegate@^2",
+  "restrictions": "notStated",
   "annotations": {
     "builder": "The address is a placeholder until stake-builder is deployed."
   },

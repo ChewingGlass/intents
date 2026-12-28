@@ -5,6 +5,7 @@
   "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/scope.create@^1",
+  "restrictions": "notStated",
   "message": "create scope {inputs.index} of {inputs.creator} with authority {inputs.authority}, lock {inputs.lock}, maximum message age {inputs.maxMessageAge} seconds, and rules: {inputs.entries}; pay at most {inputs.maxRent} SOL of rent",
   "recipe": {
     "kind": "program",

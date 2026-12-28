@@ -5,6 +5,7 @@
   "version": "1.2.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/scope.follow@^1",
+  "restrictions": "notStated",
   "message": "set scope {inputs.scope} to follow {inputs.follows} as {inputs.authority}, in place of {outputs.previous}; under a loosening delay, this change replaces any waiting one and needs a second signature after the delay",
   "recipe": {
     "kind": "program",
