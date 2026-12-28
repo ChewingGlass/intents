@@ -35,6 +35,16 @@ impl Document<'_, '_> {
         let (owner, mint, direction) = match source {
             Measurement::Increase { owner, mint, .. } => (owner, mint, None),
             Measurement::Decrease { owner, mint, .. } => (owner, mint, Some("decrease")),
+            Measurement::Field { account, owner, offset, .. } => {
+                return Ok(object([(
+                    "field",
+                    object([
+                        ("account", Value::from(self.names.account_reference(account)?)),
+                        ("owner", Value::from(self.names.address(owner)?)),
+                        ("offset", Value::from(offset.get().to_string())),
+                    ]),
+                )]))
+            }
         };
 
         Ok(object([(

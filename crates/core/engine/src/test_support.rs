@@ -117,6 +117,28 @@ impl Compiled {
 
     /// `owner` is `FROM`, `other` is `TO`, `mint` is `USDC`, and the amounts are 9, 5 and 7.
     pub(crate) fn chain() -> Self {
+        Self::chain_of(CHAIN_IMPLEMENTATION)
+    }
+
+    /// [`Self::chain`] with a static recipe that measures `unbound` as the `u64` at the start of the
+    /// owner's account.
+    pub(crate) fn chain_with_field() -> Self {
+        let remote = r#"{ "kind": "remote", "url": "https://example.invalid/chain", "returns": "instructions" }"#;
+        let recipe = r#"{
+    "kind": "static",
+    "accounts": [{ "name": "owner", "address": "{inputs.owner}" }],
+    "instructions": [{ "program": "11111111111111111111111111111111", "accounts": ["owner"], "data": [] }]
+  }"#;
+        let system = "11111111111111111111111111111111";
+        let field = format!(
+            r#""unbound": {{ "field": {{ "account": "{{accounts.owner}}", "owner": "{system}", "offset": "0" }} }},
+    "received""#
+        );
+
+        Self::chain_of(&CHAIN_IMPLEMENTATION.replace(remote, recipe).replacen(r#""received""#, &field, 1))
+    }
+
+    fn chain_of(implementation: &str) -> Self {
         let intent = format!(
             r#"{{ "spec": "intents@1", "kind": "intent", "interface": "chewing.glass/test.chain@^1",
                  "implementation": "chewing.glass/test-chain@^1",
@@ -124,7 +146,7 @@ impl Compiled {
                              "high": "7" }} }}"#
         );
 
-        Self::compile_with_interface(CHAIN_INTERFACE, CHAIN_IMPLEMENTATION, &intent)
+        Self::compile_with_interface(CHAIN_INTERFACE, implementation, &intent)
     }
 
     /// An implementation with an own input, which a read of the interface fills, and `intent`.

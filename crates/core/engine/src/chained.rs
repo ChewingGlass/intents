@@ -35,7 +35,7 @@ impl<'a> Recipe<'a> {
 
         let (owner, mint) = match measurement.source()? {
             Measurement::Increase { owner, mint, .. } => (owner, mint),
-            Measurement::Decrease { .. } => return Ok(None),
+            Measurement::Decrease { .. } | Measurement::Field { .. } => return Ok(None),
         };
         let holding = measured_holding(&self.condition_context(outputs), owner, mint)?;
 
@@ -107,6 +107,13 @@ mod tests {
             assert_eq!(recipe.measured_increase(&[], Index::new(index)), Ok(None), "output {index}");
         }
         assert_eq!(recipe.measured_increase(&[], Index::new(4)), Err(SpecError::BadIndex.into()));
+    }
+
+    #[test]
+    fn a_field_is_no_increase() {
+        let compiled = Compiled::chain_with_field();
+
+        assert_eq!(compiled.recipe().unwrap().measured_increase(&[], Index::new(3)), Ok(None));
     }
 
     #[test]

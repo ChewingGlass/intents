@@ -381,5 +381,9 @@ fn a_read_names_an_account_field_by_its_idl_path() {
         json!({ "read": { "account": "{accounts.curve}", "owner": idl.program, "offset": "8", "length": "8" } })
     );
     assert_eq!(field("BondingCurve.virtual_token_reserves", "u64").unwrap()["u64"]["offset"], "8");
+    assert_eq!(
+        field("BondingCurve.virtual_token_reserves", "field").unwrap(),
+        json!({ "field": { "account": "{accounts.curve}", "owner": idl.program, "offset": "8" } })
+    );
     assert!(field("BondingCurve.nothing", "u64").is_err());
 }

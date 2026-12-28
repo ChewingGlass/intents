@@ -120,7 +120,7 @@ fn read_sections(
     build.prefer_account_refs();
 
     if let Some(measured) = object.field("measured") {
-        build.read_measured(&measured);
+        build.read_measured(&measured, recipe.as_ref().map(|recipe| recipe.kind));
     }
 
     build.read_post_conditions(object);

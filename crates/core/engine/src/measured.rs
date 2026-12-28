@@ -1,5 +1,6 @@
 //! What a client measures after the transaction of an intent lands (`DESIGN.md`, 4.1): each measured
 //! output, from the change of a token balance. An output with no value is absent, never zero.
+//! Transaction metadata holds no account data, so a field is absent after landing.
 
 use intents_spec::wire::MeasuredOutputs;
 use intents_spec::{Address, Index, Measurement, SpecError, ValueRef};
@@ -43,6 +44,8 @@ pub enum Absence {
     Opposite,
     /// Other intents share the transaction, so its balance change is not the intent's.
     Shared,
+    /// The output is an account field, and the landed transaction holds no account data.
+    NoAccountData,
 }
 
 /// A holding's total over its token accounts, before and after the transaction.
@@ -72,17 +75,18 @@ impl Recipe<'_> {
             return Ok(MeasuredValue::Absent(Absence::Shared));
         }
 
-        let source = measurement.source()?;
-        let (owner, mint) = match source {
-            Measurement::Increase { owner, mint, .. } | Measurement::Decrease { owner, mint, .. } => (owner, mint),
+        let (owner, mint, grows) = match measurement.source()? {
+            Measurement::Increase { owner, mint, .. } => (owner, mint, true),
+            Measurement::Decrease { owner, mint, .. } => (owner, mint, false),
+            Measurement::Field { .. } => return Ok(MeasuredValue::Absent(Absence::NoAccountData)),
         };
         let Some(HoldingTotals { before, after }) = self.holding_totals(outputs, landing, owner, mint)? else {
             return Ok(MeasuredValue::Absent(Absence::NoBalance));
         };
 
-        let change = match source {
-            Measurement::Increase { .. } => after.checked_sub(before),
-            Measurement::Decrease { .. } => before.checked_sub(after),
+        let change = match grows {
+            true => after.checked_sub(before),
+            false => before.checked_sub(after),
         };
 
         let width = output.value_type()?.base.integer_len().ok_or(EngineError::BadCondition)?;
@@ -159,6 +163,15 @@ mod tests {
         assert_eq!(absence(0, &[], false), MeasuredValue::Absent(Absence::NoBalance));
         assert_eq!(absence(0, &[balance(40, 100)], true), MeasuredValue::Absent(Absence::Shared));
         assert_eq!(absence(3, &[balance(40, 100)], false), MeasuredValue::Absent(Absence::Unbound));
+    }
+
+    #[test]
+    fn a_field_is_absent_after_landing() {
+        let compiled = Compiled::chain_with_field();
+        let landing = Landing { balances: &[balance(40, 100)], shared: false };
+
+        assert_eq!(measured(&compiled, 3, &landing), MeasuredValue::Absent(Absence::NoAccountData));
+        assert_eq!(measured(&compiled, 0, &landing), MeasuredValue::Value(60));
     }
 
     #[test]

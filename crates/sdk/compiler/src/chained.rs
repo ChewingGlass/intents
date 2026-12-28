@@ -150,7 +150,7 @@ impl CompiledIntent<'_> {
 
         Ok(match binding.map(|binding| binding.source()).transpose()? {
             Some(Measurement::Increase { .. }) => true,
-            Some(Measurement::Decrease { .. }) | None => false,
+            Some(Measurement::Decrease { .. } | Measurement::Field { .. }) | None => false,
         })
     }
 }

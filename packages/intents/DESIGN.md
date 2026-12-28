@@ -346,8 +346,16 @@ The implementation gives the measurement of each measured output in `measured`.
    intents.
 3. No signer sees a measured output. Lint refuses it in a postcondition, an `applies` hint, or a
    plan's message. A later intent that reads the output prints its name and no value (4.7). An
-   output without a value is absent with a reason (`unbound`, `noBalance`, `opposite`, `shared`),
-   never zero.
+   output without a value is absent with a reason (`unbound`, `noBalance`, `opposite`, `shared`,
+   `noAccountData`), never zero.
+4. A `field` measurement is the unsigned integer at `offset` of an account of the recipe after
+   the step: `{ "field": { "account": "{accounts.obligation}", "owner": "<program>", "offset":
+   "1208" } }`. The account's owner must be `owner`. The type of the measured output gives the
+   width, from `u8` to `u128`. A program file can name the field by its IDL path, as a `read` does.
+   `publish` refuses a field in a recipe that the registry does not build again, because the
+   endpoint of a remote recipe would choose what the field holds. Transaction metadata holds no
+   account data, so a field is absent with `noAccountData` after the transaction lands. No step
+   reads a field yet: the registry refuses a chain from one (`ChainSourceUnmeasured`).
 
 `POST /v1/landed` takes `{ signature, plan }` and returns each intent's outputs and absences, or
 `notFoundYet` while the RPC does not hold the transaction. `continue` reads each step's transaction
@@ -2199,7 +2207,9 @@ builds wrote documents with another layout under the same byte.
 
 **Later sources of a measured output (not built).** A chained input reads a measured output that the
 registry measures as a balance increase. Some values are in no balance, such as a debt or a
-position's liquidity. An intent that needs one adds a source, in this order of preference:
+position's liquidity. The `field` measurement (4.1) reads such a value after the step, but no step
+can read it yet. A capped field needs the signed text to print its cap, and a guarantee sentence is
+not in the signed text. An intent that needs one adds a source, in this order of preference:
 
 1. A `computed` source, which names a node of the implementation's compute nodes (4.20). It needs
    `field`, `sub`, and one new node that reads a field before the step runs. `ensure` and `equals`
@@ -2426,7 +2436,7 @@ part, 167 bytes for an interface and 375 for an implementation, and its offsets.
 | Segment source | `1` literal, `2` reference, `3` account bytes |
 | `applies` | `1` owner, `2` input present, `3` input absent, `4` input equals, `5` input not equals, `6` input at least, `7` has extension, `8` lacks extension |
 | Check | `1` outflow, `2` inflow, `3` `noOtherOutflows`, `4` `invokesOnly`, `5` `delegates`, `6` `noDelegate`, `7` `closes` |
-| Measurement | `1` increase, `2` decrease (owner, mint) |
+| Measurement | `1` increase, `2` decrease (owner, mint), `3` field (account, owner, offset) |
 | Recipe | `1` static, `2` program, `3` remote instructions, `4` remote transaction, `5` shielded, `6` reserved, `7` read, `8` remote outputs |
 | Interface flag | `1` read |
 | Input flag | `1` signer, `2` optional, `4` no effect, `8` rank higher, `16` rank lower |

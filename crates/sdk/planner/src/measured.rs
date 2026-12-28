@@ -145,6 +145,7 @@ pub fn absence_text(absence: Absence) -> &'static str {
         Absence::NoBalance => "noBalance",
         Absence::Opposite => "opposite",
         Absence::Shared => "shared",
+        Absence::NoAccountData => "noAccountData",
     }
 }
 
