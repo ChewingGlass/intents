@@ -335,7 +335,7 @@ export function CommandPreview(props: {
       </div>
 
       {phase === "draft" && (
-        <div className="sticky bottom-0 flex justify-end bg-elevated pt-xs">
+        <div className="flex justify-end pt-xs">
           <SignButton flow={props.flow} ready compact={false} />
         </div>
       )}
