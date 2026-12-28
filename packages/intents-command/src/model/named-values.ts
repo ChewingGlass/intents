@@ -1,6 +1,8 @@
 // The values that a text input takes when its program accepts a fixed set. The names are the words
 // that the wallet's pages show for them.
 
+import type { Offered } from "./offered";
+
 /// The label kind of a slot that takes a scope's lock.
 export const SCOPE_LOCK_KIND = "scope.lock";
 
@@ -9,6 +11,8 @@ export interface NamedValue {
   /// The text that the program accepts.
   value: string;
   detail: string;
+  /// What the list shows in place of `name`, which a command can also type.
+  label?: string;
 }
 
 const SCOPE_LOCKS: readonly NamedValue[] = [
@@ -17,9 +21,15 @@ const SCOPE_LOCKS: readonly NamedValue[] = [
   { name: "frozen", value: "frozen", detail: "no rule can change" },
 ];
 
-/// The fixed values of a label kind, or none for a slot that takes any text.
-export function namedValues(labelKind: string | null): readonly NamedValue[] {
-  return labelKind === SCOPE_LOCK_KIND ? SCOPE_LOCKS : [];
+/// The values of a label kind, or none for a slot that takes any text. `offered` adds the values
+/// that the page reads, such as the registry's publishers (`Offered.named`).
+export function namedValues(
+  labelKind: string | null,
+  offered?: Pick<Offered, "named">
+): readonly NamedValue[] {
+  if (labelKind === SCOPE_LOCK_KIND) return SCOPE_LOCKS;
+
+  return labelKind === null ? [] : (offered?.named?.get(labelKind) ?? []);
 }
 
 /// The names as a sentence lists them, such as "editable, narrow only or frozen".

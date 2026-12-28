@@ -328,10 +328,10 @@ export function choicesFor(step: SlotStep, slot: SlotContext): Choice[] {
     case "string":
       if (labelKind === SCOPE_RULE_KIND) return scopeRuleChoices(slot);
 
-      return namedValues(labelKind).map(({ name, value, detail }) => ({
+      return namedValues(labelKind, slot.context.offered).map(({ name, value, detail, label }) => ({
         key: name,
-        names: [value],
-        label: name,
+        names: label === undefined ? [value] : [value, label],
+        label: label ?? name,
         detail,
         value,
       }));

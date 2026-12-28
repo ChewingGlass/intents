@@ -3,6 +3,8 @@
 
 import type { ImplementationInput, InterfaceDefinition, LabelEntry } from "@intents/client/service";
 
+import type { NamedValue } from "./named-values";
+
 /// `inputs` are the implementation's own inputs, which the command offers as options.
 export interface OfferedImplementation {
   id: string;
@@ -22,6 +24,9 @@ export interface Offered {
   /// The organizations whose definitions the page offers, the highest ranked first. Two of them can
   /// publish one verb, and the parse then prefers the higher-ranked one's reading (`parse.ts`).
   chosen?: readonly string[];
+  /// The values that a text input of each label kind takes, which the page reads, such as the
+  /// publishers that the registry lists.
+  named?: ReadonlyMap<string, readonly NamedValue[]>;
 }
 
 export const NOTHING_OFFERED: Offered = {

@@ -185,14 +185,19 @@ function integerProblem(step: SlotStep, typed: string, slot: SlotContext): strin
     : proposalProblem(step, whole.text, slot);
 }
 
+/// A problem names the values of a slot only when they are this few.
+const MAX_NAMED_IN_PROBLEM = 5;
+
 /// A text slot takes one word, so a name of two words without quotes moves each later value on. A
 /// URL slot that holds a plain word then says how to keep the name whole.
 function stringProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
-  const fixed = namedValues(step.type.labelKind);
+  const fixed = namedValues(step.type.labelKind, slot.context.offered);
   if (fixed.length > 0)
     return fixed.some((one) => one.value === resolvedValue(choicesFor(step, slot), typed))
       ? null
-      : `${typed} is not one of ${namesText(fixed)}`;
+      : fixed.length > MAX_NAMED_IN_PROBLEM
+        ? `${typed} is not in the list`
+        : `${typed} is not one of ${namesText(fixed)}`;
   if (step.type.labelKind !== METADATA_KIND) return null;
 
   if (!/^https?:\/\/\S+$/.test(typed)) {
