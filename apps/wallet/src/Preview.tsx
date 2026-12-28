@@ -5,7 +5,7 @@
 import type { CommandContext } from "@intents/command/context";
 import { implementationName } from "@intents/command/model/actions";
 import { displayTitle } from "@intents/command/model/display-words";
-import type { Holding } from "@intents/command/model/holdings";
+import { type Holding, unitsText } from "@intents/command/model/holdings";
 import { capitalized } from "@intents/command/model/inputs";
 import { withoutVersion } from "@intents/command/model/offered";
 import type { Parsed } from "@intents/command/parse";
@@ -40,7 +40,7 @@ import { namedText, type ShownName, shownName } from "@/names";
 import { Panel } from "@/Panel";
 import { ProposalEffect } from "@/ProposalWords";
 import { Warning } from "@/ScopeSettings";
-import { SOL_MINT } from "@/tokens";
+import { SOL, SOL_MINT } from "@/tokens";
 import { ChainedAmounts } from "./EarlierSteps";
 import type { Flow, Preview } from "./Flow";
 import { TextBox } from "./SignedText";
@@ -108,11 +108,12 @@ function GiveGet(props: { rows: Row[] }) {
 function ServiceChoices(props: { chosen: VectorServiceChoices }) {
   const { issuedAt, expiresAt, relayLamports } = props.chosen;
   const time = (seconds: number) => new Date(seconds * 1000).toLocaleString();
+  const solText = (lamports: string) => `${unitsText(BigInt(lamports), SOL.decimals)} SOL`;
 
   return (
     <p className="type-body-xs text-subtle">
-      The service chose these values. Valid from {time(issuedAt)} to {time(expiresAt)}.
-      {relayLamports === null ? "" : ` Relay fee ${relayLamports} lamports.`}
+      Valid from {time(issuedAt)} to {time(expiresAt)}.
+      {relayLamports === null ? "" : ` Relay fee ${solText(relayLamports)}.`}
     </p>
   );
 }
