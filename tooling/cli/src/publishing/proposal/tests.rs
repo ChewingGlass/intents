@@ -72,6 +72,7 @@ fn sync<'s>(catalog: &'s Catalog, accounts: &'s HashMap<Address, Account>) -> Pu
     PublishPlan {
         catalog,
         organizations: &[],
+        retired: &[],
         indexes: &[],
         lists: &[],
         accounts,

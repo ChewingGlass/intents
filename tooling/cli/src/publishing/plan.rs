@@ -122,6 +122,7 @@ impl PublishPlan<'_> {
             .iter()
             .map(|id| self.deprecation_step(Kind::Interface, id))
             .chain(implementation_ids.iter().map(|id| self.deprecation_step(Kind::Implementation, id))))?;
+        let retirements = self.retirement_steps()?;
         let interface_tails = all(interface_ids.iter().map(|id| self.index_tail(Kind::Interface, id)))?;
         let implementation_tails = all(implementation_ids.iter().map(|id| self.index_tail(Kind::Implementation, id)))?;
 
@@ -139,6 +140,7 @@ impl PublishPlan<'_> {
             version_approvals,
             builder_pins,
             deprecations,
+            retirements,
             interface_tails,
             implementation_tails,
             lists,
@@ -148,7 +150,7 @@ impl PublishPlan<'_> {
         let steps: Vec<Step> = groups.into_iter().flatten().collect();
 
         if !steps.is_empty() {
-            names.iter().try_for_each(|name| self.check_signer(name))?;
+            names.iter().chain(&self.retiring_organizations()?).try_for_each(|name| self.check_signer(name))?;
         }
 
         Ok(steps)

@@ -138,6 +138,14 @@ pub struct OrganizationFile {
     pub text: String,
 }
 
+/// The `retired.json` of an organization, which names the documents that left its tree
+/// (`crate::retired`).
+pub struct RetiredFile {
+    pub path: PathBuf,
+    pub organization: String,
+    pub text: String,
+}
+
 /// `ux-baseline.json` at the root, which holds the UX findings of published documents
 /// (`crate::ux_baseline`).
 pub struct UxBaselineFile {
@@ -151,6 +159,7 @@ pub struct Tree {
     pub definitions: Vec<Definition>,
     pub indexes: Vec<IndexFile>,
     pub organizations: Vec<OrganizationFile>,
+    pub retired: Vec<RetiredFile>,
     pub labels: Vec<LabelsFile>,
     pub strays: Vec<PathBuf>,
     pub ux_baseline: Option<UxBaselineFile>,
@@ -174,6 +183,7 @@ impl Tree {
     pub fn read(root: &Path) -> Result<Self, CliError> {
         let mut definitions = Vec::new();
         let mut organizations = Vec::new();
+        let mut retired = Vec::new();
         let mut labels = Vec::new();
         let mut strays = Vec::new();
         let mut ux_baseline = None;
@@ -192,6 +202,7 @@ impl Tree {
                 Place::Organization { organization } => {
                     organizations.push(OrganizationFile { text: read(&path)?, path, organization });
                 }
+                Place::Retired { organization } => retired.push(RetiredFile { text: read(&path)?, path, organization }),
                 Place::Labels { organization, name } => {
                     labels.push(LabelsFile { text: read(&path)?, path, organization, name });
                 }
@@ -229,6 +240,7 @@ impl Tree {
             definitions,
             indexes: found.files,
             organizations,
+            retired,
             labels,
             strays,
             ux_baseline,
@@ -275,6 +287,7 @@ pub fn same_value(left: &str, right: &str) -> bool {
 }
 
 pub const UX_BASELINE: &str = "ux-baseline.json";
+pub const RETIRED_FILE: &str = "retired.json";
 
 /// What a file is, from where it sits: `<organization>/organization.json`, a labels list, or a
 /// definition.
@@ -287,6 +300,9 @@ enum Place {
     /// A file that a program file reads: an IDL, an include, or the origin of a vendored IDL.
     SourceSupport,
     Organization {
+        organization: String,
+    },
+    Retired {
         organization: String,
     },
     Labels {
@@ -306,6 +322,7 @@ impl Place {
                 Self::Organization { organization: (*organization).to_owned() }
             }
             Some([organization, LOCK_FILE]) => Self::Lock { organization: (*organization).to_owned() },
+            Some([organization, RETIRED_FILE]) => Self::Retired { organization: (*organization).to_owned() },
             Some([_, "programs", _, "program.json"]) => Self::Program,
             Some([_, "programs", ..]) => Self::SourceSupport,
             Some([_, "interfaces", _]) => Self::InterfaceGroup,

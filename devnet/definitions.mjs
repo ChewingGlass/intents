@@ -197,6 +197,25 @@ const organizationFiles = ORGANIZATIONS.flatMap((organization) => {
   return source || devnet ? [{ path, json: { ...source, ...devnet } }] : [];
 });
 
+/// Each organization's `retired.json`. A replacement that the tree leaves out is dropped, because
+/// `lint` refuses a replacement that the tree does not hold, and the plan then deprecates the
+/// retired interface without one.
+const keptInterfaceIds = new Set(keptInterfaces.map(({ json }) => json.id));
+const retiredFiles = ORGANIZATIONS.flatMap((organization) => {
+  const path = join(DEFINITIONS, organization, "retired.json");
+  if (!statSync(path, { throwIfNoEntry: false })) return [];
+
+  const retired = JSON.parse(readFileSync(path, "utf8"));
+  const interfaces = Object.fromEntries(
+    Object.entries(retired.interfaces ?? {}).map(([id, { replacedBy }]) => [
+      id,
+      replacedBy !== undefined && keptInterfaceIds.has(replacedBy) ? { replacedBy } : {},
+    ]),
+  );
+
+  return [{ path, json: { interfaces, implementations: retired.implementations ?? [] } }];
+});
+
 /// The UX baseline's entries of the documents that the tree keeps. `lint` refuses an entry of a
 /// document that the tree does not hold (`tooling/cli/src/definitions/ux_baseline.rs`).
 const UX_BASELINE = join(DEFINITIONS, "ux-baseline.json");
@@ -214,6 +233,7 @@ const uxBaseline = statSync(UX_BASELINE, { throwIfNoEntry: false })
 
 const written = [
   ...organizationFiles,
+  ...retiredFiles,
   ...uxBaseline,
   ...keptInterfaces.map((document) => ({ ...document, json: withKeptApprovals(document.json) })),
   ...keptImplementations.map((document) => ({

@@ -13,6 +13,7 @@ use intents_spec::wire::SemverV1;
 use intents_spec::Address;
 
 use crate::error::CliError;
+use crate::retired::{read_retired, RetiredDocument};
 use crate::tree::{IndexFile, Kind, OrganizationFile, Tree};
 
 pub struct OrganizationSettings {
@@ -79,6 +80,7 @@ impl ApprovedImplementation {
 pub struct TreeSettings {
     pub organizations: Vec<OrganizationSettings>,
     pub indexes: Vec<IndexSettings>,
+    pub retired: Vec<RetiredDocument>,
 }
 
 /// The settings of the tree, or the first file with a finding. `lint` reports every finding.
@@ -96,7 +98,14 @@ pub fn read_settings(tree: &Tree) -> Result<TreeSettings, CliError> {
         .map(|file| read_index(file).map_err(|_| failed(&file.path)))
         .collect::<Result<Vec<_>, _>>()?;
 
-    Ok(TreeSettings { organizations, indexes })
+    let retired = tree
+        .retired
+        .iter()
+        .map(|file| read_retired(file).map_err(|_| failed(&file.path)))
+        .collect::<Result<Vec<_>, _>>()?
+        .concat();
+
+    Ok(TreeSettings { organizations, indexes, retired })
 }
 
 pub fn read_organization(file: &OrganizationFile) -> Result<OrganizationSettings, Report> {

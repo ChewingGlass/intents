@@ -32,6 +32,7 @@ use intents_spec::Address;
 use crate::error::CliError;
 use crate::labels::LabelsList;
 use crate::lint::publisher;
+use crate::retired::RetiredDocument;
 use crate::settings::{IndexSettings, OrganizationSettings};
 use crate::tree::Kind;
 
@@ -88,6 +89,8 @@ pub enum StepSigner {
 pub struct PublishPlan<'s> {
     pub catalog: &'s Catalog,
     pub organizations: &'s [OrganizationSettings],
+    /// The documents that left the tree, which the steps deprecate.
+    pub retired: &'s [RetiredDocument],
     pub indexes: &'s [IndexSettings],
     /// The organizations' labels lists, which the registry must hold as the files state them.
     pub lists: &'s [LabelsList],
@@ -162,6 +165,7 @@ mod organizations;
 mod plan;
 pub(crate) mod proposal;
 mod refusals;
+mod retirements;
 mod stale;
 #[cfg(test)]
 mod tests;

@@ -48,6 +48,7 @@ fn descriptions(tree: &Tree, settings: &TreeSettings) -> Vec<String> {
     let sync = PublishPlan {
         catalog: &compiled.catalog,
         organizations: &settings.organizations,
+        retired: &settings.retired,
         indexes: &settings.indexes,
         lists: &[],
         accounts: &accounts,
@@ -66,6 +67,7 @@ fn creator(accounts: &HashMap<Address, Account>, authority: Address) -> Result<S
     let sync = PublishPlan {
         catalog: &compiled.catalog,
         organizations: &settings.organizations,
+        retired: &settings.retired,
         indexes: &settings.indexes,
         lists: &[],
         accounts,
@@ -241,6 +243,7 @@ fn sync_of<'s>(catalog: &'s Catalog, accounts: &'s HashMap<Address, Account>) ->
     PublishPlan {
         catalog,
         organizations: &[],
+        retired: &[],
         indexes: &[],
         lists: &[],
         accounts,

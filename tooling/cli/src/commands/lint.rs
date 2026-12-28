@@ -292,9 +292,8 @@ fn with_position_findings<'d>(
     FileReport { path: &definition.path, text: &definition.text, report }
 }
 
-/// The findings of each organization file and each document's `index`: its own, and for an index,
-/// the versions and the implementations that it names. An index finding points into the file that
-/// holds `index`.
+/// The findings of each organization file, each document's `index` and each `retired.json`: its
+/// own, and the documents that it names. An index finding points into the file that holds `index`.
 fn settings_reports<'t>(tree: &'t Tree, catalog: &Catalog) -> Vec<FileReport<'t>> {
     let organizations = tree.organizations.iter().filter_map(|file| {
         read_organization(file).err().map(|report| FileReport { path: &file.path, text: &file.text, report })
@@ -330,7 +329,16 @@ fn settings_reports<'t>(tree: &'t Tree, catalog: &Catalog) -> Vec<FileReport<'t>
         crate::labels::read_list(file).err().map(|report| FileReport { path: &file.path, text: &file.text, report })
     });
 
-    organizations.chain(indexes).chain(problems).chain(lists).collect()
+    let retired = tree.retired.iter().filter_map(|file| {
+        let report = match crate::retired::read_retired(file) {
+            Ok(documents) => Report { diagnostics: crate::retired::check_retired(&documents, catalog), syntax: None },
+            Err(report) => report,
+        };
+
+        (!report.is_empty()).then_some(FileReport { path: &file.path, text: &file.text, report })
+    });
+
+    organizations.chain(indexes).chain(problems).chain(lists).chain(retired).collect()
 }
 
 /// The registry names a document by its place in the tree, so the `id` and `version` in the file
@@ -426,6 +434,7 @@ mod tests {
             definitions,
             indexes: Vec::new(),
             organizations: Vec::new(),
+            retired: Vec::new(),
             labels: Vec::new(),
             strays: Vec::new(),
             index_problems: Vec::new(),

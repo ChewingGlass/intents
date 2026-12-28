@@ -1,0 +1,417 @@
+{
+  "interfaces": {
+    "chewing.glass/bunker.open": {
+      "replacedBy": "solana.org/bunker.open"
+    },
+    "chewing.glass/guard.schedule": {
+      "replacedBy": "solana.org/guard.schedule"
+    },
+    "chewing.glass/labels.add": {
+      "replacedBy": "solana.org/labels.add"
+    },
+    "chewing.glass/labels.remove": {
+      "replacedBy": "solana.org/labels.remove"
+    },
+    "chewing.glass/liquidity.add": {
+      "replacedBy": "solana.org/liquidity.add"
+    },
+    "chewing.glass/liquidity.close": {
+      "replacedBy": "solana.org/liquidity.close"
+    },
+    "chewing.glass/liquidity.collect": {
+      "replacedBy": "solana.org/liquidity.collect"
+    },
+    "chewing.glass/liquidity.collect.quote": {
+      "replacedBy": "solana.org/liquidity.collect.quote"
+    },
+    "chewing.glass/liquidity.open": {
+      "replacedBy": "solana.org/liquidity.open"
+    },
+    "chewing.glass/liquidity.open.quote": {
+      "replacedBy": "solana.org/liquidity.open.quote"
+    },
+    "chewing.glass/liquidity.position": {
+      "replacedBy": "solana.org/liquidity.position"
+    },
+    "chewing.glass/liquidity.remove": {
+      "replacedBy": "solana.org/liquidity.remove"
+    },
+    "chewing.glass/liquidity.remove.quote": {
+      "replacedBy": "solana.org/liquidity.remove.quote"
+    },
+    "chewing.glass/multisig.activateBatch": {
+      "replacedBy": "solana.org/multisig.activateBatch"
+    },
+    "chewing.glass/multisig.addToBatch": {
+      "replacedBy": "solana.org/multisig.addToBatch"
+    },
+    "chewing.glass/multisig.approve": {
+      "replacedBy": "solana.org/multisig.approve"
+    },
+    "chewing.glass/multisig.approveBatch": {
+      "replacedBy": "solana.org/multisig.approveBatch"
+    },
+    "chewing.glass/multisig.approveConfig": {
+      "replacedBy": "solana.org/multisig.approveConfig"
+    },
+    "chewing.glass/multisig.batch": {
+      "replacedBy": "solana.org/multisig.batch"
+    },
+    "chewing.glass/multisig.batch.part": {
+      "replacedBy": "solana.org/multisig.batch.part"
+    },
+    "chewing.glass/multisig.cancel": {
+      "replacedBy": "solana.org/multisig.cancel"
+    },
+    "chewing.glass/multisig.closeReview": {
+      "replacedBy": "solana.org/multisig.closeReview"
+    },
+    "chewing.glass/multisig.create": {
+      "replacedBy": "solana.org/multisig.create"
+    },
+    "chewing.glass/multisig.createBatch": {
+      "replacedBy": "solana.org/multisig.createBatch"
+    },
+    "chewing.glass/multisig.execute": {
+      "replacedBy": "solana.org/multisig.execute"
+    },
+    "chewing.glass/multisig.executeBatch": {
+      "replacedBy": "solana.org/multisig.executeBatch"
+    },
+    "chewing.glass/multisig.executeConfig": {
+      "replacedBy": "solana.org/multisig.executeConfig"
+    },
+    "chewing.glass/multisig.proposals": {
+      "replacedBy": "solana.org/multisig.proposals"
+    },
+    "chewing.glass/multisig.propose": {
+      "replacedBy": "solana.org/multisig.propose"
+    },
+    "chewing.glass/multisig.propose.quote": {
+      "replacedBy": "solana.org/multisig.propose.quote"
+    },
+    "chewing.glass/multisig.proposeAddMember": {
+      "replacedBy": "solana.org/multisig.proposeAddMember"
+    },
+    "chewing.glass/multisig.proposeRemoveMember": {
+      "replacedBy": "solana.org/multisig.proposeRemoveMember"
+    },
+    "chewing.glass/multisig.proposeThreshold": {
+      "replacedBy": "solana.org/multisig.proposeThreshold"
+    },
+    "chewing.glass/multisig.proposeTimeLock": {
+      "replacedBy": "solana.org/multisig.proposeTimeLock"
+    },
+    "chewing.glass/multisig.reject": {
+      "replacedBy": "solana.org/multisig.reject"
+    },
+    "chewing.glass/multisig.state": {
+      "replacedBy": "solana.org/multisig.state"
+    },
+    "chewing.glass/multisig.storedIntent": {
+      "replacedBy": "solana.org/multisig.storedIntent"
+    },
+    "chewing.glass/program.release": {
+      "replacedBy": "solana.org/program.release"
+    },
+    "chewing.glass/program.setIdl": {
+      "replacedBy": "solana.org/program.setIdl"
+    },
+    "chewing.glass/program.upgrade": {
+      "replacedBy": "solana.org/program.upgrade"
+    },
+    "chewing.glass/registry.addLabels": {
+      "replacedBy": "solana.org/registry.addLabels"
+    },
+    "chewing.glass/registry.approve": {
+      "replacedBy": "solana.org/registry.approve"
+    },
+    "chewing.glass/registry.createOrganization": {
+      "replacedBy": "solana.org/registry.createOrganization"
+    },
+    "chewing.glass/registry.deprecate": {
+      "replacedBy": "solana.org/registry.deprecate"
+    },
+    "chewing.glass/registry.publish": {
+      "replacedBy": "solana.org/registry.publish"
+    },
+    "chewing.glass/registry.remove": {
+      "replacedBy": "solana.org/registry.remove"
+    },
+    "chewing.glass/registry.removeLabels": {
+      "replacedBy": "solana.org/registry.removeLabels"
+    },
+    "chewing.glass/registry.setAdmin": {
+      "replacedBy": "solana.org/registry.setAdmin"
+    },
+    "chewing.glass/registry.setApprovalPolicy": {
+      "replacedBy": "solana.org/registry.setApprovalPolicy"
+    },
+    "chewing.glass/registry.setAuthority": {
+      "replacedBy": "solana.org/registry.setAuthority"
+    },
+    "chewing.glass/registry.setDefinitionPauseAuthority": {
+      "replacedBy": "solana.org/registry.setDefinitionPauseAuthority"
+    },
+    "chewing.glass/registry.setDefinitionPaused": {
+      "replacedBy": "solana.org/registry.setDefinitionPaused"
+    },
+    "chewing.glass/registry.setHead": {
+      "replacedBy": "solana.org/registry.setHead"
+    },
+    "chewing.glass/registry.setOrganizationsGated": {
+      "replacedBy": "solana.org/registry.setOrganizationsGated"
+    },
+    "chewing.glass/registry.unapprove": {
+      "replacedBy": "solana.org/registry.unapprove"
+    },
+    "chewing.glass/registry.undeprecate": {
+      "replacedBy": "solana.org/registry.undeprecate"
+    },
+    "chewing.glass/scope.addGuard": {
+      "replacedBy": "solana.org/scope.addGuard"
+    },
+    "chewing.glass/scope.cancelChange": {
+      "replacedBy": "solana.org/scope.cancelChange"
+    },
+    "chewing.glass/scope.create": {
+      "replacedBy": "solana.org/scope.create"
+    },
+    "chewing.glass/scope.follow": {
+      "replacedBy": "solana.org/scope.follow"
+    },
+    "chewing.glass/scope.narrow": {
+      "replacedBy": "solana.org/scope.narrow"
+    },
+    "chewing.glass/scope.removeGuard": {
+      "replacedBy": "solana.org/scope.removeGuard"
+    },
+    "chewing.glass/scope.setAuthority": {
+      "replacedBy": "solana.org/scope.setAuthority"
+    },
+    "chewing.glass/scope.setLock": {
+      "replacedBy": "solana.org/scope.setLock"
+    },
+    "chewing.glass/scope.setLoosenDelay": {
+      "replacedBy": "solana.org/scope.setLoosenDelay"
+    },
+    "chewing.glass/scope.setMaxMessageAge": {
+      "replacedBy": "solana.org/scope.setMaxMessageAge"
+    },
+    "chewing.glass/scope.setMinimumVersionAge": {
+      "replacedBy": "solana.org/scope.setMinimumVersionAge"
+    },
+    "chewing.glass/scope.widen": {
+      "replacedBy": "solana.org/scope.widen"
+    },
+    "chewing.glass/stake.deactivate": {
+      "replacedBy": "solana.org/stake.deactivate"
+    },
+    "chewing.glass/stake.delegate": {
+      "replacedBy": "solana.org/stake.delegate"
+    },
+    "chewing.glass/stake.liquid": {
+      "replacedBy": "solana.org/stake.liquid"
+    },
+    "chewing.glass/stake.liquid.quote": {
+      "replacedBy": "solana.org/stake.liquid.quote"
+    },
+    "chewing.glass/stake.liquid.value": {
+      "replacedBy": "solana.org/stake.liquid.value"
+    },
+    "chewing.glass/stake.list": {
+      "replacedBy": "solana.org/stake.list"
+    },
+    "chewing.glass/stake.withdraw": {
+      "replacedBy": "solana.org/stake.withdraw"
+    },
+    "chewing.glass/stake.withdraw.quote": {
+      "replacedBy": "solana.org/stake.withdraw.quote"
+    },
+    "chewing.glass/token.balance": {
+      "replacedBy": "solana.org/token.balance"
+    },
+    "chewing.glass/token.burn": {
+      "replacedBy": "solana.org/token.burn"
+    },
+    "chewing.glass/token.close": {
+      "replacedBy": "solana.org/token.close"
+    },
+    "chewing.glass/token.create": {
+      "replacedBy": "solana.org/token.create"
+    },
+    "chewing.glass/token.create.quote": {
+      "replacedBy": "solana.org/token.create.quote"
+    },
+    "chewing.glass/token.metadata": {
+      "replacedBy": "solana.org/token.metadata"
+    },
+    "chewing.glass/token.mint": {
+      "replacedBy": "solana.org/token.mint"
+    },
+    "chewing.glass/token.netPayment": {
+      "replacedBy": "solana.org/token.netPayment"
+    },
+    "chewing.glass/token.payment": {
+      "replacedBy": "solana.org/token.payment"
+    },
+    "chewing.glass/token.paymentAll": {
+      "replacedBy": "solana.org/token.paymentAll"
+    },
+    "chewing.glass/token.swap": {
+      "replacedBy": "solana.org/token.swap"
+    },
+    "chewing.glass/token.swap.quote": {
+      "replacedBy": "solana.org/token.swap.quote"
+    },
+    "chewing.glass/token.swap.route": {
+      "replacedBy": "solana.org/token.swap.route"
+    },
+    "chewing.glass/token.transfer": {
+      "replacedBy": "solana.org/token.transfer"
+    },
+    "chewing.glass/token.transferAll": {
+      "replacedBy": "solana.org/token.transferAll"
+    },
+    "chewing.glass/vault.cancelRequest": {
+      "replacedBy": "solana.org/vault.cancelRequest"
+    },
+    "chewing.glass/vault.deposit": {
+      "replacedBy": "solana.org/vault.deposit"
+    },
+    "chewing.glass/vault.deposit.quote": {
+      "replacedBy": "solana.org/vault.deposit.quote"
+    },
+    "chewing.glass/vault.list": {
+      "replacedBy": "solana.org/vault.list"
+    },
+    "chewing.glass/vault.position": {
+      "replacedBy": "solana.org/vault.position"
+    },
+    "chewing.glass/vault.redemption": {
+      "replacedBy": "solana.org/vault.redemption"
+    },
+    "chewing.glass/vault.requestDeposit": {
+      "replacedBy": "solana.org/vault.requestDeposit"
+    },
+    "chewing.glass/vault.requestWithdrawal": {
+      "replacedBy": "solana.org/vault.requestWithdrawal"
+    },
+    "chewing.glass/vault.withdraw": {
+      "replacedBy": "solana.org/vault.withdraw"
+    },
+    "chewing.glass/vault.withdraw.quote": {
+      "replacedBy": "solana.org/vault.withdraw.quote"
+    },
+    "chewing.glass/vector.close": {
+      "replacedBy": "solana.org/vector.close"
+    },
+    "chewing.glass/vector.closeNonce": {
+      "replacedBy": "solana.org/vector.closeNonce"
+    },
+    "chewing.glass/vector.migrate": {
+      "replacedBy": "solana.org/vector.migrate"
+    }
+  },
+  "implementations": [
+    "chewing.glass/bpf.program.release",
+    "chewing.glass/bpf.program.upgrade",
+    "chewing.glass/intents.bunker.open",
+    "chewing.glass/intents.guard.schedule",
+    "chewing.glass/intents.labels.add",
+    "chewing.glass/intents.labels.remove",
+    "chewing.glass/intents.registry.addLabels",
+    "chewing.glass/intents.registry.approve",
+    "chewing.glass/intents.registry.createOrganization",
+    "chewing.glass/intents.registry.deprecate",
+    "chewing.glass/intents.registry.publish",
+    "chewing.glass/intents.registry.remove",
+    "chewing.glass/intents.registry.removeLabels",
+    "chewing.glass/intents.registry.setAdmin",
+    "chewing.glass/intents.registry.setApprovalPolicy",
+    "chewing.glass/intents.registry.setAuthority",
+    "chewing.glass/intents.registry.setDefinitionPauseAuthority",
+    "chewing.glass/intents.registry.setDefinitionPaused",
+    "chewing.glass/intents.registry.setHead",
+    "chewing.glass/intents.registry.setOrganizationsGated",
+    "chewing.glass/intents.registry.unapprove",
+    "chewing.glass/intents.registry.undeprecate",
+    "chewing.glass/intents.scope.addGuard",
+    "chewing.glass/intents.scope.cancelChange",
+    "chewing.glass/intents.scope.create",
+    "chewing.glass/intents.scope.follow",
+    "chewing.glass/intents.scope.narrow",
+    "chewing.glass/intents.scope.removeGuard",
+    "chewing.glass/intents.scope.setAuthority",
+    "chewing.glass/intents.scope.setLock",
+    "chewing.glass/intents.scope.setLoosenDelay",
+    "chewing.glass/intents.scope.setMaxMessageAge",
+    "chewing.glass/intents.scope.setMinimumVersionAge",
+    "chewing.glass/intents.scope.widen",
+    "chewing.glass/pmp.program.setIdl",
+    "chewing.glass/splStakePool.liquid",
+    "chewing.glass/splStakePool.liquid.quote",
+    "chewing.glass/splStakePool.liquid.value",
+    "chewing.glass/splToken.balance",
+    "chewing.glass/splToken.burn",
+    "chewing.glass/splToken.close",
+    "chewing.glass/splToken.create",
+    "chewing.glass/splToken.create.quote",
+    "chewing.glass/splToken.mint",
+    "chewing.glass/splToken.payment",
+    "chewing.glass/splToken.paymentAll",
+    "chewing.glass/splToken.transfer",
+    "chewing.glass/splToken.transfer.memo",
+    "chewing.glass/splToken.transferAll",
+    "chewing.glass/squads.v4.activateBatch",
+    "chewing.glass/squads.v4.addToBatch",
+    "chewing.glass/squads.v4.approve",
+    "chewing.glass/squads.v4.approveBatch",
+    "chewing.glass/squads.v4.approveConfig",
+    "chewing.glass/squads.v4.batch",
+    "chewing.glass/squads.v4.batch.part",
+    "chewing.glass/squads.v4.cancel",
+    "chewing.glass/squads.v4.closeReview",
+    "chewing.glass/squads.v4.create",
+    "chewing.glass/squads.v4.createBatch",
+    "chewing.glass/squads.v4.execute",
+    "chewing.glass/squads.v4.executeBatch",
+    "chewing.glass/squads.v4.executeConfig",
+    "chewing.glass/squads.v4.proposals",
+    "chewing.glass/squads.v4.propose",
+    "chewing.glass/squads.v4.propose.quote",
+    "chewing.glass/squads.v4.proposeAddMember",
+    "chewing.glass/squads.v4.proposeRemoveMember",
+    "chewing.glass/squads.v4.proposeThreshold",
+    "chewing.glass/squads.v4.proposeTimeLock",
+    "chewing.glass/squads.v4.reject",
+    "chewing.glass/squads.v4.state",
+    "chewing.glass/squads.v4.storedIntent",
+    "chewing.glass/stakeProgram.deactivate",
+    "chewing.glass/stakeProgram.delegate",
+    "chewing.glass/stakeProgram.list",
+    "chewing.glass/stakeProgram.withdraw",
+    "chewing.glass/stakeProgram.withdraw.quote",
+    "chewing.glass/system.token.payment",
+    "chewing.glass/system.token.transfer",
+    "chewing.glass/system.token.transfer.memo",
+    "chewing.glass/token2022.balance",
+    "chewing.glass/token2022.burn",
+    "chewing.glass/token2022.close",
+    "chewing.glass/token2022.create",
+    "chewing.glass/token2022.create.quote",
+    "chewing.glass/token2022.metadata",
+    "chewing.glass/token2022.mint",
+    "chewing.glass/token2022.netPayment",
+    "chewing.glass/token2022.paymentAll",
+    "chewing.glass/token2022.transfer",
+    "chewing.glass/token2022.transfer.withTransferFee",
+    "chewing.glass/token2022.transferAll",
+    "chewing.glass/token2022.transferAll.withTransferFee",
+    "chewing.glass/vector.account.close",
+    "chewing.glass/vector.account.closeNonce",
+    "chewing.glass/vector.account.migrate",
+    "chewing.glass/vector.account.migrateOwn",
+    "chewing.glass/vector.account.withdraw"
+  ]
+}

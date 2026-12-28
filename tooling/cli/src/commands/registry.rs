@@ -177,8 +177,12 @@ fn planned(args: &SyncArgs, client: &Client) -> Result<Planned, CliError> {
         }
     };
 
-    let addresses =
-        [PublishPlan::addresses(checked.catalog())?, PublishPlan::list_addresses(checked.lists())?].concat();
+    let addresses = [
+        PublishPlan::addresses(checked.catalog())?,
+        PublishPlan::list_addresses(checked.lists())?,
+        PublishPlan::retired_addresses(&checked.settings().retired)?,
+    ]
+    .concat();
     let mut accounts = read_accounts(client, addresses)?;
     let neighbours = PublishPlan::neighbour_addresses(checked.catalog(), &accounts)?;
     accounts.extend(read_accounts(client, neighbours)?);
@@ -197,6 +201,7 @@ fn planned(args: &SyncArgs, client: &Client) -> Result<Planned, CliError> {
     let sync = PublishPlan {
         catalog: checked.catalog(),
         organizations: &checked.settings().organizations,
+        retired: &checked.settings().retired,
         indexes: &checked.settings().indexes,
         lists: checked.lists(),
         accounts: &accounts,

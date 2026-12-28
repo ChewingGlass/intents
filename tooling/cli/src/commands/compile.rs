@@ -149,6 +149,7 @@ fn proposals(args: &ProposalArgs, multisig: Address, catalog: &Catalog, changes:
     let sync = PublishPlan {
         catalog,
         organizations: &[],
+        retired: &[],
         indexes: &[],
         lists: &[],
         accounts: &accounts,

@@ -142,6 +142,7 @@ mod tests {
             definitions: vec![Definition::at(PATH, PAY)],
             indexes: Vec::new(),
             organizations: Vec::new(),
+            retired: Vec::new(),
             labels: Vec::new(),
             strays: Vec::new(),
             ux_baseline: baseline
