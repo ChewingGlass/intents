@@ -13,7 +13,7 @@ use intents_spec::registry::guard_hook::{
 use intents_spec::registry::scope::{ScopeGuardsV3, ScopeHeader, ScopeLock, SCOPE_DISCRIMINATOR, SCOPE_VERSION};
 use intents_spec::wire::{DocumentIdV1, PodU32, PodU64, Reserved};
 use intents_spec::Address as SpecAddress;
-use scope_guard::instructions::{ConfigureArgs, MintRuleArgs, TimingRuleArgs};
+use scope_guard::instructions::{ConfigureArgs, InterfaceRef, InterfaceTimingArgs, MintRuleArgs, TimingRuleArgs};
 use scope_guard::state::{config_address, counter_address, MintRule, TimingRule, EXECUTOR, REGISTRY};
 use scope_guard::GuardError;
 use scope_guard::{MintMode, Unlisted};
@@ -315,8 +315,14 @@ fn system_transfer(from: &Address, to: &Address, lamports: u64) -> Instruction {
     Instruction { program_id: Address::default(), accounts, data }
 }
 
+/// The interface `interface` names, at major version 0.
+fn action(interface: u8) -> InterfaceRef {
+    InterfaceRef { publisher: Address::new_from_array([interface; 32]), name: format!("action{interface}"), major: 0 }
+}
+
 fn step(interface: u8, digest: u8) -> GuardStepV2 {
-    let id = DocumentIdV1 { publisher: SpecAddress([interface; 32]), name_hash: [interface; 32], ..Default::default() };
+    let name_hash = anchor_lang::sha256(action(interface).name.as_bytes());
+    let id = DocumentIdV1 { publisher: SpecAddress([interface; 32]), name_hash, ..Default::default() };
 
     GuardStepV2 { digest: [digest; 32], interface: id, implementation: id }
 }
@@ -748,8 +754,14 @@ impl Harness {
         self.configure_with(&scope_guard::instruction::RemoveMintRule { mint })
     }
 
-    fn set_timing(&mut self, rule: &TimingRule) -> Result<Logs, String> {
-        self.configure_with(&scope_guard::instruction::SetTiming { rule: timing_args(rule) })
+    fn set_timing(&mut self, interface: u8, delay: u32, cooldown: u32) -> Result<Logs, String> {
+        let args = InterfaceTimingArgs { interface: action(interface), delay, cooldown };
+
+        self.configure_with(&scope_guard::instruction::SetTiming { args })
+    }
+
+    fn remove_timing(&mut self, interface: u8) -> Result<Logs, String> {
+        self.configure_with(&scope_guard::instruction::RemoveTiming { interface: action(interface) })
     }
 
     fn set_unlisted(&mut self, unlisted: Unlisted) -> Result<Logs, String> {
@@ -831,13 +843,12 @@ fn single_rule_steps_add_change_and_remove_one_rule() {
     harness.send_sol(SOL, 0).unwrap();
     assert!(refused_by(&harness.remove_mint_rule(Address::default()), GuardError::NoRule));
 
-    let delayed = timing(1, 10, 0);
-    harness.set_timing(&delayed).unwrap();
+    harness.set_timing(1, 10, 0).unwrap();
     assert!(refused_by(&harness.send_sol(1, 0), GuardError::Delay));
 
-    let remove = scope_guard::instruction::RemoveTiming { interface: delayed.interface };
-    harness.configure_with(&remove).unwrap();
+    harness.remove_timing(1).unwrap();
     harness.send_sol(1, 0).unwrap();
+    assert!(refused_by(&harness.remove_timing(1), GuardError::NoRule));
 }
 
 #[test]
@@ -863,16 +874,14 @@ fn a_narrow_only_scope_lowers_a_limit_and_refuses_to_raise_it() {
 
     assert!(refused_by(&harness.set_mint_rule(&cap(Address::default(), 3 * SOL)), GuardError::ScopeLocked));
     assert!(refused_by(&harness.set_unlisted(Unlisted::Unlimited), GuardError::ScopeLocked));
-    assert!(refused_by(&harness.set_timing(&timing(1, 0, 6)), GuardError::ScopeLocked));
-    let other_interface = timing(2, 0, 6);
-    let remove = scope_guard::instruction::RemoveTiming { interface: timing(1, 0, 0).interface };
-    assert!(refused_by(&harness.configure_with(&remove), GuardError::ScopeLocked));
+    assert!(refused_by(&harness.set_timing(1, 0, 6), GuardError::ScopeLocked));
+    assert!(refused_by(&harness.remove_timing(1), GuardError::ScopeLocked));
 
     harness.remove_mint_rule(USDC).unwrap();
-    harness.set_timing(&other_interface).unwrap();
+    harness.set_timing(2, 0, 6).unwrap();
 
     harness.set_mint_rule(&cap(Address::default(), SOL)).unwrap();
-    harness.set_timing(&timing(1, 0, 24)).unwrap();
+    harness.set_timing(1, 0, 24).unwrap();
     harness.set_lock(ScopeLock::Frozen).unwrap();
     assert!(refused_by(&harness.set_mint_rule(&cap(Address::default(), HALF_SOL)), GuardError::ScopeLocked));
 }
@@ -884,7 +893,8 @@ fn a_config_change_inside_a_call_is_refused() {
     let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
     let head = harness.head(1, &[], 0).unwrap();
     let lower = scope_guard::instruction::SetMintRule { rule: mint_args(&cap(Address::default(), HALF_SOL)) };
-    let call = [harness.before(&head, &[step(1, 1)], &[]), harness.configure_instruction(&lower), harness.after(&head, &[])];
+    let call =
+        [harness.before(&head, &[step(1, 1)], &[]), harness.configure_instruction(&lower), harness.after(&head, &[])];
 
     assert!(refused_by(&harness.send(&call), GuardError::ConfigChanged));
 }

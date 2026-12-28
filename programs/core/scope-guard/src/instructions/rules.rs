@@ -4,9 +4,12 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
+use intents_accounts::ProgramHasher;
 use intents_spec::registry::guard::{GuardConfig, MintMode, MintRuleV1, TimingRuleV1, Unlisted};
+use intents_spec::registry::scope_rule;
 use intents_spec::wire::{Checked, PodU32, PodU64, Reserved};
 use intents_spec::Address as SpecAddress;
+use intents_spec::NameHasher;
 
 use crate::error::GuardError;
 
@@ -22,6 +25,22 @@ pub struct MintRuleArgs {
 pub struct TimingRuleArgs {
     /// The scope key of the interface at its major version.
     pub interface: [u8; 32],
+    pub delay: u32,
+    pub cooldown: u32,
+}
+
+/// An interface at a major version, by its publisher and name. The guard hashes it to the key that
+/// the registry gives the interface's scope rule, so a signed message can name the interface.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone)]
+pub struct InterfaceRef {
+    pub publisher: Address,
+    pub name: String,
+    pub major: u16,
+}
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone)]
+pub struct InterfaceTimingArgs {
+    pub interface: InterfaceRef,
     pub delay: u32,
     pub cooldown: u32,
 }
@@ -79,6 +98,20 @@ impl TimingRuleArgs {
 
     fn rule(&self) -> TimingRuleV1 {
         TimingRuleV1 { interface: self.interface, delay: PodU32::new(self.delay), cooldown: PodU32::new(self.cooldown) }
+    }
+}
+
+impl InterfaceRef {
+    pub fn key(&self) -> [u8; 32] {
+        let name_hash = ProgramHasher::sha256(&[self.name.as_bytes()]);
+
+        scope_rule::interface_key::<ProgramHasher>(&SpecAddress(self.publisher.to_bytes()), &name_hash, self.major)
+    }
+}
+
+impl InterfaceTimingArgs {
+    pub fn rule(&self) -> TimingRuleArgs {
+        TimingRuleArgs { interface: self.interface.key(), delay: self.delay, cooldown: self.cooldown }
     }
 }
 

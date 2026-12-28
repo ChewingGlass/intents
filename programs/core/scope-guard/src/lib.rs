@@ -68,16 +68,16 @@ pub mod scope_guard {
     }
 
     /// Sets the delay and the cooldown of one interface, and keeps the other rules.
-    pub fn set_timing(ctx: &mut Context<Configure>, rule: TimingRuleArgs) -> Result<()> {
+    pub fn set_timing(ctx: &mut Context<Configure>, args: InterfaceTimingArgs) -> Result<()> {
         let mut next = ctx.accounts.stored_rules()?;
-        next.set_timing(&rule);
+        next.set_timing(&args.rule());
 
         write_rules(ctx, &next)
     }
 
-    pub fn remove_timing(ctx: &mut Context<Configure>, interface: [u8; 32]) -> Result<()> {
+    pub fn remove_timing(ctx: &mut Context<Configure>, interface: InterfaceRef) -> Result<()> {
         let mut next = ctx.accounts.stored_rules()?;
-        next.remove_timing(&interface)?;
+        next.remove_timing(&interface.key())?;
 
         write_rules(ctx, &next)
     }
