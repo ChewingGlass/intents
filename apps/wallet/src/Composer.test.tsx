@@ -67,7 +67,13 @@ function Shell(props: { page: string; acting: Acting }) {
       <main>
         <h1>{props.page}</h1>
       </main>
-      <Composer acting={props.acting} wallet={wallet} onLanded={() => undefined} state={state} />
+      <Composer
+        wide
+        acting={props.acting}
+        wallet={wallet}
+        onLanded={() => undefined}
+        state={state}
+      />
     </>
   );
 }

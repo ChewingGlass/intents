@@ -107,43 +107,18 @@ interface SidebarProps {
   onDisconnect: () => void;
 }
 
-/// On a phone, the collapsed sidebar is a bar across the top that holds only its trigger, and the
-/// open sidebar covers the page. The bar keeps its height while the sidebar is open.
-const PHONE_BAR =
-  "max-md:z-30 max-md:h-auto max-md:min-h-[calc(3*var(--padding-xs)+var(--size-icon-sm)+2*var(--padding-sm))] max-md:bg-page max-md:shadow-[0_1px_0_var(--border-separator)]";
-const PHONE_NAV =
-  "max-md:data-collapsed:h-auto max-md:data-collapsed:w-full max-md:data-collapsed:[&>:not(:first-child)]:hidden max-md:not-data-collapsed:fixed max-md:not-data-collapsed:inset-y-0 max-md:not-data-collapsed:start-0 max-md:not-data-collapsed:overflow-y-auto max-md:not-data-collapsed:bg-page max-md:not-data-collapsed:shadow-elevation-3";
-const PHONE_HEADER = "max-md:group-data-collapsed/sidebar:[&>:not([data-sidebar-trigger])]:hidden";
-
-const onPhone = () => matchMedia("(max-width: 767px)").matches;
-
-/// On a phone the open sidebar covers the page, so it closes when the person picks a page.
-function usePhoneCollapse(route: Route) {
-  const [collapsed, setCollapsed] = useState(onPhone);
-  const [shownFor, setShownFor] = useState(hashOf(route));
-
-  if (shownFor !== hashOf(route)) {
-    setShownFor(hashOf(route));
-    if (onPhone()) setCollapsed(true);
-  }
-
-  return { collapsed, setCollapsed };
-}
+/// Below `xl` the page column is narrow beside the composer, so the sidebar starts as its rail.
+const startsCollapsed = () => !matchMedia("(min-width: 1280px)").matches;
 
 const sameRoute = (one: Route, other: Route) => hashOf(one) === hashOf(other);
 
 export function AppSidebar(props: SidebarProps) {
-  const { collapsed, setCollapsed } = usePhoneCollapse(props.route);
+  const [collapsed, setCollapsed] = useState(startsCollapsed);
 
   return (
-    <div className={`sticky top-0 h-dvh shrink-0 ${PHONE_BAR}`}>
-      <Sidebar.Root
-        aria-label="Main"
-        collapsed={collapsed}
-        onCollapsedChange={setCollapsed}
-        className={PHONE_NAV}
-      >
-        <Sidebar.Header className={PHONE_HEADER}>
+    <div className="sticky top-0 h-dvh shrink-0">
+      <Sidebar.Root aria-label="Main" collapsed={collapsed} onCollapsedChange={setCollapsed}>
+        <Sidebar.Header>
           <Sidebar.Item render={<a href="#wallet" />}>
             <Avatar.Root shape="square" className="bg-brand text-on-brand">
               <BrandIcon aria-hidden />
@@ -261,7 +236,7 @@ function AccountMenu(props: SidebarProps) {
           <Menu.Popup>
             <Menu.Item onClick={props.onCancelTexts}>
               <RiForbidLine aria-hidden />
-              Cancel unsent texts
+              Cancel unsent messages
             </Menu.Item>
             <Menu.Separator />
             <Menu.Item onClick={props.onDisconnect}>
@@ -272,6 +247,21 @@ function AccountMenu(props: SidebarProps) {
         </Menu.Positioner>
       </Menu.Portal>
     </Menu.Root>
+  );
+}
+
+/// The bar across the top of a narrow screen. The bottom bar holds the pages.
+export function PhoneTopBar() {
+  return (
+    <header className="flex items-center gap-xs px-[max(16px,env(safe-area-inset-left,0px))] pt-[max(var(--padding-sm),env(safe-area-inset-top,0px))] pb-xs">
+      <Avatar.Root shape="square" size="sm" className="bg-brand text-on-brand">
+        <BrandIcon aria-hidden />
+      </Avatar.Root>
+      <span className="type-body-md-strong text-strong">Bunker</span>
+      <Badge size="sm" tone="warning">
+        Devnet
+      </Badge>
+    </header>
   );
 }
 

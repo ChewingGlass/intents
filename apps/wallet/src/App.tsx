@@ -38,8 +38,10 @@ import { isTemporaryTestKeyWallet } from "@/devnet/test-key";
 import type { VectorWallet } from "@/devnet/vector";
 import { walletClient } from "@/devnet/wallets";
 import { ActivityList } from "./Activity";
+import { AppFrame } from "./AppFrame";
 import { type Acting, actingOf } from "./acting";
 import { BatchPage } from "./Batch";
+import { BottomNav } from "./BottomNav";
 import { Composer } from "./Composer";
 import { Connect } from "./Connect";
 import { ContactsPage } from "./Contacts";
@@ -56,7 +58,7 @@ import { BalanceCards, Collectibles, Positions } from "./Overview";
 import { RotationPage } from "./Rotation";
 import type { RowCommands } from "./RowActions";
 import { ScopePage } from "./Scope";
-import { AppSidebar, hashOf, Page, type Route, routeOf } from "./Shell";
+import { AppSidebar, hashOf, Page, PhoneTopBar, type Route, routeOf } from "./Shell";
 import { TransactionFailure } from "./TransactionFailure";
 import { listedHoldings } from "./tokens";
 import { useWalletLabel, WalletsPage } from "./Wallets";
@@ -233,49 +235,76 @@ function ConnectedApp(props: {
     props.onRoute({ page: "multisig", address })
   );
   const label = useWalletLabel(session.wallet);
-  const composer = useComposerState(useWide());
+  const wide = useWide();
+  const composer = useComposerState(wide);
   const acting = actingOf(route, state.wallet, label.name);
   const walletCommands = walletCommandsOf(state.wallet, acting, composer, props.onRoute);
   const cancelling = useCancel(session, state.onLanded);
 
   return (
-    <div className="flex min-h-dvh max-lg:flex-wrap max-md:flex-col lg:h-dvh lg:overflow-hidden">
-      <AppSidebar
-        route={route}
-        wallet={state.wallet}
-        commands={walletCommands.commands}
-        current={{ label: label.name, wallets: session.wallets.length }}
-        onCancelTexts={cancelling.start}
-        onDisconnect={props.onDisconnect}
-      />
-      <main className="flex min-w-0 flex-1 flex-col gap-xl pt-[calc(2*var(--padding-xs))] pb-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))] max-md:pt-xs max-md:ps-[max(16px,env(safe-area-inset-left,0px))] max-md:pe-[max(16px,env(safe-area-inset-right,0px))] lg:h-dvh lg:overflow-y-auto">
-        <Notices
-          vaultError={state.vaultError}
-          cancel={cancelling.notice}
-          cancelError={cancelling.error}
-        />
-        {isTemporaryTestKeyWallet(session.owner.wallet.name) && (
-          <p className="type-body-xs text-subtle">
-            Browser storage is unavailable. This test key is temporary and will disappear when the
-            page closes.
-          </p>
-        )}
-        <RoutePage
-          session={session}
+    <AppFrame
+      wide={wide}
+      sheetOpen={composer.sheetOpen}
+      navigation={
+        wide ? (
+          <AppSidebar
+            route={route}
+            wallet={state.wallet}
+            commands={walletCommands.commands}
+            current={{ label: label.name, wallets: session.wallets.length }}
+            onCancelTexts={cancelling.start}
+            onDisconnect={props.onDisconnect}
+          />
+        ) : (
+          <PhoneTopBar />
+        )
+      }
+      bottomNav={
+        <BottomNav
           route={route}
-          state={state}
-          walletCommands={walletCommands}
-          chosen={chosen}
-          onRoute={props.onRoute}
-          onSession={props.onSession}
-          onMultisigStart={composer.start}
+          onAct={composer.reveal}
+          more={{
+            wallet: state.wallet,
+            onCancelTexts: cancelling.start,
+            onDisconnect: props.onDisconnect,
+          }}
         />
-        <p className="mt-auto type-body-xs text-subtle">
-          A devnet demo. Its programs are unaudited, so use it only with test tokens.
+      }
+      composer={
+        <Composer
+          wide={wide}
+          acting={acting}
+          wallet={state.wallet}
+          onLanded={state.onLanded}
+          state={composer}
+        />
+      }
+    >
+      <Notices
+        vaultError={state.vaultError}
+        cancel={cancelling.notice}
+        cancelError={cancelling.error}
+      />
+      {isTemporaryTestKeyWallet(session.owner.wallet.name) && (
+        <p className="type-body-xs text-subtle">
+          Browser storage is unavailable. This test key is temporary and will disappear when the
+          page closes.
         </p>
-      </main>
-      <Composer acting={acting} wallet={state.wallet} onLanded={state.onLanded} state={composer} />
-    </div>
+      )}
+      <RoutePage
+        session={session}
+        route={route}
+        state={state}
+        walletCommands={walletCommands}
+        chosen={chosen}
+        onRoute={props.onRoute}
+        onSession={props.onSession}
+        onMultisigStart={composer.start}
+      />
+      <p className="mt-auto type-body-xs text-subtle">
+        A devnet demo. Its programs are unaudited, so use it only with test tokens.
+      </p>
+    </AppFrame>
   );
 }
 
