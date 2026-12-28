@@ -156,7 +156,7 @@ export function NamesForm(props: {
           />
         ))}
       </ul>
-      <p className="type-body-xs text-subtle">Anyone can see these names onchain.</p>
+      <p className="type-body-xs text-subtle">Anyone can see these names.</p>
       {saving.isError && <TransactionFailure error={saving.error} />}
       <div className="flex flex-wrap gap-xs">
         <Button

@@ -186,7 +186,7 @@ it("says why a name is refused, and signs nothing", async () => {
   fireEvent.change(nameField(STRANGER), { target: { value: "Bob" } });
   fireEvent.click(screen.getByRole("button", { name: "Save names" }));
 
-  expect(screen.getByRole("alert").textContent).toBe("Your book already holds this name.");
+  expect(screen.getByRole("alert").textContent).toBe("You already have a contact with this name.");
   expect(calls.plan).not.toHaveBeenCalled();
 });
 
