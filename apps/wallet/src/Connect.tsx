@@ -236,7 +236,12 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
           )}
         </section>
 
-        <Panel variant="elevated" size="sm" aria-label="An example of what you sign">
+        <Panel
+          variant="elevated"
+          size="sm"
+          aria-label="An example of what you sign"
+          className="max-lg:hidden"
+        >
           <Card.Description>Wallet shows you</Card.Description>
           <TextBox text={SAMPLE} />
           <ul className="flex flex-col gap-1">
@@ -259,30 +264,52 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
   );
 }
 
-/// One button that lists the wallets the browser registers, as Solana dapps do. A browser with none
-/// can still try the page with a key that the page makes.
-function WalletChoices(props: {
+/// One button that lists the wallets the browser registers, as Solana dapps do. A browser with no
+/// wallet extension leads with a new key, which the page makes.
+export function WalletChoices(props: {
   wallets: readonly UiWallet[];
   onChoose: (wallet: UiWallet | "test") => void;
   onOnboard: () => void;
 }) {
+  const extensions = props.wallets.filter((wallet) => !isTestKeyWallet(wallet.name));
+  const create = (
+    <Button
+      variant={extensions.length === 0 ? "primary" : "ghost"}
+      size="lg"
+      onClick={props.onOnboard}
+    >
+      Create a post-quantum key
+    </Button>
+  );
+
   return (
     <div className="flex flex-wrap items-center gap-xs">
-      <WalletMenu wallets={props.wallets} onChoose={props.onChoose} />
-      <Button variant="ghost" size="lg" onClick={props.onOnboard}>
-        Create a post-quantum key
-      </Button>
+      {extensions.length === 0 && create}
+      <WalletMenu extensions={extensions} onChoose={props.onChoose} />
+      {extensions.length > 0 && create}
     </div>
   );
 }
 
 function WalletMenu(props: {
-  wallets: readonly UiWallet[];
+  extensions: readonly UiWallet[];
   onChoose: (wallet: UiWallet | "test") => void;
 }) {
+  const none = props.extensions.length === 0;
+  const withoutWallet = (
+    <Menu.Item onClick={() => props.onChoose("test")}>
+      <RiKey2Line className="size-icon-lg text-subtle" aria-hidden />
+      Try it without a wallet
+    </Menu.Item>
+  );
+
   return (
     <Menu.Root>
-      <Menu.Trigger render={<Button size="lg" className="self-start" />}>
+      <Menu.Trigger
+        render={
+          <Button size="lg" variant={none ? "secondary" : "primary"} className="self-start" />
+        }
+      >
         <RiWallet3Line className="size-icon-md" aria-hidden />
         Connect wallet
         <RiArrowDownSLine className="size-icon-md" aria-hidden />
@@ -290,30 +317,32 @@ function WalletMenu(props: {
       <Menu.Portal>
         <Menu.Positioner side="bottom" align="start">
           <Menu.Popup className="min-w-64">
-            {props.wallets.filter((wallet) => !isTestKeyWallet(wallet.name)).length === 0 ? (
-              <p className="px-sm py-xs type-body-sm text-subtle">
-                No Solana wallet found in this browser
+            {none ? withoutWallet : <WalletItems {...props} />}
+            <Menu.Separator />
+            {none ? (
+              <p className="px-sm py-xs type-body-xs text-subtle">
+                Install a Solana wallet extension to connect it here.
               </p>
             ) : (
-              props.wallets
-                .filter((wallet) => !isTestKeyWallet(wallet.name))
-                .map((wallet) => (
-                  <Menu.Item key={wallet.name} onClick={() => props.onChoose(wallet)}>
-                    <img src={wallet.icon} alt="" className="size-icon-lg rounded-sm" />
-                    {wallet.name}
-                  </Menu.Item>
-                ))
+              withoutWallet
             )}
-            <Menu.Separator />
-            <Menu.Item onClick={() => props.onChoose("test")}>
-              <RiKey2Line className="size-icon-lg text-subtle" aria-hidden />
-              Try it without a wallet
-            </Menu.Item>
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>
     </Menu.Root>
   );
+}
+
+function WalletItems(props: {
+  extensions: readonly UiWallet[];
+  onChoose: (wallet: UiWallet | "test") => void;
+}) {
+  return props.extensions.map((wallet) => (
+    <Menu.Item key={wallet.name} onClick={() => props.onChoose(wallet)}>
+      <img src={wallet.icon} alt="" className="size-icon-lg rounded-sm" />
+      {wallet.name}
+    </Menu.Item>
+  ));
 }
 
 function unregisteredOwnerKey(error: unknown): boolean {
