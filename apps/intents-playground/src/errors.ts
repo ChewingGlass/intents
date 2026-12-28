@@ -13,3 +13,15 @@ export function describe(error: unknown): string {
 
   return extra === undefined ? error.message : `${error.message}\n\n${extra}`;
 }
+
+/// The form field that an `invalidRequest` names, and what to do in it. The service names a field
+/// only in its message, so the page reads the message for the fields that it knows.
+const FIELD_PROBLEMS: { pattern: RegExp; problem: string }[] = [
+  { pattern: /\bpayer\b/, problem: "Choose a fee payer with a base58 address." },
+];
+
+export function fieldProblem(error: { code: string; message: string }): string | null {
+  if (error.code !== "invalidRequest") return null;
+
+  return FIELD_PROBLEMS.find(({ pattern }) => pattern.test(error.message))?.problem ?? null;
+}

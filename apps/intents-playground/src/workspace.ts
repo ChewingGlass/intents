@@ -12,6 +12,7 @@ import type { ChainSource } from "@intents/command/chain";
 import { useMemo, useState } from "react";
 import type { Wallet } from "@/api";
 import { type Chaining, type EarlierIntent, useChaining } from "@/chained";
+import { matchPayers } from "@/held";
 import { type FormValues, intentInputs, intentJson, type Output, planRequest } from "@/intent";
 import { entryKind, type Suggestion } from "@/labels";
 import { useInterfaceForm, useInterfaceVersion, useMatches, useSuggestions } from "@/queries";
@@ -92,7 +93,7 @@ export function useIntentRequest(
       ? null
       : {
           inputs: intentInputs(document, values, pickedAs(chaining.picked, minimumOf)),
-          payers: { fee: feePayer },
+          ...matchPayers(feePayer),
           all: showUnapproved,
         }
   );

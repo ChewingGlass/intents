@@ -8,6 +8,10 @@ import type { SigningRpc } from "@intents/verifier";
 
 export const PAGE_RPC = import.meta.env.VITE_PLAYGROUND_PAGE_RPC ?? "/rpc";
 
+/// The page runs beside a local stack. A hosted build names its page RPC, and has no local wallet,
+/// no Jupiter wrapper and no surfnet cheatcodes, so the page does not call them.
+export const LOCAL_STACK = import.meta.env.VITE_PLAYGROUND_PAGE_RPC === undefined;
+
 const primary = import.meta.env.VITE_PLAYGROUND_PAGE_RPC ?? import.meta.env.VITE_PLAYGROUND_RPC;
 const secondary = import.meta.env.VITE_PLAYGROUND_REVIEW_RPC;
 const proxyToLoopback =

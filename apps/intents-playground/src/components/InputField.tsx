@@ -1,3 +1,4 @@
+import { isAddress } from "@intents/client/encoding";
 import type { Input as InterfaceInput } from "@intents/client/service";
 import { Badge } from "@solana/ui/badge";
 import { Field } from "@solana/ui/field";
@@ -105,9 +106,13 @@ function ValueField({ input, values, wallets, suggestions, chaining, onChange }:
     ...(input.optional ? ["optional"] : []),
     input.type,
   ];
+  const malformed =
+    (input.type === "address" || input.type === "mint") &&
+    value.trim() !== "" &&
+    !isAddress(value.trim());
 
   return (
-    <Field.Root>
+    <Field.Root invalid={malformed}>
       <InputLabel name={input.name} tags={tags} />
       {input.amountMint !== null && picked === null && (
         <Field.Description>{amountHint(input.amountMint)}</Field.Description>
@@ -121,42 +126,71 @@ function ValueField({ input, values, wallets, suggestions, chaining, onChange }:
           onPick={(from) => chaining.pick(input.name, from)}
         />
       )}
-      {picked !== null ? null : offered.length > 0 ? (
-        <div className="flex min-w-0 flex-col gap-xs">
-          <ChoiceSelect
-            ariaLabel={input.name}
-            choices={[
-              ...(input.optional ? [{ label: "None", value: NONE }] : []),
-              ...offered,
-              { label: "Other address", value: OTHER },
-            ]}
-            value={showText ? OTHER : value === "" && input.optional ? NONE : value}
-            onChange={(next) => {
-              setCustom(next === OTHER);
-              onChange(input.name, next === OTHER || next === NONE ? "" : next);
-            }}
+      {picked === null && (
+        <>
+          <ValueControl
+            input={input}
+            value={value}
+            offered={offered}
+            showText={showText}
+            onCustom={setCustom}
+            onChange={(next) => onChange(input.name, next)}
           />
-          {showText && (
-            <Input
-              value={value}
-              aria-label={`${input.name} address`}
-              placeholder="Base58 address"
-              onChange={(event) => onChange(input.name, event.target.value)}
-            />
-          )}
-        </div>
-      ) : (
-        <Input
-          value={value}
-          placeholder={input.optional ? "Optional" : ""}
-          onChange={(event) => onChange(input.name, event.target.value)}
-        />
+          <Field.Error match={malformed}>{input.name} is not a base58 address.</Field.Error>
+        </>
       )}
-
       {(input.type === "address" || input.type === "mint") && (
         <AddLabel address={value.trim()} kind={inputKind(input)} />
       )}
     </Field.Root>
+  );
+}
+
+/// A choice of the offered values with a typed address as the last choice, or a typed value.
+function ValueControl(props: {
+  input: InterfaceInput;
+  value: string;
+  offered: Choice[];
+  showText: boolean;
+  onCustom: (custom: boolean) => void;
+  onChange: (value: string) => void;
+}) {
+  const { input, value } = props;
+
+  if (props.offered.length === 0) {
+    return (
+      <Input
+        value={value}
+        placeholder={input.optional ? "Optional" : ""}
+        onChange={(event) => props.onChange(event.target.value)}
+      />
+    );
+  }
+
+  return (
+    <div className="flex min-w-0 flex-col gap-xs">
+      <ChoiceSelect
+        ariaLabel={input.name}
+        choices={[
+          ...(input.optional ? [{ label: "None", value: NONE }] : []),
+          ...props.offered,
+          { label: "Other address", value: OTHER },
+        ]}
+        value={props.showText ? OTHER : value === "" && input.optional ? NONE : value}
+        onChange={(next) => {
+          props.onCustom(next === OTHER);
+          props.onChange(next === OTHER || next === NONE ? "" : next);
+        }}
+      />
+      {props.showText && (
+        <Input
+          value={value}
+          aria-label={`${input.name} address`}
+          placeholder="Base58 address"
+          onChange={(event) => props.onChange(event.target.value)}
+        />
+      )}
+    </div>
   );
 }
 

@@ -6,9 +6,10 @@ import {
   signTransaction,
   watchWallets,
 } from "@intents/client/browser-wallet";
-import { fromBase64, toBase64 } from "@intents/client/encoding";
+import { fromBase64, isAddress, toBase64 } from "@intents/client/encoding";
 import { vectorEnvelope } from "@intents/client/owner-signature";
 import type { ReadAccount } from "@intents/client/page-account";
+import { ServiceError } from "@intents/client/service";
 import type { Created, Prepared, ScopeSetupMessages } from "@intents/client/service-types";
 import {
   type ConfirmedWallet,
@@ -156,7 +157,9 @@ class VectorPageController {
     this.actions.inert = true;
     void action()
       .catch((cause: unknown) => {
-        this.status.textContent = cause instanceof Error ? cause.message : String(cause);
+        const message = cause instanceof Error ? cause.message : String(cause);
+        this.status.textContent =
+          cause instanceof ServiceError ? `The service refused this request: ${message}` : message;
       })
       .finally(() => {
         this.actions.inert = false;
@@ -232,7 +235,10 @@ class VectorPageController {
           owner,
           payer: owner,
           index: walletIndex,
-          follows: this.scope.value || null,
+          follows:
+            this.scope.value === ""
+              ? null
+              : requiredAddress(this.scope.value, "existing scope address"),
         });
     const { messages } = opened;
     if (scoped) await this.reviewSetup(owner, walletIndex, setup, opened, messages);
@@ -385,7 +391,7 @@ class VectorPageController {
           implementation: "chewing.glass/system.token.transfer@^1",
           inputs: {
             from: wallet.systemWallet,
-            to: this.recipient.value,
+            to: requiredAddress(this.recipient.value, "recipient"),
             mint: SOL,
             amount: lamports(this.amount.value),
           },
@@ -397,7 +403,7 @@ class VectorPageController {
           inputs: {
             owner: wallet.systemWallet,
             addresses: [wallet.systemWallet],
-            labels: [this.label.value],
+            labels: [requiredText(this.label.value, "a wallet label")],
             kinds: ["wallet"],
           },
         };
@@ -408,7 +414,7 @@ class VectorPageController {
           inputs: {
             authority: wallet.systemWallet,
             scope: wallet.scope,
-            follows: this.scope.value,
+            follows: requiredAddress(this.scope.value, "existing scope address"),
           },
         };
       default:
@@ -510,6 +516,22 @@ function field(name: string, control: HTMLElement): HTMLElement {
   const element = styled("label", "flex flex-col gap-xs type-label-md text-strong");
   element.append(name, control);
   return element;
+}
+
+/// The value of a field that the page sends as an address. The page says what to type in place of
+/// sending a malformed value.
+function requiredAddress(value: string, name: string): string {
+  const trimmed = value.trim();
+  if (!isAddress(trimmed)) throw new Error(`Type the ${name} as a base58 address.`);
+
+  return trimmed;
+}
+
+function requiredText(value: string, name: string): string {
+  const trimmed = value.trim();
+  if (trimmed === "") throw new Error(`Type ${name}.`);
+
+  return trimmed;
 }
 
 function lamports(sol: string): string {

@@ -31,6 +31,7 @@ import {
   useListEntries,
   useMintFacts,
 } from "@/queries";
+import { LOCAL_STACK } from "@/rpc";
 import { fundWallet, useFunded } from "@/surfnet-funding";
 
 type Derivation =
@@ -51,7 +52,7 @@ function useWalletFunding(owner: string | null, onFailure: (failure: string) => 
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `mintsKey` names the mints.
   useEffect(() => {
-    if (owner !== null && mints.length > 0)
+    if (LOCAL_STACK && owner !== null && mints.length > 0)
       fundWallet(owner, mints).catch((error: unknown) => onFailure(String(error)));
   }, [owner, mintsKey, onFailure]);
 }

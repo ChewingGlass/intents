@@ -8,6 +8,7 @@ import { CODE_BOX } from "@/components/Code";
 import { Details } from "@/components/Details";
 import { Notice } from "@/components/Notice";
 import { Panel } from "@/components/Panel";
+import { fieldProblem } from "@/errors";
 import { programError } from "@/known";
 import { nameOf } from "@/names";
 import { useListEntries } from "@/queries";
@@ -78,7 +79,7 @@ export function ErrorView({
         )
       }
     >
-      <p>{refused === null ? headline : `${refused}. Nothing landed.`}</p>
+      <p>{fieldProblem(error) ?? (refused === null ? headline : `${refused}. Nothing landed.`)}</p>
       {(refused !== null || whole.includes("\n")) && (
         <Details summary="Full error">
           <pre className={`${CODE_BOX} whitespace-pre-wrap`}>{whole}</pre>

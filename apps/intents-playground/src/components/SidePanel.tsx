@@ -11,14 +11,17 @@ import { spendsFrom } from "@/bunker-run";
 import { BunkerConsole } from "@/components/BunkerConsole";
 import { Console } from "@/components/Console";
 import { Details } from "@/components/Details";
+import { HeldRequest } from "@/components/HeldRequest";
 import { indexAuthority, PublishedDocument } from "@/components/IndexDocument";
 import { InterfaceTab } from "@/components/InterfaceTab";
 import { Quiet } from "@/components/Pending";
 import { AddressRow, Row, Rows } from "@/components/Plan";
 import { ReadConsole } from "@/components/ReadConsole";
 import { Switch } from "@/components/Switch";
+import type { Hold } from "@/held";
 import type { Output } from "@/intent";
 import { useBunker, useImplementationVersion } from "@/queries";
+import { LOCAL_STACK } from "@/rpc";
 
 export type Tab = "try" | "interface" | "implementation";
 
@@ -39,6 +42,10 @@ interface Props {
   malicious: boolean;
   onMalicious: (malicious: boolean) => void;
   ready: boolean;
+  /// What the request still needs. The page sends it only when this is empty.
+  holds: Hold[];
+  feePayer: string;
+  onFeePayer: (address: string) => void;
   onTab: (tab: Tab) => void;
   onOutput: (output: Output) => void;
   onTamper: (tamper: boolean) => void;
@@ -73,6 +80,12 @@ export function SidePanel(props: Props) {
 
         {/* The run stays mounted under the other tabs, so a look at a document keeps it. */}
         <Tabs.Panel value="try" keepMounted className="flex min-w-0 flex-col gap-lg pt-lg">
+          <HeldRequest
+            holds={props.holds}
+            wallets={props.wallets}
+            feePayer={props.feePayer}
+            onFeePayer={props.onFeePayer}
+          />
           <TryTab {...props} />
         </Tabs.Panel>
         <Tabs.Panel value="interface" className="flex min-w-0 flex-col gap-md pt-lg">
@@ -136,7 +149,7 @@ function Attacks(props: Props) {
   return (
     <div className="flex flex-col gap-md">
       <h2 className="type-heading-xs text-strong">Try to break it</h2>
-      {props.recipe === "remote" && (
+      {props.recipe === "remote" && LOCAL_STACK && (
         <Switch
           label="Malicious endpoint"
           sub="The Jupiter wrapper also approves an attacker for your tokens."

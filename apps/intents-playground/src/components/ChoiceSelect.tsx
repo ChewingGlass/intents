@@ -14,6 +14,8 @@ interface Props {
   label?: ReactNode;
   ariaLabel?: string;
   disabled?: boolean;
+  /// What the trigger shows while the value is none of the choices.
+  placeholder?: string;
 }
 
 /// A choice of one value from a short list.
@@ -21,7 +23,7 @@ export function ChoiceSelect(props: Props) {
   return (
     <Select.Root
       items={props.choices}
-      value={props.value}
+      value={props.choices.some((choice) => choice.value === props.value) ? props.value : null}
       disabled={props.disabled ?? false}
       onValueChange={(value) => {
         if (typeof value === "string") props.onChange(value);
@@ -30,7 +32,7 @@ export function ChoiceSelect(props: Props) {
       <div className="flex min-w-0 flex-col gap-xs">
         {props.label !== undefined && <Select.Label>{props.label}</Select.Label>}
         <Select.Trigger aria-label={props.ariaLabel}>
-          <Select.Value />
+          <Select.Value placeholder={props.placeholder ?? "Choose one"} />
           <Select.Icon />
         </Select.Trigger>
       </div>

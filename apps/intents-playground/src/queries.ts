@@ -25,7 +25,7 @@ import { type Bunker, bunkerMode, bunkerOf } from "@/bunker";
 import { type LabelRun, labelRuns } from "@/label-runs";
 import { type Suggestion, suggestionsOf } from "@/labels";
 import { NATIVE_DECIMALS, NATIVE_MINT } from "@/names";
-import { pageRpc } from "@/rpc";
+import { LOCAL_STACK, pageRpc } from "@/rpc";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -72,13 +72,14 @@ export function useWallets() {
   const connected = useConnectedWallet();
   const bunker = useBunker().data ?? null;
   const mode = useBunkerMode();
-  const local = useQuery({ queryKey: ["wallets"], queryFn: api.wallets });
+  const local = useQuery({ queryKey: ["wallets"], queryFn: api.wallets, enabled: LOCAL_STACK });
+  const localWallets = LOCAL_STACK ? local.data : [];
   const data = useMemo(
     () =>
-      local.data === undefined
+      localWallets === undefined
         ? undefined
-        : [...local.data, ...browserWallets(connected, mode, bunker)],
-    [local.data, connected, bunker, mode]
+        : [...localWallets, ...browserWallets(connected, mode, bunker)],
+    [localWallets, connected, bunker, mode]
   );
 
   return { ...local, data };
@@ -271,8 +272,14 @@ export function useCircuitVersion(id: string, version: string | null, enabled: b
 
 /// Each local wallet's private balances. `noRing` means the wallet started without Privacy Rings.
 export function useRing() {
-  const ring = useQuery({ queryKey: ["ring"], queryFn: api.ring, staleTime: 0 });
-  const noRing = ring.error instanceof ServiceError && ring.error.code === "noRing";
+  const ring = useQuery({
+    queryKey: ["ring"],
+    queryFn: api.ring,
+    staleTime: 0,
+    enabled: LOCAL_STACK,
+  });
+  const noRing =
+    !LOCAL_STACK || (ring.error instanceof ServiceError && ring.error.code === "noRing");
 
   return { ...ring, noRing };
 }

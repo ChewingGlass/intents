@@ -10,9 +10,10 @@ import { RegistrySidebar } from "@/components/RegistrySidebar";
 import { SettingsRunDialog } from "@/components/SettingsRunDialog";
 import { SidePanel, type Tab } from "@/components/SidePanel";
 import { VectorWallets } from "@/components/VectorWallets";
-import { describe } from "@/errors";
+import { planHolds } from "@/held";
 import type { Output } from "@/intent";
 import { useAdapterMode, useRefreshRing, useRegistry, useWallets } from "@/queries";
+import { LOCAL_STACK } from "@/rpc";
 import { useIntentRequest, useSelection } from "@/workspace";
 
 /// The page's content beside the sidebar, with the wallet's margins.
@@ -94,6 +95,14 @@ function Workspace({ registry, selection, form, wallets, output, onOutput }: Wor
   const malicious = adapter.data === true && adapter.variables === true;
   const implementation =
     registry.implementations.find((listed) => listed.id === selected?.id) ?? null;
+  const holds = planHolds({
+    document: form.document,
+    values: form.values,
+    chained: new Set(Object.keys(form.chaining.picked)),
+    selected,
+    feePayer: form.feePayer,
+    localStack: LOCAL_STACK,
+  });
 
   return (
     <>
@@ -120,7 +129,10 @@ function Workspace({ registry, selection, form, wallets, output, onOutput }: Wor
           tamper={tamper}
           malicious={malicious}
           onMalicious={(on) => adapter.mutate(on)}
-          ready={selected !== null && form.feePayer !== ""}
+          ready={holds.length === 0}
+          holds={holds}
+          feePayer={form.feePayer}
+          onFeePayer={form.setFeePayer}
           onTab={setTab}
           onTamper={setTamper}
           onSent={refreshRing}
@@ -178,7 +190,11 @@ function InterfaceView(props: {
       feePayer={form.feePayer}
       candidates={form.candidates}
       implementation={props.implementation}
-      candidatesError={form.matches.error === null ? null : describe(form.matches.error)}
+      candidatesFailure={
+        form.matches.error === null
+          ? null
+          : { error: form.matches.error, retry: form.matches.refetch }
+      }
       selected={form.selected}
       earlier={form.earlier}
       chaining={form.chaining}

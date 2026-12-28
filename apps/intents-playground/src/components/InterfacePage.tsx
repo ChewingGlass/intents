@@ -6,6 +6,7 @@ import {
   type InterfaceDocument,
   type ListedImplementation,
   type ListedInterface,
+  ServiceError,
 } from "@intents/client/service";
 import { RiCheckLine } from "@remixicon/react";
 import { Badge, type BadgeTone } from "@solana/ui/badge";
@@ -16,8 +17,9 @@ import { RadioGroup } from "@solana/ui/radio-group";
 import type { Wallet } from "@/api";
 import type { Chaining, EarlierIntent } from "@/chained";
 import { EarlierIntents } from "@/components/EarlierIntents";
-import { WalletSelect } from "@/components/Field";
+import { FeePayerField } from "@/components/Field";
 import { InputField } from "@/components/InputField";
+import { LoadFailure } from "@/components/LoadFailure";
 import { Notice } from "@/components/Notice";
 import { Panel } from "@/components/Panel";
 import { Pending, Quiet } from "@/components/Pending";
@@ -40,7 +42,8 @@ interface Props {
   candidates: Candidate[] | null;
   /// The selected implementation's index, whose definition adds guarantees.
   implementation: ListedImplementation | null;
-  candidatesError: string | null;
+  /// The matches read that failed, with the call that reads it again.
+  candidatesFailure: { error: Error; retry: () => unknown } | null;
   selected: Candidate | null;
   earlier: readonly EarlierIntent[];
   chaining: Chaining;
@@ -121,12 +124,7 @@ function Inputs(props: Props) {
           />
         ))}
         {!document.read && (
-          <WalletSelect
-            label="Fee payer"
-            wallets={wallets}
-            value={props.feePayer}
-            onChange={props.onFeePayer}
-          />
+          <FeePayerField wallets={wallets} value={props.feePayer} onChange={props.onFeePayer} />
         )}
       </div>
     </Panel>
@@ -199,7 +197,7 @@ function GuaranteeList(props: { conditions: string[] }) {
   );
 }
 
-function Implementations({ candidates, candidatesError, selected, onSelect }: Props) {
+function Implementations({ candidates, candidatesFailure, selected, onSelect }: Props) {
   return (
     <Panel className="min-w-0">
       <Card.Group>
@@ -209,8 +207,18 @@ function Implementations({ candidates, candidatesError, selected, onSelect }: Pr
         </Card.Description>
       </Card.Group>
 
-      {candidatesError !== null && <Notice tone="danger">{candidatesError}</Notice>}
-      {candidates === null && candidatesError === null && <Pending>Checking…</Pending>}
+      {candidatesFailure !== null && (
+        <LoadFailure
+          what={
+            candidatesFailure.error instanceof ServiceError
+              ? "The service refused this request:"
+              : "The implementations did not load."
+          }
+          error={candidatesFailure.error}
+          onRetry={candidatesFailure.retry}
+        />
+      )}
+      {candidates === null && candidatesFailure === null && <Pending>Checking…</Pending>}
       {candidates?.length === 0 && <Quiet>No implementation of this interface is listed.</Quiet>}
 
       {candidates !== null && candidates.length > 0 && (
