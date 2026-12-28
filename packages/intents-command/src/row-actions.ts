@@ -97,6 +97,40 @@ export function rowActions(
   });
 }
 
+/// A row that one naming command names, with its label and the kind that the book keeps for it.
+export interface NamedRow {
+  address: string;
+  name: string;
+  bookKind: string;
+}
+
+/// One command of the first action that names an address, which names every row, as
+/// `label <a>, <b> as <x>, <y> kinds <k>, <l>`. Null when no offered action names an address and
+/// keeps its kind.
+export function namingAction(rows: readonly NamedRow[], context: CommandContext): RowAction | null {
+  const [first] = rows;
+  const row: RowAddress = { kind: "address", address: first?.address ?? "", name: null };
+  const naming = rowActions(row, context).find((offered) => offered.names);
+  if (first === undefined || naming === undefined) return null;
+
+  const { action } = naming;
+  const { steps } = action.phrase;
+  const at = steps.findIndex((step, index) => step.kind === "slot" && fills(step, index, row));
+  const addresses = steps[at];
+  const labels = steps.slice(at + 1).find((later) => later.kind === "slot");
+  const kinds = kindsOption(action);
+  if (addresses?.kind !== "slot" || labels?.kind !== "slot" || kinds === undefined) return null;
+
+  const values = {
+    [addresses.key]: rows.map((named) => named.address).join(","),
+    [labels.key]: rows.map((named) => named.name).join(","),
+    [kinds.slot.key]: rows.map((named) => named.bookKind).join(","),
+  };
+  const placement = valuesPlacement(action, values, kinds.slot.key, context);
+
+  return placement === null ? null : { action, placement, names: true };
+}
+
 /// A row that holds a value of each of several label kinds, such as a proposal: its multisig and its
 /// index.
 export interface ValuesRow {

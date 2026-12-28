@@ -8,7 +8,7 @@ import { testContext } from "#/test/definitions";
 import { BOB, USDC_MINT, VAULT } from "#/test/wallet";
 import { wordsOf } from "#/words";
 import { parse } from "./parse";
-import { rowActions, valuesRowActions } from "./row-actions";
+import { namingAction, rowActions, valuesRowActions } from "./row-actions";
 
 const context = testContext();
 const usdc = { kind: "token" as const, address: USDC_MINT, name: "USDC" };
@@ -106,6 +106,31 @@ describe("rowActions", () => {
       labels: "Ops",
       kinds: "multisig",
     });
+  });
+});
+
+describe("namingAction", () => {
+  it("names several addresses in one command, each with its kind", () => {
+    const rows = [
+      { address: USDC_MINT, name: "USDC", bookKind: "mint" },
+      { address: VAULT, name: "Kamino Lend USDC", bookKind: "vault" },
+    ];
+    const naming = namingAction(rows, context);
+
+    expect(naming?.action.id).toBe("chewing.glass/labels.add");
+    expect(parse(wordsOf(naming?.placement.text ?? ""), context).values).toEqual({
+      addresses: `${USDC_MINT},${VAULT}`,
+      labels: "USDC,Kamino Lend USDC",
+      kinds: "mint,vault",
+    });
+  });
+
+  it("offers no command without a row, or on a page that offers no naming action", () => {
+    const multisigPage = testContext({}, { kind: "multisig", name: "team" });
+    const row = { address: USDC_MINT, name: "USDC", bookKind: "mint" };
+
+    expect(namingAction([], context)).toBeNull();
+    expect(namingAction([row], multisigPage)).toBeNull();
   });
 });
 
