@@ -291,7 +291,9 @@ impl From<PlanError> for ServiceError {
             PlanError::InterfaceVersion { .. } | PlanError::MinimumNotDeclared(_) => {
                 Self::refused(ErrorCode::VersionTooNew, error.to_string())
             }
-            PlanError::DoesNotFit { .. } => Self::refused(ErrorCode::DoesNotFit, error.to_string()),
+            PlanError::DoesNotFit { .. } | PlanError::ResultTooLarge { .. } => {
+                Self::refused(ErrorCode::DoesNotFit, error.to_string())
+            }
             PlanError::Refused { code, message } => Self {
                 details: json!({ "refusal": { "code": code, "message": message } }),
                 ..Self::refused(ErrorCode::Plan, error.to_string())
@@ -620,6 +622,17 @@ mod tests {
         assert_eq!(refusal.code, ErrorCode::Plan);
         assert_eq!(refusal.message, "the builder refused: uncovered: outside");
         assert_eq!(refusal.details, json!({ "refusal": { "code": "uncovered", "message": "outside" } }));
+    }
+
+    #[test]
+    fn a_built_result_past_the_return_data_is_refused_in_a_sentence() {
+        let refusal = ServiceError::from(PlanError::ResultTooLarge { len: 1_247 });
+
+        assert_eq!(refusal.code, ErrorCode::DoesNotFit);
+        assert_eq!(
+            refusal.message,
+            "this change is too large for one step: its built result is 1247 bytes, and a step returns at most 1024 bytes. Split it into smaller changes"
+        );
     }
 
     #[test]

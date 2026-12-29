@@ -39,6 +39,11 @@ pub enum PlanError {
     NoScratch,
     /// The builder asked for accounts in more than 4 rounds.
     TooManyRounds,
+    /// The built result is longer than the return data, and the implementation names no result
+    /// account, so the build would fail when the step runs.
+    ResultTooLarge {
+        len: usize,
+    },
     /// A remote recipe that returns a whole transaction, which prepare cannot plan yet.
     RemoteRecipe,
     /// The endpoint names this output with another address than the implementation binds, or leaves out
@@ -238,6 +243,11 @@ impl fmt::Display for PlanError {
             Self::NoBuilderResult => f.write_str("the builder returned no result"),
             Self::NoScratch => f.write_str("the simulation returned no scratch account"),
             Self::TooManyRounds => f.write_str("the builder asked for accounts in more than 4 rounds"),
+            Self::ResultTooLarge { len } => write!(
+                f,
+                "this change is too large for one step: its built result is {len} bytes, and a step returns at most {} bytes. Split it into smaller changes",
+                intents_spec::builder::MAX_RETURN_DATA
+            ),
             Self::RemoteRecipe => f.write_str("remote recipes that return a transaction are not supported yet"),
             Self::RemoteOutput(output) => write!(f, "the endpoint's output {output} differs from the implementation, or is missing"),
             Self::RemoteTransaction(rule) => write!(f, "the provider's transaction is refused: {rule}"),

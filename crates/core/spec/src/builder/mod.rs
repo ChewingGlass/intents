@@ -18,6 +18,10 @@ pub use stored::{
 /// The first seed of the result account, the PDA `["result", rent payer]` of the builder program.
 pub const RESULT_SEED: &[u8] = b"result";
 
+/// The return data of a Solana transaction holds at most this many bytes. An executed build without
+/// a result account returns its result there.
+pub const MAX_RETURN_DATA: usize = 1_024;
+
 /// The data length of the result account. The builder allocates it once, and each build reuses it.
 pub const RESULT_ACCOUNT_LEN: usize = 4_096;
 

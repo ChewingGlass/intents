@@ -7,6 +7,8 @@ use intents_spec::builder::ResultKind;
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
 use pinocchio::cpi::{set_return_data, MAX_RETURN_DATA};
+
+const _: () = assert!(intents_spec::builder::MAX_RETURN_DATA == MAX_RETURN_DATA);
 use solana_instruction::syscalls::get_stack_height;
 
 use crate::address::{from_spec, to_spec};

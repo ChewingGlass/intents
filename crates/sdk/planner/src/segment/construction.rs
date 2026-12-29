@@ -8,7 +8,7 @@ use crate::nested::{self, NestedCall};
 use crate::plan::{builder_program, Built};
 use crate::remote::{self, RemoteAnswer, RemoteBody};
 use crate::shielded::{self};
-use crate::simulation::{BuilderRounds, StagedCall};
+use crate::simulation::{BuilderRounds, ResultRoom, StagedCall};
 use crate::stated_execute::{StatedExecutePlanner, StatedExecuteStep};
 use crate::{Digests, IntentDocuments, PlanError, Simulation, SimulationResult};
 
@@ -57,6 +57,8 @@ impl<'a> SegmentPlanner<'a> {
             return Err(PlanError::ChainNotExecuted);
         }
 
+        let room = room_of(&recipe, form)?;
+
         Ok(Self {
             recipe,
             documents,
@@ -70,7 +72,7 @@ impl<'a> SegmentPlanner<'a> {
             labels: place.labels,
             display_names: place.display_names,
             delivery: place.delivery,
-            rounds: BuilderRounds::default(),
+            rounds: BuilderRounds { room, ..BuilderRounds::default() },
             nested: nested_calls(documents.nested)?,
             state: match chained.is_empty() {
                 true => State::Resolving,
@@ -295,4 +297,12 @@ impl<'a> SegmentPlanner<'a> {
 /// Each stored `execute` that the caller states, with the version accounts before its data.
 fn nested_calls(stated: &[Vec<u8>]) -> Result<Vec<NestedCall>, PlanError> {
     stated.iter().map(|call| Ok(NestedCall::stored(Versioned::parse(call)?))).collect()
+}
+
+/// Only a step under `execute` builds again when it lands, so only its result meets the return data.
+fn room_of(recipe: &Recipe<'_>, form: SegmentForm) -> Result<ResultRoom, PlanError> {
+    match form {
+        SegmentForm::Execute => ResultRoom::executed(recipe),
+        SegmentForm::BuiltOnly | SegmentForm::Direct => Ok(ResultRoom::Unbounded),
+    }
 }

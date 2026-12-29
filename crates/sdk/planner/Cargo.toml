@@ -10,6 +10,7 @@ rust-version.workspace = true
 [dependencies]
 base64.workspace = true
 bs58.workspace = true
+bytemuck.workspace = true
 intents-compiler.workspace = true
 intents-engine.workspace = true
 intents-guards.workspace = true
@@ -20,9 +21,6 @@ serde = { version = "=1.0.229", features = ["derive"] }
 serde_json.workspace = true
 solana-address = { workspace = true, features = ["decode"] }
 sha2.workspace = true
-
-[dev-dependencies]
-bytemuck.workspace = true
 
 [lints]
 workspace = true

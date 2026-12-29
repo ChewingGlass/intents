@@ -1999,6 +1999,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "bs58",
+ "bytemuck",
  "intents-compiler",
  "intents-engine",
  "intents-guards",

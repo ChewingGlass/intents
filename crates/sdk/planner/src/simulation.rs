@@ -2,9 +2,10 @@
 
 use intents_engine::{BuiltInstruction, Chain, EngineError, Recipe, Rent};
 use intents_spec::builder::{
-    Built, BuiltAddress, IndexedInstruction, IndexedMetaV1, StagedResult, PAYER_RENT_PLACEHOLDER,
+    Built, BuiltAddress, IndexedInstruction, IndexedMetaV1, ResultPointerV1, StagedResult, MAX_RETURN_DATA,
+    PAYER_RENT_PLACEHOLDER,
 };
-use intents_spec::{AccountRole, Address};
+use intents_spec::{AccountRole, AccountV1, Address};
 
 use crate::{Account, AccountMeta, Instruction, PlanError, Transaction};
 
@@ -100,11 +101,42 @@ impl StagedBuild {
 /// A builder asks for accounts in at most 4 rounds. The census needs at most 3.
 const MAX_BUILDER_ROUNDS: usize = 4;
 
-/// The accounts that a builder asked for so far, and the count of its staged simulations.
+/// Where the build that lands puts its result. A build under `execute` without a result account
+/// returns it in the return data. Any other build, such as a built-only step, has no bound.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub(crate) enum ResultRoom {
+    #[default]
+    Unbounded,
+    ReturnData,
+}
+
+impl ResultRoom {
+    /// The room of a build of `recipe` under `execute`.
+    pub(crate) fn executed(recipe: &Recipe<'_>) -> Result<Self, PlanError> {
+        match recipe.implementation().accounts()?.iter().any(AccountV1::result) {
+            true => Ok(Self::Unbounded),
+            false => Ok(Self::ReturnData),
+        }
+    }
+
+    /// Refuses a built result of `len` bytes that the build that lands cannot return. The staged
+    /// result has the same layout, so the executed result has the same length.
+    fn holds(self, len: usize) -> Result<(), PlanError> {
+        match self {
+            Self::Unbounded => Ok(()),
+            Self::ReturnData if len <= MAX_RETURN_DATA => Ok(()),
+            Self::ReturnData => Err(PlanError::ResultTooLarge { len }),
+        }
+    }
+}
+
+/// The accounts that a builder asked for so far, the count of its staged simulations, and where
+/// the build that lands returns its result.
 #[derive(Default)]
 pub(crate) struct BuilderRounds {
     pub(crate) extra_accounts: Vec<Address>,
     pub(crate) simulations: usize,
+    pub(crate) room: ResultRoom,
 }
 
 impl BuilderRounds {
@@ -136,7 +168,7 @@ impl BuilderRounds {
         call: StagedCall,
         result: SimulationResult,
     ) -> Result<Option<StagedBuild>, PlanError> {
-        match BuilderAnswer::read(call, result)?.result()? {
+        match BuilderAnswer::read(call, result)?.result(self.room)? {
             BuilderResult::Built(built) => Ok(Some(built)),
             BuilderResult::MoreAccounts(addresses) => {
                 self.extra_accounts.extend_from_slice(addresses);
@@ -147,6 +179,15 @@ impl BuilderRounds {
 }
 
 impl BuilderAnswer {
+    /// The length of the result that the return data points at. `StagedResult::parse` read the
+    /// pointer first.
+    fn built_len(&self) -> Result<usize, PlanError> {
+        let pointer: &ResultPointerV1 =
+            bytemuck::try_from_bytes(&self.return_data).map_err(|_| PlanError::NoBuilderResult)?;
+
+        usize::try_from(pointer.len.get()).map_err(|_| PlanError::NoBuilderResult)
+    }
+
     /// The answer of `builder` in a staged simulation. A failed simulation is an error.
     fn read(call: StagedCall, result: SimulationResult) -> Result<Self, PlanError> {
         if let Some(error) = result.error {
@@ -160,10 +201,14 @@ impl BuilderAnswer {
         Ok(Self { call, return_data: return_data.data, scratch: scratch.data })
     }
 
-    /// The staged result. A refusal is an error.
-    fn result(&self) -> Result<BuilderResult<'_>, PlanError> {
+    /// The staged result. A refusal is an error, and so is a build that `room` cannot hold.
+    fn result(&self, room: ResultRoom) -> Result<BuilderResult<'_>, PlanError> {
         match StagedResult::parse(&self.return_data, &self.scratch)? {
-            StagedResult::Built(built) => Ok(BuilderResult::Built(StagedBuild::of(&built, &self.call.accounts)?)),
+            StagedResult::Built(built) => {
+                room.holds(self.built_len()?)?;
+
+                Ok(BuilderResult::Built(StagedBuild::of(&built, &self.call.accounts)?))
+            }
             StagedResult::MoreAccounts(addresses) => Ok(BuilderResult::MoreAccounts(addresses)),
             StagedResult::Refused(refused) => {
                 let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
@@ -177,6 +222,18 @@ impl BuilderAnswer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An executed build without a result account returns its result in the return data.
+    #[test]
+    fn a_result_longer_than_the_return_data_needs_a_result_account() {
+        assert_eq!(ResultRoom::ReturnData.holds(MAX_RETURN_DATA), Ok(()));
+        assert_eq!(
+            ResultRoom::ReturnData.holds(MAX_RETURN_DATA + 1),
+            Err(PlanError::ResultTooLarge { len: MAX_RETURN_DATA + 1 })
+        );
+        assert_eq!(ResultRoom::Unbounded.holds(4_096), Ok(()));
+        assert_eq!(MAX_RETURN_DATA, 1_024);
+    }
 
     /// A builtin logs no units, and an inner call's units count in its top-level instruction.
     #[test]
