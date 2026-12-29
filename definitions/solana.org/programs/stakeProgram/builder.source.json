@@ -1,8 +1,0 @@
-{
-  "program": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA",
-  "format": "anchor",
-  "fetch": {
-    "build": "programs/builders/stake-builder"
-  },
-  "sha256": "f23d56563d633e3c5774db37d2f7e1ac6c9d4ddaec0e6403cd078e7facd79c28"
-}
