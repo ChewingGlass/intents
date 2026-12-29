@@ -23,7 +23,32 @@ pub(crate) fn read(value: serde_json::Value) -> Result<Idl, String> {
     let program = &root.program;
     let instructions = program.instructions.iter().map(|instruction| read_instruction(program, instruction)).collect();
 
-    Ok(Idl { program: program.public_key.clone(), instructions, accounts: Vec::new() })
+    let pdas = program.pdas.iter().map(|pda| (pda.identifier.as_ref().to_owned(), named_pda(program, pda))).collect();
+
+    Ok(Idl { program: program.public_key.clone(), instructions, accounts: Vec::new(), pdas })
+}
+
+/// A PDA node on its own. An address seed is an account seed of its name, and any other variable seed
+/// is a data seed of its name and type.
+fn named_pda(program: &ProgramNode, pda: &PdaNode) -> AccountDefault {
+    let node = format!("[pdaNode]{}", pda.identifier.as_ref());
+    let seeds = pda
+        .seeds
+        .iter()
+        .map(|seed| match seed {
+            PdaSeedNode::Constant(constant) => constant_seed(&constant.value, program, &node),
+            PdaSeedNode::Variable(variable) => match &*variable.r#type {
+                TypeNode::PublicKey(_) => SeedValue::Account(variable.identifier.as_ref().to_owned()),
+                other => SeedValue::Data {
+                    path: variable.identifier.as_ref().to_owned(),
+                    field_type: field_type(other, &node),
+                },
+            },
+            other => SeedValue::Unsupported(Refusal::builder(&node, other.kind())),
+        })
+        .collect();
+
+    AccountDefault::Pda { program: pda.program_id.as_deref().map(|key| key_seed(key, &node)), seeds }
 }
 
 fn read_instruction(program: &ProgramNode, instruction: &InstructionNode) -> IdlInstruction {

@@ -48,6 +48,33 @@ fn a_pda_reference_takes_the_program_and_the_constant_seeds_from_the_idl() {
 }
 
 #[test]
+fn a_pda_reference_names_a_pda_of_a_codama_tree() {
+    let program = json!({
+        "organization": "solana.org",
+        "programName": "test",
+        "cluster": "mainnet",
+        "implementations": { "test": { "recipe": { "kind": "static", "instructions": [], "accounts": [{
+            "name": "metadata",
+            "address": { "pda": { "name": "canonical", "seeds": {
+                "program": "{inputs.program}",
+                "seed": { "value": "69646c00000000000000000000000000", "encoding": "hex" }
+            } } }
+        }] } } },
+    });
+    let text = program.to_string();
+    let idls = IdlTexts::main(Some(&read("definitions/solana.org/programs/pmp/tree.json")));
+    let documents = resolve_program(ProgramText { text: &text, path: None }, &idls, &Catalog::default()).unwrap();
+
+    assert_eq!(
+        documents[0].value["recipe"]["accounts"][0]["address"]["pda"]["seeds"],
+        json!([
+            { "value": "{inputs.program}", "encoding": "address" },
+            { "value": "69646c00000000000000000000000000", "encoding": "hex" }
+        ])
+    );
+}
+
+#[test]
 fn a_pda_reference_names_each_seed_once() {
     let address = |seeds: Value| {
         json!([{ "name": "curve", "address": { "pda": {

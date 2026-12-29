@@ -1,9 +1,10 @@
-//! An address that names the PDA of an IDL instruction account, so that an entry states only the
-//! values of its seeds:
+//! An address that names the PDA of an IDL instruction account, or a PDA that a Codama tree names
+//! on its own, so that an entry states only the values of its seeds:
 //!
 //! ```json
 //! { "pda": { "idl": "whirlpool", "instruction": "increase_liquidity", "account": "position",
 //!            "seeds": { "position_mint": "{inputs.position}" } } }
+//! { "pda": { "idl": "programMetadata", "name": "canonical", "seeds": { "program": "{inputs.program}" } } }
 //! ```
 //!
 //! The resolver writes the `pda` that a hand-written recipe holds: the program, then each seed in the
@@ -36,7 +37,7 @@ fn expand(value: &Value, idls: &Idls) -> Result<Value, String> {
     match value {
         Value::Object(object) => object
             .iter()
-            .map(|(key, inner)| match (key.as_str(), inner.get("instruction")) {
+            .map(|(key, inner)| match (key.as_str(), inner.get("instruction").or(inner.get("name"))) {
                 ("pda", Some(_)) => Ok((key.clone(), Reference::read(inner)?.pda(idls)?)),
                 _ => Ok((key.clone(), expand(inner, idls)?)),
             })
@@ -47,19 +48,23 @@ fn expand(value: &Value, idls: &Idls) -> Result<Value, String> {
     }
 }
 
-/// A `pda` that names an IDL instruction account.
+/// A `pda` that names an IDL instruction account or a named PDA.
 struct Reference<'v> {
     idl: Option<&'v str>,
-    instruction: &'v str,
-    account: &'v str,
+    source: Source<'v>,
     seeds: Map<String, Value>,
     program: Option<&'v Value>,
+}
+
+enum Source<'v> {
+    Account { instruction: &'v str, account: &'v str },
+    Named(&'v str),
 }
 
 impl<'v> Reference<'v> {
     fn read(value: &'v Value) -> Result<Self, String> {
         let text = |key: &str| value.get(key).and_then(Value::as_str);
-        let known = ["idl", "instruction", "account", "seeds", "program"];
+        let known = ["idl", "instruction", "account", "name", "seeds", "program"];
 
         if let Some(key) =
             value.as_object().into_iter().flatten().map(|(key, _)| key).find(|key| !known.contains(&key.as_str()))
@@ -67,10 +72,15 @@ impl<'v> Reference<'v> {
             return Err(format!("a PDA reference has no key `{key}`"));
         }
 
+        let source = match (text("name"), text("instruction"), text("account")) {
+            (Some(name), None, None) => Source::Named(name),
+            (None, Some(instruction), Some(account)) => Source::Account { instruction, account },
+            _ => return Err("a PDA reference names an `instruction` and its `account`, or a PDA `name`".into()),
+        };
+
         Ok(Self {
             idl: text("idl"),
-            instruction: text("instruction").ok_or("a PDA reference names its `instruction`")?,
-            account: text("account").ok_or("a PDA reference names its `account`")?,
+            source,
             seeds: value.get("seeds").and_then(Value::as_object).cloned().unwrap_or_default(),
             program: value.get("program"),
         })
@@ -81,17 +91,9 @@ impl<'v> Reference<'v> {
             Some(name) => idls.named(name).ok_or_else(|| format!("the program file has no IDL `{name}`"))?,
             None => idls.main().ok_or("the program file has no main IDL")?,
         };
-        let named = format!("`{}.{}`", self.instruction, self.account);
-        let instruction = idl
-            .instruction(self.instruction)
-            .ok_or_else(|| format!("the IDL has no instruction `{}`", self.instruction))?;
-        let account = instruction
-            .accounts
-            .iter()
-            .find(|account| account.name == self.account)
-            .ok_or_else(|| format!("the IDL has no account {named}"))?;
-        let Some(AccountDefault::Pda { program, seeds }) = &account.default else {
-            return Err(format!("the IDL gives the account {named} no PDA"));
+        let (named, default) = self.source.default(idl)?;
+        let Some(AccountDefault::Pda { program, seeds }) = default else {
+            return Err(format!("the IDL gives {named} no PDA"));
         };
 
         let program = match (self.program, program) {
@@ -99,12 +101,12 @@ impl<'v> Reference<'v> {
             (None, None) => Value::from(idl.program.clone()),
             (None, Some(seed)) => self.program_seed(seed, idl, &named)?,
         };
-        let seeds = seeds.iter().map(|seed| self.seed(seed, &named)).collect::<Result<Vec<Value>, String>>()?;
-        let unused = self.seeds.keys().find(|name| !self.names_a_seed(name, account_seeds(&account.default)));
+        let written = seeds.iter().map(|seed| self.seed(seed, &named)).collect::<Result<Vec<Value>, String>>()?;
+        let unused = self.seeds.keys().find(|name| !self.names_a_seed(name, seeds));
 
         match unused {
-            Some(name) => Err(format!("the PDA of {named} has no seed `{name}`")),
-            None => Ok(json!({ "program": program, "seeds": seeds })),
+            Some(name) => Err(format!("{named} has no seed `{name}`")),
+            None => Ok(json!({ "program": program, "seeds": written })),
         }
     }
 
@@ -119,18 +121,14 @@ impl<'v> Reference<'v> {
     fn program_seed(&self, seed: &SeedValue, idl: &Idl, named: &str) -> Result<Value, String> {
         match seed {
             SeedValue::Bytes(bytes) if bytes.len() == 32 => Ok(Value::from(bs58::encode(bytes).into_string())),
-            SeedValue::Bytes(_) | SeedValue::Account(_) | SeedValue::Data { .. } | SeedValue::Unsupported(_) => {
-                Err(format!(
-                    "the PDA of {named} names its program by a value; state `program` (the IDL program is {})",
-                    idl.program
-                ))
-            }
+            SeedValue::Bytes(_) | SeedValue::Account(_) | SeedValue::Data { .. } | SeedValue::Unsupported(_) => Err(
+                format!("{named} names its program by a value; state `program` (the IDL program is {})", idl.program),
+            ),
         }
     }
 
     fn seed(&self, seed: &SeedValue, named: &str) -> Result<Value, String> {
-        let stated =
-            |name: &str| self.seeds.get(name).ok_or_else(|| format!("the PDA of {named} needs the seed `{name}`"));
+        let stated = |name: &str| self.seeds.get(name).ok_or_else(|| format!("{named} needs the seed `{name}`"));
 
         match seed {
             SeedValue::Bytes(bytes) => Ok(constant_segment(bytes)),
@@ -154,15 +152,36 @@ impl<'v> Reference<'v> {
                     (_, encoding) => Ok(segment(value, encoding)),
                 }
             }
-            SeedValue::Unsupported(refusal) => Err(format!("the PDA of {named} holds {}", refusal.construct)),
+            SeedValue::Unsupported(refusal) => Err(format!("{named} holds {}", refusal.construct)),
         }
     }
 }
 
-fn account_seeds(default: &Option<AccountDefault>) -> &[SeedValue] {
-    match default {
-        Some(AccountDefault::Pda { seeds, .. }) => seeds,
-        Some(AccountDefault::Address(_) | AccountDefault::Account(_) | AccountDefault::Unsupported(_)) | None => &[],
+impl Source<'_> {
+    /// The name of the source in a finding, and the default address that the IDL gives it.
+    fn default<'i>(&self, idl: &'i Idl) -> Result<(String, Option<&'i AccountDefault>), String> {
+        match self {
+            Source::Account { instruction, account } => {
+                let named = format!("the account `{instruction}.{account}`");
+                let found = idl
+                    .instruction(instruction)
+                    .ok_or_else(|| format!("the IDL has no instruction `{instruction}`"))?
+                    .accounts
+                    .iter()
+                    .find(|candidate| candidate.name == *account)
+                    .ok_or_else(|| format!("the IDL has no {named}"))?;
+
+                Ok((named, found.default.as_ref()))
+            }
+            Source::Named(name) => {
+                let found = idl.pdas.iter().find(|(candidate, _)| candidate == name);
+
+                Ok((
+                    format!("the PDA `{name}`"),
+                    Some(&found.ok_or_else(|| format!("the IDL names no PDA `{name}`"))?.1),
+                ))
+            }
+        }
     }
 }
 

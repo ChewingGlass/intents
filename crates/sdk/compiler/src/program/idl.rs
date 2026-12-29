@@ -34,6 +34,9 @@ pub(crate) struct Idl {
     pub program: String,
     pub instructions: Vec<IdlInstruction>,
     pub accounts: Vec<AccountLayout>,
+    /// The PDAs that a Codama tree names on their own, each as a [`AccountDefault::Pda`] whose seeds
+    /// name the PDA's variable seeds.
+    pub pdas: Vec<(String, AccountDefault)>,
 }
 
 pub(crate) struct IdlInstruction {
