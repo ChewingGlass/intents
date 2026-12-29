@@ -71,6 +71,30 @@ test("an implementation shows its recipe and its versions", async ({ registry })
   await finish(registry);
 });
 
+/// An implementation with more than one published version on devnet.
+const VERSIONED = process.env.REGISTRY_SMOKE_VERSIONED ?? "solana.org/intents.scope.widen";
+
+test("a diff compares the previous version with the head, in the order a signer reads", async ({
+  registry,
+}) => {
+  await registry.open(`#diff=implementation/${encodeURIComponent(VERSIONED)}`);
+
+  await expect(registry.main.getByRole("heading", { level: 1 })).toContainText(VERSIONED);
+  const sections = registry.main.getByRole("heading", { level: 2 });
+  await expect(sections).toHaveText([
+    "Signed message",
+    "Guarantees and measured outputs",
+    "Inputs and outputs",
+    "Accounts and instructions",
+    "Builder program",
+    "Everything else",
+  ]);
+  await expect(
+    registry.main.getByText(/^(Changed: .*|The two versions hold the same definition\.)$/)
+  ).toBeVisible();
+  await finish(registry);
+});
+
 test("a plan waits for a fee payer, then plans with one", async ({ registry }) => {
   await registry.open(interfaceLink(INTERFACE));
   const tryIt = registry.page.getByRole("tabpanel", { name: "Try it" });
