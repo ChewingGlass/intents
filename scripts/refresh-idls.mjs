@@ -17,6 +17,8 @@
 // - `build`: our own program, whose IDL `cargo run -p intents-idl` writes to `programs/target/idl`.
 //   It is copied to `idl.json`. Only a folder of `idls/built` holds a `build` source.
 //
+// A new `source.json` states `"sha256": ""`, and the refresh vendors its file.
+//
 // `tree.upgrade` upgrades a Codama v1 tree, and `tree.importer` imports a legacy Anchor or Shank IDL.
 // Both write `tree.json`. A `convert` step needs `anchor idl convert`, so the script only names the
 // program. The script prints each file that it wrote. With `--compile`, it then runs
@@ -130,7 +132,7 @@ async function published(origins, path, source) {
 
   if (source.fetch.pinned) {
     const bytes = await fetchBytes(rawUrl(origins.raw, file, file.commit));
-    if (sha256(bytes) !== source.sha256)
+    if (source.sha256 && sha256(bytes) !== source.sha256)
       throw new Error(`${path}: the file at pinned commit ${file.commit} has other bytes`);
 
     return { bytes, url: source.fetch.url };
@@ -138,8 +140,9 @@ async function published(origins, path, source) {
 
   if (!source.fetch.branch) throw new Error(`${path}: a url source names a branch or pinned`);
 
+  // A new source records no SHA-256 yet, so it vendors the file even when the branch did not move.
   const commit = await lastCommit(origins, file, source.fetch.branch);
-  if (commit === file.commit) return undefined;
+  if (commit === file.commit && source.sha256) return undefined;
 
   const bytes = await fetchBytes(rawUrl(origins.raw, file, commit));
   const named = idlProgram(bytes);

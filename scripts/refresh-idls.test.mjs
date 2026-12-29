@@ -86,6 +86,17 @@ test("a branch that did not move fetches no file", async () => {
   assert.equal(upstream.requests.length, 1);
 });
 
+test("a new source with no SHA-256 vendors the file at its commit", async () => {
+  upstreamAt(PINNED, { [PINNED]: NEW_IDL });
+  const tree = vendoredTree({ url: rawUrl(PINNED), branch: "main" }, "");
+
+  const written = await refresh(tree.root, origins);
+
+  assert.deepEqual(written, [join(tree.folder, "source.json"), join(tree.folder, "upstream.json")]);
+  assert.equal(tree.source().sha256, sha256(NEW_IDL));
+  assert.equal(tree.vendored(), NEW_IDL);
+});
+
 test("a new commit with other bytes moves the URL and the vendored copy", async () => {
   upstreamAt(MOVED, { [PINNED]: OLD_IDL, [MOVED]: NEW_IDL });
   const tree = vendoredTree({ url: rawUrl(PINNED), branch: "main" });
