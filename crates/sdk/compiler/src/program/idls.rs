@@ -104,6 +104,11 @@ impl Idls {
         self.named.get(name)
     }
 
+    /// The main IDL first, then each named IDL.
+    pub fn all(&self) -> impl Iterator<Item = &Idl> {
+        self.main.iter().chain(self.named.values())
+    }
+
     pub fn builder(&self) -> Option<&Idl> {
         self.named(BUILDER_IDL).or(self.main())
     }

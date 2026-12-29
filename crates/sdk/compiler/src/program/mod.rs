@@ -26,6 +26,9 @@ mod composition;
 mod generated;
 mod group;
 mod idl;
+mod idl_pda;
+#[cfg(test)]
+mod idl_reference_tests;
 mod idls;
 mod include;
 mod layout;
@@ -303,7 +306,8 @@ pub fn resolve_program(
             .iter()
             .flat_map(|entry| {
                 let mut entry_sink = Sink::default();
-                let resolved = read_entry(entry, catalog, &mut entry_sink)
+                let resolved = expanded(entry, &idls, &mut entry_sink)
+                    .and_then(|entry| read_entry(&entry, catalog, &mut entry_sink))
                     .and_then(|read| resolve_entry(&file, read, &idls, &mut entry_sink));
                 entry_sink
                     .into_diagnostics()
@@ -315,6 +319,20 @@ pub fn resolve_program(
     });
 
     sink.into_result(documents)
+}
+
+/// The entry with each PDA that it names by an IDL account written out ([`idl_pda`]).
+fn expanded(entry: &ProgramEntry, idls: &Idls, sink: &mut Sink) -> Option<ProgramEntry> {
+    match idl_pda::expand_entry(&entry.raw, idls) {
+        Ok(raw) => Some(ProgramEntry { raw, standalone: entry.standalone }),
+        Err(message) => {
+            let diagnostic = Diagnostic::new(Code::UnresolvedSlot, &entry.raw.origin.pointer, message);
+            sink.push(
+                diagnostic.remedy(Remedy::Json("name an IDL account that has a PDA, and give each of its seeds")),
+            );
+            None
+        }
+    }
 }
 
 fn read_file<'v>(value: &'v Value, path: Option<&Path>, sink: &mut Sink) -> Option<ProgramFile<'v>> {
@@ -517,17 +535,18 @@ fn implementation(file: &ProgramFile<'_>, entry: &Entry, idls: &Idls, sink: &mut
     }
 
     document.extend(lowered.map(|resolved| ("recipe".to_owned(), with_outputs(resolved.recipe, &entry.outputs))));
-    let document = match idls.main() {
-        Some(main) => match layout::resolve_fields(&Value::Object(document), &main.program, &main.accounts) {
-            Ok(Value::Object(resolved)) => resolved,
-            Ok(_) => return None,
-            Err(message) => {
-                let diagnostic = Diagnostic::new(Code::UnresolvedSlot, &entry.pointer, message);
-                sink.push(diagnostic.remedy(Remedy::Json("name a fixed-offset field of an IDL account")));
-                return None;
-            }
-        },
-        None => document,
+    let layouts: Vec<layout::ProgramLayouts<'_>> =
+        idls.all().map(|idl| layout::ProgramLayouts { program: &idl.program, accounts: &idl.accounts }).collect();
+    let document = match layout::resolve_fields(&Value::Object(document), &layouts) {
+        Ok(Value::Object(resolved)) => resolved,
+        Ok(_) => return None,
+        Err(message) => {
+            let diagnostic = Diagnostic::new(Code::UnresolvedSlot, &entry.pointer, message);
+            sink.push(
+                diagnostic.remedy(Remedy::Json("name an account type or a fixed-offset field of an IDL account")),
+            );
+            return None;
+        }
     };
     let known = KEY_ORDER.iter().filter_map(|key| Some(((*key).to_owned(), document.get(*key)?.clone())));
     let others = document.iter().filter(|(key, _)| !KEY_ORDER.contains(&key.as_str()));
