@@ -19,6 +19,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A program that changes on mainnet fails this job on the day of the change. The log says what to
+  # review and how to pin the new hash.
+  fixture-pins:
+    name: Check the pinned mainnet programs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+
+      - name: Fetch the mainnet programs
+        run: node programs/tools/fetch-programs.mjs
+
   refresh:
     name: Refresh vendored IDLs
     runs-on: ubuntu-latest
