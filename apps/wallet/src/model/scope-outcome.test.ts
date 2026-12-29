@@ -128,7 +128,7 @@ describe("a one-way change", () => {
       ],
       still: [
         { label: "Can still send", answer: "yes, to anyone" },
-        { label: "Can still change its list", answer: "no" },
+        { label: "Can still change its list", answer: "only as the followed list allows" },
       ],
       handovers: [{ kind: "follow", address: FOLLOWED }],
     });

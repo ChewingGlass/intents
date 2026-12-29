@@ -13,7 +13,7 @@ import { readScope, type ScopeView } from "@/devnet/scope";
 import type { Session } from "@/devnet/session";
 import { classifyScopeText, type OneWayOutcome, type ScopeBefore } from "@/model/scope-outcome";
 import { entryEffectOf, ruleOfEntry } from "@/model/scope-rule";
-import { changesScope } from "@/model/scope-state";
+import { changesScope, scopeStateOf } from "@/model/scope-state";
 import type { HeldScope } from "@/model/send-limits";
 import { walletLabel } from "@/model/wallet-label";
 
@@ -93,14 +93,7 @@ async function scopeBefore(
   ]);
   const before: ScopeBefore = {
     own: { scope: scope.address, vault },
-    state: {
-      ...held,
-      lock: scope.lock,
-      authority: scope.authority,
-      follows: scope.follows,
-      loosenDelayHours: scope.loosenDelayHours,
-      guards: scope.guards.map(({ program }) => program),
-    },
+    state: scopeStateOf(scope, held),
     contacts: book.map(({ address }) => address).filter((address) => address !== vault),
     followed,
   };

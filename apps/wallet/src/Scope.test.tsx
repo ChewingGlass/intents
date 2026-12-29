@@ -305,15 +305,16 @@ describe("the safety settings", () => {
     expect(screen.getByText(/A frozen list never changes again/)).toBeTruthy();
   });
 
-  it("leaves a removal of the rule that changes the list to the check of the signed text", async () => {
+  it("refuses a removal after which the bunker could never move its funds", async () => {
     renderScopePage();
     await settle();
 
     fireEvent.click(screen.getByRole("button", { name: "Remove Everything from solana.org" }));
 
+    expect(screen.getByText(/The funds would stay in the vault for ever/)).toBeTruthy();
     expect(
       (screen.getByRole("button", { name: "Review and sign" }) as HTMLButtonElement).disabled
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it("shows a waiting change at the top and cancels it", async () => {

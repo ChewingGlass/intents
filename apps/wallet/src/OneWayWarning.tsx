@@ -79,7 +79,7 @@ function ConfirmName(props: { request: OneWayRequest }) {
 
   return (
     <>
-      <Field.Root className="mt-md text-start">
+      <Field.Root className="text-start">
         <Field.Label>Type {bunker} to confirm</Field.Label>
         <Input
           value={typed}

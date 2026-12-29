@@ -5,7 +5,7 @@
 
 import type { IntentRequest } from "@intents/command/fill/prepare";
 
-import type { ScopeLock } from "@/devnet/scope";
+import type { ScopeLock, ScopeView } from "@/devnet/scope";
 import { SCOPE_LOCKS } from "@/devnet/scope";
 import type { ReadLimit } from "@/devnet/scope-limits";
 import { entryEffectOf, limitsOfEntry, ruleOfEntry } from "@/model/scope-rule";
@@ -19,6 +19,16 @@ export interface ScopeState extends HeldScope {
   /// The programs of the scope's guards.
   guards: readonly string[];
 }
+
+/// The state of a scope account, with its entries read by `held`.
+export const scopeStateOf = (scope: ScopeView, held: HeldScope): ScopeState => ({
+  ...held,
+  lock: scope.lock,
+  authority: scope.authority,
+  follows: scope.follows,
+  loosenDelayHours: scope.loosenDelayHours,
+  guards: scope.guards.map(({ program }) => program),
+});
 
 /// The bunker whose own scope a text edits, and the vault that is its authority.
 export interface OwnScope {

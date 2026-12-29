@@ -121,7 +121,7 @@ function stillLines(
   const change =
     after.authority !== vault
       ? "no"
-      : governing === null
+      : after.follows !== null || governing === null
         ? "only as the followed list allows"
         : CHANGE_WORDS[listChange(after, governing, catalog, vault)];
 
