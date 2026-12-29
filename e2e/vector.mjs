@@ -469,13 +469,13 @@ async function listed(owner, wallet) {
 
 /// The scope account `address`, from the registry's layout after the 8-byte discriminator: the
 /// authority at 38, the maximum age at 70 and the followed scope at 76 of a 524-byte header, then a
-/// u32 count and entries of 400 bytes with the rule at 32 and its length at 126.
+/// u32 count and entries of 408 bytes with the rule at 32 and its length at 126.
 async function readScope(address) {
   const account = await rpc("getAccountInfo", [address, { encoding: "base64", commitment: "confirmed" }]);
   const data = Buffer.from(account.value.data[0], "base64");
   const count = data.readUInt32LE(532);
   const rules = Array.from({ length: count }, (_, index) => {
-    const entry = 536 + 400 * index;
+    const entry = 536 + 408 * index;
 
     return data.subarray(entry + 32, entry + 32 + data[entry + 126]).toString("utf8");
   });
@@ -501,7 +501,7 @@ async function expectScope(wallet, rules, text) {
 async function openFunding(addedEntries) {
   const rent = async (size) => BigInt(await rpc("getMinimumBalanceForRentExemption", [size]));
 
-  return String(openBunkerFunding({ labelBook: await rent(LABEL_BOOK_BYTES), entry: await rent(400), addedEntries }));
+  return String(openBunkerFunding({ labelBook: await rent(LABEL_BOOK_BYTES), entry: await rent(408), addedEntries }));
 }
 
 /// The page's review of the create that the service answered: the page rebuilds the transactions from
