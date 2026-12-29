@@ -46,15 +46,10 @@ function uniqueNames<T>(items: readonly T[], idOf: (item: T) => string): Map<T, 
 export const actionNames = (catalog: Catalog): Map<CatalogAction, string> =>
   uniqueNames(catalog.actions, (action) => action.id);
 
-function group(
-  name: string,
-  actions: readonly CatalogAction[],
-  detail: string,
-  valueOf: (action: CatalogAction) => string = actionValue
-): NamedValue[] {
+function group(name: string, actions: readonly CatalogAction[], detail: string): NamedValue[] {
   return actions.length === 0
     ? []
-    : [{ name, value: actions.map(valueOf).join(","), detail: `${detail}: ${actions.length}` }];
+    : [{ name, value: actions.map(actionValue).join(","), detail: `${detail}: ${actions.length}` }];
 }
 
 /// The sends, each with the words that `wordsOf` gives it, and the group of all of them.
