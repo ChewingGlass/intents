@@ -1948,7 +1948,7 @@ Every change to a bunker is an intent that the owner signs and that the current 
 | `scope.create` | `solana.org/intents.scope.create` | The creator | Creates a shared scope with an authority, a lock and entries |
 | `scope.widen` | `solana.org/intents.scope.widen` | The authority | Adds entries |
 | `scope.narrow` | `solana.org/intents.scope.narrow` | The authority | Removes entries, or sets stricter limits on an entry |
-| `scope.story.*` | `solana.org/intents.scope.story.*` | The authority | Adds one entry that the implementation states, with up to three typed values: `allowPublisher`, `allowAction`, `allowProvider`, `sendToContacts` and `limitSend` |
+| `scope.story.*` | `solana.org/intents.scope.story.*` | The authority | Adds one entry that the implementation states, with up to three typed values: `allowPublisher`, `allowAction`, `allowProvider`, `sendToLabeled` and `limitSend` |
 | `scope.setMaxMessageAge` | `solana.org/intents.scope.setMaxMessageAge` | The authority | The maximum message age |
 | `scope.addGuard` | `solana.org/intents.scope.addGuard` | The authority | Adds a guard |
 | `scope.removeGuard` | `solana.org/intents.scope.removeGuard` | The authority | Removes the guard of a program |
@@ -3930,7 +3930,7 @@ The planner and relay supply candidate transactions. An exact transaction review
 A bunker text names exactly one registry check. The verifier rebuilds the span from the transaction, and the registry renders its text.
 A changed recipient, economic term, builder value, or execution option requires a new owner signature.
 
-The wallet uses its configured RPC for contact data, mint precision, and confirmation.
+The wallet uses its configured RPC for label book data, mint precision, and confirmation.
 A withheld or inconsistent response prevents confirmation. A compromised RPC can misreport account data and settlement.
 The signing wallet keeps its own fee ceiling and checks the network quote for the final message.
 The API proxy returns JSON with headers that prohibit document execution. The API service can still fail or withhold data.
