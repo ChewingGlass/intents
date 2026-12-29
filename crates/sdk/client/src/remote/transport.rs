@@ -202,7 +202,9 @@ pub struct PublicDocuments {
 impl PublicDocuments {
     #[allow(clippy::disallowed_methods, reason = "the transport builds each client, with its limits")]
     pub fn new(timeout: Duration, max_bytes: usize) -> Result<Self, ClientError> {
+        // A host behind Cloudflare, such as the verified-builds API, refuses a request without one.
         let http = reqwest::Client::builder()
+            .user_agent(concat!("intents/", env!("CARGO_PKG_VERSION")))
             .timeout(timeout)
             .connect_timeout(timeout)
             .redirect(reqwest::redirect::Policy::none())
