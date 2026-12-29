@@ -437,78 +437,71 @@ fn an_instruction_entry_keeps_its_output_accounts() {
     assert_eq!(document["recipe"]["outputs"], json!({ "config": "config" }));
 }
 
+/// The parsed IDLs of `named`, each a file of the repository by its name in `idls`.
+pub(super) fn parsed_idls(named: &[(&str, &str)]) -> super::idls::Idls {
+    let texts: IdlTexts = named.iter().map(|(name, path)| ((*name).to_owned(), read(path))).collect();
+
+    super::idls::Idls::parse(&texts, &Value::Null, &mut crate::reader::Sink::default())
+}
+
+const PUMP_IDL: &str = "definitions/chewing.glass/idls/fetched/pumpFun/upstream.json";
+
 #[test]
 fn a_read_names_an_account_field_by_its_idl_path() {
-    let idl = super::idl::Idl::parse(&read("definitions/chewing.glass/idls/fetched/pumpFun/upstream.json")).unwrap();
-    let name = "pumpFun";
+    let idls = parsed_idls(&[("pumpFun", PUMP_IDL)]);
+    let program = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P";
     let field = |path: &str, key: &str| {
         let read = json!({ key: { "account": "{accounts.curve}", "field": path } });
-        super::layout::resolve_fields(
-            &read,
-            &[super::layout::ProgramLayouts { name, program: &idl.program, accounts: &idl.accounts }],
-        )
+        super::layout::resolve_fields(&read, &idls)
     };
 
     assert_eq!(
         field("pumpFun.BondingCurve.virtual_token_reserves", "read").unwrap(),
-        json!({ "read": { "account": "{accounts.curve}", "owner": idl.program, "offset": "8", "length": "8" } })
+        json!({ "read": { "account": "{accounts.curve}", "owner": program, "offset": "8", "length": "8" } })
     );
     assert_eq!(field("pumpFun.BondingCurve.virtual_token_reserves", "u64").unwrap()["u64"]["offset"], "8");
     assert_eq!(
         field("pumpFun.BondingCurve.virtual_token_reserves", "field").unwrap(),
-        json!({ "field": { "account": "{accounts.curve}", "owner": idl.program, "offset": "8" } })
+        json!({ "field": { "account": "{accounts.curve}", "owner": program, "offset": "8" } })
     );
     assert!(field("pumpFun.BondingCurve.nothing", "u64").is_err());
 }
 
 #[test]
 fn a_field_after_a_fixed_option_has_its_offset() {
-    let idl = super::idl::Idl::parse(&read("definitions/solana.org/idls/fetched/token/tree.json")).unwrap();
-    let name = "token";
+    let idls = parsed_idls(&[("token", "definitions/solana.org/idls/fetched/token/tree.json")]);
     let read = json!({ "read": { "account": "{accounts.mint}", "field": "token.mint.decimals" } });
+    let program = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 
     assert_eq!(
-        super::layout::resolve_fields(
-            &read,
-            &[super::layout::ProgramLayouts { name, program: &idl.program, accounts: &idl.accounts }]
-        )
-        .unwrap(),
-        json!({ "read": { "account": "{accounts.mint}", "owner": idl.program, "offset": "44", "length": "1" } })
+        super::layout::resolve_fields(&read, &idls).unwrap(),
+        json!({ "read": { "account": "{accounts.mint}", "owner": program, "offset": "44", "length": "1" } })
     );
 }
 
 #[test]
 fn an_address_read_names_an_account_field_without_a_length() {
-    let idl = super::idl::Idl::parse(&read("definitions/chewing.glass/idls/fetched/marinade/idl.json")).unwrap();
-    let name = "marinade";
+    let idls = parsed_idls(&[("marinade", "definitions/chewing.glass/idls/fetched/marinade/idl.json")]);
     let account = json!({
         "name": "mint",
         "address": { "read": { "account": "{inputs.pool}", "field": "marinade.State.msol_mint" } }
     });
 
     assert_eq!(
-        super::layout::resolve_fields(
-            &account,
-            &[super::layout::ProgramLayouts { name, program: &idl.program, accounts: &idl.accounts }]
-        )
-        .unwrap(),
+        super::layout::resolve_fields(&account, &idls).unwrap(),
         json!({
             "name": "mint",
-            "address": { "read": { "account": "{inputs.pool}", "owner": idl.program, "offset": "8" } }
+            "address": { "read": { "account": "{inputs.pool}", "owner": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD", "offset": "8" } }
         })
     );
 }
 
 #[test]
 fn a_field_path_names_an_element_of_a_fixed_array() {
-    let idl = super::idl::Idl::parse(&read("definitions/chewing.glass/idls/fetched/pumpFun/upstream.json")).unwrap();
-    let name = "pumpFun";
+    let idls = parsed_idls(&[("pumpFun", PUMP_IDL)]);
     let field = |path: &str| {
         let read = json!({ "address": { "read": { "account": "{accounts.global}", "field": path } } });
-        super::layout::resolve_fields(
-            &read,
-            &[super::layout::ProgramLayouts { name, program: &idl.program, accounts: &idl.accounts }],
-        )
+        super::layout::resolve_fields(&read, &idls)
     };
 
     assert_eq!(field("pumpFun.Global.buyback_fee_recipients.0").unwrap()["address"]["read"]["offset"], "741");

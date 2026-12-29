@@ -424,32 +424,25 @@ struct Inputs {
 
 impl Inputs {
     fn read(inputs: Option<&Value>, pointer: &str, sink: &mut Sink) -> Self {
-        let mut read = Self { bindings: Vec::new(), declared: Vec::new() };
+        let inputs: Vec<(&String, &Value)> = inputs.and_then(Value::as_object).into_iter().flatten().collect();
+        let declared = inputs.iter().filter_map(|(input, value)| {
+            let fields = value.as_object()?.iter().filter(|(key, _)| key.as_str() != "slot");
+            let named = std::iter::once(("name".to_owned(), Value::from(input.as_str())));
 
-        for (input, value) in inputs.and_then(Value::as_object).into_iter().flatten() {
-            let slot = match value {
-                Value::Object(declaration) => {
-                    let fields = declaration.iter().filter(|(key, _)| key.as_str() != "slot");
-                    let named = [("name".to_owned(), Value::from(input.clone()))].into_iter();
-                    read.declared.push(Value::Object(
-                        named.chain(fields.map(|(field, inner)| (field.clone(), inner.clone()))).collect(),
-                    ));
-                    declaration.get("slot")
-                }
-                Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => Some(value),
-            };
-            let Some(slot) = slot else { continue };
-
-            match slot.as_str().and_then(|text| binding(input, text)) {
-                Some(bound) => read.bindings.push(bound),
-                None => {
-                    let message = format!("the slot of `{input}` is not `accounts.<name>` or `data.<path>`");
-                    sink.push(Diagnostic::new(Code::InvalidValue, &format!("{pointer}/inputs/{input}"), message));
-                }
+            Some(Value::Object(named.chain(fields.map(|(key, inner)| (key.clone(), inner.clone()))).collect()))
+        });
+        let bindings = inputs.iter().filter_map(|(input, value)| {
+            let slot = if let Value::Object(declaration) = value { declaration.get("slot")? } else { value };
+            let bound = slot.as_str().and_then(|text| binding(input, text));
+            if bound.is_none() {
+                let message = format!("the slot of `{input}` is not `accounts.<name>` or `data.<path>`");
+                sink.push(Diagnostic::new(Code::InvalidValue, &format!("{pointer}/inputs/{input}"), message));
             }
-        }
 
-        read
+            bound
+        });
+
+        Self { declared: declared.collect(), bindings: bindings.collect() }
     }
 
     /// The declared inputs that state `"optional": true`.
@@ -560,11 +553,7 @@ fn implementation(file: &ProgramFile<'_>, entry: &Entry, idls: &Idls, sink: &mut
     }
 
     document.extend(lowered.map(|resolved| ("recipe".to_owned(), with_outputs(resolved.recipe, &entry.outputs))));
-    let layouts: Vec<layout::ProgramLayouts<'_>> = idls
-        .all()
-        .map(|(name, idl)| layout::ProgramLayouts { name, program: &idl.program, accounts: &idl.accounts })
-        .collect();
-    let document = match layout::resolve_fields(&Value::Object(document), &layouts) {
+    let document = match layout::resolve_fields(&Value::Object(document), idls) {
         Ok(Value::Object(resolved)) => resolved,
         Ok(_) => return None,
         Err(message) => {

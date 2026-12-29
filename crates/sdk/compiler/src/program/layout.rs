@@ -8,8 +8,8 @@
 
 use serde_json::{Map, Value};
 
-use super::idls::not_found;
-use crate::suggest::closest;
+use super::idl::Idl;
+use super::idls::{Idls, NamedItem};
 
 /// One account of the IDL, by its IDL name.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -260,15 +260,6 @@ fn text(value: &Value, key: &str) -> String {
     value.get(key).and_then(Value::as_str).unwrap_or_default().to_owned()
 }
 
-/// The account layouts of one IDL of a program file, by its name in `idls`, under the program that
-/// owns those accounts.
-#[derive(Clone, Copy)]
-pub(crate) struct ProgramLayouts<'i> {
-    pub name: &'i str,
-    pub program: &'i str,
-    pub accounts: &'i [AccountLayout],
-}
-
 /// `value` with each name of an IDL account written as the bytes that a hand-written document
 /// holds:
 /// - A read that names a `field` gets the field's `owner`, `offset` and, inside a `read` segment,
@@ -279,7 +270,7 @@ pub(crate) struct ProgramLayouts<'i> {
 ///
 /// Each name is `<idl>.<Account>`, or `<idl>.<Account>.<field>`. A stated `owner` must be the
 /// program of that IDL. An unknown name is an error that names it.
-pub(crate) fn resolve_fields(value: &Value, idls: &[ProgramLayouts<'_>]) -> Result<Value, String> {
+pub(crate) fn resolve_fields(value: &Value, idls: &Idls) -> Result<Value, String> {
     resolve_at(value, Place::default(), idls)
 }
 
@@ -290,7 +281,7 @@ struct Place<'k> {
     parent: Option<&'k str>,
 }
 
-fn resolve_at(value: &Value, place: Place<'_>, idls: &[ProgramLayouts<'_>]) -> Result<Value, String> {
+fn resolve_at(value: &Value, place: Place<'_>, idls: &Idls) -> Result<Value, String> {
     match value {
         Value::Object(object) if object.contains_key("account") && object.contains_key("field") => {
             let segment = place.key == Some("read") && place.parent != Some("address");
@@ -314,58 +305,52 @@ fn resolve_at(value: &Value, place: Place<'_>, idls: &[ProgramLayouts<'_>]) -> R
     }
 }
 
-/// The account that `<idl>.<Account>` names: its IDL, its layout, and the field path after it.
-struct NamedAccount<'i, 'r> {
-    idl: ProgramLayouts<'i>,
+/// The account that `<idl>.<Account>` names: its IDL, its layout, and the field when the reference
+/// goes on to `.<field>`.
+struct NamedAccount<'i> {
+    idl: &'i Idl,
     layout: &'i AccountLayout,
-    field: Option<&'r str>,
+    field: Option<FieldAt>,
 }
 
 /// The account that `reference` names. A stated `owner` must be the program of the IDL.
-fn named_account<'i, 'r>(
-    reference: &'r str,
-    owner: Option<&Value>,
-    idls: &[ProgramLayouts<'i>],
-) -> Result<NamedAccount<'i, 'r>, String> {
-    let (name, rest) = reference
-        .split_once('.')
-        .ok_or_else(|| format!("`{reference}` names no IDL; write it as `<idl>.{reference}`"))?;
-    let idl = idls.iter().find(|idl| idl.name == name).copied().ok_or_else(|| {
-        let holder = idls.iter().find(|idl| idl.accounts.iter().any(|layout| layout.name == name));
-        let known: Vec<&str> = idls.iter().map(|idl| idl.name).collect();
-        let near = closest(name, known.iter().copied()).map(|near| format!("; did you mean `{near}`?"));
-
-        match holder {
-            Some(holder) => format!("`{reference}` names no IDL; write it as `{}.{reference}`", holder.name),
-            None => format!("the program file has no IDL `{name}` in `{reference}`{}", near.unwrap_or_default()),
-        }
-    })?;
-    let (account, field) = match rest.split_once('.') {
-        Some((account, field)) => (account, Some(field)),
-        None => (rest, None),
-    };
-    let layout = idl.accounts.iter().find(|layout| layout.name == account).ok_or_else(|| {
-        let near = closest(account, idl.accounts.iter().map(|layout| layout.name.as_str()));
-        not_found(&format!("{name}.{account}"), "account", near)
-    })?;
+fn named_account<'i>(reference: &str, owner: Option<&Value>, idls: &'i Idls) -> Result<NamedAccount<'i>, String> {
+    let named = idls.split(reference, "account")?;
+    let (account, path) =
+        named.item.split_once('.').map_or((named.item, None), |(account, path)| (account, Some(path)));
+    let accounts = named.idl.accounts.iter().map(|layout| layout.name.as_str());
+    let layout = named
+        .idl
+        .account(account)
+        .ok_or_else(|| NamedItem { item: account, ..named }.not_found("account", accounts))?;
+    let field = path.map(|path| {
+        field_in(layout, path).ok_or_else(|| format!("the IDL has no fixed-offset account field `{reference}`"))
+    });
 
     match owner.and_then(Value::as_str) {
-        Some(owner) if owner != idl.program => {
-            Err(format!("the owner {owner} is not the program of the IDL `{name}`, {}", idl.program))
+        Some(owner) if owner != named.idl.program => {
+            Err(format!("the owner {owner} is not the program of the IDL `{}`, {}", named.name, named.idl.program))
         }
-        Some(_) | None => Ok(NamedAccount { idl, layout, field }),
+        Some(_) | None => Ok(NamedAccount { idl: named.idl, layout, field: field.transpose()? }),
+    }
+}
+
+impl NamedAccount<'_> {
+    /// The field that `reference` names, which must go on to one.
+    fn field(&self, reference: &str) -> Result<&FieldAt, String> {
+        self.field.as_ref().ok_or_else(|| format!("`{reference}` is not <idl>.<account>.<field>"))
     }
 }
 
 /// The object with `accountType` in place of the `owner`, when the object states none, and the
 /// `discriminator` of that account type.
-fn account_type(object: &Map<String, Value>, idls: &[ProgramLayouts<'_>]) -> Result<Map<String, Value>, String> {
+fn account_type(object: &Map<String, Value>, idls: &Idls) -> Result<Map<String, Value>, String> {
     let Some(name) = object.get("accountType") else { return Ok(object.clone()) };
     let name = name.as_str().ok_or("`accountType` names an IDL account as `<idl>.<Account>`")?;
     let NamedAccount { idl, layout, .. } = named_account(name, object.get("owner"), idls)?;
     let discriminator =
         layout.discriminator.as_deref().ok_or_else(|| format!("the IDL states no discriminator of `{name}`"))?;
-    let owner = (!object.contains_key("owner")).then(|| ("owner".to_owned(), Value::from(idl.program)));
+    let owner = (!object.contains_key("owner")).then(|| ("owner".to_owned(), Value::from(idl.program.clone())));
     let discriminator = ("discriminator".to_owned(), Value::from(crate::encoding::to_hex(discriminator)));
 
     Ok(object
@@ -378,7 +363,7 @@ fn account_type(object: &Map<String, Value>, idls: &[ProgramLayouts<'_>]) -> Res
 }
 
 /// The object with each authority that names a `field` given the field's `offset`.
-fn authorities(object: &Map<String, Value>, idls: &[ProgramLayouts<'_>]) -> Result<Map<String, Value>, String> {
+fn authorities(object: &Map<String, Value>, idls: &Idls) -> Result<Map<String, Value>, String> {
     let Some(Value::Array(list)) = object.get("authorities") else { return Ok(object.clone()) };
     if !list.iter().any(|authority| authority.get("field").is_some()) {
         return Ok(object.clone());
@@ -388,9 +373,9 @@ fn authorities(object: &Map<String, Value>, idls: &[ProgramLayouts<'_>]) -> Resu
         .iter()
         .map(|authority| match authority.get("field").and_then(Value::as_str) {
             Some(path) => {
-                let found = field_at(path, object.get("owner"), idls)?.field;
+                let named = named_account(path, object.get("owner"), idls)?;
                 let kept = authority.as_object().into_iter().flatten().filter(|(key, _)| key.as_str() != "field");
-                let offset = ("offset".to_owned(), Value::from(found.offset.to_string()));
+                let offset = ("offset".to_owned(), Value::from(named.field(path)?.offset.to_string()));
 
                 Ok(Value::Object(kept.map(|(key, value)| (key.clone(), value.clone())).chain([offset]).collect()))
             }
@@ -403,33 +388,27 @@ fn authorities(object: &Map<String, Value>, idls: &[ProgramLayouts<'_>]) -> Resu
     Ok(object)
 }
 
-/// A field that `<idl>.<Account>.<path>` names, and its IDL.
-struct NamedField<'i> {
-    idl: ProgramLayouts<'i>,
-    field: FieldAt,
-}
-
-fn field_at<'i>(reference: &str, owner: Option<&Value>, idls: &[ProgramLayouts<'i>]) -> Result<NamedField<'i>, String> {
-    let NamedAccount { idl, layout, field } = named_account(reference, owner, idls)?;
-    let field = field.ok_or_else(|| format!("`{reference}` is not <idl>.<account>.<field>"))?;
+/// The field at `path` of the account, or an element of a fixed array field.
+fn field_in(layout: &AccountLayout, path: &str) -> Option<FieldAt> {
     let fields: Vec<&FieldAt> = layout.fields.iter().collect();
-    let found = fields
-        .iter()
-        .find(|candidate| candidate.path == field)
-        .map(|candidate| (*candidate).clone())
-        .or_else(|| array_element(&fields, field))
-        .ok_or_else(|| format!("the IDL has no fixed-offset account field `{reference}`"))?;
 
-    Ok(NamedField { idl, field: found })
+    fields
+        .iter()
+        .find(|candidate| candidate.path == path)
+        .map(|candidate| (*candidate).clone())
+        .or_else(|| array_element(&fields, path))
 }
 
-fn field_read(object: &Map<String, Value>, with_length: bool, idls: &[ProgramLayouts<'_>]) -> Result<Value, String> {
+fn field_read(object: &Map<String, Value>, with_length: bool, idls: &Idls) -> Result<Value, String> {
     let path = object.get("field").and_then(Value::as_str).unwrap_or_default();
-    let NamedField { idl, field: found } = field_at(path, object.get("owner"), idls)?;
+    let named = named_account(path, object.get("owner"), idls)?;
+    let found = named.field(path)?;
 
     let length = with_length.then(|| ("length".to_owned(), Value::from(found.size.to_string())));
-    let placed =
-        [("owner".to_owned(), Value::from(idl.program)), ("offset".to_owned(), Value::from(found.offset.to_string()))];
+    let placed = [
+        ("owner".to_owned(), Value::from(named.idl.program.clone())),
+        ("offset".to_owned(), Value::from(found.offset.to_string())),
+    ];
     let kept = object.iter().filter(|(key, _)| !["field", "owner"].contains(&key.as_str()));
 
     Ok(Value::Object(kept.map(|(key, value)| (key.clone(), value.clone())).chain(placed).chain(length).collect()))

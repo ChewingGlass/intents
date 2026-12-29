@@ -18,7 +18,7 @@
 use serde_json::{json, Map, Value};
 
 use super::idl::{AccountDefault, FieldType, Idl, SeedValue};
-use super::idls::{not_found, Idls, NamedInstruction, NamedItem};
+use super::idls::{Idls, NamedInstruction};
 use super::include::RawEntry;
 use super::lower::constant_segment;
 use crate::suggest::closest;
@@ -175,12 +175,14 @@ impl Source<'_> {
                 Ok(PdaSource { idl, named, default: found.default.as_ref() })
             }
             Source::Named(reference) => {
-                let NamedItem { idl, item } = idls.split(reference, "PDA")?;
-                let found = idl.pdas.iter().find(|(candidate, _)| candidate == item).ok_or_else(|| {
-                    not_found(reference, "PDA", closest(item, idl.pdas.iter().map(|(candidate, _)| candidate.as_str())))
-                })?;
+                let named = idls.split(reference, "PDA")?;
+                let pdas = &named.idl.pdas;
+                let found = pdas
+                    .iter()
+                    .find(|(candidate, _)| candidate == named.item)
+                    .ok_or_else(|| named.not_found("PDA", pdas.iter().map(|(candidate, _)| candidate.as_str())))?;
 
-                Ok(PdaSource { idl, named: format!("the PDA `{reference}`"), default: Some(&found.1) })
+                Ok(PdaSource { idl: named.idl, named: format!("the PDA `{reference}`"), default: Some(&found.1) })
             }
         }
     }

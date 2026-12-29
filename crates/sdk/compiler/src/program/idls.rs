@@ -56,10 +56,21 @@ fn idl_path(program: Option<&Path>, relative: &str) -> Result<PathBuf, String> {
     }
 }
 
-/// An item that `<idl>.<item>` names: the IDL, and the name of the item in it.
+/// An item that `<idl>.<item>` names: the IDL, its name in `idls`, and the name of the item in it.
 pub(crate) struct NamedItem<'i, 'r> {
     pub idl: &'i Idl,
+    pub name: &'r str,
     pub item: &'r str,
+}
+
+impl NamedItem<'_, '_> {
+    /// A finding for an item that the IDL does not hold, with the nearest of `candidates`.
+    pub fn not_found<'c>(&self, what: &str, candidates: impl Iterator<Item = &'c str>) -> String {
+        let Self { name, item, .. } = self;
+        let near = closest(item, candidates).map(|near| format!("; did you mean `{name}.{near}`?"));
+
+        format!("the IDL `{name}` has no {what} `{name}.{item}`{}", near.unwrap_or_default())
+    }
 }
 
 /// An instruction that `<idl>.<instruction>` names, and its IDL.
@@ -88,47 +99,37 @@ impl Idls {
         self.named.iter().map(|(name, idl)| (name.as_str(), idl))
     }
 
-    /// The IDL and the item that `<idl>.<item>` names. `what` names the kind of item in a finding.
+    /// The IDL and the item that `<idl>.<item>` names. A finding for a reference with no IDL names
+    /// the IDL that holds its first part, and `what` names the kind of item.
     pub fn split<'r>(&self, reference: &'r str, what: &str) -> Result<NamedItem<'_, 'r>, String> {
-        let Some((name, item)) = reference.split_once('.') else {
-            let holder = self.all().find(|(_, idl)| idl.instruction(reference).is_some());
-            let example =
-                holder.map_or_else(|| format!("<idl>.{reference}"), |(name, _)| format!("{name}.{reference}"));
-            return Err(format!("`{reference}` names no IDL; write the {what} as `{example}`"));
-        };
+        let (name, item) = reference.split_once('.').unwrap_or(("", reference));
+        if let Some(idl) = self.named.get(name) {
+            return Ok(NamedItem { idl, name, item });
+        }
 
-        let idl = self.named.get(name).ok_or_else(|| {
-            let known: Vec<&str> = self.named.keys().map(String::as_str).collect();
-            match closest(name, known.iter().copied()) {
-                Some(near) => format!("the program file has no IDL `{name}` in `{reference}`; did you mean `{near}`?"),
-                None => {
-                    format!("the program file has no IDL `{name}` in `{reference}`; its IDLs are {}", known.join(", "))
-                }
+        let first = reference.split('.').next().unwrap_or(reference);
+        let holder = self.all().find(|(_, idl)| idl.names(first)).map(|(holder, _)| holder);
+        let known: Vec<&str> = self.named.keys().map(String::as_str).collect();
+
+        Err(match (holder, closest(name, known.iter().copied())) {
+            (Some(holder), _) => format!("`{reference}` names no IDL; write the {what} as `{holder}.{reference}`"),
+            (None, Some(near)) => {
+                format!("the program file has no IDL `{name}` in `{reference}`; did you mean `{near}`?")
             }
-        })?;
-
-        Ok(NamedItem { idl, item })
+            (None, None) => {
+                format!("`{reference}` names no IDL of the program file; its IDLs are {}", known.join(", "))
+            }
+        })
     }
 
     /// The instruction that `<idl>.<instruction>` names.
     pub fn instruction(&self, reference: &str) -> Result<NamedInstruction<'_>, String> {
-        let NamedItem { idl, item } = self.split(reference, "instruction")?;
-        let instruction = idl.instruction(item).ok_or_else(|| {
-            let names = idl.instructions.iter().map(|instruction| instruction.name.as_str());
-            not_found(reference, "instruction", closest(item, names))
+        let named = self.split(reference, "instruction")?;
+        let instruction = named.idl.instruction(named.item).ok_or_else(|| {
+            named.not_found("instruction", named.idl.instructions.iter().map(|instruction| instruction.name.as_str()))
         })?;
 
-        Ok(NamedInstruction { idl, instruction })
-    }
-}
-
-/// A finding for a name that its IDL does not hold, with the nearest name when one is close.
-pub(crate) fn not_found(reference: &str, what: &str, near: Option<&str>) -> String {
-    let (idl, _) = reference.split_once('.').unwrap_or_default();
-
-    match near {
-        Some(near) => format!("the IDL `{idl}` has no {what} `{reference}`; did you mean `{idl}.{near}`?"),
-        None => format!("the IDL `{idl}` has no {what} `{reference}`"),
+        Ok(NamedInstruction { idl: named.idl, instruction })
     }
 }
 

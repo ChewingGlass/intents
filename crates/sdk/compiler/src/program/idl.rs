@@ -206,4 +206,13 @@ impl Idl {
     pub fn instruction(&self, name: &str) -> Option<&IdlInstruction> {
         self.instructions.iter().find(|instruction| instruction.name == name)
     }
+
+    pub fn account(&self, name: &str) -> Option<&AccountLayout> {
+        self.accounts.iter().find(|layout| layout.name == name)
+    }
+
+    /// Whether the IDL has an instruction, an account or a PDA of this name.
+    pub fn names(&self, name: &str) -> bool {
+        self.instruction(name).is_some() || self.account(name).is_some() || self.pdas.iter().any(|(pda, _)| pda == name)
+    }
 }

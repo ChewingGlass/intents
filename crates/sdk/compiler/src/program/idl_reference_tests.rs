@@ -3,13 +3,15 @@
 
 use serde_json::{json, Value};
 
-use super::layout::{resolve_fields, ProgramLayouts};
-use super::tests::read;
+use super::layout::resolve_fields;
+use super::tests::{parsed_idls, read};
 use super::{resolve_program, IdlTexts, ProgramText};
 use crate::Catalog;
 
 const PUMP: &str = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P";
 const SQUADS: &str = "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf";
+const PUMP_IDL: &str = "definitions/chewing.glass/idls/fetched/pumpFun/upstream.json";
+const SQUADS_IDL: &str = "definitions/solana.org/idls/fetched/squads/idl.json";
 
 /// The recipe accounts of an explicit entry, resolved with the IDLs `pumpFun` and `squads`.
 fn resolved_accounts(accounts: Value) -> Result<Value, String> {
@@ -92,8 +94,7 @@ fn a_pda_reference_names_each_seed_once() {
 
 #[test]
 fn an_account_type_gives_the_owner_and_the_discriminator() {
-    let squads = super::idl::Idl::parse(&read("definitions/solana.org/idls/fetched/squads/idl.json")).unwrap();
-    let layouts = [ProgramLayouts { name: "squads", program: &squads.program, accounts: &squads.accounts }];
+    let layouts = parsed_idls(&[("squads", SQUADS_IDL)]);
     let applies =
         json!({ "account": "{inputs.multisig}", "accountType": "squads.Multisig", "message": "not a multisig" });
     let kind = json!({ "name": "multisig", "owner": SQUADS, "accountType": "squads.Multisig",
@@ -113,12 +114,7 @@ fn an_account_type_gives_the_owner_and_the_discriminator() {
 
 #[test]
 fn the_prefix_of_a_field_read_picks_its_idl() {
-    let pump = super::idl::Idl::parse(&read("definitions/chewing.glass/idls/fetched/pumpFun/upstream.json")).unwrap();
-    let squads = super::idl::Idl::parse(&read("definitions/solana.org/idls/fetched/squads/idl.json")).unwrap();
-    let layouts = [
-        ProgramLayouts { name: "pumpFun", program: &pump.program, accounts: &pump.accounts },
-        ProgramLayouts { name: "squads", program: &squads.program, accounts: &squads.accounts },
-    ];
+    let layouts = parsed_idls(&[("pumpFun", PUMP_IDL), ("squads", SQUADS_IDL)]);
     let field = |field: &str, owner: Option<&str>| {
         let mut read = json!({ "account": "{inputs.multisig}", "field": field });
         if let Some(owner) = owner {
@@ -138,8 +134,7 @@ fn the_prefix_of_a_field_read_picks_its_idl() {
 
 #[test]
 fn a_field_after_a_type_alias_has_its_offset() {
-    let klend = super::idl::Idl::parse(&read("definitions/chewing.glass/idls/fetched/klend/upstream.json")).unwrap();
-    let layouts = [ProgramLayouts { name: "klend", program: &klend.program, accounts: &klend.accounts }];
+    let layouts = parsed_idls(&[("klend", "definitions/chewing.glass/idls/fetched/klend/upstream.json")]);
     let read =
         json!({ "u64": { "account": "{accounts.reserve}", "field": "klend.Reserve.collateral.mint_total_supply" } });
 
