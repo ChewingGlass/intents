@@ -42,6 +42,7 @@
   "display": "Add {inputs.entries} to scope {inputs.scope}",
   "keywords": [
     "scope",
+    "guard",
     "allow",
     "permit"
   ],

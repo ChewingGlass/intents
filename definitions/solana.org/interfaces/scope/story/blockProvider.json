@@ -46,6 +46,7 @@
   "display": "Block provider {inputs.provider} in scope {inputs.scope}",
   "keywords": [
     "scope",
+    "guard",
     "deny provider",
     "forbid provider"
   ],

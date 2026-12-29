@@ -26,6 +26,7 @@
   "display": "Cancel the pending loosening of scope {inputs.scope}",
   "keywords": [
     "scope",
+    "guard",
     "timelock",
     "cancel"
   ],

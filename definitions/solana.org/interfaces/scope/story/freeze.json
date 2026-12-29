@@ -31,6 +31,7 @@
   "display": "Freeze this bunker in scope {inputs.scope}",
   "keywords": [
     "scope",
+    "guard",
     "lock",
     "frozen"
   ],

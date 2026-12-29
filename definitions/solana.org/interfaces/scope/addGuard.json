@@ -39,8 +39,8 @@
   "display": "Add guard {inputs.program} with config {inputs.config} to scope {inputs.scope}",
   "keywords": [
     "scope",
-    "spending limit",
-    "guard"
+    "guard",
+    "spending limit"
   ],
   "postConditions": [
     {

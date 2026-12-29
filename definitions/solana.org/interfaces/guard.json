@@ -29,6 +29,7 @@
       "outputs": [],
       "display": "Schedule guard intent {inputs.digest} for scope {inputs.scope}",
       "keywords": [
+        "scope",
         "guard",
         "spending cap"
       ],
@@ -101,6 +102,7 @@
       "outputs": [],
       "display": "Let at most {inputs.amount} {inputs.mint} leave every {inputs.windowSeconds} seconds under scope {inputs.scope}",
       "keywords": [
+        "scope",
         "guard",
         "spending cap",
         "spending limit",
@@ -158,6 +160,7 @@
       "outputs": [],
       "display": "Remove the spending cap of {inputs.mint} under scope {inputs.scope}",
       "keywords": [
+        "scope",
         "guard",
         "spending cap",
         "spending limit",
@@ -214,6 +217,7 @@
       "outputs": [],
       "display": "Block every token without a spending cap under scope {inputs.scope}",
       "keywords": [
+        "scope",
         "guard",
         "spending cap",
         "spending limit",
@@ -271,6 +275,7 @@
       "outputs": [],
       "display": "Let every token without a spending cap leave under scope {inputs.scope}",
       "keywords": [
+        "scope",
         "guard",
         "spending cap",
         "spending limit",
@@ -350,6 +355,7 @@
       "outputs": [],
       "display": "Wait {inputs.delaySeconds} seconds before each {inputs.action} major {inputs.major} of {inputs.organization} under scope {inputs.scope}",
       "keywords": [
+        "scope",
         "guard",
         "spending cap",
         "delay",
@@ -415,6 +421,7 @@
       "outputs": [],
       "display": "Remove the delay of {inputs.action} major {inputs.major} of {inputs.organization} under scope {inputs.scope}",
       "keywords": [
+        "scope",
         "guard",
         "spending cap",
         "delay",
@@ -478,6 +485,7 @@
       "outputs": [],
       "display": "Start the guard counter of {inputs.wallet} under scope {inputs.scope}",
       "keywords": [
+        "scope",
         "guard",
         "spending cap",
         "register",

@@ -57,6 +57,7 @@
   "outputs": [],
   "display": "Wait {inputs.delaySeconds} seconds before each {inputs.action} major {inputs.major} of {inputs.organization} under scope {inputs.scope}",
   "keywords": [
+    "scope",
     "guard",
     "spending cap",
     "delay",

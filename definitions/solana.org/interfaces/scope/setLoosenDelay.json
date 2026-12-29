@@ -45,6 +45,7 @@
   "display": "Wait before allowing more for {inputs.hours} hours in scope {inputs.scope}",
   "keywords": [
     "scope",
+    "guard",
     "timelock",
     "set delay",
     "delay"

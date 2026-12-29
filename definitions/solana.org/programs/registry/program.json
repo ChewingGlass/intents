@@ -843,33 +843,33 @@
       "builder": "build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
-        "scope": "data.args.change.scope",
-        "action": "data.args.change.first.text"
+        "scope": "data.args.change.entry.scope",
+        "actions": "data.args.change.items"
       },
       "data": {
-        "args.change": "AddScopeEntry",
-        "args.change.start": {
-          "value": "100000006c696d69743a696e746572666163653a",
+        "args.change": "AddScopeEntries",
+        "args.change.entry.start": {
+          "value": "2b0000006c696d69743a696e746572666163653a7b307d207768657265207b317d20696e206c6162656c20626f6f6b",
           "encoding": "hex"
         },
-        "args.change.first": "Text",
-        "args.change.after_first": {
-          "value": "1700000020776865726520746f20696e206c6162656c20626f6f6b",
-          "encoding": "hex"
-        },
-        "args.change.second": "Nothing",
-        "args.change.after_second": {
+        "args.change.entry.first": "Nothing",
+        "args.change.entry.after_first": {
           "value": "00000000",
           "encoding": "hex"
         },
-        "args.change.third": "Nothing",
-        "args.change.end": {
+        "args.change.entry.second": "Nothing",
+        "args.change.entry.after_second": {
+          "value": "00000000",
+          "encoding": "hex"
+        },
+        "args.change.entry.third": "Nothing",
+        "args.change.entry.end": {
           "value": "00000000",
           "encoding": "hex"
         }
       },
-      "implements": "solana.org/scope.story.sendToContacts@^1.1",
-      "message": "let each {inputs.action} of each bunker of scope {inputs.scope} pay only an address in the bunker's contacts when it sends, as {inputs.authority}: add restriction {outputs.entry}; a contact that the bunker adds counts at once; it keeps every other rule; pay at most {inputs.maxRent} SOL of rent",
+      "implements": "solana.org/scope.story.sendToContacts@^2",
+      "message": "let {inputs.actions} in scope {inputs.scope} pay only the bunker's contacts, as {inputs.authority}: each item is an action and its recipient input, which must be in the label book; it keeps every other rule; pay at most {inputs.maxRent} SOL of rent",
       "postConditions": [
         {
           "invokesOnly": [
@@ -882,39 +882,39 @@
       "builder": "build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
-        "scope": "data.args.change.scope",
-        "action": "data.args.change.first.text",
-        "amount": "data.args.change.second.units",
-        "mint": "data.args.change.third.address"
+        "scope": "data.args.change.entry.scope",
+        "actions": "data.args.change.items",
+        "amount": "data.args.change.entry.first.units",
+        "mint": "data.args.change.entry.second.address"
       },
       "data": {
-        "args.change": "AddScopeEntry",
-        "args.change.start": {
-          "value": "100000006c696d69743a696e746572666163653a",
+        "args.change": "AddScopeEntries",
+        "args.change.entry.start": {
+          "value": "210000006c696d69743a696e746572666163653a7b307d207768657265207b317d203c3d20",
           "encoding": "hex"
         },
-        "args.change.first": "Text",
-        "args.change.after_first": {
-          "value": "1100000020776865726520616d6f756e74203c3d20",
-          "encoding": "hex"
-        },
-        "args.change.second": "Amount",
-        "args.change.second.mint": {
+        "args.change.entry.first": "Amount",
+        "args.change.entry.first.mint": {
           "value": "{inputs.mint}",
           "encoding": "address"
         },
-        "args.change.after_second": {
-          "value": "0d00000020616e64206d696e74203d3d20",
+        "args.change.entry.after_first": {
+          "value": "0c00000020616e64207b327d203d3d20",
           "encoding": "hex"
         },
-        "args.change.third": "Address",
-        "args.change.end": {
+        "args.change.entry.second": "Address",
+        "args.change.entry.after_second": {
+          "value": "00000000",
+          "encoding": "hex"
+        },
+        "args.change.entry.third": "Nothing",
+        "args.change.entry.end": {
           "value": "00000000",
           "encoding": "hex"
         }
       },
-      "implements": "solana.org/scope.story.limitSend@^1.1",
-      "message": "let each {inputs.action} in scope {inputs.scope} move only {inputs.mint}, at most {inputs.amount} each time, as {inputs.authority}: add restriction {outputs.entry}; it applies at once and keeps every other rule; pay at most {inputs.maxRent} SOL of rent; a later removal of it waits for the loosening delay",
+      "implements": "solana.org/scope.story.limitSend@^2",
+      "message": "let {inputs.actions} in scope {inputs.scope} move only {inputs.mint}, at most {inputs.amount} each time, as {inputs.authority}: each item is an action and its amount and mint inputs; it keeps every other rule; pay at most {inputs.maxRent} SOL of rent; a removal waits for the delay",
       "postConditions": [
         {
           "invokesOnly": [

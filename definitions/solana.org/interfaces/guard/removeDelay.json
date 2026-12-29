@@ -38,6 +38,7 @@
   "outputs": [],
   "display": "Remove the delay of {inputs.action} major {inputs.major} of {inputs.organization} under scope {inputs.scope}",
   "keywords": [
+    "scope",
     "guard",
     "spending cap",
     "delay",

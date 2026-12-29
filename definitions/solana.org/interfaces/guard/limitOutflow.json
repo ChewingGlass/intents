@@ -53,6 +53,7 @@
   "outputs": [],
   "display": "Let at most {inputs.amount} {inputs.mint} leave every {inputs.windowSeconds} seconds under scope {inputs.scope}",
   "keywords": [
+    "scope",
     "guard",
     "spending cap",
     "spending limit",

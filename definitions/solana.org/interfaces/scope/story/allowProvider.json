@@ -46,6 +46,7 @@
   "display": "Allow just {inputs.provider} in scope {inputs.scope}",
   "keywords": [
     "scope",
+    "guard",
     "allow provider",
     "pin version"
   ],

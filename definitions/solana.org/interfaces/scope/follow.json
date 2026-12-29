@@ -36,6 +36,7 @@
   "display": "Follow {inputs.follows} in scope {inputs.scope}",
   "keywords": [
     "scope",
+    "guard",
     "shared scope"
   ],
   "postConditions": [

@@ -57,6 +57,7 @@
   "display": "Create scope {inputs.index} with rules {inputs.entries}",
   "keywords": [
     "scope",
+    "guard",
     "limit",
     "restrict"
   ],

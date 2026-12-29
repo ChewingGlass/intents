@@ -39,6 +39,7 @@
   "outputs": [],
   "display": "Start the guard counter of {inputs.wallet} under scope {inputs.scope}",
   "keywords": [
+    "scope",
     "guard",
     "spending cap",
     "register",

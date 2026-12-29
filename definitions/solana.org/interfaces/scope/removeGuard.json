@@ -35,8 +35,8 @@
   "display": "Remove guard {inputs.program} from scope {inputs.scope}",
   "keywords": [
     "scope",
-    "spending limit",
-    "guard"
+    "guard",
+    "spending limit"
   ],
   "postConditions": [
     {

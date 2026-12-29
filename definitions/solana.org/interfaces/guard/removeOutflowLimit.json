@@ -30,6 +30,7 @@
   "outputs": [],
   "display": "Remove the spending cap of {inputs.mint} under scope {inputs.scope}",
   "keywords": [
+    "scope",
     "guard",
     "spending cap",
     "spending limit",

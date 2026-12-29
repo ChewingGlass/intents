@@ -35,6 +35,7 @@
   "outputs": [],
   "display": "Let every token without a spending cap leave under scope {inputs.scope}",
   "keywords": [
+    "scope",
     "guard",
     "spending cap",
     "spending limit",

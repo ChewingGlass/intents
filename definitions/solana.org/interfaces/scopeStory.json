@@ -46,6 +46,7 @@
       "display": "Allow everything from {inputs.organization} in scope {inputs.scope}",
       "keywords": [
         "scope",
+        "guard",
         "allow publisher",
         "allow organization",
         "trust"
@@ -114,6 +115,7 @@
       "display": "Allow any provider of {inputs.action} in scope {inputs.scope}",
       "keywords": [
         "scope",
+        "guard",
         "allow action",
         "permit"
       ],
@@ -181,6 +183,7 @@
       "display": "Allow just {inputs.provider} in scope {inputs.scope}",
       "keywords": [
         "scope",
+        "guard",
         "allow provider",
         "pin version"
       ],
@@ -204,12 +207,12 @@
       ]
     },
     "scope.story.sendToContacts": {
-      "version": "1.1.0",
+      "version": "2.0.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
           "solana.org/intents.scope.story.sendToContacts": [
-            "1.0.0"
+            "2.0.0"
           ]
         }
       },
@@ -224,9 +227,11 @@
           "type": "address"
         },
         {
-          "name": "action",
-          "type": "string",
-          "labelKind": "registry.interface"
+          "name": "actions",
+          "type": {
+            "array": "string"
+          },
+          "labelKind": "registry.payout.recipient"
         },
         {
           "name": "maxRent",
@@ -239,15 +244,11 @@
           "default": "5000000"
         }
       ],
-      "outputs": [
-        {
-          "name": "entry",
-          "type": "string"
-        }
-      ],
-      "display": "Let only contacts receive {inputs.action} in scope {inputs.scope}",
+      "outputs": [],
+      "display": "Let only contacts receive {inputs.actions} in scope {inputs.scope}",
       "keywords": [
         "scope",
+        "guard",
         "known recipients",
         "labeled addresses",
         "contacts only"
@@ -265,19 +266,21 @@
         {
           "inputs": {
             "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
-            "action": "solana.org/token.transfer@^1"
+            "actions": [
+              "solana.org/token.transfer@^1 to"
+            ]
           },
-          "sentence": "Let only contacts receive solana.org/token.transfer@^1 in scope 9WzD…AWWM"
+          "sentence": "Let only contacts receive solana.org/token.transfer@^1 to in scope 9WzD…AWWM"
         }
       ]
     },
     "scope.story.limitSend": {
-      "version": "1.1.0",
+      "version": "2.0.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
           "solana.org/intents.scope.story.limitSend": [
-            "1.0.0"
+            "2.0.0"
           ]
         }
       },
@@ -292,9 +295,11 @@
           "type": "address"
         },
         {
-          "name": "action",
-          "type": "string",
-          "labelKind": "registry.interface"
+          "name": "actions",
+          "type": {
+            "array": "string"
+          },
+          "labelKind": "registry.payout.amount"
         },
         {
           "name": "amount",
@@ -321,15 +326,11 @@
           "default": "5000000"
         }
       ],
-      "outputs": [
-        {
-          "name": "entry",
-          "type": "string"
-        }
-      ],
-      "display": "Limit each {inputs.action} to {inputs.amount} {inputs.mint} in scope {inputs.scope}",
+      "outputs": [],
+      "display": "Limit {inputs.actions} to {inputs.amount} {inputs.mint} each in scope {inputs.scope}",
       "keywords": [
         "scope",
+        "guard",
         "spending limit",
         "cap",
         "at most"
@@ -347,11 +348,13 @@
         {
           "inputs": {
             "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
-            "action": "solana.org/token.transfer@^1",
+            "actions": [
+              "solana.org/token.transfer@^1 amount mint"
+            ],
             "amount": "500",
             "mint": "USDC"
           },
-          "sentence": "Limit each solana.org/token.transfer@^1 to 500 USDC in scope 9WzD…AWWM"
+          "sentence": "Limit solana.org/token.transfer@^1 amount mint to 500 USDC each in scope 9WzD…AWWM"
         }
       ]
     },
@@ -400,6 +403,7 @@
       "display": "Block {inputs.action} in scope {inputs.scope}",
       "keywords": [
         "scope",
+        "guard",
         "deny action",
         "forbid"
       ],
@@ -467,6 +471,7 @@
       "display": "Block provider {inputs.provider} in scope {inputs.scope}",
       "keywords": [
         "scope",
+        "guard",
         "deny provider",
         "forbid provider"
       ],
@@ -536,6 +541,7 @@
       "display": "Only allow actions from {inputs.organizations} in scope {inputs.scope}",
       "keywords": [
         "scope",
+        "guard",
         "only publisher",
         "restrict to publisher"
       ],
@@ -607,6 +613,7 @@
       "display": "Only allow {inputs.actions} in scope {inputs.scope}",
       "keywords": [
         "scope",
+        "guard",
         "only these actions",
         "nothing else"
       ],
@@ -661,6 +668,7 @@
       "display": "Freeze this bunker in scope {inputs.scope}",
       "keywords": [
         "scope",
+        "guard",
         "lock",
         "frozen"
       ],
@@ -710,6 +718,7 @@
       "display": "Only allow less from now on in scope {inputs.scope}",
       "keywords": [
         "scope",
+        "guard",
         "lock",
         "narrow only"
       ],
@@ -759,6 +768,7 @@
       "display": "Stop following in scope {inputs.scope}",
       "keywords": [
         "scope",
+        "guard",
         "unfollow",
         "own scope"
       ],

@@ -67,12 +67,12 @@ fn allow_action_and_allow_provider_add_their_rules() {
 #[test]
 fn send_to_contacts_adds_a_label_book_limit_on_the_recipient() {
     let (mut changes, scope, vault) = changes_for(story_definitions!("sendToContacts"));
-    let inputs = format!(r#"{{"authority":"{vault}","scope":"{scope}","action":"solana.org/token.transfer@^1"}}"#);
+    let inputs =
+        format!(r#"{{"authority":"{vault}","scope":"{scope}","actions":["solana.org/token.transfer@^1 to"]}}"#);
     let text = changes.run_named("scope.story.sendToContacts", &inputs).unwrap();
 
-    let entry = "limit:interface:solana.org/token.transfer@^1 where to in label book";
-    assert!(text.contains(&format!(r#"add restriction "{entry}""#)), "{text}");
-    assert!(text.contains("a contact that the bunker adds counts at once"), "{text}");
+    assert!(text.contains(r#"let "solana.org/token.transfer@^1 to" in scope"#), "{text}");
+    assert!(text.contains("pay only the bunker's contacts"), "{text}");
     let data = changes.setup.svm.get_account(&scope).unwrap().data;
     let stored = Scope::parse(&data).unwrap();
     let limits: Vec<_> = stored.entries.iter().flat_map(|entry| entry.limits().unwrap().to_vec()).collect();
@@ -90,7 +90,8 @@ fn send_to_contacts_applies_at_once_under_a_delay_and_a_narrow_only_lock() {
     let (mut changes, scope, vault) = changes_for(story_definitions!("sendToContacts"));
     changes.edit_header(&scope, |header| header.loosen_delay_hours = PodU16::new(24)).unwrap();
     changes.edit_header(&scope, |header| header.lock = Checked::new(ScopeLock::NarrowOnly)).unwrap();
-    let inputs = format!(r#"{{"authority":"{vault}","scope":"{scope}","action":"solana.org/token.transfer@^1"}}"#);
+    let inputs =
+        format!(r#"{{"authority":"{vault}","scope":"{scope}","actions":["solana.org/token.transfer@^1 to"]}}"#);
     changes.run_named("scope.story.sendToContacts", &inputs).unwrap();
 
     assert_eq!(changes.stored(&scope).unwrap().rules.len(), 2);
@@ -119,12 +120,10 @@ fn block_action_and_block_provider_add_denies() {
 fn limit_send_prints_the_amount_in_its_mints_decimals() {
     let (mut changes, scope, vault) = changes_for(story_definitions!("limitSend"));
     let inputs = format!(
-        r#"{{"authority":"{vault}","scope":"{scope}","action":"solana.org/token.transfer@^1","amount":"1500000000","mint":"{SOL_MINT}"}}"#
+        r#"{{"authority":"{vault}","scope":"{scope}","actions":["solana.org/token.transfer@^1 amount mint"],"amount":"1500000000","mint":"{SOL_MINT}"}}"#
     );
     let text = changes.run_named("scope.story.limitSend", &inputs).unwrap();
 
-    let entry = format!("limit:interface:solana.org/token.transfer@^1 where amount <= 1.5 and mint == {SOL_MINT}");
-    assert!(text.contains(&format!(r#"add restriction "{entry}""#)), "{text}");
     assert!(text.contains("move only SOL, at most 1.5 each time"), "{text}");
     let stored = changes.stored(&scope).unwrap();
     assert!(stored.rules.contains(&"interface:solana.org/token.transfer@^1".to_owned()));
@@ -145,7 +144,7 @@ fn measure_a_story_against_a_widen_of_the_same_entry() {
 
     let (mut story, scope, vault) = changes_for(story_definitions!("limitSend"));
     let inputs = format!(
-        r#"{{"authority":"{vault}","scope":"{scope}","action":"solana.org/token.transfer@^1","amount":"1500000000","mint":"{SOL_MINT}"}}"#
+        r#"{{"authority":"{vault}","scope":"{scope}","actions":["solana.org/token.transfer@^1 amount mint"],"amount":"1500000000","mint":"{SOL_MINT}"}}"#
     );
     story.run_named("scope.story.limitSend", &inputs).unwrap();
 
@@ -194,7 +193,7 @@ fn a_story_amount_in_another_mint_than_the_limit_is_refused() {
     changes.setup.published.organization.publish_head(&mut changes.setup.svm, &name, &bytes).unwrap();
 
     let inputs = format!(
-        r#"{{"authority":"{vault}","scope":"{scope}","action":"solana.org/test.fixedMintPay@^1","amount":"1500000","mint":"{usdc}"}}"#
+        r#"{{"authority":"{vault}","scope":"{scope}","actions":["solana.org/test.fixedMintPay@^1 amount mint"],"amount":"1500000","mint":"{usdc}"}}"#
     );
     let refused = changes.run_named("scope.story.limitSend", &inputs).unwrap_err();
 
@@ -208,11 +207,11 @@ fn limit_send_of_a_token_prints_the_amount_at_the_tokens_decimals() {
     let usdc = Address::from_str_const("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
     crate::token::set_mint(&mut changes.setup.svm, &usdc, 6).unwrap();
     let inputs = format!(
-        r#"{{"authority":"{vault}","scope":"{scope}","action":"solana.org/token.transfer@^1","amount":"2500000","mint":"{usdc}"}}"#
+        r#"{{"authority":"{vault}","scope":"{scope}","actions":["solana.org/token.transfer@^1 amount mint"],"amount":"2500000","mint":"{usdc}"}}"#
     );
     let text = changes.run_named("scope.story.limitSend", &inputs).unwrap();
 
-    assert!(text.contains(&format!("where amount <= 2.5 and mint == {usdc}")), "{text}");
+    assert!(text.contains("at most 2.5 each time"), "{text}");
     assert!(changes.stored(&scope).unwrap().limit_values.contains(&amount(2_500_000)));
 }
 
@@ -229,4 +228,42 @@ fn a_value_with_a_separator_a_quote_a_slash_or_a_non_ascii_letter_is_refused() {
         assert!(text.contains("badScopeRule") || text.contains("badEntryValue"), "{organization}: {text}");
         assert_eq!(changes.stored(&scope).unwrap().rules, ["org:solana.foundation"]);
     }
+}
+
+/// The six sends of a default scope take the contacts restriction in one text: the signed text and
+/// the builder's result each fit their budget.
+#[test]
+fn send_to_contacts_restricts_six_sends_in_one_text() {
+    let (mut changes, scope, vault) = changes_for(story_definitions!("sendToContacts"));
+    for document in [
+        include_str!("../../../../../../definitions/solana.org/interfaces/token/mint.json"),
+        include_str!("../../../../../../definitions/solana.org/interfaces/token/netPayment.json"),
+        include_str!("../../../../../../definitions/solana.org/interfaces/token/payment.json"),
+        include_str!("../../../../../../definitions/solana.org/interfaces/token/paymentAll.json"),
+        include_str!("../../../../../../definitions/solana.org/interfaces/token/transferAll.json"),
+    ] {
+        changes.publish_interface(document).unwrap();
+    }
+
+    let sends = ["mint", "netPayment", "payment", "paymentAll", "transfer", "transferAll"];
+    let items: Vec<String> = sends.iter().map(|name| format!("solana.org/token.{name}@^1 to")).collect();
+    let inputs = serde_json::json!({ "authority": vault.to_string(), "scope": scope.to_string(), "actions": items });
+    let text = changes.run_named("scope.story.sendToContacts", &inputs.to_string()).unwrap();
+
+    let data = changes.setup.svm.get_account(&scope).unwrap().data;
+    let restrictions = Scope::parse(&data).unwrap().entries.iter().filter(|entry| !entry.allows()).count();
+    assert_eq!(restrictions, sends.len());
+    println!("MEASURE sendToContacts of six sends: {} text bytes, {} CU", text.len(), changes.last_units);
+}
+
+/// An item names its action and the input that the restriction limits. One without that input is
+/// refused, and the scope keeps its rules.
+#[test]
+fn an_item_without_the_limited_input_is_refused() {
+    let (mut changes, scope, vault) = changes_for(story_definitions!("sendToContacts"));
+    let inputs = format!(r#"{{"authority":"{vault}","scope":"{scope}","actions":["solana.org/token.transfer@^1"]}}"#);
+    let refused = changes.run_named("scope.story.sendToContacts", &inputs).unwrap_err();
+
+    assert!(refused.to_string().contains("missingEntryWord"), "{refused}");
+    assert_eq!(changes.stored(&scope).unwrap().rules, ["org:solana.foundation"]);
 }

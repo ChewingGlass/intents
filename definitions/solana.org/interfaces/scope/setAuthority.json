@@ -35,6 +35,7 @@
   "display": "Give control of scope {inputs.scope} to {inputs.newAuthority}",
   "keywords": [
     "scope",
+    "guard",
     "owner",
     "transfer control"
   ],

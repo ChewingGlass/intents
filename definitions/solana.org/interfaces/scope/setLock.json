@@ -35,6 +35,7 @@
   "display": "Set the lock of scope {inputs.scope} to {inputs.lock}",
   "keywords": [
     "scope",
+    "guard",
     "freeze",
     "lock"
   ],

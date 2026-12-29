@@ -26,6 +26,7 @@
       "display": "Cancel the pending loosening of scope {inputs.scope}",
       "keywords": [
         "scope",
+        "guard",
         "timelock",
         "cancel"
       ],
@@ -101,6 +102,7 @@
       "display": "Create scope {inputs.index} with rules {inputs.entries}",
       "keywords": [
         "scope",
+        "guard",
         "limit",
         "restrict"
       ],
@@ -164,6 +166,7 @@
       "display": "Narrow scope {inputs.scope}",
       "keywords": [
         "scope",
+        "guard",
         "restrict",
         "revoke"
       ],
@@ -220,6 +223,7 @@
       "display": "Give control of scope {inputs.scope} to {inputs.newAuthority}",
       "keywords": [
         "scope",
+        "guard",
         "owner",
         "transfer control"
       ],
@@ -278,8 +282,8 @@
       "display": "Add guard {inputs.program} with config {inputs.config} to scope {inputs.scope}",
       "keywords": [
         "scope",
-        "spending limit",
-        "guard"
+        "guard",
+        "spending limit"
       ],
       "postConditions": [
         {
@@ -334,6 +338,7 @@
       "display": "Follow {inputs.follows} in scope {inputs.scope}",
       "keywords": [
         "scope",
+        "guard",
         "shared scope"
       ],
       "postConditions": [
@@ -387,8 +392,8 @@
       "display": "Remove guard {inputs.program} from scope {inputs.scope}",
       "keywords": [
         "scope",
-        "spending limit",
-        "guard"
+        "guard",
+        "spending limit"
       ],
       "postConditions": [
         {
@@ -441,6 +446,7 @@
       "display": "Set the lock of scope {inputs.scope} to {inputs.lock}",
       "keywords": [
         "scope",
+        "guard",
         "freeze",
         "lock"
       ],
@@ -505,6 +511,7 @@
       "display": "Wait before allowing more for {inputs.hours} hours in scope {inputs.scope}",
       "keywords": [
         "scope",
+        "guard",
         "timelock",
         "set delay",
         "delay"
@@ -562,6 +569,7 @@
       "display": "Let signed messages last {inputs.seconds} seconds in scope {inputs.scope}",
       "keywords": [
         "scope",
+        "guard",
         "expiry",
         "validity"
       ],
@@ -620,6 +628,7 @@
       "display": "Use new versions only after {inputs.seconds} seconds and builder updates after {inputs.builderSlots} slots in scope {inputs.scope}",
       "keywords": [
         "scope",
+        "guard",
         "release age",
         "cooldown"
       ],
@@ -682,6 +691,7 @@
       "display": "Add {inputs.entries} to scope {inputs.scope}",
       "keywords": [
         "scope",
+        "guard",
         "allow",
         "permit"
       ],

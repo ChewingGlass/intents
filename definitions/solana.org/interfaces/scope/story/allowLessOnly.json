@@ -31,6 +31,7 @@
   "display": "Only allow less from now on in scope {inputs.scope}",
   "keywords": [
     "scope",
+    "guard",
     "lock",
     "narrow only"
   ],

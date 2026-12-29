@@ -35,6 +35,7 @@
   "display": "Let signed messages last {inputs.seconds} seconds in scope {inputs.scope}",
   "keywords": [
     "scope",
+    "guard",
     "expiry",
     "validity"
   ],

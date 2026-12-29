@@ -46,6 +46,7 @@
   "display": "Allow any provider of {inputs.action} in scope {inputs.scope}",
   "keywords": [
     "scope",
+    "guard",
     "allow action",
     "permit"
   ],

@@ -39,6 +39,7 @@
   "display": "Use new versions only after {inputs.seconds} seconds and builder updates after {inputs.builderSlots} slots in scope {inputs.scope}",
   "keywords": [
     "scope",
+    "guard",
     "release age",
     "cooldown"
   ],

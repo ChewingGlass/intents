@@ -142,3 +142,13 @@ describe("the header of a closed set", () => {
     );
   });
 });
+
+describe("the keywords of the scope and guard actions", () => {
+  it("list both scope actions and guard actions for the word scope and for the word guard", () => {
+    for (const word of ["scope", "guard"]) {
+      const ids = hint(word).items.map((item) => item.id);
+      expect(ids.some((id) => id.includes("/scope."))).toBe(true);
+      expect(ids.some((id) => id.includes("/guard."))).toBe(true);
+    }
+  });
+});

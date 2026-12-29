@@ -46,6 +46,7 @@
   "display": "Allow everything from {inputs.organization} in scope {inputs.scope}",
   "keywords": [
     "scope",
+    "guard",
     "allow publisher",
     "allow organization",
     "trust"

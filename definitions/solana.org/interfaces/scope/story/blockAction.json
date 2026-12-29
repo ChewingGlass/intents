@@ -46,6 +46,7 @@
   "display": "Block {inputs.action} in scope {inputs.scope}",
   "keywords": [
     "scope",
+    "guard",
     "deny action",
     "forbid"
   ],

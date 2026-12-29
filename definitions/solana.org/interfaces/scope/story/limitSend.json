@@ -2,12 +2,12 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/scope.story.limitSend",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
       "solana.org/intents.scope.story.limitSend": [
-        "1.0.0"
+        "2.0.0"
       ]
     }
   },
@@ -22,9 +22,11 @@
       "type": "address"
     },
     {
-      "name": "action",
-      "type": "string",
-      "labelKind": "registry.interface"
+      "name": "actions",
+      "type": {
+        "array": "string"
+      },
+      "labelKind": "registry.payout.amount"
     },
     {
       "name": "amount",
@@ -51,15 +53,11 @@
       "default": "5000000"
     }
   ],
-  "outputs": [
-    {
-      "name": "entry",
-      "type": "string"
-    }
-  ],
-  "display": "Limit each {inputs.action} to {inputs.amount} {inputs.mint} in scope {inputs.scope}",
+  "outputs": [],
+  "display": "Limit {inputs.actions} to {inputs.amount} {inputs.mint} each in scope {inputs.scope}",
   "keywords": [
     "scope",
+    "guard",
     "spending limit",
     "cap",
     "at most"
@@ -77,11 +75,13 @@
     {
       "inputs": {
         "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
-        "action": "solana.org/token.transfer@^1",
+        "actions": [
+          "solana.org/token.transfer@^1 amount mint"
+        ],
         "amount": "500",
         "mint": "USDC"
       },
-      "sentence": "Limit each solana.org/token.transfer@^1 to 500 USDC in scope 9WzD…AWWM"
+      "sentence": "Limit solana.org/token.transfer@^1 amount mint to 500 USDC each in scope 9WzD…AWWM"
     }
   ]
 }

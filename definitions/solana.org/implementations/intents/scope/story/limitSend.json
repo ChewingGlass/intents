@@ -2,11 +2,11 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "solana.org/intents.scope.story.limitSend",
-  "version": "1.2.0",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/scope.story.limitSend@^1.1",
+  "implements": "solana.org/scope.story.limitSend@^2",
   "restrictions": "notStated",
-  "message": "let each {inputs.action} in scope {inputs.scope} move only {inputs.mint}, at most {inputs.amount} each time, as {inputs.authority}: add restriction {outputs.entry}; it applies at once and keeps every other rule; pay at most {inputs.maxRent} SOL of rent; a later removal of it waits for the loosening delay",
+  "message": "let {inputs.actions} in scope {inputs.scope} move only {inputs.mint}, at most {inputs.amount} each time, as {inputs.authority}: each item is an action and its amount and mint inputs; it keeps every other rule; pay at most {inputs.maxRent} SOL of rent; a removal waits for the delay",
   "recipe": {
     "kind": "program",
     "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
@@ -18,27 +18,19 @@
     ],
     "data": [
       {
-        "value": "9b0feb4c966816b718",
+        "value": "9b0feb4c966816b71a",
         "encoding": "hex"
+      },
+      {
+        "value": "{inputs.actions}",
+        "encoding": "borsh"
       },
       {
         "value": "{inputs.scope}",
         "encoding": "address"
       },
       {
-        "value": "100000006c696d69743a696e746572666163653a",
-        "encoding": "hex"
-      },
-      {
-        "value": "01",
-        "encoding": "hex"
-      },
-      {
-        "value": "{inputs.action}",
-        "encoding": "borsh"
-      },
-      {
-        "value": "1100000020776865726520616d6f756e74203c3d20",
+        "value": "210000006c696d69743a696e746572666163653a7b307d207768657265207b317d203c3d20",
         "encoding": "hex"
       },
       {
@@ -54,7 +46,7 @@
         "encoding": "address"
       },
       {
-        "value": "0d00000020616e64206d696e74203d3d20",
+        "value": "0c00000020616e64207b327d203d3d20",
         "encoding": "hex"
       },
       {
@@ -64,6 +56,14 @@
       {
         "value": "{inputs.mint}",
         "encoding": "address"
+      },
+      {
+        "value": "00000000",
+        "encoding": "hex"
+      },
+      {
+        "value": "00",
+        "encoding": "hex"
       },
       {
         "value": "00000000",

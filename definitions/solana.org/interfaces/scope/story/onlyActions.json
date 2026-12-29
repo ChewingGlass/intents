@@ -48,6 +48,7 @@
   "display": "Only allow {inputs.actions} in scope {inputs.scope}",
   "keywords": [
     "scope",
+    "guard",
     "only these actions",
     "nothing else"
   ],

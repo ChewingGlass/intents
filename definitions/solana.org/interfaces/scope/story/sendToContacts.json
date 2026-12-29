@@ -2,12 +2,12 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/scope.story.sendToContacts",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
       "solana.org/intents.scope.story.sendToContacts": [
-        "1.0.0"
+        "2.0.0"
       ]
     }
   },
@@ -22,9 +22,11 @@
       "type": "address"
     },
     {
-      "name": "action",
-      "type": "string",
-      "labelKind": "registry.interface"
+      "name": "actions",
+      "type": {
+        "array": "string"
+      },
+      "labelKind": "registry.payout.recipient"
     },
     {
       "name": "maxRent",
@@ -37,15 +39,11 @@
       "default": "5000000"
     }
   ],
-  "outputs": [
-    {
-      "name": "entry",
-      "type": "string"
-    }
-  ],
-  "display": "Let only contacts receive {inputs.action} in scope {inputs.scope}",
+  "outputs": [],
+  "display": "Let only contacts receive {inputs.actions} in scope {inputs.scope}",
   "keywords": [
     "scope",
+    "guard",
     "known recipients",
     "labeled addresses",
     "contacts only"
@@ -63,9 +61,11 @@
     {
       "inputs": {
         "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
-        "action": "solana.org/token.transfer@^1"
+        "actions": [
+          "solana.org/token.transfer@^1 to"
+        ]
       },
-      "sentence": "Let only contacts receive solana.org/token.transfer@^1 in scope 9WzD…AWWM"
+      "sentence": "Let only contacts receive solana.org/token.transfer@^1 to in scope 9WzD…AWWM"
     }
   ]
 }

@@ -48,6 +48,7 @@
   "display": "Only allow actions from {inputs.organizations} in scope {inputs.scope}",
   "keywords": [
     "scope",
+    "guard",
     "only publisher",
     "restrict to publisher"
   ],

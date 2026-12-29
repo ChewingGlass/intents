@@ -33,10 +33,12 @@ export interface ExampleRun {
   typed: string[];
 }
 
+/// A text value with a space goes in quotes, also as one value of a list.
 function typedValue(value: ExampleValue, slot: SlotStep): string {
-  if (Array.isArray(value)) return value.join(", ");
+  const one = (text: string) =>
+    slot.type.kind === "string" && /\s/.test(text) ? `"${text}"` : text;
 
-  return slot.type.kind === "string" && /\s/.test(value) ? `"${value}"` : value;
+  return Array.isArray(value) ? value.map(one).join(", ") : one(value);
 }
 
 /// The options that the person types: an optional input and a bound. A lookup's read fills its
