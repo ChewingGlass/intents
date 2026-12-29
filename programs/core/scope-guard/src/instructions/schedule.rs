@@ -17,7 +17,7 @@ pub struct Schedule {
 }
 
 /// A request without a window gets the longest one.
-#[derive(AnchorSerialize, AnchorDeserialize)]
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct ScheduleArgs {
     pub digest: [u8; 32],
     pub window_seconds: Option<u32>,

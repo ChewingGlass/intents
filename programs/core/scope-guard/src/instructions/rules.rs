@@ -14,7 +14,7 @@ use intents_spec::NameHasher;
 use crate::error::GuardError;
 use crate::state::REGISTRY;
 
-#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy)]
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType, Clone, Copy)]
 pub struct MintRuleArgs {
     pub mint: Address,
     pub window_seconds: u32,
@@ -22,7 +22,7 @@ pub struct MintRuleArgs {
     pub limit: u64,
 }
 
-#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy)]
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType, Clone, Copy)]
 pub struct TimingRuleArgs {
     /// The scope key of the interface at its major version.
     pub interface: [u8; 32],
@@ -34,21 +34,21 @@ pub struct TimingRuleArgs {
 /// derives the organization's registry account from the name and hashes the three to the key that
 /// the registry gives the interface's scope rule. A signed message then names the interface, and no
 /// address can name a publisher that is not an organization's account.
-#[derive(AnchorSerialize, AnchorDeserialize, Clone)]
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType, Clone)]
 pub struct InterfaceRef {
     pub organization: String,
     pub name: String,
     pub major: u16,
 }
 
-#[derive(AnchorSerialize, AnchorDeserialize, Clone)]
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType, Clone)]
 pub struct InterfaceTimingArgs {
     pub interface: InterfaceRef,
     pub delay: u32,
     pub cooldown: u32,
 }
 
-#[derive(AnchorSerialize, AnchorDeserialize)]
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct ConfigureArgs {
     pub unlisted: u8,
     pub mints: Vec<MintRuleArgs>,
