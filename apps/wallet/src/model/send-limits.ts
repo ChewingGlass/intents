@@ -3,14 +3,16 @@
 // so a limit on a send is a restriction. It holds whichever allow entry permits the send.
 
 import type { ReadLimit } from "@/devnet/scope-limits";
-import { limitsSentence } from "@/model/limit-words";
+import { limitsSentence, limitWords } from "@/model/limit-words";
 import type { Catalog, CatalogAction, CatalogProvider } from "@/model/publisher-catalog";
 import { parseRule, restrictionText, rulePermits } from "@/model/scope-rule";
 
-/// An entry of the scope with its limits read from its interface.
+/// An entry of the scope with its limits read from its interface. `hash` is the Base58 SHA-256 of
+/// a stored restriction, which names it in a removal when its text cannot compile again.
 export interface HeldEntry {
   rule: string;
   limits: readonly ReadLimit[];
+  hash?: string;
 }
 
 /// The entries of a scope with their limits read, apart by their effect. A restriction without
@@ -29,6 +31,7 @@ export interface ReachRow {
 
 const RECIPIENT = "to";
 const IN_LABEL_BOOK = 5;
+const EQUAL = 0;
 const AT_MOST = 2;
 const BELOW = 1;
 /// The builder's text of each operator, in the order of the registry's `ScopeOp`.
@@ -174,17 +177,49 @@ export function limitSends(planning: Planning): SendChange {
     const limits = limitsFor(action);
     const rule = `interface:${action.id}@^${action.major}`;
 
-    return { action, blocked: limits === null, text: restrictionText(rule, limits ?? []) };
+    return { action, rule, limits: limits ?? [], text: restrictionText(rule, limits ?? []) };
   });
+  const contradicted = planned
+    .map(({ action, rule, limits }) => ({ action, held: contradiction(held, rule, limits) }))
+    .find(({ held }) => held !== null);
+  if (contradicted?.held != null)
+    return {
+      add: [],
+      blocked: [],
+      problem: `${contradicted.action.title} already has the limit "${limitWords(contradicted.held)}". No send could pass both, so remove that limit first, then add this one.`,
+    };
+
   const added = planned.filter(({ text }) => !heldTexts.has(text));
   if (added.length === 0)
     return { add: [], blocked: [], problem: "Every send of this bunker has this limit already." };
 
   return {
     add: added.map(({ text }) => text),
-    blocked: added.filter(({ blocked }) => blocked).map(({ action }) => action),
+    blocked: added.filter(({ limits }) => limits.length === 0).map(({ action }) => action),
     problem: null,
   };
+}
+
+/// A held limit of a restriction of `rule` that an `==` limit among `limits` contradicts: a limit
+/// on the same input that states another value. Both cannot hold, so no step of the rule passes.
+function contradiction(held: HeldScope, rule: string, limits: readonly string[]): ReadLimit | null {
+  const fixed = limits.flatMap((text) => {
+    const [name = "", operator, ...value] = text.split(" ");
+
+    return operator === "==" ? [{ name, value: value.join(" ") }] : [];
+  });
+  const heldLimits = held.restrictions
+    .filter((restriction) => restriction.rule === rule)
+    .flatMap((restriction) => restriction.limits);
+
+  return (
+    heldLimits.find((limit) =>
+      fixed.some(
+        ({ name, value }) =>
+          limit.name === name && limit.operator === EQUAL && limit.value !== value
+      )
+    ) ?? null
+  );
 }
 
 /// The limits that keep each send to the bunker's contacts.

@@ -71,8 +71,9 @@ export interface ScopeRule {
 }
 
 /// A restriction permits nothing. Every step of its rule must hold its limits, whichever rule allows
-/// the step. A restriction without limits refuses every step of its rule.
-export type ScopeRestriction = ScopeRule;
+/// the step. A restriction without limits refuses every step of its rule. `entry` holds its stored
+/// bytes, whose SHA-256 names it in a removal.
+export type ScopeRestriction = ScopeRule & { entry: Uint8Array };
 
 export interface ScopeView {
   address: string;
@@ -167,12 +168,16 @@ function entriesOf(bytes: Uint8Array, entryCount: number): StoredEntries {
       }),
     };
 
-    return { entry, restricts: effect === RESTRICT };
+    const stored = bytes.slice(start, start + ENTRY_LENGTH);
+
+    return { entry, stored, restricts: effect === RESTRICT };
   });
 
   return {
     rules: entries.filter(({ restricts }) => !restricts).map(({ entry }) => entry),
-    restrictions: entries.filter(({ restricts }) => restricts).map(({ entry }) => entry),
+    restrictions: entries
+      .filter(({ restricts }) => restricts)
+      .map(({ entry, stored }) => ({ ...entry, entry: stored })),
   };
 }
 

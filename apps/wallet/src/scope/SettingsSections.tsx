@@ -9,7 +9,7 @@ import type { ScopeView } from "@/devnet/scope";
 import { SCOPE_LOCK_LABEL } from "@/devnet/scope";
 import { durationText, estimatedText, useSlotTime } from "@/devnet/version-age";
 import type { Catalog } from "@/model/publisher-catalog";
-import { rulesPermit } from "@/model/scope-rule";
+import { type ScopeRules, scopePermits, scopeRulesOf } from "@/model/scope-rule";
 import { GuardRows } from "./GuardRows";
 import { Section } from "./Section";
 import { SettingRow } from "./SettingRow";
@@ -36,12 +36,12 @@ function lockedReason(scope: ScopeView, readOnly: string | null): string | null 
 }
 
 /// The allowed actions that take a publisher's new versions without a new review.
-function automaticUpdates(catalog: Catalog | undefined, rules: readonly string[]): string {
+function automaticUpdates(catalog: Catalog | undefined, scope: ScopeRules): string {
   const automatic =
     catalog?.actions.filter(
       (action) =>
         action.approveNewVersions &&
-        action.providers.some((provider) => rulesPermit(rules, provider.candidate))
+        action.providers.some((provider) => scopePermits(scope, provider.candidate))
     ) ?? [];
 
   return automatic.length === 0
@@ -110,10 +110,7 @@ export function TimingSection() {
         />
         <SettingRow
           title="Automatic updates"
-          value={automaticUpdates(
-            catalog,
-            governing.rules.map(({ rule }) => rule)
-          )}
+          value={automaticUpdates(catalog, scopeRulesOf(governing))}
           protects="Each action's publisher decides this. Wait for new versions to give it time to stop a bad one."
           locked={null}
           editors={[]}

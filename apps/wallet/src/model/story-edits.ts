@@ -132,7 +132,7 @@ function onlyRules(kept: readonly string[], world: StoryWorld, effect: string): 
 }
 
 /// A restriction tightens, so the change applies at once, even under a delay, and every other entry
-/// stays.
+/// stays. It covers the sends that the bunker can make today, at their current major version.
 function sendChange(change: SendChange, effect: string[]): StoryChange {
   if (change.problem !== null) return refused(change.problem);
 
@@ -143,7 +143,7 @@ function sendChange(change: SendChange, effect: string[]): StoryChange {
     edits: [{ kind: "widen", add: change.add }],
     effect: [
       ...effect,
-      "Every other action stays allowed. Removing this limit later waits for your delay.",
+      "Every other action stays allowed.",
       ...(blocked.length === 0
         ? []
         : [`It blocks these, which cannot take the limit: ${blocked.join(", ")}.`]),
@@ -155,8 +155,8 @@ function contactsStory(world: StoryWorld): StoryChange {
   const plan = limitSends({ held: world.held, catalog: world.catalog, limitsFor: contactsLimit });
   const reach =
     world.contacts === 0
-      ? "You have no contacts yet. Until you add one, this bunker cannot send at all."
-      : `This bunker can then send only to your ${world.contacts === 1 ? "1 contact" : `${world.contacts} contacts`}.`;
+      ? "You have no contacts yet. Until you add one, these sends cannot pay anyone."
+      : `Each send that this bunker can make today then pays only your contacts (${world.contacts}). A contact that you add counts at once.`;
 
   return sendChange(plan, [reach]);
 }
@@ -175,7 +175,7 @@ function limitStory(values: StoryValues, world: StoryWorld): StoryChange {
   });
 
   return sendChange(plan, [
-    `This bunker can then send only this token, at most ${canonical} each time. No other token can be sent.`,
+    `Each send that this bunker can make today then moves only this token, at most ${canonical} each time.`,
   ]);
 }
 

@@ -12,13 +12,45 @@ import type { Session } from "@/devnet/session";
 import { durationText, type SlotTime, secondsOf, slotsOf } from "@/devnet/version-age";
 import { entryEffectOf } from "@/model/scope-rule";
 
+const allowsOf = (entries: readonly string[]): string[] =>
+  entries.filter((entry) => entryEffectOf(entry).effect === "allow");
+
+const restrictionsOf = (entries: readonly string[]): string[] =>
+  entries.filter((entry) => entryEffectOf(entry).effect !== "allow");
+
 /// An added allow entry lets the bunker do more. An added restriction lets it do less.
-const addsAllow = (entries: readonly string[]): boolean =>
-  entries.some((entry) => entryEffectOf(entry).effect === "allow");
+const addsAllow = (entries: readonly string[]): boolean => allowsOf(entries).length > 0;
 
 /// A removed restriction lets the bunker do more. A removed allow rule lets it do less.
 const removesRestriction = (removed: readonly string[]): boolean =>
-  removed.some((entry) => entryEffectOf(entry).effect !== "allow");
+  restrictionsOf(removed).length > 0;
+
+/// The registry delays a whole update when one part of it loosens. So the restrictions that a
+/// widening adds, and the allow rules that a narrowing removes, run as their own update, which
+/// applies at once.
+function widenings(add: readonly string[]): EditOf<"widen">[] {
+  return [restrictionsOf(add), allowsOf(add)]
+    .filter((part) => part.length > 0)
+    .map((part) => ({ kind: "widen", add: part }));
+}
+
+function narrowings(remove: readonly string[], replace: readonly string[]): EditOf<"narrow">[] {
+  const tightens = allowsOf(remove);
+  const loosens = restrictionsOf(remove);
+
+  return [
+    ...(tightens.length + replace.length === 0
+      ? []
+      : [
+          {
+            kind: "narrow" as const,
+            remove: tightens,
+            ...(replace.length === 0 ? {} : { replace }),
+          },
+        ]),
+    ...(loosens.length === 0 ? [] : [{ kind: "narrow" as const, remove: loosens }]),
+  ];
+}
 
 /// A change of the scope, each one a registry intent that the scope's authority signs.
 /// A published `solana.org/scope.story.<story>` action. It adds `entry`, as a widen of that entry does.
@@ -107,9 +139,9 @@ const EDIT_ROWS: { [K in EditKind]: EditRow<K> } = {
     inputs: (edit) => ({ entries: edit.add }),
     describe: (edit) => `Add ${edit.add.join(", ")}.`,
     loosestLock: "narrowOnly",
-    delayed: (edit) => (addsAllow(edit.add) ? edit : null),
+    delayed: (edit) => (addsAllow(edit.add) ? { kind: "widen", add: allowsOf(edit.add) } : null),
     warning: () => null,
-    compose: (edits) => [{ kind: "widen", add: edits.flatMap((edit) => edit.add) }],
+    compose: (edits) => widenings(edits.flatMap((edit) => edit.add)),
   },
   story: {
     inputs: (edit) => ({ [STORY_INPUT[edit.story]]: edit.value }),
@@ -201,19 +233,16 @@ const EDIT_ROWS: { [K in EditKind]: EditRow<K> } = {
           : [`Limit ${edit.replace.join(", ")}.`]),
       ].join(" "),
     loosestLock: "narrowOnly",
-    delayed: (edit) => (removesRestriction(edit.remove) ? edit : null),
+    delayed: (edit) =>
+      removesRestriction(edit.remove)
+        ? { kind: "narrow", remove: restrictionsOf(edit.remove) }
+        : null,
     warning: () => null,
-    compose: (edits) => {
-      const replace = edits.flatMap((edit) => edit.replace ?? []);
-
-      return [
-        {
-          kind: "narrow",
-          remove: edits.flatMap((edit) => edit.remove),
-          ...(replace.length === 0 ? {} : { replace }),
-        },
-      ];
-    },
+    compose: (edits) =>
+      narrowings(
+        edits.flatMap((edit) => edit.remove),
+        edits.flatMap((edit) => edit.replace ?? [])
+      ),
   },
   setLock: {
     inputs: (edit) => ({ lock: edit.lock }),

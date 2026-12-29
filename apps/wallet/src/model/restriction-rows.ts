@@ -1,6 +1,6 @@
 // What a scope restricts, in plain words: one row for each deny, and one row for each set of limits
 // that restrictions share, such as the contacts limit of every send. Each row names the texts that
-// remove it, or none when a limit has no text that the page can write back.
+// remove it, or none when the page can write neither a limit's text nor the stored hash.
 
 import { allowedRows } from "@/model/allowed-rows";
 import { limitsSentence } from "@/model/limit-words";
@@ -23,8 +23,14 @@ const onlyContacts = (restriction: HeldEntry) =>
 const ruleTitle = (rule: string, catalog: Catalog) =>
   allowedRows([rule], catalog)[0]?.title ?? rule;
 
+/// The text that removes `restriction`: the text that added it, or its stored hash when the page
+/// cannot write that text.
+const removalText = (restriction: HeldEntry): string | null =>
+  heldRestrictionText(restriction) ??
+  (restriction.hash === undefined ? null : `limit:${restriction.rule} entry ${restriction.hash}`);
+
 const removalOf = (restrictions: readonly HeldEntry[]): readonly string[] | null => {
-  const texts = restrictions.map(heldRestrictionText);
+  const texts = restrictions.map(removalText);
 
   return texts.every((text) => text !== null) ? texts : null;
 };

@@ -202,6 +202,35 @@ describe("the delay of a scope", () => {
     expect(delayedEdit({ kind: "narrow", remove: ["org:x"] }, delayed)).toBeNull();
   });
 
+  it("runs a tightening apart from a loosening, so the tightening applies at once", () => {
+    const edits: ScopeEdit[] = [
+      { kind: "widen", add: ["deny:org:x", "org:y"] },
+      { kind: "narrow", remove: ["org:z", "deny:org:w"] },
+    ];
+
+    expect(composedEdits(edits)).toEqual([
+      { kind: "widen", add: ["deny:org:x"] },
+      { kind: "widen", add: ["org:y"] },
+      { kind: "narrow", remove: ["org:z"] },
+      { kind: "narrow", remove: ["deny:org:w"] },
+    ]);
+
+    const delayed = {
+      maximumAge: 300,
+      minimumVersionAgeSeconds: 0n,
+      minimumBuilderAgeSlots: 0n,
+      loosenDelayHours: 1,
+    };
+    expect(delayedEdit({ kind: "widen", add: ["deny:org:x", "org:y"] }, delayed)).toEqual({
+      kind: "widen",
+      add: ["org:y"],
+    });
+    expect(delayedEdit({ kind: "narrow", remove: ["org:z", "deny:org:w"] }, delayed)).toEqual({
+      kind: "narrow",
+      remove: ["deny:org:w"],
+    });
+  });
+
   it("holds back a removed restriction, and lets an added one through at once", () => {
     const delayed = {
       maximumAge: 300,

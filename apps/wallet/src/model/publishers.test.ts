@@ -15,6 +15,8 @@ const publisher = (name: string) => {
   return found;
 };
 
+const allowing = (...allows: string[]) => ({ allows, denies: [] });
+
 const SCOPE: CurrentScope = {
   lock: "editable",
   maximumAge: 300,
@@ -30,14 +32,21 @@ describe("a publisher's status", () => {
   it("is allowed in full, in part, after the wait, or not", () => {
     const ore = publisher("ore.com");
 
-    expect(statusText(publisherStatus(ore, ["org:ore.com"], null))).toBe("Allowed");
-    expect(statusText(publisherStatus(ore, [`interface:${STAKE}@^1`], null))).toBe(
+    expect(statusText(publisherStatus(ore, allowing("org:ore.com"), null))).toBe("Allowed");
+    expect(statusText(publisherStatus(ore, allowing(`interface:${STAKE}@^1`), null))).toBe(
       "1 action allowed"
     );
-    expect(publisherStatus(ore, [], { kind: "widen", add: ["org:ore.com"] })).toEqual({
+    expect(publisherStatus(ore, allowing(), { kind: "widen", add: ["org:ore.com"] })).toEqual({
       kind: "waiting",
     });
-    expect(statusText(publisherStatus(ore, ["org:solana.org"], null))).toBe("Not allowed");
+    expect(statusText(publisherStatus(ore, allowing("org:solana.org"), null))).toBe("Not allowed");
+  });
+
+  it("is not allowed in full when a deny cuts one of its actions", () => {
+    const ore = publisher("ore.com");
+    const scope = { allows: ["org:ore.com"], denies: [`interface:${STAKE}@^1`] };
+
+    expect(statusText(publisherStatus(ore, scope, null))).toBe("Not allowed");
   });
 
   it("sums up only the restrictions that its providers state", () => {
@@ -75,20 +84,23 @@ describe("a publisher's status", () => {
 
 describe("the search of Allow more", () => {
   it("finds a publisher, an action and a provider by plain words, with the rule of each", () => {
-    expect(allowOptions(CATALOG, [], "ore").map((option) => option.rule)).toEqual([
+    expect(allowOptions(CATALOG, allowing(), "ore").map((option) => option.rule)).toEqual([
       "org:ore.com",
       `interface:${STAKE}@^1`,
       "impl:ore.com/stakeProgram.delegate@1.2.0",
     ]);
-    expect(allowOptions(CATALOG, [], "orca").map((option) => [option.kind, option.title])).toEqual([
-      ["provider", "Swap … for …, with Orca whirlpools"],
-    ]);
+    expect(
+      allowOptions(CATALOG, allowing(), "orca").map((option) => [option.kind, option.title])
+    ).toEqual([["provider", "Swap … for …, with Orca whirlpools"]]);
   });
 
   it("marks what the scope allows already", () => {
-    const [swap] = allowOptions(CATALOG, ["org:chewing.glass"], "swap");
-
+    const [swap] = allowOptions(CATALOG, allowing("org:chewing.glass"), "swap");
     expect(swap).toMatchObject({ kind: "action", allowed: true });
+
+    const denied = { allows: ["org:chewing.glass"], denies: ["org:chewing.glass"] };
+    const [blocked] = allowOptions(CATALOG, denied, "swap");
+    expect(blocked).toMatchObject({ kind: "action", allowed: false });
   });
 });
 

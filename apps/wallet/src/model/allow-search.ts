@@ -2,7 +2,7 @@
 // each with the rule that allows it and the sentence that explains the difference.
 
 import type { Catalog } from "@/model/publisher-catalog";
-import { rulesPermit } from "@/model/scope-rule";
+import { type ScopeRules, scopePermits } from "@/model/scope-rule";
 
 export interface AllowOption {
   kind: "publisher" | "action" | "provider";
@@ -29,13 +29,9 @@ const matches = (query: string, ...texts: string[]) => {
   );
 };
 
-/// The options that `query` finds, publishers first, at most six of each kind. `rules` marks the
-/// options that the scope allows already.
-export function allowOptions(
-  catalog: Catalog,
-  rules: readonly string[],
-  query: string
-): AllowOption[] {
+/// The options that `query` finds, publishers first, at most six of each kind. `scope` marks the
+/// options that the scope allows already. An option that a deny cuts is not allowed.
+export function allowOptions(catalog: Catalog, scope: ScopeRules, query: string): AllowOption[] {
   const publishers = catalog.publishers
     .filter((publisher) => matches(query, publisher.name, publisher.profile?.displayName ?? ""))
     .slice(0, MAX_EACH)
@@ -46,7 +42,9 @@ export function allowOptions(
         title: publisher.profile?.displayName ?? publisher.name,
         explanation: `Everything ${publisher.name} publishes, now or later.`,
         id: publisher.name,
-        allowed: rules.includes(`org:${publisher.name}`),
+        allowed:
+          scope.allows.includes(`org:${publisher.name}`) &&
+          publisher.providers.every((provider) => scopePermits(scope, provider.candidate)),
       })
     );
   const actions = catalog.actions
@@ -59,7 +57,7 @@ export function allowOptions(
         title: action.title,
         explanation: "This action, from any provider.",
         id: action.id,
-        allowed: action.providers.every((provider) => rulesPermit(rules, provider.candidate)),
+        allowed: action.providers.every((provider) => scopePermits(scope, provider.candidate)),
       })
     );
   const providers = catalog.actions
@@ -75,7 +73,7 @@ export function allowOptions(
         title: `${action.title}, with ${provider.name}`,
         explanation: `This action with ${provider.name} only, version ${provider.candidate.version}.`,
         id: provider.candidate.id,
-        allowed: rulesPermit(rules, provider.candidate),
+        allowed: scopePermits(scope, provider.candidate),
       })
     );
 

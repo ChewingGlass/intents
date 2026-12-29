@@ -117,12 +117,15 @@ describe("the readable state of the scope page", () => {
       baseType: 12,
       array: false,
     };
-    state.governing = own({ loosenDelayHours: 24, restrictions: [{ rule, limits: [raw] }] });
+    state.governing = own({
+      loosenDelayHours: 24,
+      restrictions: [{ rule, limits: [raw], entry: new Uint8Array(408) }],
+    });
     state.limits = new Map([[rule, [{ name: "to", operator: 5, value: null }]]]);
     renderScopePage();
     await settle();
 
-    const refused = section("What this bunker refuses");
+    const refused = within(await screen.findByRole("region", { name: "What this bunker refuses" }));
     expect(refused.getByText("Sends go only to your contacts")).toBeTruthy();
     expect(section("Who it can pay").getByText(/it pays only your contacts/)).toBeTruthy();
 
@@ -236,7 +239,7 @@ describe("the stories of the scope page", () => {
       section("Who it can pay").getByRole("button", { name: "Only send to my contacts" })
     );
 
-    expect(screen.getByText(/send only to your 1 contact/)).toBeTruthy();
+    expect(screen.getByText(/pays only your contacts \(1\)/)).toBeTruthy();
     expect(screen.getByText(/Every other action stays allowed/)).toBeTruthy();
     expect(screen.queryByText(/It stops/)).toBeNull();
   });

@@ -10,6 +10,7 @@ import { useState } from "react";
 import { changeWindow, delayedEditOf, usePendingChange } from "@/devnet/scope-change";
 import { type CatalogPublisher, familiesText } from "@/model/publisher-catalog";
 import { publisherStatus, statusText } from "@/model/publisher-status";
+import { scopeRulesOf } from "@/model/scope-rule";
 import { RestrictionsNote } from "@/RestrictionsNote";
 import { ChangeConfirm, type ProposedChange } from "./ChangeConfirm";
 import { Section } from "./Section";
@@ -38,7 +39,7 @@ export function PublishersSection() {
   const pending = usePendingChange(page.own);
   const waiting = pending == null ? null : delayedEditOf(page.own.address, pending);
   const readyAt = pending == null ? null : changeWindow(pending, page.own.loosenDelayHours).readyAt;
-  const rules = page.governing.rules.map(({ rule }) => rule);
+  const scope = scopeRulesOf(page.governing);
   const publishers = page.catalog?.publishers ?? [];
 
   return (
@@ -59,7 +60,7 @@ export function PublishersSection() {
           <PublisherRow
             key={publisher.name}
             publisher={publisher}
-            status={publisherStatus(publisher, rules, waiting)}
+            status={publisherStatus(publisher, scope, waiting)}
             readyAt={readyAt}
             onPropose={setProposed}
           />

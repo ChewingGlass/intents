@@ -43,12 +43,15 @@ describe("the rows of a scope's restrictions", () => {
     expect(rows[0]?.remove).toEqual([`deny:interface:${TRANSFER_ALL}@^1`]);
   });
 
-  it("offers no removal when a limit has no text that the page can write", () => {
-    const [row] = restrictionRows(
-      [{ rule: `interface:${TRANSFER}@^1`, limits: [{ name: "memo", operator: 0, value: null }] }],
+  it("removes a restriction by its stored hash when a limit has no text that the page can write", () => {
+    const memo = [{ name: "memo", operator: 0, value: null }];
+    const [unread] = restrictionRows([{ rule: `interface:${TRANSFER}@^1`, limits: memo }], CATALOG);
+    expect(unread?.remove).toBeNull();
+
+    const [hashed] = restrictionRows(
+      [{ rule: `interface:${TRANSFER}@^1`, limits: memo, hash: "Hash1" }],
       CATALOG
     );
-
-    expect(row?.remove).toBeNull();
+    expect(hashed?.remove).toEqual([`limit:interface:${TRANSFER}@^1 entry Hash1`]);
   });
 });

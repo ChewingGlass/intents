@@ -8,6 +8,7 @@ import { List } from "@solana/ui/list";
 import { useState } from "react";
 
 import { type AllowOption, allowOptions } from "@/model/allow-search";
+import type { ScopeRules } from "@/model/scope-rule";
 import { ChangeConfirm, type ProposedChange } from "./ChangeConfirm";
 import { useScopePage } from "./scope-page-context";
 
@@ -26,11 +27,11 @@ const allowing = (option: AllowOption): ProposedChange => ({
   ],
 });
 
-export function AllowSearch(props: { rules: readonly string[] }) {
+export function AllowSearch(props: { scope: ScopeRules }) {
   const page = useScopePage();
   const [query, setQuery] = useState("");
   const [proposed, setProposed] = useState<ProposedChange | null>(null);
-  const options = page.catalog === undefined ? [] : allowOptions(page.catalog, props.rules, query);
+  const options = page.catalog === undefined ? [] : allowOptions(page.catalog, props.scope, query);
   const refused = page.own.lock !== "editable";
 
   return (

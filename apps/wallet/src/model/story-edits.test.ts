@@ -146,7 +146,10 @@ describe("the stories of the scope box", () => {
       },
     ]);
     const effect = change.kind === "ready" ? change.effect.join(" ") : "";
-    expect(effect).toContain("send only to your 1 contact");
+    expect(effect).toContain(
+      "Each send that this bunker can make today then pays only your contacts (1)"
+    );
+    expect(effect).toContain("A contact that you add counts at once");
     expect(effect).toContain("Every other action stays allowed");
     expect(effect).not.toContain("stops");
   });
@@ -195,6 +198,23 @@ describe("the stories of the scope box", () => {
     expect(change.kind === "ready" && change.effect.join(" ")).toContain(
       "It blocks these, which cannot take the limit: Send all … to …"
     );
+  });
+
+  it("refuses a token limit that a held limit of another token contradicts", () => {
+    const sol = "11111111111111111111111111111111";
+    const held = [
+      {
+        rule: `interface:${TRANSFER}@^1`,
+        limits: [
+          { name: "amount", operator: 2, value: "5" },
+          { name: "mint", operator: 0, value: sol },
+        ],
+      },
+    ];
+    const change = changeOf("limit each send to 500 usdc", worldOf(DEFAULT, held));
+
+    expect(change.kind === "refused" && change.reason).toContain("remove that limit first");
+    expect(change.kind === "refused" && change.reason).toContain(sol);
   });
 
   it("blocks an action and a provider with a deny, and refuses a second deny", () => {

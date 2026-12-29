@@ -2,7 +2,7 @@
 
 import type { DelayedEdit } from "@/devnet/scope-change";
 import type { CatalogPublisher } from "@/model/publisher-catalog";
-import { rulesPermit } from "@/model/scope-rule";
+import { type ScopeRules, scopePermits } from "@/model/scope-rule";
 
 export type PublisherStatus =
   | { kind: "allowed" }
@@ -10,19 +10,20 @@ export type PublisherStatus =
   | { kind: "waiting" }
   | { kind: "notAllowed" };
 
-/// `waiting` is the change that waits for the delay, when this browser knows it.
+/// `waiting` is the change that waits for the delay, when this browser knows it. A publisher that a
+/// deny cuts reads as some of its actions.
 export function publisherStatus(
   publisher: CatalogPublisher,
-  rules: readonly string[],
+  scope: ScopeRules,
   waiting: DelayedEdit | null
 ): PublisherStatus {
   const rule = `org:${publisher.name}`;
-  if (rules.includes(rule)) return { kind: "allowed" };
-  if (waiting?.kind === "widen" && waiting.add.includes(rule)) return { kind: "waiting" };
-
   const count = publisher.providers.filter((provider) =>
-    rulesPermit(rules, provider.candidate)
+    scopePermits(scope, provider.candidate)
   ).length;
+  if (scope.allows.includes(rule) && count === publisher.providers.length)
+    return { kind: "allowed" };
+  if (waiting?.kind === "widen" && waiting.add.includes(rule)) return { kind: "waiting" };
 
   return count === 0 ? { kind: "notAllowed" } : { kind: "some", count };
 }

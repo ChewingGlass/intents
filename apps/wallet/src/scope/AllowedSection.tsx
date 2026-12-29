@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { type AllowedRow, allowedRows } from "@/model/allowed-rows";
 import { limitsSentence } from "@/model/limit-words";
+import { scopeRulesOf } from "@/model/scope-rule";
 import { NamedText } from "@/NamedText";
 import { namedParts } from "@/names";
 import { AdvancedRule } from "./AdvancedRule";
@@ -83,7 +84,7 @@ export function AllowedSection() {
           onClose={() => setProposed(null)}
         />
       )}
-      {editable && <AllowSearch rules={rules} />}
+      {editable && <AllowSearch scope={scopeRulesOf(page.governing)} />}
       {editable && <AdvancedRule />}
     </Section>
   );
