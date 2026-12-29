@@ -1,0 +1,69 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/scope.story.blockProvider",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.scope.story.blockProvider": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "provider",
+      "type": "string",
+      "labelKind": "registry.implementation"
+    },
+    {
+      "name": "maxRent",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "11111111111111111111111111111111"
+        }
+      },
+      "default": "5000000"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "entry",
+      "type": "string"
+    }
+  ],
+  "display": "Block provider {inputs.provider} in scope {inputs.scope}",
+  "keywords": [
+    "deny provider",
+    "forbid provider"
+  ],
+  "postConditions": [
+    {
+      "outflow": {
+        "from": "{inputs.authority}",
+        "mint": "11111111111111111111111111111111",
+        "max": "{inputs.maxRent}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "provider": "chewing.glass/orca.whirlpools.token.swap@1.0.0"
+      },
+      "sentence": "Block provider chewing.glass/orca.whirlpools.token.swap@1.0.0 in scope 9WzD…AWWM"
+    }
+  ]
+}

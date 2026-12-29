@@ -32,7 +32,7 @@ impl Delayed {
         self.scope.change(&mut self.setup, update, &self.scope.admin)
     }
 
-    fn cancel(&mut self) -> Result<TransactionMetadata, Failure> {
+    pub(super) fn cancel(&mut self) -> Result<TransactionMetadata, Failure> {
         let instruction = Instruction {
             program_id: registry::ID,
             accounts: vec![

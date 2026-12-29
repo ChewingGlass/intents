@@ -48,6 +48,7 @@ pub(crate) mod scope;
 mod scope_changes;
 mod scope_delay;
 mod scope_guards;
+pub(crate) mod scope_restrictions;
 mod scope_stories;
 mod signature;
 mod text_length;

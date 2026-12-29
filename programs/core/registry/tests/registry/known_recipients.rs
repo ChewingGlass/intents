@@ -40,6 +40,7 @@ fn known_recipient(input: &str, value: [u8; 32], base: BaseType) -> ScopeEntryAr
         limits: vec![limit],
         interface: Some(AccountSlot::new(0)),
         implementation: None,
+        effect: 0,
     }
 }
 
@@ -60,12 +61,12 @@ fn sha256(bytes: &[u8]) -> [u8; 32] {
     solana_sha256_hasher::hash(bytes).to_bytes()
 }
 
-fn book_of(owner: &Address) -> Address {
+pub(crate) fn book_of(owner: &Address) -> Address {
     Address::new_from_array(registry_client::labels_address(&spec_address(owner), "").unwrap().0)
 }
 
 /// `owner` labels `address` in its own book.
-fn label(setup: &mut Transfer, owner: &Keypair, address: &Address, text: &str) {
+pub(crate) fn label(setup: &mut Transfer, owner: &Keypair, address: &Address, text: &str) {
     let owner_address = spec_address(&owner.pubkey());
     let entries = [entry(address, text, "wallet")];
     let add = registry_client::add_labels(&owner_address, &owner_address, &owner_address, "", &entries).unwrap();
@@ -73,7 +74,7 @@ fn label(setup: &mut Transfer, owner: &Keypair, address: &Address, text: &str) {
     send(&mut setup.svm, &[solana(add)], &[owner]).unwrap();
 }
 
-fn transfer(setup: &mut Transfer, book: Option<Address>) -> Result<(), Failure> {
+pub(crate) fn transfer(setup: &mut Transfer, book: Option<Address>) -> Result<(), Failure> {
     let step = setup.step("system.token.transfer", &system_program(), SOL)?;
     let terms = BundleTerms { principal: Some(setup.from.pubkey()), book, ..BundleTerms::default() };
     let bundle = setup.bundle_with(&[step], &terms)?;
@@ -186,7 +187,7 @@ fn measure_an_in_label_book_limit() {
     println!("MEASURE in label book limit: {} CU more, {without} CU without it", with - without);
 }
 
-fn units(setup: &mut Transfer, book: Address) -> u64 {
+pub(crate) fn units(setup: &mut Transfer, book: Address) -> u64 {
     let step = setup.step("system.token.transfer", &system_program(), SOL).unwrap();
     let terms = BundleTerms { principal: Some(setup.from.pubkey()), book: Some(book), ..BundleTerms::default() };
     let bundle = setup.bundle_with(&[step], &terms).unwrap();

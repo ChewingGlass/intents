@@ -3,7 +3,7 @@
 //! the signed text, and that the lock and the loosening delay hold as for a widen.
 #![allow(clippy::unwrap_used, reason = "the helpers panic like the tests that call them")]
 
-use intents_spec::registry::scope::{Scope, ScopeLock, ScopeOp};
+use intents_spec::registry::scope::{EntryEffect, EntryForm, Scope, ScopeLock, ScopeOp};
 use intents_spec::wire::{Checked, PodU16};
 
 use super::scope_changes::{amount, rule_entry, ScopeChanges};
@@ -70,14 +70,48 @@ fn send_to_contacts_adds_a_label_book_limit_on_the_recipient() {
     let inputs = format!(r#"{{"authority":"{vault}","scope":"{scope}","action":"solana.org/token.transfer@^1"}}"#);
     let text = changes.run_named("scope.story.sendToContacts", &inputs).unwrap();
 
-    assert!(text.contains(r#"add rule "interface:solana.org/token.transfer@^1 where to in label book""#), "{text}");
-    assert!(text.contains("a wider rule still allows any address"), "{text}");
+    let entry = "limit:interface:solana.org/token.transfer@^1 where to in label book";
+    assert!(text.contains(&format!(r#"add restriction "{entry}""#)), "{text}");
+    assert!(text.contains("it applies at once and keeps every other rule"), "{text}");
     let data = changes.setup.svm.get_account(&scope).unwrap().data;
     let stored = Scope::parse(&data).unwrap();
     let limits: Vec<_> = stored.entries.iter().flat_map(|entry| entry.limits().unwrap().to_vec()).collect();
     assert_eq!(limits.iter().map(|limit| limit.op()).collect::<Vec<_>>(), [Ok(ScopeOp::InLabelBook)]);
     let to = solana_sha256_hasher::hash(b"to").to_bytes();
     assert_eq!(limits.iter().map(|limit| limit.input).collect::<Vec<_>>(), [to]);
+    let effects: Vec<_> = stored.entries.iter().map(|entry| entry.effect().unwrap()).collect();
+    assert_eq!(effects, [EntryEffect::Allow, EntryEffect::Restrict]);
+}
+
+/// A restriction tightens, so a story that adds one applies at once under a delay and a narrow-only
+/// lock.
+#[test]
+fn send_to_contacts_applies_at_once_under_a_delay_and_a_narrow_only_lock() {
+    let (mut changes, scope, vault) = changes_for(story_definitions!("sendToContacts"));
+    changes.edit_header(&scope, |header| header.loosen_delay_hours = PodU16::new(24)).unwrap();
+    changes.edit_header(&scope, |header| header.lock = Checked::new(ScopeLock::NarrowOnly)).unwrap();
+    let inputs = format!(r#"{{"authority":"{vault}","scope":"{scope}","action":"solana.org/token.transfer@^1"}}"#);
+    changes.run_named("scope.story.sendToContacts", &inputs).unwrap();
+
+    assert_eq!(changes.stored(&scope).unwrap().rules.len(), 2);
+}
+
+#[test]
+fn block_action_and_block_provider_add_denies() {
+    let (mut changes, scope, vault) = changes_for(story_definitions!("blockAction"));
+    let inputs = format!(r#"{{"authority":"{vault}","scope":"{scope}","action":"chewing.glass/vault.deposit@^1"}}"#);
+    let text = changes.run_named("scope.story.blockAction", &inputs).unwrap();
+    assert!(text.contains(r#"add restriction "deny:interface:chewing.glass/vault.deposit@^1""#), "{text}");
+    assert!(text.contains("whichever rule allows it"), "{text}");
+    let data = changes.setup.svm.get_account(&scope).unwrap().data;
+    let forms: Vec<_> = Scope::parse(&data).unwrap().entries.iter().map(|entry| entry.form().unwrap()).collect();
+    assert_eq!(forms, [EntryForm::Allow(&[]), EntryForm::Deny]);
+
+    let (mut changes, scope, vault) = changes_for(story_definitions!("blockProvider"));
+    let provider = "solana.org/system.token.transfer@1.0.0";
+    let inputs = format!(r#"{{"authority":"{vault}","scope":"{scope}","provider":"{provider}"}}"#);
+    let text = changes.run_named("scope.story.blockProvider", &inputs).unwrap();
+    assert!(text.contains(&format!(r#"add restriction "deny:impl:{provider}""#)), "{text}");
 }
 
 /// The stored entry is the one that `scope.widen` stores for the same text.
@@ -89,9 +123,9 @@ fn limit_send_prints_the_amount_in_its_mints_decimals() {
     );
     let text = changes.run_named("scope.story.limitSend", &inputs).unwrap();
 
-    let entry = format!("interface:solana.org/token.transfer@^1 where amount <= 1.5 and mint == {SOL_MINT}");
-    assert!(text.contains(&format!(r#"add rule "{entry}""#)), "{text}");
-    assert!(text.contains("at most 1.5 SOL each time"), "{text}");
+    let entry = format!("limit:interface:solana.org/token.transfer@^1 where amount <= 1.5 and mint == {SOL_MINT}");
+    assert!(text.contains(&format!(r#"add restriction "{entry}""#)), "{text}");
+    assert!(text.contains("move only SOL, at most 1.5 each time"), "{text}");
     let stored = changes.stored(&scope).unwrap();
     assert!(stored.rules.contains(&"interface:solana.org/token.transfer@^1".to_owned()));
     assert!(stored.limit_values.contains(&amount(1_500_000_000)));
@@ -101,7 +135,7 @@ fn limit_send_prints_the_amount_in_its_mints_decimals() {
 /// The cost of a story against `scope.widen` of the same entry, in the whole transaction.
 #[test]
 fn measure_a_story_against_a_widen_of_the_same_entry() {
-    let entry = format!("interface:solana.org/token.transfer@^1 where amount <= 1.5 and mint == {SOL_MINT}");
+    let entry = format!("limit:interface:solana.org/token.transfer@^1 where amount <= 1.5 and mint == {SOL_MINT}");
     let mut widen = ScopeChanges::new(super::scope_changes::widen_definitions()).unwrap();
     let scope = widen.payer_scope(vec![rule_entry("org:solana.foundation")]).unwrap();
     let vault = widen.vault();

@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_spec::registry::scope::{ScopeDefaultsHeader, SCOPE_DEFAULTS_SEED, SCOPE_DEFAULTS_VERSION};
+use intents_spec::registry::scope::{ScopeDefaultsHeader, ScopeEntry, SCOPE_DEFAULTS_SEED, SCOPE_DEFAULTS_VERSION};
 use intents_spec::wire::Reserved;
 
 use crate::error::RegistryError;
@@ -34,6 +34,7 @@ pub struct SetScopeDefaultsArgs {
 pub fn set_scope_defaults(ctx: &mut Context<SetScopeDefaults>, args: SetScopeDefaultsArgs) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut entries = compile_entries(&args.entries, remaining)?;
+    require!(entries.iter().all(ScopeEntry::allows), RegistryError::InvalidScope);
     let maximum_age = maximum_age(args.maximum_age)?;
     let seeds = [SCOPE_DEFAULTS_SEED, &[ctx.bumps.defaults]];
     let size = space::<SpecHeader<ScopeDefaultsHeader>>(entries.len())?;

@@ -31,6 +31,7 @@ mod registry_client;
 mod relay_fee;
 mod remote_authority;
 mod removed_versions;
+mod restrictions;
 mod result_account;
 mod squads;
 mod svm;

@@ -1,7 +1,9 @@
 //! A change to a scope by its authority. A tightening applies at once. While the scope's delay is
 //! nonzero, the first run of a loosening records it as pending, and only a second run of the same
 //! update between one and two delays later applies it. The scope authority cancels a pending update.
-//! Each update is checked before the delay, so an invalid one never waits.
+//! Each update is checked before the delay, so an invalid one never waits. An added allow entry
+//! loosens and an added restriction tightens. A removed allow entry tightens and a removed
+//! restriction loosens. A replacement takes the place of an allow entry only.
 //! The pending account exists while the scope has a delay, so a loosening moves no lamports. A
 //! definition that loosens a scope then needs no rent allowance.
 
@@ -161,15 +163,21 @@ impl ScopeUpdate {
 
         Ok(match self {
             Self::Widen(added) => {
-                let mut entries = [scope.as_slice(), &compile_entries(added, remaining)?].concat();
+                let added = compile_entries(added, remaining)?;
+                let effect = Effect::loosens_if(added.iter().any(ScopeEntry::allows));
+                let mut entries = [scope.as_slice(), &added].concat();
                 sort_unique(&mut entries)?;
 
-                Revision { header, entries: Some(entries), effect: Effect::Loosens }
+                Revision { header, entries: Some(entries), effect }
             }
             Self::Narrow(args) => {
-                let entries = narrowed(scope.as_slice(), args, remaining)?;
+                let narrowed = narrowed(scope.as_slice(), args, remaining)?;
 
-                Revision { header, entries: Some(entries), effect: Effect::Tightens }
+                Revision {
+                    header,
+                    entries: Some(narrowed.entries),
+                    effect: Effect::loosens_if(narrowed.removes_restriction),
+                }
             }
             Self::SetMaximumAge(seconds) => {
                 let effect = Effect::loosens_if(*seconds > header.maximum_age.get());
@@ -228,24 +236,32 @@ impl ScopeUpdate {
     }
 }
 
-fn narrowed(entries: &[ScopeEntry], args: &NarrowScopeArgs, remaining: &[AccountView]) -> Result<Vec<ScopeEntry>> {
+/// The entries that a narrowing leaves. A removed restriction loosens the scope.
+struct Narrowed {
+    entries: Vec<ScopeEntry>,
+    removes_restriction: bool,
+}
+
+fn narrowed(entries: &[ScopeEntry], args: &NarrowScopeArgs, remaining: &[AccountView]) -> Result<Narrowed> {
     let mut entries = entries.to_vec();
     let mut replacements = Vec::with_capacity(args.replace.len());
 
     for change in &args.replace {
         let old = remove_entry(&mut entries, &change.entry_hash)?;
         let new = compile_entry(&change.new_entry, remaining)?;
-        require!(old.key == new.key && tightens(limits(&old)?, limits(&new)?)?, RegistryError::ScopeLocked);
+        let allows = old.allows() && new.allows();
+        require!(allows && old.key == new.key && tightens(limits(&old)?, limits(&new)?)?, RegistryError::ScopeLocked);
         replacements.push(new);
     }
 
+    let mut removes_restriction = false;
     for hash in &args.remove {
-        remove_entry(&mut entries, hash)?;
+        removes_restriction |= !remove_entry(&mut entries, hash)?.allows();
     }
 
     entries.append(&mut replacements);
 
-    Ok(entries)
+    Ok(Narrowed { entries, removes_restriction })
 }
 
 fn remove_entry(entries: &mut Vec<ScopeEntry>, hash: &[u8; 32]) -> Result<ScopeEntry> {

@@ -18,7 +18,7 @@ use solana_sha256_hasher::hash;
 
 use crate::chained::{with_chain, with_zero, AMOUNT_OF_FIRST, EARN, EARN_REMOTELY};
 use crate::client::system_program;
-use crate::execute::{enforce, BundleTerms, TestStep, Transfer};
+use crate::execute::{change_own_scope, enforce, BundleTerms, TestStep, Transfer};
 use crate::fixture::Organization;
 use crate::guard_hooks::{refused_by, scheduled_digest, Guarded};
 use crate::intents::{publish_pair, spec_address, system_transfer, Published};
@@ -26,6 +26,7 @@ use crate::svm::{lamports, send, Failure, SOL};
 use crate::vector::guard::cap;
 use crate::vector::own_scope;
 use crate::vector::scope::capped;
+use crate::vector::scope_restrictions::restriction;
 
 const MINIMUM: u64 = 10_000_000;
 const GAIN: u64 = 20_000_000;
@@ -145,6 +146,34 @@ fn a_scope_limit_refuses_a_chained_input() {
     let unchained = setup.step("system.token.transfer", &system_program(), MINIMUM).unwrap();
     setup.send(&setup.bundle(&[unchained]).unwrap()).unwrap();
     let failed = run(&mut setup).unwrap_err();
+    assert!(failed.is(RegistryError::OutOfScope), "{failed}");
+}
+
+/// A restriction holds only on a value that the text states, so a chained amount fails it although
+/// the same send with a stated amount passes.
+#[test]
+fn a_restriction_refuses_a_chained_input() {
+    let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let source = publish_source(&mut setup);
+    own_scope::set_defaults(&mut setup.svm, &[SOURCE_ONLY, TRANSFER_ONLY]).unwrap();
+    own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
+    enforce(&mut setup.svm, &setup.from).unwrap();
+    let chained = |setup: &mut Transfer| {
+        setup.svm.expire_blockhash();
+        let source = source_step(setup, &source, &setup.fee_payer.pubkey(), MINIMUM);
+
+        setup.send(&chain(setup, source, BundleTerms::default()))
+    };
+    chained(&mut setup).unwrap();
+
+    let widen = registry::ScopeUpdate::Widen(vec![restriction(capped(SOL))]);
+    let interface = setup.published.accounts.interface_version;
+    let from = setup.from.insecure_clone();
+    change_own_scope(&mut setup.svm, &from, widen, &[interface]).unwrap();
+
+    let unchained = setup.step("system.token.transfer", &system_program(), MINIMUM).unwrap();
+    setup.send(&setup.bundle(&[unchained]).unwrap()).unwrap();
+    let failed = chained(&mut setup).unwrap_err();
     assert!(failed.is(RegistryError::OutOfScope), "{failed}");
 }
 

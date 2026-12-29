@@ -2,11 +2,11 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "solana.org/intents.scope.story.limitSend",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "solana.org/scope.story.limitSend@^1",
   "restrictions": "notStated",
-  "message": "allow {inputs.action} only for at most {inputs.amount} {inputs.mint} each time in scope {inputs.scope} as {inputs.authority}: add rule {outputs.entry}; a wider rule still allows more; pay at most {inputs.maxRent} SOL of rent; under a loosening delay, it replaces any waiting change and needs a second signature after the delay",
+  "message": "let each {inputs.action} in scope {inputs.scope} move only {inputs.mint}, at most {inputs.amount} each time, as {inputs.authority}: add restriction {outputs.entry}; it applies at once and keeps every other rule; pay at most {inputs.maxRent} SOL of rent; a later removal of it waits for the loosening delay",
   "recipe": {
     "kind": "program",
     "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
@@ -26,7 +26,7 @@
         "encoding": "address"
       },
       {
-        "value": "0a000000696e746572666163653a",
+        "value": "100000006c696d69743a696e746572666163653a",
         "encoding": "hex"
       },
       {

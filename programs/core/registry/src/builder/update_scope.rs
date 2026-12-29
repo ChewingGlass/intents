@@ -12,12 +12,13 @@ use bytemuck::bytes_of;
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 use intents_render::base58;
-use intents_spec::registry::scope::{ScopeLock, SCOPE_SEED};
-use intents_spec::registry::scope_rule::ScopeRule;
+use intents_spec::registry::scope::{EntryEffect, ScopeLimit, ScopeLock, SCOPE_SEED};
+use intents_spec::registry::scope_rule::{EntryPrefix, ScopeRule};
 
 use crate::builder::accounts::{push_instruction, REGISTRY};
 use crate::builder::refusal::{Refusal, Stop};
 use crate::builder::scope_entries::{compile, CompiledEntries};
+use crate::scope_entry::scope_limit;
 use crate::state::scope::ScopeAccount;
 use crate::state::scope_change::SCOPE_CHANGE_SEED;
 use crate::{
@@ -63,15 +64,40 @@ pub fn widen_compiled(build: &mut Build<'_>, authority: &Address, scope: &Addres
     push_update(build, authority, scope, &entries.version_accounts, update)
 }
 
+/// A removed text is an allow rule, which names every allow entry of the rule, or a restriction in
+/// the text that added it. A replacement takes the place of the one allow entry of its rule.
 pub fn narrow(build: &mut Build<'_>, authority: &Address, change: &ScopeNarrowingV1) -> Built {
     let stored = StoredScope::read(build, &change.scope)?;
-    let removed: Vec<Vec<[u8; 32]>> =
-        change.remove.iter().map(|rule| stored.hashes_of(rule)).collect::<core::result::Result<_, _>>()?;
-    let replacements = compile(build, &change.replace)?;
-    let CompiledEntries { args, version_accounts, .. } = replacements;
-    let replace: Vec<ScopeReplacement> = args
+    let limited: Vec<String> =
+        change.remove.iter().filter(|text| EntryPrefix::split(text).0 == EntryPrefix::Limit).cloned().collect();
+    let CompiledEntries { mut args, version_accounts, .. } =
+        compile(build, &[limited.as_slice(), &change.replace].concat())?;
+    let replacements = args.split_off(limited.len());
+
+    let mut removed_limits = args.iter();
+    let removed: Vec<Vec<[u8; 32]>> = change
+        .remove
+        .iter()
+        .map(|text| match EntryPrefix::split(text) {
+            (EntryPrefix::Allow, rule) => stored.hashes_of(rule),
+            (EntryPrefix::Deny, rule) => stored.restriction_hash(rule, &[]).map(|hash| alloc::vec![hash]),
+            (EntryPrefix::Limit, _) => {
+                let entry = removed_limits.next().ok_or(Refusal::BadScopeLimit)?;
+                let mut limits: Vec<ScopeLimit> = entry.limits.iter().map(scope_limit).collect();
+                limits.sort_unstable();
+
+                stored.restriction_hash(&entry.rule, &limits).map(|hash| alloc::vec![hash])
+            }
+        })
+        .collect::<core::result::Result<_, _>>()?;
+
+    let replace: Vec<ScopeReplacement> = replacements
         .into_iter()
         .map(|new_entry| {
+            if new_entry.effect != EntryEffect::Allow.code() {
+                return Err(Refusal::BadScopeLimit);
+            }
+
             let [entry_hash] = stored.hashes_of(&new_entry.rule)?[..] else { return Err(Refusal::AmbiguousScopeEntry) };
             Ok(ScopeReplacement { entry_hash, new_entry })
         })
@@ -202,14 +228,15 @@ impl StoredScope {
         ScopeAccount::load(*view).map(Self).map_err(|_| Refusal::NoScope.into())
     }
 
-    /// The SHA-256 of each entry of `rule`, which a narrowing names. A rule with no entry refuses.
+    /// The SHA-256 of each allow entry of `rule`, which a narrowing names. A rule with no allow
+    /// entry refuses.
     fn hashes_of(&self, rule: &str) -> core::result::Result<Vec<[u8; 32]>, Refusal> {
         ScopeRule::parse(rule).map_err(|_| Refusal::BadScopeRule)?;
         let hashes: Vec<[u8; 32]> = self
             .0
             .as_slice()
             .iter()
-            .filter(|entry| entry.rule().is_ok_and(|stored| stored == rule))
+            .filter(|entry| entry.allows() && entry.rule().is_ok_and(|stored| stored == rule))
             .map(|entry| anchor_lang::sha256(bytes_of(entry)))
             .collect();
 
@@ -217,6 +244,18 @@ impl StoredScope {
             true => Err(Refusal::NoScopeEntry),
             false => Ok(hashes),
         }
+    }
+
+    /// The SHA-256 of the restriction of `rule` with `limits`, which are sorted as the scope stores
+    /// them. No limit names the deny of the rule.
+    fn restriction_hash(&self, rule: &str, limits: &[ScopeLimit]) -> core::result::Result<[u8; 32], Refusal> {
+        ScopeRule::parse(rule).map_err(|_| Refusal::BadScopeRule)?;
+        self.0
+            .as_slice()
+            .iter()
+            .find(|entry| !entry.allows() && entry.rule() == Ok(rule) && entry.limits() == Ok(limits))
+            .map(|entry| anchor_lang::sha256(bytes_of(entry)))
+            .ok_or(Refusal::NoScopeEntry)
     }
 }
 

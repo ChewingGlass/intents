@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use bytemuck::Zeroable;
-use intents_spec::registry::scope::{ScopeEntry, ScopeLimit, MAX_LIMITS};
+use intents_spec::registry::scope::{EntryEffect, ScopeEntry, ScopeLimit, MAX_LIMITS};
 use intents_spec::registry::scope_rule::{ScopeKind, ScopeRule};
 use intents_spec::wire::{Checked, PodU32, Reserved};
 use intents_spec::MessageAge;
@@ -23,6 +23,8 @@ pub struct ScopeEntryArgs {
     pub limits: Vec<ScopeLimitArgs>,
     pub interface: Option<AccountSlot>,
     pub implementation: Option<AccountSlot>,
+    /// The code of an `EntryEffect`. A restriction without limits is a deny.
+    pub effect: u8,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -54,6 +56,7 @@ pub(crate) fn compile_entry(args: &ScopeEntryArgs, remaining: &[AccountView]) ->
     let len = args.rule.len();
     entry.rule.get_mut(..len).ok_or(RegistryError::InvalidScope)?.copy_from_slice(args.rule.as_bytes());
     entry.rule_len = u8::try_from(len).map_err(|_| RegistryError::InvalidScope)?;
+    entry.effect = Checked::new(EntryEffect::try_from(args.effect).map_err(|_| RegistryError::InvalidScope)?);
 
     require!(args.limits.len() <= MAX_LIMITS, RegistryError::InvalidScopeLimit);
     entry.limit_count = u8::try_from(args.limits.len()).map_err(|_| RegistryError::InvalidScopeLimit)?;
@@ -65,7 +68,7 @@ pub(crate) fn compile_entry(args: &ScopeEntryArgs, remaining: &[AccountView]) ->
     Ok(entry)
 }
 
-fn scope_limit(input: &ScopeLimitArgs) -> ScopeLimit {
+pub(crate) fn scope_limit(input: &ScopeLimitArgs) -> ScopeLimit {
     ScopeLimit {
         input: input.input,
         value: input.value,

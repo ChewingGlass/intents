@@ -1,5 +1,6 @@
-//! The entries of a scope change as the signer reads them: `<rule>`, or
-//! `<rule> where <input> <op> <value> and <input> <op> <value>`. The builder reads the interface
+//! The entries of a scope change as the signer reads them: an allow entry `<rule>` or
+//! `<rule> where <input> <op> <value> and <input> <op> <value>`, a restriction
+//! `limit:<rule> where <limits>`, or a deny `deny:<rule>`. The builder reads the interface
 //! version of each rule with limits, and the mint of each amount limit. Each parser accepts only the
 //! form that the values print as, so one entry has one text. An amount is in its mint's decimals.
 //!
@@ -17,7 +18,7 @@ use intents_builder::token::Mint;
 use intents_builder::Build;
 use intents_render::{base58, decimal_digits, hex_bytes};
 use intents_spec::registry::scope::{ScopeOp, MAX_LIMITS};
-use intents_spec::registry::scope_rule::ScopeRule;
+use intents_spec::registry::scope_rule::{EntryPrefix, ScopeRule};
 use intents_spec::values::mint::{mint_decimals, NATIVE_MINT};
 use intents_spec::wire::{Checked, DocumentKind};
 use intents_spec::InputV1;
@@ -42,6 +43,7 @@ pub struct CompiledEntries {
 }
 
 struct EntryText<'t> {
+    prefix: EntryPrefix,
     rule: ScopeRule<'t>,
     limits: Vec<LimitText<'t>>,
 }
@@ -112,6 +114,7 @@ pub fn compile(build: &mut Build<'_>, texts: &[String]) -> core::result::Result<
 }
 
 fn parse_entry(text: &str) -> core::result::Result<EntryText<'_>, Refusal> {
+    let (prefix, text) = EntryPrefix::split(text);
     let (rule, limits) = match text.split_once(" where ") {
         Some((rule, limits)) => (rule, Some(limits)),
         None => (text, None),
@@ -120,9 +123,14 @@ fn parse_entry(text: &str) -> core::result::Result<EntryText<'_>, Refusal> {
     let limits: Vec<LimitText<'_>> =
         limits.map(|limits| limits.split(" and ").map(parse_limit).collect()).transpose()?.unwrap_or_default();
     let limitable = limits.is_empty() || !matches!(rule, ScopeRule::Organization { .. });
+    let prefix_fits = match prefix {
+        EntryPrefix::Allow => true,
+        EntryPrefix::Limit => !limits.is_empty(),
+        EntryPrefix::Deny => limits.is_empty(),
+    };
 
-    match limits.len() <= MAX_LIMITS && limitable {
-        true => Ok(EntryText { rule, limits }),
+    match limits.len() <= MAX_LIMITS && limitable && prefix_fits {
+        true => Ok(EntryText { prefix, rule, limits }),
         false => Err(Refusal::BadScopeLimit),
     }
 }
@@ -379,7 +387,13 @@ fn finish(
                 return Err(Refusal::BadScopeLimit.into());
             }
 
-            compiled.args.push(ScopeEntryArgs { rule, limits: Vec::new(), interface: None, implementation: None });
+            compiled.args.push(ScopeEntryArgs {
+                rule,
+                limits: Vec::new(),
+                interface: None,
+                implementation: None,
+                effect: entry.prefix.effect().code(),
+            });
             continue;
         };
 
@@ -393,7 +407,8 @@ fn finish(
             .map(|(limit, typed)| encode_limit(entry, limit, typed, decimals))
             .collect::<core::result::Result<_, _>>()?;
 
-        compiled.args.push(ScopeEntryArgs { rule, limits, interface, implementation });
+        let effect = entry.prefix.effect().code();
+        compiled.args.push(ScopeEntryArgs { rule, limits, interface, implementation, effect });
     }
 
     Ok(compiled)
@@ -525,6 +540,8 @@ fn parse_address(text: &str) -> core::result::Result<Address, Refusal> {
 
 #[cfg(test)]
 mod tests {
+    use alloc::format;
+
     use super::*;
 
     /// The forms that a scope limit accepts are the ones that `with_decimals` prints.
@@ -553,6 +570,28 @@ mod tests {
 
         for refused in ["to in book", "to in label book ", "to in", "to label book"] {
             assert!(parse_limit(refused).is_err(), "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_prefix_takes_only_the_limits_that_its_effect_needs() {
+        let rule = "interface:solana.org/token.transfer@^1";
+        let parsed = |text: &str| parse_entry(text).map(|entry| (entry.prefix, entry.limits.len())).ok();
+
+        assert_eq!(parsed(rule), Some((EntryPrefix::Allow, 0)));
+        assert_eq!(parsed(&format!("limit:{rule} where to in label book")), Some((EntryPrefix::Limit, 1)));
+        assert_eq!(parsed(&format!("deny:{rule}")), Some((EntryPrefix::Deny, 0)));
+        assert_eq!(parsed("deny:org:ore.com"), Some((EntryPrefix::Deny, 0)));
+
+        for refused in [
+            format!("limit:{rule}"),
+            format!("deny:{rule} where to in label book"),
+            "limit:org:ore.com where to in label book".into(),
+            format!("limit:deny:{rule}"),
+            format!("Deny:{rule}"),
+            format!(" deny:{rule}"),
+        ] {
+            assert!(parse_entry(&refused).is_err(), "{refused}");
         }
     }
 

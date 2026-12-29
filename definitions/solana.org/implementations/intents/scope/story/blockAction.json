@@ -1,0 +1,73 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "solana.org/intents.scope.story.blockAction",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "solana.org/scope.story.blockAction@^1",
+  "restrictions": "notStated",
+  "message": "refuse every provider of action {inputs.action} in scope {inputs.scope}, whichever rule allows it, as {inputs.authority}: add restriction {outputs.entry}; it applies at once and keeps every other rule; pay at most {inputs.maxRent} SOL of rent; a later removal of it waits for the loosening delay",
+  "recipe": {
+    "kind": "program",
+    "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+    "accounts": [
+      {
+        "name": "authority",
+        "address": "{inputs.authority}"
+      }
+    ],
+    "data": [
+      {
+        "value": "9b0feb4c966816b718",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.scope}",
+        "encoding": "address"
+      },
+      {
+        "value": "0f00000064656e793a696e746572666163653a",
+        "encoding": "hex"
+      },
+      {
+        "value": "01",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.action}",
+        "encoding": "borsh"
+      },
+      {
+        "value": "00000000",
+        "encoding": "hex"
+      },
+      {
+        "value": "00",
+        "encoding": "hex"
+      },
+      {
+        "value": "00000000",
+        "encoding": "hex"
+      },
+      {
+        "value": "00",
+        "encoding": "hex"
+      },
+      {
+        "value": "00000000",
+        "encoding": "hex"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+      ]
+    }
+  ]
+}

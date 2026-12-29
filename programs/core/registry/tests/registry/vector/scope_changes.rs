@@ -20,6 +20,10 @@ const CAPPED: &str =
 const WAITS_FOR_A_SECOND_SIGNATURE: &str = "under a loosening delay, this change replaces any waiting one and needs a \
      second signature after the delay";
 
+const AN_ALLOW_RULE_WAITS: &str =
+    "under a loosening delay, an added allow rule replaces any waiting change and needs a \
+     second signature after the delay";
+
 macro_rules! scope_definitions {
     ($name:literal) => {
         (
@@ -53,6 +57,15 @@ impl ScopeChanges {
         setup.svm.airdrop(&vault, SOL).map_err(|error| failure(format!("{error:?}")))?;
 
         Ok(Self { setup, token_transfer, last_units: 0 })
+    }
+
+    /// Publishes the head of the interface `document`, so an entry can limit it.
+    pub(super) fn publish_interface(&mut self, document: &str) -> Result<Address, Failure> {
+        let mut catalog = catalog(&self.setup.published.organization);
+        let compiled = catalog.compile_interface(document).map_err(report)?;
+        let (name, bytes) = (compiled.id.name.clone(), compiled.bytes.clone());
+
+        self.setup.published.organization.publish_head(&mut self.setup.svm, &name, &bytes)
     }
 
     pub(super) fn vault(&self) -> Address {
@@ -142,7 +155,7 @@ pub(super) struct StoredScope {
 }
 
 pub(super) fn rule_entry(rule: &str) -> ScopeEntryArgs {
-    ScopeEntryArgs { rule: rule.into(), limits: vec![], interface: None, implementation: None }
+    ScopeEntryArgs { rule: rule.into(), limits: vec![], interface: None, implementation: None, effect: 0 }
 }
 
 pub(super) fn amount(lamports: u64) -> [u8; 32] {
@@ -182,10 +195,11 @@ fn widen_adds_an_amount_limit_in_its_mints_decimals_and_refuses_another_spelling
         .run("widen", &format!(r#"{{"authority":"{vault}","scope":"{scope}","entries":["{CAPPED}"]}}"#))
         .unwrap();
     assert!(
-        text.contains(&format!(r#"add rules to scope {scope} as {vault}: "{CAPPED}"; pay at most 0.05 SOL of rent"#)),
+        text.contains(&format!(r#"add entries to scope {scope} as {vault}: "{CAPPED}"; a limit: or deny: entry"#)),
         "{text}"
     );
-    assert!(text.contains(WAITS_FOR_A_SECOND_SIGNATURE), "{text}");
+    assert!(text.contains("pay at most 0.05 SOL of rent"), "{text}");
+    assert!(text.contains(AN_ALLOW_RULE_WAITS), "{text}");
     let stored = changes.stored(&scope).unwrap();
     assert_eq!(stored.rules.len(), 2);
     assert_eq!(stored.limit_values, vec![amount(1_500_000_000), [0; 32]]);
@@ -201,7 +215,7 @@ fn widen_adds_a_limit_to_the_label_book() {
     let text =
         changes.run("widen", &format!(r#"{{"authority":"{vault}","scope":"{scope}","entries":["{known}"]}}"#)).unwrap();
 
-    assert!(text.contains(&format!(r#"add rules to scope {scope} as {vault}: "{known}""#)), "{text}");
+    assert!(text.contains(&format!(r#"add entries to scope {scope} as {vault}: "{known}""#)), "{text}");
     let data = changes.setup.svm.get_account(&scope).unwrap().data;
     let stored = Scope::parse(&data).unwrap();
     let limits: Vec<_> = stored.entries.iter().flat_map(|entry| entry.limits().unwrap().to_vec()).collect();
@@ -217,8 +231,9 @@ fn narrow_removes_every_entry_of_a_rule_and_tightens_a_limit() {
     let remove = format!(r#"{{"authority":"{vault}","scope":"{scope}","remove":["org:solana.org"]}}"#);
     let text = changes.run("narrow", &remove).unwrap();
 
-    assert!(text.contains(r#"remove every entry of rules "org:solana.org""#), "{text}");
-    assert!(text.contains("a scope with no rules allows no intent"), "{text}");
+    assert!(text.contains(r#"remove "org:solana.org"; replace the limits of none"#), "{text}");
+    assert!(text.contains("a removed limit: or deny: entry allows more, so it waits like a widening"), "{text}");
+    assert!(text.contains("a scope with no allow rule allows no intent"), "{text}");
     assert!(changes.stored(&scope).unwrap().rules.is_empty());
     let missing = changes.run("narrow", &remove).unwrap_err();
     assert!(missing.to_string().contains("noScopeEntry"), "{missing}");
@@ -436,4 +451,67 @@ fn cancel_change_clears_the_pending_change() {
     );
     let data = changes.setup.svm.get_account(&pending).unwrap().data;
     assert_eq!(data.get(16..48), Some(&[0; 32][..]));
+}
+
+const CONTACTS_ONLY: &str = "limit:interface:solana.org/token.transfer@^1 where to in label book";
+const SWAP_DENIED: &str = "deny:interface:solana.org/token.swap@^1";
+
+/// A narrow names a restriction by the text that added it. A removed restriction loosens the scope,
+/// so it waits for the delay. The signed text holds a fixed issue time, so the test clears the delay
+/// in place of a wait.
+#[test]
+fn narrow_removes_a_restriction_by_its_text_and_waits_for_the_delay() {
+    use super::scope_restrictions::{restriction, to_in_label_book};
+
+    let mut changes = ScopeChanges::new(scope_definitions!("narrow")).unwrap();
+    let contacts = restriction(super::scope::entry("interface:solana.org/token.transfer@^1", vec![to_in_label_book()]));
+    let deny = restriction(rule_entry("interface:solana.org/token.swap@^1"));
+    let scope = changes.payer_scope(vec![rule_entry("org:solana.org"), contacts, deny]).unwrap();
+    let vault = changes.vault();
+    changes.edit_header(&scope, |header| header.loosen_delay_hours = intents_spec::wire::PodU16::new(24)).unwrap();
+
+    let allow_only =
+        format!(r#"{{"authority":"{vault}","scope":"{scope}","remove":["interface:solana.org/token.transfer@^1"]}}"#);
+    let missing = changes.run("narrow", &allow_only).unwrap_err();
+    assert!(missing.to_string().contains("noScopeEntry"), "{missing}");
+
+    let remove = format!(r#"{{"authority":"{vault}","scope":"{scope}","remove":["{CONTACTS_ONLY}","{SWAP_DENIED}"]}}"#);
+    let text = changes.run("narrow", &remove).unwrap();
+    assert!(text.contains(&format!(r#"remove "{CONTACTS_ONLY}", "{SWAP_DENIED}""#)), "{text}");
+    assert_eq!(changes.stored(&scope).unwrap().rules.len(), 3);
+    let early = changes.run("narrow", &remove).unwrap_err();
+    assert!(early.is(registry::RegistryError::ScopeChangeNotReady), "{early}");
+
+    changes.edit_header(&scope, |header| header.loosen_delay_hours = intents_spec::wire::PodU16::new(0)).unwrap();
+    changes.run("narrow", &remove).unwrap();
+    assert_eq!(changes.stored(&scope).unwrap().rules, ["org:solana.org"]);
+}
+
+/// The change that keeps every send of a default scope to the contacts: one restriction for each
+/// solana.org interface that pays a `to` address. It fits the builder's result and the signed text.
+#[test]
+fn the_contacts_restriction_of_every_send_fits_one_widen() {
+    let mut changes = ScopeChanges::new(scope_definitions!("widen")).unwrap();
+    for document in [
+        include_str!("../../../../../../definitions/solana.org/interfaces/token/mint.json"),
+        include_str!("../../../../../../definitions/solana.org/interfaces/token/netPayment.json"),
+        include_str!("../../../../../../definitions/solana.org/interfaces/token/payment.json"),
+        include_str!("../../../../../../definitions/solana.org/interfaces/token/paymentAll.json"),
+        include_str!("../../../../../../definitions/solana.org/interfaces/token/transferAll.json"),
+    ] {
+        changes.publish_interface(document).unwrap();
+    }
+
+    let scope = changes.payer_scope(vec![rule_entry("org:solana.org")]).unwrap();
+    let vault = changes.vault();
+    let sends = ["mint", "netPayment", "payment", "paymentAll", "transfer", "transferAll"];
+    let entries: Vec<String> =
+        sends.iter().map(|name| format!("limit:interface:solana.org/token.{name}@^1 where to in label book")).collect();
+    let inputs = serde_json::json!({ "authority": vault.to_string(), "scope": scope.to_string(), "entries": entries });
+    let text = changes.run("widen", &inputs.to_string()).unwrap();
+
+    let stored = changes.setup.svm.get_account(&scope).unwrap().data;
+    let restrictions = Scope::parse(&stored).unwrap().entries.iter().filter(|entry| !entry.allows()).count();
+    assert_eq!(restrictions, sends.len());
+    println!("MEASURE contacts restriction of six sends: {} text bytes, {} CU", text.len(), changes.last_units);
 }

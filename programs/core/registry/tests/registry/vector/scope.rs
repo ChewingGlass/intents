@@ -108,7 +108,7 @@ pub(crate) fn entry(rule: &str, limits: Vec<ScopeLimitArgs>) -> ScopeEntryArgs {
     let interface = (!limits.is_empty()).then_some(AccountSlot::new(0));
     let implementation = (interface.is_some() && rule.starts_with("impl:")).then_some(AccountSlot::new(1));
 
-    ScopeEntryArgs { rule: rule.into(), limits, interface, implementation }
+    ScopeEntryArgs { rule: rule.into(), limits, interface, implementation, effect: 0 }
 }
 
 pub(crate) fn capped(maximum: u64) -> ScopeEntryArgs {

@@ -39,7 +39,8 @@ export const GUARD_WINDOW_SECONDS = 60;
 const GUARD_REFUSE_UNLISTED = 0;
 const GUARD_MODE_AMOUNT = 1;
 const SOL_MINT = new Uint8Array(32);
-const ENTRY_WITHOUT_LIMITS_AND_PINS = new Uint8Array(6);
+/// An empty limit list, no interface pin, no implementation pin, and the allow effect.
+const ALLOW_ENTRY_WITHOUT_LIMITS_AND_PINS = new Uint8Array(7);
 
 /// What the page asked `POST /v1/vector-wallets/setup` to create. The owner is an Ed25519 key that
 /// pays and signs every message.
@@ -189,7 +190,7 @@ async function scopeCreate(
       Uint8Array.of(SCOPE_CREATE_LOCK),
       u32le(SCOPE_MAXIMUM_AGE_SECONDS),
       u32le(rules.length),
-      ...rules.flatMap((rule) => [u32le(rule.length), rule, ENTRY_WITHOUT_LIMITS_AND_PINS]),
+      ...rules.flatMap((rule) => [u32le(rule.length), rule, ALLOW_ENTRY_WITHOUT_LIMITS_AND_PINS]),
     ]),
   };
 }

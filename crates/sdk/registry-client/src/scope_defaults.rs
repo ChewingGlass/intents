@@ -32,12 +32,12 @@ pub fn set_scope_defaults(
     Ok(instruction("set_scope_defaults", &[&maximum_age.to_le_bytes(), &rule_entries(rules)?], accounts))
 }
 
-/// A borsh `Vec` of scope entries, one without limits and pins for each rule.
+/// A borsh `Vec` of scope entries, one allow entry without limits and pins for each rule.
 pub(crate) fn rule_entries(rules: &[&str]) -> Result<Vec<u8>, RegistryError> {
     let count = u32::try_from(rules.len()).map_err(|_| RegistryError::DocumentTooLarge)?;
     let entries = rules
         .iter()
-        .map(|rule| Ok([borsh_bytes(rule.as_bytes()).ok_or(RegistryError::DocumentTooLarge)?, vec![0; 6]].concat()))
+        .map(|rule| Ok([borsh_bytes(rule.as_bytes()).ok_or(RegistryError::DocumentTooLarge)?, vec![0; 7]].concat()))
         .collect::<Result<Vec<_>, RegistryError>>()?;
 
     Ok([count.to_le_bytes().to_vec(), entries.concat()].concat())

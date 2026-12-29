@@ -3597,6 +3597,13 @@
                 }
               }
             }
+          },
+          {
+            "name": "effect",
+            "docs": [
+              "The code of an `EntryEffect`. A restriction without limits is a deny."
+            ],
+            "type": "u8"
           }
         ]
       }

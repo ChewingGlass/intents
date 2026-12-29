@@ -10,7 +10,7 @@ use intents_engine::Recipe;
 use intents_spec::invocation::cursor::ByteCursor;
 use intents_spec::registry::labels::OWN_BOOK_NAME_HASH;
 use intents_spec::registry::scope::{
-    own_scope_seeds, Enforcement, GuardTarget, ScopeEntry, ScopeKind, ScopeLimit, ScopeOp,
+    own_scope_seeds, Enforcement, EntryForm, GuardTarget, ScopeEntry, ScopeKind, ScopeLimit, ScopeOp,
 };
 use intents_spec::registry::scope_rule::candidate_keys;
 use intents_spec::wire::{Checked, IndexSet, Inputs};
@@ -183,30 +183,76 @@ fn own_scope_address(principal: &SpecAddress) -> Result<SpecAddress> {
     Ok(address.ok_or(RegistryError::InvalidScope)?)
 }
 
-/// Fails unless the scope allows the recipe. No limit holds on a private input, because the bundle
+/// Fails unless the scope allows the recipe. Every restriction of a candidate key must hold, and
+/// then one allow entry must permit the step. No limit holds on a private input, because the bundle
 /// hides its value, or on a chained input, because the text is signed before its amount is known.
 pub fn check(scope: &ScopeAccount, recipe: &Recipe<'_>, chained: ChainedMask, book: &LabelBook<'_>) -> Result<()> {
     let implementation = recipe.implementation();
     let private = recipe.private_inputs().map_err(|_| RegistryError::OutOfScope)?;
-    let unknown = private.union(chained.0);
+    let step = ScopedStep { recipe, unknown: private.union(chained.0), book };
+    let keys = || candidate_keys::<ProgramHasher>(implementation.id(), recipe.interface().id());
 
-    for key in candidate_keys::<ProgramHasher>(implementation.id(), recipe.interface().id()) {
-        let start = scope.as_slice().partition_point(|entry| entry.key < key);
-        let entries = scope.as_slice().get(start..).ok_or(RegistryError::InvalidScope)?;
-        for entry in entries.iter().take_while(|entry| entry.key == key) {
-            if matches(entry, recipe, unknown, book)? {
-                return Ok(());
-            }
-        }
+    let entries = scope.as_slice();
+    let (allows, restrictions) = entries.split_at(entries.partition_point(ScopeEntry::allows));
+    if restrictions.is_empty() {
+        return step.permitted(allows, keys());
     }
 
-    Err(RegistryError::OutOfScope.into())
+    let keys: Vec<[u8; 32]> = keys().collect();
+    for restriction in keys.iter().flat_map(|key| with_key(restrictions, *key)) {
+        require!(step.holds(restriction)?, RegistryError::OutOfScope);
+    }
+
+    step.permitted(allows, keys.into_iter())
+}
+
+/// The entries of `key` in `entries`, which are sorted by key.
+fn with_key(entries: &[ScopeEntry], key: [u8; 32]) -> impl Iterator<Item = &ScopeEntry> {
+    let start = entries.partition_point(|entry| entry.key < key);
+
+    entries.get(start..).unwrap_or_default().iter().take_while(move |entry| entry.key == key)
+}
+
+/// A step as the scope check reads it. `unknown` holds the inputs whose values no limit can read.
+struct ScopedStep<'s> {
+    recipe: &'s Recipe<'s>,
+    unknown: IndexSet<Inputs>,
+    book: &'s LabelBook<'s>,
+}
+
+impl ScopedStep<'_> {
+    /// Fails unless an allow entry of one of `keys` holds for the step.
+    fn permitted(&self, allows: &[ScopeEntry], keys: impl Iterator<Item = [u8; 32]>) -> Result<()> {
+        for key in keys {
+            for allow in with_key(allows, key) {
+                if self.holds(allow)? {
+                    return Ok(());
+                }
+            }
+        }
+
+        Err(RegistryError::OutOfScope.into())
+    }
+
+    /// Whether the step holds the limits of `entry`. A deny never holds.
+    fn holds(&self, entry: &ScopeEntry) -> Result<bool> {
+        match entry.form().map_err(|_| RegistryError::InvalidScope)? {
+            EntryForm::Allow(limits) | EntryForm::Limit(limits) => {
+                matches(limits, self.recipe, self.unknown, self.book)
+            }
+            EntryForm::Deny => Ok(false),
+        }
+    }
 }
 
 /// Each input name is hashed once, and each limit is checked against the input that it names. A
 /// limit that names no input fails the entry.
-fn matches(entry: &ScopeEntry, recipe: &Recipe<'_>, unknown: IndexSet<Inputs>, book: &LabelBook<'_>) -> Result<bool> {
-    let limits = entry.limits().map_err(|_| RegistryError::InvalidScope)?;
+fn matches(
+    limits: &[ScopeLimit],
+    recipe: &Recipe<'_>,
+    unknown: IndexSet<Inputs>,
+    book: &LabelBook<'_>,
+) -> Result<bool> {
     if limits.is_empty() {
         return Ok(true);
     }
