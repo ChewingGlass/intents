@@ -58,17 +58,15 @@
         "metadata": {
           "address": {
             "pda": {
-              "program": "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S",
-              "seeds": [
-                {
-                  "value": "{inputs.program}",
-                  "encoding": "address"
-                },
-                {
+              "idl": "programMetadata",
+              "name": "canonical",
+              "seeds": {
+                "program": "{inputs.program}",
+                "seed": {
                   "value": "69646c00000000000000000000000000",
                   "encoding": "hex"
                 }
-              ]
+              }
             }
           }
         }
