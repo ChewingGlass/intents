@@ -87,7 +87,11 @@ export function scopeNotes(
   const timing = applied.waits
     ? `This change waits ${hours(before.state.loosenDelayHours)}. Then sign it again to finish it. You can cancel it until then.`
     : "It applies as soon as you sign.";
-  const still = outcome.still.map(({ label, answer }) => `${label}: ${answer}.`);
+  // The one-way confirmation states what the bunker can still do, so the notes do not repeat it.
+  const still =
+    outcome.kind === "oneWay"
+      ? []
+      : outcome.still.map(({ label, answer }) => `${label}: ${answer}.`);
 
   return {
     lines: [

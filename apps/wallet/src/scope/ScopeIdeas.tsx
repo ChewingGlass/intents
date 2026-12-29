@@ -16,7 +16,8 @@ import { CONTACTS_ONLY, LIMIT_SENDS, ONLY_SENDS, placementOf, type ScopeCommand 
 /// The ideas that show before "More".
 const SHOWN_IDEAS = 8;
 
-/// The phrase with each blank as "…", such as "Allow everything from …".
+/// The phrase with each blank as "…", such as "Allow everything from …". Blanks side by side read
+/// as one.
 export const ideaTitle = (action: Action): string =>
   capitalized(
     [
@@ -25,10 +26,43 @@ export const ideaTitle = (action: Action): string =>
     ]
       .filter((part) => part !== "")
       .join(" ")
+      .replace(/…(\s+…)+/g, "…")
   );
 
-/// The stories first: they state a goal in one step, where the other scope actions set one value.
-const isStory = (action: Action) => action.id.includes("/scope.story.");
+/// A written command as a chip says it: without quotes, and with "…" where a blank stays.
+const placedTitle = (placement: Placement): string => {
+  const text = placement.text.replaceAll('"', "");
+  return capitalized(/\s$/.test(text) ? `${text.trim()} …` : text.trim());
+};
+
+/// The goals that a new owner most likely wants come first, as the Overview features Send and
+/// Stake. The changes that no later text can undo come last. This is product curation: each chip's
+/// words come from its action's display.
+const FIRST: readonly string[] = [
+  "solana.org/scope.story.allowPublisher",
+  "solana.org/scope.story.sendToContacts",
+  "solana.org/scope.story.limitSend",
+  "solana.org/guard.limitOutflow",
+  "solana.org/scope.story.onlyActions",
+  "solana.org/scope.story.blockAction",
+];
+const LAST: readonly string[] = [
+  "solana.org/scope.story.allowLessOnly",
+  "solana.org/scope.story.freeze",
+  "solana.org/scope.setLock",
+  "solana.org/scope.setAuthority",
+  "solana.org/scope.follow",
+];
+
+const placeOf = (action: Action) => {
+  const first = FIRST.indexOf(action.id);
+  const last = LAST.indexOf(action.id);
+  return first !== -1 ? first - FIRST.length : last !== -1 ? 1 + last : 0;
+};
+
+/// The actions in the order above. The sort is stable, so the others keep the bar's rank.
+const ordered = (actions: readonly Action[]) =>
+  [...actions].sort((one, other) => placeOf(one) - placeOf(other));
 
 /// The ideas that start with the groups of sends, as the sections do, so the bunker can still change
 /// what it allows after "only allow sends".
@@ -43,22 +77,29 @@ export function ScopeIdeas(props: {
   onPlace: (placement: Placement) => void;
   context: CommandContext;
 }) {
-  const start = (action: Action) => {
+  const [more, setMore] = useState(false);
+  const ideas = ordered(props.actions).map((action) => {
     const request = IDEA_COMMANDS[action.id];
     const placed = request === undefined ? null : placementOf(request, props.context);
-    props.onPlace(placed ?? commandAt(action, props.context.offered));
-  };
-  const [more, setMore] = useState(false);
-  const ideas = [...props.actions.filter(isStory), ...props.actions.filter((a) => !isStory(a))];
+    return {
+      action,
+      placement: placed ?? commandAt(action, props.context.offered),
+      title: placed === null ? ideaTitle(action) : placedTitle(placed),
+    };
+  });
   const keepFocus = (event: MouseEvent) => event.preventDefault();
   const shown = more ? ideas : ideas.slice(0, SHOWN_IDEAS);
 
   return (
     <div className="flex flex-col gap-xs">
       <Suggestion.Root aria-label="Ideas">
-        {shown.map((action) => (
-          <Suggestion.Item key={action.id} onMouseDown={keepFocus} onClick={() => start(action)}>
-            {ideaTitle(action)}
+        {shown.map((idea) => (
+          <Suggestion.Item
+            key={idea.action.id}
+            onMouseDown={keepFocus}
+            onClick={() => props.onPlace(idea.placement)}
+          >
+            {idea.title}
           </Suggestion.Item>
         ))}
         {ideas.length > SHOWN_IDEAS && (

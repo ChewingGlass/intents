@@ -190,7 +190,9 @@ describe("the readable state of the scope page", () => {
     expect(screen.getByText("Stake … SOL with …, from any provider")).toBeTruthy();
     expect(screen.getByText(/follows the scope at/)).toBeTruthy();
     expect(screen.getByText(/can change that scope/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^Remove / })).toBeNull();
+    expect(
+      section("What this bunker can do").queryByRole("button", { name: /^Remove / })
+    ).toBeNull();
   });
 
   it("names the key that controls the scope and disables every change", async () => {
@@ -201,7 +203,9 @@ describe("the readable state of the scope page", () => {
     expect(screen.getAllByText(/Set by/).length).toBeGreaterThan(0);
     expect(screen.queryByRole("combobox", { name: SCOPE_BAR })).toBeNull();
     expect(screen.getAllByText(/Another key controls this scope/).length).toBeGreaterThan(0);
-    expect(screen.queryByRole("button", { name: /^Remove / })).toBeNull();
+    expect(
+      section("What this bunker can do").queryByRole("button", { name: /^Remove / })
+    ).toBeNull();
     expect(screen.queryByRole("button", { name: "Allow…" })).toBeNull();
   });
 
@@ -255,9 +259,18 @@ describe("the scope page's bar", () => {
   it("starts only allow sends with the scope changes, so the bunker can still change its scope", async () => {
     renderScopePage();
     await settle();
-    const more = screen.queryByRole("button", { name: /^More/ });
-    if (more !== null) fireEvent.click(more);
-    fireEvent.click(screen.getByRole("button", { name: "Only allow …" }));
+    const ideas = screen.getByLabelText("Ideas");
+    const first = within(ideas)
+      .getAllByRole("button")
+      .slice(0, 4)
+      .map((chip) => chip.textContent);
+    expect(first).toEqual([
+      "Allow everything from …",
+      "Let only contacts receive sends",
+      "Limit sends to …",
+      "Let at most … leave every …",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Only allow sends, scope changes" }));
 
     expect(barText()).toBe('only allow sends, "scope changes"');
   });

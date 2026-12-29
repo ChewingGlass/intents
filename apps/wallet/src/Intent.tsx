@@ -39,6 +39,7 @@ import {
 import { loadHistory, saveHistory } from "@/devnet/kept-history";
 import { useHistory } from "@/devnet/queries";
 import { recentInterfaces } from "@/devnet/recent-interfaces";
+import { typedTitle } from "@/model/display-title";
 import { namedText } from "@/names";
 import { CommandLine } from "./CommandLine";
 import type { Landed, WalletState } from "./data";
@@ -145,7 +146,8 @@ function useLandings(props: Props, texts: readonly string[]): Landings {
       saveHistory(next);
       setLanded(command);
       const { scope } = props;
-      const display = namedText(command.display, props.wallet, command.before, command.addresses);
+      const typed = typedTitle(command.display, command.signed.planned.intents, props.wallet);
+      const display = namedText(typed, props.wallet, command.before, command.addresses);
       const title = scope.kind === "multisig" ? `${scope.name}: ${display}` : display;
       props.onLanded({ ...activity, activity: { ...activity.activity, title } });
     },

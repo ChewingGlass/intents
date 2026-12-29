@@ -25,6 +25,7 @@ import type { WalletState } from "@/data";
 import { useRentExemption } from "@/devnet/queries";
 import { actionWarning } from "@/model/action-warning";
 import { configProposalWarning } from "@/model/config-proposal";
+import { typedTitle } from "@/model/display-title";
 import type { Bound, Movement } from "@/model/movements";
 import { namedMultisig, namedProposal } from "@/model/named-proposal";
 import { netMovements } from "@/model/plan-net";
@@ -318,7 +319,13 @@ export function CommandPreview(props: {
     >
       <Card.Row className="flex-wrap max-md:flex-col max-md:gap-0">
         <Card.Title className="wrap-anywhere">
-          {named(displayTitle(preview.planned.text.display))}
+          {named(
+            typedTitle(
+              displayTitle(preview.planned.text.display),
+              preview.planned.intents,
+              props.context.wallet
+            )
+          )}
         </Card.Title>
         <XRayToggle
           open={props.xray}

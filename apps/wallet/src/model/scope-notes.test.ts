@@ -72,6 +72,12 @@ describe("the notes of a scope change", () => {
     expect(notes(rules, only)?.lines).toContain("You get back 0.003 SOL of rent.");
   });
 
+  it("leave to the one-way confirmation what the bunker can still do", () => {
+    expect(notes(stateOf(), intent("scope.story.freeze"))?.lines).toEqual([
+      "It applies as soon as you sign.",
+    ]);
+  });
+
   it("say nothing of a text that leaves the scope alone", () => {
     expect(notes(stateOf(), { ...intent("token.transfer"), inputs: { to: "Bob" } })).toBeNull();
   });
