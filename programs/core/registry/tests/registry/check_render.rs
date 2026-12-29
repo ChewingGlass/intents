@@ -316,6 +316,30 @@ fn check_render_checks_the_followed_scope_and_ignores_enforcement() {
     assert!(failed.is(RegistryError::OutOfScope), "{failed}");
 }
 
+/// The text check reads the restrictions of the scope, whichever entry allows the step.
+#[test]
+fn check_render_refuses_a_step_that_a_restriction_denies() {
+    let mut rendered = Rendered::new();
+    let terms = rendered.terms();
+    let bundle = rendered.setup.bundle_with(&[rendered.step(SOL)], &terms).unwrap();
+    let text = rendered.text(&[rendered.part(SOL)], &terms);
+    rendered.check(&bundle, BundleForm::Steps, &text).unwrap();
+
+    let deny = registry::ScopeEntryArgs {
+        rule: "interface:solana.org/token.transfer@^1".into(),
+        limits: Vec::new(),
+        interface: None,
+        implementation: None,
+        effect: 1,
+    };
+    let from = rendered.setup.from.insecure_clone();
+    crate::execute::change_own_scope(&mut rendered.setup.svm, &from, registry::ScopeUpdate::Widen(vec![deny]), &[])
+        .unwrap();
+
+    let failed = rendered.check(&bundle, BundleForm::Steps, &text).unwrap_err();
+    assert!(failed.is(RegistryError::OutOfScope), "{failed}");
+}
+
 #[test]
 fn check_render_refuses_a_call_that_is_not_execute() {
     let mut rendered = Rendered::new();

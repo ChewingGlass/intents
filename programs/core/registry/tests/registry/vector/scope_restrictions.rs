@@ -152,3 +152,60 @@ fn a_restriction_on_an_input_that_the_interface_lacks_is_refused() {
 
     assert!(refused.is(RegistryError::InvalidScopeLimit), "{refused}");
 }
+
+/// A widening with no entry loosens, so it waits for the delay and a narrow-only scope refuses it.
+#[test]
+fn an_empty_widening_loosens() {
+    let mut delayed = Delayed::new().unwrap();
+    delayed.change(ScopeUpdate::Widen(Vec::new())).unwrap();
+    assert!(delayed.pending());
+
+    delayed.change(ScopeUpdate::SetLock(ScopeLock::NarrowOnly.code())).unwrap();
+    let refused = delayed.change(ScopeUpdate::Widen(Vec::new())).unwrap_err();
+    assert!(refused.is(RegistryError::ScopeLocked), "{refused}");
+}
+
+/// A widening that adds an allow entry waits whole, so its restriction does not apply early either.
+#[test]
+fn a_widening_of_an_allow_entry_and_a_restriction_waits_whole() {
+    let mut delayed = Delayed::new().unwrap();
+    let mixed = || ScopeUpdate::Widen(vec![entry("org:ore.com", vec![]), contacts_only()]);
+    delayed.change(mixed()).unwrap();
+
+    assert!(delayed.pending());
+    assert!(restriction_hashes(&delayed).is_empty());
+    assert_eq!(entries(&delayed).len(), 1);
+
+    delayed.advance(DELAY_SECONDS);
+    delayed.change(mixed()).unwrap();
+    assert_eq!(entries(&delayed).len(), 3);
+}
+
+/// A narrowing that removes a restriction loosens, even with an allow entry beside it.
+#[test]
+fn a_narrowing_of_an_allow_entry_and_a_restriction_loosens() {
+    let mut delayed = Delayed::new().unwrap();
+    delayed.change(ScopeUpdate::Widen(vec![contacts_only()])).unwrap();
+    let every: Vec<[u8; 32]> =
+        entries(&delayed).iter().map(|entry| solana_sha256_hasher::hash(bytes_of(entry)).to_bytes()).collect();
+    let both = || ScopeUpdate::Narrow(NarrowScopeArgs { remove: every.clone(), replace: Vec::new() });
+
+    delayed.change(both()).unwrap();
+    assert!(delayed.pending());
+    assert_eq!(entries(&delayed).len(), 2);
+
+    delayed.cancel().unwrap();
+    delayed.change(ScopeUpdate::SetLock(ScopeLock::NarrowOnly.code())).unwrap();
+    let refused = delayed.change(both()).unwrap_err();
+    assert!(refused.is(RegistryError::ScopeLocked), "{refused}");
+    assert_eq!(entries(&delayed).len(), 2);
+}
+
+#[test]
+fn an_effect_that_names_no_effect_is_refused() {
+    let mut delayed = Delayed::new().unwrap();
+    let unknown = ScopeEntryArgs { effect: 2, ..entry("org:ore.com", vec![]) };
+    let refused = delayed.change(ScopeUpdate::Widen(vec![unknown])).unwrap_err();
+
+    assert!(refused.is(RegistryError::InvalidScope), "{refused}");
+}

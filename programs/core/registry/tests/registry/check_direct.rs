@@ -21,7 +21,7 @@ use registry::RegistryError;
 
 use crate::check_render::TEXT_DIFFERS;
 use crate::client::system_program;
-use crate::execute::{single_plan, BundleAccounts, TestStep, Transfer};
+use crate::execute::{change_own_scope, single_plan, BundleAccounts, TestStep, Transfer};
 use crate::intents::{guard_target, spec_address, system_transfer};
 use crate::svm::{failure, funded, send_plan, Failure, SOL};
 use crate::vector::own_scope;
@@ -193,6 +193,25 @@ fn check_direct_accepts_a_direct_transfer() {
     let call = direct.call(None);
 
     direct.check(&call).unwrap();
+}
+
+/// The direct check reads the restrictions of the scope as `execute` does.
+#[test]
+fn check_direct_refuses_a_step_that_a_restriction_denies() {
+    let mut direct = Direct::new(direct_transfer());
+    let deny = registry::ScopeEntryArgs {
+        rule: "interface:solana.org/token.transfer@^1".into(),
+        limits: Vec::new(),
+        interface: None,
+        implementation: None,
+        effect: 1,
+    };
+    let from = direct.setup.from.insecure_clone();
+    change_own_scope(&mut direct.setup.svm, &from, registry::ScopeUpdate::Widen(vec![deny]), &[]).unwrap();
+    let call = direct.call(None);
+
+    let failed = direct.check(&call).unwrap_err();
+    assert!(failed.is(RegistryError::OutOfScope), "{failed}");
 }
 
 #[test]

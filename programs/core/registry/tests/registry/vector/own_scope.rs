@@ -601,3 +601,15 @@ fn the_registry_client_builds_the_instructions_that_anchor_builds() {
     );
     assert_eq!(intents_registry_client::scope_defaults_address().unwrap(), spec_address(&defaults_address()));
 }
+
+/// The scope defaults hold allow entries only, so the admin cannot write a restriction there.
+#[test]
+fn the_scope_defaults_refuse_a_restriction() {
+    let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let admin = registry_admin();
+    let deny = registry::ScopeEntryArgs { effect: 1, ..entry("org:ore.com", vec![]) };
+    let args = SetScopeDefaultsArgs { maximum_age: MAXIMUM_AGE, entries: vec![entry("org:solana.org", vec![]), deny] };
+    let refused = send(&mut setup.svm, &[set_defaults_instruction(&admin.pubkey(), args)], &[&admin]).unwrap_err();
+
+    assert!(refused.is(RegistryError::InvalidScope), "{refused}");
+}

@@ -65,29 +65,37 @@ pub fn widen_compiled(build: &mut Build<'_>, authority: &Address, scope: &Addres
 }
 
 /// A removed text is an allow rule, which names every allow entry of the rule, or a restriction in
-/// the text that added it. A replacement takes the place of the one allow entry of its rule.
+/// the text that added it. `limit:<rule> entry <hash>` names a restriction by the Base58 SHA-256 of
+/// the stored entry. It reads no interface and no mint, so it removes a restriction whose mint or
+/// listing is gone. A replacement takes the place of the one allow entry of its rule.
 pub fn narrow(build: &mut Build<'_>, authority: &Address, change: &ScopeNarrowingV1) -> Built {
     let stored = StoredScope::read(build, &change.scope)?;
-    let limited: Vec<String> =
-        change.remove.iter().filter(|text| EntryPrefix::split(text).0 == EntryPrefix::Limit).cloned().collect();
+    let removals: Vec<Removal<'_>> = change.remove.iter().map(|text| Removal::of(text)).collect();
+    let limited: Vec<String> = removals
+        .iter()
+        .filter_map(|removal| match removal {
+            Removal::LimitText(text) => Some((*text).to_owned()),
+            Removal::Allow(_) | Removal::Deny(_) | Removal::LimitEntry { .. } => None,
+        })
+        .collect();
     let CompiledEntries { mut args, version_accounts, .. } =
         compile(build, &[limited.as_slice(), &change.replace].concat())?;
     let replacements = args.split_off(limited.len());
 
     let mut removed_limits = args.iter();
-    let removed: Vec<Vec<[u8; 32]>> = change
-        .remove
+    let removed: Vec<Vec<[u8; 32]>> = removals
         .iter()
-        .map(|text| match EntryPrefix::split(text) {
-            (EntryPrefix::Allow, rule) => stored.hashes_of(rule),
-            (EntryPrefix::Deny, rule) => stored.restriction_hash(rule, &[]).map(|hash| alloc::vec![hash]),
-            (EntryPrefix::Limit, _) => {
+        .map(|removal| match removal {
+            Removal::Allow(rule) => stored.hashes_of(rule),
+            Removal::Deny(rule) => stored.restriction_hash(rule, &[]).map(|hash| alloc::vec![hash]),
+            Removal::LimitText(_) => {
                 let entry = removed_limits.next().ok_or(Refusal::BadScopeLimit)?;
                 let mut limits: Vec<ScopeLimit> = entry.limits.iter().map(scope_limit).collect();
                 limits.sort_unstable();
 
                 stored.restriction_hash(&entry.rule, &limits).map(|hash| alloc::vec![hash])
             }
+            Removal::LimitEntry { rule, hash } => stored.restriction_by_hash(rule, hash).map(|hash| alloc::vec![hash]),
         })
         .collect::<core::result::Result<_, _>>()?;
 
@@ -106,6 +114,27 @@ pub fn narrow(build: &mut Build<'_>, authority: &Address, change: &ScopeNarrowin
     let args = NarrowScopeArgs { remove: removed.concat(), replace };
 
     push_update(build, authority, &change.scope, &version_accounts, ScopeUpdate::Narrow(args))
+}
+
+/// One text of a narrowing's removals.
+enum Removal<'t> {
+    Allow(&'t str),
+    Deny(&'t str),
+    LimitText(&'t str),
+    LimitEntry { rule: &'t str, hash: &'t str },
+}
+
+impl<'t> Removal<'t> {
+    fn of(text: &'t str) -> Self {
+        match EntryPrefix::split(text) {
+            (EntryPrefix::Allow, rule) => Self::Allow(rule),
+            (EntryPrefix::Deny, rule) => Self::Deny(rule),
+            (EntryPrefix::Limit, rest) => match rest.split_once(" entry ") {
+                Some((rule, hash)) if !rule.contains(" where ") => Self::LimitEntry { rule, hash },
+                Some(_) | None => Self::LimitText(text),
+            },
+        }
+    }
 }
 
 pub fn set_lock(build: &mut Build<'_>, authority: &Address, change: &ScopeLockChangeV1<'_>) -> Built {
@@ -255,6 +284,18 @@ impl StoredScope {
             .iter()
             .find(|entry| !entry.allows() && entry.rule() == Ok(rule) && entry.limits() == Ok(limits))
             .map(|entry| anchor_lang::sha256(bytes_of(entry)))
+            .ok_or(Refusal::NoScopeEntry)
+    }
+
+    /// The SHA-256 of the restriction of `rule` with limits whose hash is the Base58 `hash`.
+    fn restriction_by_hash(&self, rule: &str, hash: &str) -> core::result::Result<[u8; 32], Refusal> {
+        ScopeRule::parse(rule).map_err(|_| Refusal::BadScopeRule)?;
+        self.0
+            .as_slice()
+            .iter()
+            .filter(|entry| !entry.allows() && entry.rule() == Ok(rule) && entry.limits().is_ok_and(|l| !l.is_empty()))
+            .map(|entry| anchor_lang::sha256(bytes_of(entry)))
+            .find(|stored| base58(&intents_spec::Address(*stored)) == hash)
             .ok_or(Refusal::NoScopeEntry)
     }
 }

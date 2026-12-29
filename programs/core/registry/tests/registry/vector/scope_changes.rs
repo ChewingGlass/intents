@@ -489,6 +489,7 @@ fn narrow_removes_a_restriction_by_its_text_and_waits_for_the_delay() {
 
 /// The change that keeps every send of a default scope to the contacts: one restriction for each
 /// solana.org interface that pays a `to` address. It fits the builder's result and the signed text.
+/// A change whose built result passes the return data is refused before anything is signed.
 #[test]
 fn the_contacts_restriction_of_every_send_fits_one_widen() {
     let mut changes = ScopeChanges::new(scope_definitions!("widen")).unwrap();
@@ -514,4 +515,83 @@ fn the_contacts_restriction_of_every_send_fits_one_widen() {
     let restrictions = Scope::parse(&stored).unwrap().entries.iter().filter(|entry| !entry.allows()).count();
     assert_eq!(restrictions, sends.len());
     println!("MEASURE contacts restriction of six sends: {} text bytes, {} CU", text.len(), changes.last_units);
+
+    let more: Vec<String> = sends
+        .iter()
+        .map(|name| format!("limit:interface:solana.org/token.{name}@^1 where to in label book and to == {vault}"))
+        .collect();
+    let inputs = serde_json::json!({ "authority": vault.to_string(), "scope": scope.to_string(), "entries": more });
+    let refused = changes.run("widen", &inputs.to_string()).unwrap_err();
+    assert!(refused.to_string().contains("ResultTooLarge"), "{refused}");
+}
+
+/// A removal names a restriction by its stored hash when the text cannot compile again, here
+/// because its mint account does not exist and the build asks for it in every round. That form
+/// reads no interface and no mint.
+#[test]
+fn narrow_removes_a_restriction_by_its_hash_when_its_mint_is_gone() {
+    use super::scope_restrictions::restriction;
+
+    let mut changes = ScopeChanges::new(scope_definitions!("narrow")).unwrap();
+    let gone = Address::new_unique();
+    let mut capped = super::scope::capped(SOL);
+    capped.limits[1].value = gone.to_bytes();
+    capped.limits.sort_by_key(|limit| limit.input);
+    let scope = changes.payer_scope(vec![rule_entry("org:solana.org"), restriction(capped)]).unwrap();
+    let vault = changes.vault();
+    let rule = "interface:solana.org/token.transfer@^1";
+
+    let text = format!("limit:{rule} where amount <= 1 and mint == {gone}");
+    let by_text = serde_json::json!({ "authority": vault.to_string(), "scope": scope.to_string(), "remove": [text] });
+    let refused = changes.run("narrow", &by_text.to_string()).unwrap_err();
+    assert!(refused.to_string().contains("TooManyRounds"), "{refused}");
+
+    let data = changes.setup.svm.get_account(&scope).unwrap().data;
+    let stored = Scope::parse(&data).unwrap().entries.iter().find(|entry| !entry.allows()).copied().unwrap();
+    let hash = Address::new_from_array(solana_sha256_hasher::hash(bytemuck::bytes_of(&stored)).to_bytes());
+    let by_hash = serde_json::json!({
+        "authority": vault.to_string(),
+        "scope": scope.to_string(),
+        "remove": [format!("limit:{rule} entry {hash}")],
+    });
+    let text = changes.run("narrow", &by_hash.to_string()).unwrap();
+
+    assert!(text.contains(&format!("entry {hash}")), "{text}");
+    assert_eq!(changes.stored(&scope).unwrap().rules, ["org:solana.org"]);
+    let missing = changes.run("narrow", &by_hash.to_string()).unwrap_err();
+    assert!(missing.to_string().contains("noScopeEntry"), "{missing}");
+}
+
+/// A replacement takes the place of an allow entry only, so the builder refuses a restriction text.
+#[test]
+fn narrow_refuses_a_restriction_as_a_replacement() {
+    let mut changes = ScopeChanges::new(scope_definitions!("narrow")).unwrap();
+    let scope = changes.payer_scope(vec![rule_entry("interface:solana.org/token.transfer@^1")]).unwrap();
+    let vault = changes.vault();
+
+    for replacement in [CONTACTS_ONLY, "deny:interface:solana.org/token.transfer@^1"] {
+        let inputs =
+            serde_json::json!({ "authority": vault.to_string(), "scope": scope.to_string(), "replace": [replacement] });
+        let refused = changes.run("narrow", &inputs.to_string()).unwrap_err();
+        assert!(refused.to_string().contains("badScopeLimit"), "{replacement}: {refused}");
+    }
+}
+
+/// `scope.create` takes restrictions among its first entries.
+#[test]
+fn create_takes_restrictions_among_its_entries() {
+    let mut changes = ScopeChanges::new(scope_definitions!("create")).unwrap();
+    let vault = changes.vault();
+    let inputs = serde_json::json!({
+        "creator": vault.to_string(),
+        "index": "4",
+        "entries": ["org:solana.org", CONTACTS_ONLY, SWAP_DENIED],
+    });
+    let text = changes.run("create", &inputs.to_string()).unwrap();
+
+    assert!(text.contains(CONTACTS_ONLY) && text.contains(SWAP_DENIED), "{text}");
+    let scope = Address::find_program_address(&[SCOPE_SEED, vault.as_ref(), &[4, 0]], &registry::ID).0;
+    let data = changes.setup.svm.get_account(&scope).unwrap().data;
+    let restrictions = Scope::parse(&data).unwrap().entries.iter().filter(|entry| !entry.allows()).count();
+    assert_eq!(restrictions, 2);
 }

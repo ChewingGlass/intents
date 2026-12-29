@@ -72,7 +72,7 @@ fn send_to_contacts_adds_a_label_book_limit_on_the_recipient() {
 
     let entry = "limit:interface:solana.org/token.transfer@^1 where to in label book";
     assert!(text.contains(&format!(r#"add restriction "{entry}""#)), "{text}");
-    assert!(text.contains("it applies at once and keeps every other rule"), "{text}");
+    assert!(text.contains("a contact that the bunker adds counts at once"), "{text}");
     let data = changes.setup.svm.get_account(&scope).unwrap().data;
     let stored = Scope::parse(&data).unwrap();
     let limits: Vec<_> = stored.entries.iter().flat_map(|entry| entry.limits().unwrap().to_vec()).collect();

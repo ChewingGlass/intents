@@ -198,6 +198,24 @@ fn a_scoped_member_refuses_an_out_of_scope_stored_intent() {
     assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
 }
 
+/// The text check reads the scope for the stored intent of a vote, restrictions included. The vote
+/// itself is in scope, and a deny of the stored transfer refuses it.
+#[test]
+fn a_scoped_member_refuses_a_vote_on_a_stored_intent_that_a_restriction_denies() {
+    let mut member = scoped(INITIATE | VOTE, &[PROPOSE, APPROVE, TRANSFER]).unwrap();
+    let fee_payer = member.payer().pubkey();
+    let options = ProposalOptions { registry_rent_payer: Some(fee_payer), ..ProposalOptions::default() };
+    let plan = propose_transfer(&member.squads, &fee_payer, Transfer::Builder, &options).unwrap();
+    member.land(&plan).unwrap();
+    let deny = registry::ScopeEntryArgs { effect: 1, ..entry(TRANSFER, vec![]) };
+    member.widen_scope(vec![deny]).unwrap();
+
+    let vote = vote_plan(&member.squads, Vote::Approve, NEXT_INDEX, &fee_payer).unwrap();
+    let failed = member.land(&vote).unwrap_err();
+    assert!(failed.is(RegistryError::OutOfScope), "{failed}");
+    assert_eq!(proposal_status(&member.squads, NEXT_INDEX), Some(ACTIVE));
+}
+
 /// The execution runs outside `execute`, and its check reads the scope for the stored intent too.
 #[test]
 fn a_scoped_member_refuses_to_execute_an_out_of_scope_stored_intent() {
