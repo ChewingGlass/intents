@@ -21,6 +21,8 @@ pub(crate) struct FieldAt {
     pub path: String,
     pub offset: usize,
     pub size: usize,
+    /// The size of one element when the field is a fixed array. A path names an element by its index.
+    pub element_size: Option<usize>,
 }
 
 pub(crate) fn accounts(idl: &Value) -> Vec<AccountLayout> {
@@ -46,33 +48,39 @@ impl Walk {
             return;
         };
 
-        self.fields.push(FieldAt { path: path.clone(), offset: self.offset, size: sized.size });
+        let element_size = sized.element_size;
+        self.fields.push(FieldAt { path: path.clone(), offset: self.offset, size: sized.size, element_size });
         let inner = sized.inner.into_iter().map(|field| FieldAt {
             path: format!("{path}.{}", field.path),
             offset: self.offset.saturating_add(field.offset),
-            size: field.size,
+            ..field
         });
         self.fields.extend(inner);
         self.offset = self.offset.saturating_add(sized.size);
     }
 
     fn sized(self) -> Option<Sized> {
-        self.complete.then_some(Sized { size: self.offset, inner: self.fields })
+        self.complete.then_some(Sized { size: self.offset, inner: self.fields, element_size: None })
     }
 }
 
-/// A type of fixed size, with the fields inside it when it is a struct.
+/// A type of fixed size, with the fields inside it when it is a struct, and the size of one element
+/// when it is an array.
 struct Sized {
     size: usize,
     inner: Vec<FieldAt>,
+    element_size: Option<usize>,
 }
 
 fn scalar(size: usize) -> Option<Sized> {
-    Some(Sized { size, inner: Vec::new() })
+    Some(Sized { size, inner: Vec::new(), element_size: None })
 }
 
 fn repeated(item: Option<Sized>, count: Option<u64>) -> Option<Sized> {
-    scalar(item?.size.checked_mul(usize::try_from(count?).ok()?)?)
+    let element_size = item?.size;
+    let size = element_size.checked_mul(usize::try_from(count?).ok()?)?;
+
+    Some(Sized { size, inner: Vec::new(), element_size: Some(element_size) })
 }
 
 fn anchor_accounts(idl: &Value) -> Vec<AccountLayout> {
@@ -169,6 +177,11 @@ fn codama_size(program: &Value, node: &Value) -> Option<Sized> {
         "booleanTypeNode" => codama_size(program, node.get("size")?),
         "publicKeyTypeNode" => scalar(32),
         "fixedSizeTypeNode" => scalar(usize::try_from(node.get("size")?.as_u64()?).ok()?),
+        // A fixed option keeps the bytes of its item when it is empty, as an SPL Token `COption`.
+        "optionTypeNode" if node.get("fixed") == Some(&Value::Bool(true)) => {
+            let prefix = codama_size(program, node.get("prefix")?)?.size;
+            scalar(prefix.checked_add(codama_size(program, node.get("item")?)?.size)?)
+        }
         "arrayTypeNode" => {
             let count = node.get("count")?;
             let fixed_count = (count.get("kind")?.as_str()? == "fixedCountNode").then(|| count.get("value")?.as_u64());
@@ -208,22 +221,34 @@ fn text(value: &Value, key: &str) -> String {
 }
 
 /// `value` with each read that names a `field` given the field's `owner`, `offset` and, inside a
-/// `read` segment, its `length`. An unknown field is an error that names it.
+/// `read` segment, its `length`. An unknown field is an error that names it. An account's
+/// `"address": { "read": … }` is always 32 bytes, so it takes no `length`.
 pub(crate) fn resolve_fields(value: &Value, program: &str, accounts: &[AccountLayout]) -> Result<Value, String> {
-    resolve_at(value, None, program, accounts)
+    resolve_at(value, Place::default(), program, accounts)
 }
 
-fn resolve_at(value: &Value, key: Option<&str>, program: &str, accounts: &[AccountLayout]) -> Result<Value, String> {
+/// The key of a value, and the key of the object that holds it.
+#[derive(Clone, Copy, Default)]
+struct Place<'k> {
+    key: Option<&'k str>,
+    parent: Option<&'k str>,
+}
+
+fn resolve_at(value: &Value, place: Place<'_>, program: &str, accounts: &[AccountLayout]) -> Result<Value, String> {
     match value {
         Value::Object(object) if object.contains_key("account") && object.contains_key("field") => {
-            field_read(object, key == Some("read"), program, accounts)
+            let segment = place.key == Some("read") && place.parent != Some("address");
+            field_read(object, segment, program, accounts)
         }
         Value::Object(object) => object
             .iter()
-            .map(|(inner_key, inner)| Ok((inner_key.clone(), resolve_at(inner, Some(inner_key), program, accounts)?)))
+            .map(|(inner_key, inner)| {
+                let inner_place = Place { key: Some(inner_key), parent: place.key };
+                Ok((inner_key.clone(), resolve_at(inner, inner_place, program, accounts)?))
+            })
             .collect::<Result<Map<String, Value>, String>>()
             .map(Value::Object),
-        Value::Array(list) => list.iter().map(|inner| resolve_at(inner, None, program, accounts)).collect(),
+        Value::Array(list) => list.iter().map(|inner| resolve_at(inner, Place::default(), program, accounts)).collect(),
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => Ok(value.clone()),
     }
 }
@@ -236,11 +261,13 @@ fn field_read(
 ) -> Result<Value, String> {
     let path = object.get("field").and_then(Value::as_str).unwrap_or_default();
     let (account, field) = path.split_once('.').ok_or_else(|| format!("`{path}` is not <account>.<field>"))?;
-    let found = accounts
+    let fields: Vec<&FieldAt> =
+        accounts.iter().filter(|layout| layout.name == account).flat_map(|layout| &layout.fields).collect();
+    let found = fields
         .iter()
-        .filter(|layout| layout.name == account)
-        .flat_map(|layout| &layout.fields)
         .find(|candidate| candidate.path == field)
+        .map(|candidate| (*candidate).clone())
+        .or_else(|| array_element(&fields, field))
         .ok_or_else(|| format!("the IDL has no fixed-offset account field `{path}`"))?;
 
     let length = with_length.then(|| ("length".to_owned(), Value::from(found.size.to_string())));
@@ -251,4 +278,20 @@ fn field_read(
     let kept = object.iter().filter(|(key, _)| !["field", "owner"].contains(&key.as_str()));
 
     Ok(Value::Object(kept.map(|(key, value)| (key.clone(), value.clone())).chain(placed).chain(length).collect()))
+}
+
+/// The element at `<array>.<index>` of a fixed array field.
+fn array_element(fields: &[&FieldAt], path: &str) -> Option<FieldAt> {
+    let (array, index) = path.rsplit_once('.')?;
+    let index: usize = index.parse().ok()?;
+    let field = fields.iter().find(|candidate| candidate.path == array)?;
+    let element_size = field.element_size?;
+    let start = index.checked_mul(element_size).filter(|start| *start < field.size)?;
+
+    Some(FieldAt {
+        path: path.to_owned(),
+        offset: field.offset.checked_add(start)?,
+        size: element_size,
+        element_size: None,
+    })
 }

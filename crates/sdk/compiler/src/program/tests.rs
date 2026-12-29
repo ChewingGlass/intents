@@ -392,3 +392,44 @@ fn a_read_names_an_account_field_by_its_idl_path() {
     );
     assert!(field("BondingCurve.nothing", "u64").is_err());
 }
+
+#[test]
+fn a_field_after_a_fixed_option_has_its_offset() {
+    let idl = super::idl::Idl::parse(&read("definitions/solana.org/programs/splToken/tree.json")).unwrap();
+    let read = json!({ "read": { "account": "{accounts.mint}", "field": "mint.decimals" } });
+
+    assert_eq!(
+        super::layout::resolve_fields(&read, &idl.program, &idl.accounts).unwrap(),
+        json!({ "read": { "account": "{accounts.mint}", "owner": idl.program, "offset": "44", "length": "1" } })
+    );
+}
+
+#[test]
+fn an_address_read_names_an_account_field_without_a_length() {
+    let idl = super::idl::Idl::parse(&read("definitions/chewing.glass/programs/marinade/idl.json")).unwrap();
+    let account = json!({
+        "name": "mint",
+        "address": { "read": { "account": "{inputs.pool}", "field": "State.msol_mint" } }
+    });
+
+    assert_eq!(
+        super::layout::resolve_fields(&account, &idl.program, &idl.accounts).unwrap(),
+        json!({
+            "name": "mint",
+            "address": { "read": { "account": "{inputs.pool}", "owner": idl.program, "offset": "8" } }
+        })
+    );
+}
+
+#[test]
+fn a_field_path_names_an_element_of_a_fixed_array() {
+    let idl = super::idl::Idl::parse(&read("definitions/chewing.glass/programs/pumpFun/upstream.json")).unwrap();
+    let field = |path: &str| {
+        let read = json!({ "address": { "read": { "account": "{accounts.global}", "field": path } } });
+        super::layout::resolve_fields(&read, &idl.program, &idl.accounts)
+    };
+
+    assert_eq!(field("Global.buyback_fee_recipients.0").unwrap()["address"]["read"]["offset"], "741");
+    assert_eq!(field("Global.buyback_fee_recipients.1").unwrap()["address"]["read"]["offset"], "773");
+    assert!(field("Global.buyback_fee_recipients.8").is_err());
+}
