@@ -169,10 +169,10 @@ describe("a scope action in the main bar", () => {
     });
   });
 
-  it("restricts every send to the contacts in one change, each with its recipient", async () => {
-    const preview = within(await typed("let only contacts receive sends"));
+  it("restricts every send to labeled addresses in one change, each with its recipient", async () => {
+    const preview = within(await typed("only allow sends to labeled addresses"));
 
-    expect(preview.getByText("Can still send: only to its contacts.")).toBeTruthy();
+    expect(preview.getByText("Can still send: only to its labeled addresses.")).toBeTruthy();
     expect(planned.at(-1)?.[0]?.inputs.actions).toEqual([
       `${TRANSFER}@^1 to`,
       `${TRANSFER_ALL}@^1 to`,
@@ -189,8 +189,8 @@ describe("a scope action in the main bar", () => {
   it("refuses an action that does not name the input that the restriction limits", async () => {
     const intents: IntentRequest[] = [
       {
-        interface: "solana.org/scope.story.sendToContacts@2.0.0",
-        implementation: "solana.org/intents.scope.story.sendToContacts@2.0.0",
+        interface: "solana.org/scope.story.sendToLabeled@1.0.0",
+        implementation: "solana.org/intents.scope.story.sendToLabeled@1.0.0",
         inputs: { scope: OWN_SCOPE.address, actions: [`${TRANSFER}@^1`] },
       },
     ];

@@ -42,7 +42,7 @@ function rentLine(before: ScopeState, after: ScopeState, entryRent: bigint | nul
 function finishedState(before: ScopeBefore, intents: readonly IntentRequest[]): ScopeState {
   const undelayed = { ...before.state, loosenDelayHours: 0 };
 
-  return applyText(undelayed, before.contacts, intents, before.own).state;
+  return applyText(undelayed, before.labeled, intents, before.own).state;
 }
 
 const entriesOf = (state: ScopeState) =>
@@ -79,7 +79,7 @@ export function scopeNotes(
   const outcome = classifyScopeText(before, intents, catalog);
   if (outcome === null || outcome.kind === "stranding") return null;
 
-  const applied = applyText(before.state, before.contacts, intents, before.own);
+  const applied = applyText(before.state, before.labeled, intents, before.own);
   const finished = finishedState(before, intents);
   const restricts = applied.tightenings.some(({ kind }) => kind === "restrictionAdded");
   const held = allowRules(before.state);

@@ -11,7 +11,7 @@ import type { HeldPosition, ProposalOffer, Sibling } from "@intents/command/mode
 import type { OwnerKind } from "@/devnet/owner";
 import type { StakePosition, Validator, ValuedPosition } from "./positions";
 
-export interface Contact {
+export interface LabeledAddress {
   name: string;
   address: string;
   /** The label's kind in the book, such as `wallet` or `vault`. */
@@ -142,7 +142,7 @@ export interface WalletState {
   /** The validators that devnet lists. */
   validators: Validator[];
   /** The label book: the names that the signed texts print for addresses. */
-  book: Contact[];
+  book: LabeledAddress[];
   /** What the registry offers, or `null` until the page reads it. */
   offered: Offered | null;
   /// The scope of this wallet's guards, which a command that changes a scope offers.

@@ -2,12 +2,12 @@
 // so a text that the owner signed before the change cannot run. The page plans again when the book
 // changes, and names the book change when a signed text fails for it.
 
-import type { Contact } from "@/data";
+import type { LabeledAddress } from "@/data";
 import { DevnetError, fail } from "@/devnet/errors";
 import { readBook } from "@/devnet/registry-labels";
 
 /// The book's entries in their order, which changes whenever the book's account changes.
-export function bookFingerprint(book: readonly Contact[]): string {
+export function bookFingerprint(book: readonly LabeledAddress[]): string {
   return JSON.stringify(book.map((entry) => [entry.address, entry.name, entry.kind]));
 }
 

@@ -118,14 +118,14 @@ async function scopeBefore(
   const before: ScopeBefore = {
     own: { scope: scope.address, vault },
     state: scopeStateOf(scope, held),
-    contacts: book.map(({ address }) => address).filter((address) => address !== vault),
+    labeled: book.map(({ address }) => address).filter((address) => address !== vault),
     followed,
   };
 
   return { before, bunker: walletLabel(session.wallet, book).name };
 }
 
-/// Whether `intent` changes the bunker's own scope, its guard, or removes a contact of its book.
+/// Whether `intent` changes the bunker's own scope, its guard, or removes a label of its book.
 const touchesOwn = (session: Session) => (intent: IntentRequest) =>
   (changesScope(intent) && intent.inputs.scope === session.wallet.scope.address) ||
   (runs("labels.remove")(intent) && intent.inputs.owner === session.wallet.vault);

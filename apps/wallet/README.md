@@ -130,7 +130,7 @@ adding one is a `labels.add` of the kind `multisig`, and its label is its name.
 A followed multisig's label names its account, which neither holds funds nor signs. In every other
 address slot, such as a send's recipient, the label names the multisig's vault, and the account's
 own address is a problem. Only a slot that asks for a multisig, and the address lists of the label
-actions, take the account. The contacts page shows each entry's kind, and a followed multisig's
+actions, take the account. The labels page shows each entry's kind, and a followed multisig's
 vault.
 
 A proposal states the rent cap that the service measures for its transaction

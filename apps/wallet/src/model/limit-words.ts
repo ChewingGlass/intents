@@ -1,5 +1,5 @@
-// The limits of a scope entry in plain words, such as "Only to your contacts" or "Amount at most
-// 500". An address in the text stays an address, and the page names it.
+// The limits of a scope entry in plain words, such as "Only to your labeled addresses" or "Amount
+// at most 500". An address in the text stays an address, and the page names it.
 
 import { words } from "@intents/command/model/inputs";
 
@@ -15,14 +15,15 @@ const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(
 export function limitWords({ name, operator, value }: ReadLimit): string {
   if (operator === IN_LABEL_BOOK)
     return name === RECIPIENT
-      ? "Only to your contacts"
-      : `Only when the ${words(name)} is one of your contacts`;
+      ? "Only to your labeled addresses"
+      : `Only when the ${words(name)} is one of your labeled addresses`;
 
   const verb = OPERATOR_WORDS[operator] ?? "is limited to";
 
   return `${capitalized(words(name))} ${verb} ${value ?? ""}`.trim();
 }
 
-/// The limits of one entry as one sentence, such as "Only to your contacts. Amount at most 5."
+/// The limits of one entry as one sentence, such as "Only to your labeled addresses. Amount at most
+/// 5."
 export const limitsSentence = (limits: readonly ReadLimit[]): string =>
   limits.map((limit) => `${limitWords(limit)}.`).join(" ");

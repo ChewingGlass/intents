@@ -48,11 +48,11 @@ import { ActivityList } from "./Activity";
 import { BatchPage } from "./Batch";
 import { BunkerSwitcher } from "./BunkerSwitcher";
 import { Connect } from "./Connect";
-import { ContactsPage } from "./Contacts";
 import { DevnetError } from "./DevnetError";
 import { type Activity, type Landed, landedOnDevnet, type WalletState } from "./data";
 import { Holdings } from "./Holdings";
 import { IntentPanel } from "./Intent";
+import { LabelsPage } from "./Labels";
 import { MultisigPage } from "./Multisig";
 import { JoinMultisig } from "./MultisigJoin";
 import { withOffers } from "./model/proposal-offer";
@@ -329,8 +329,8 @@ function RoutePage(props: {
           onStart={walletCommands.commands.onStart}
         />
       );
-    case "contacts":
-      return <ContactsPage {...shared} commands={walletCommands.commands} />;
+    case "labels":
+      return <LabelsPage {...shared} commands={walletCommands.commands} />;
     case "scope":
       return (
         <ScopePage wallet={state.wallet} onLanded={state.onLanded} onOpened={props.onSession} />

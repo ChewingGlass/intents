@@ -121,7 +121,7 @@ export function describe(failure: DevnetFailure): string {
     case "staleNonce":
       return "Another transaction ran first, or this one expired. Check the new preview and sign again.";
     case "bookChanged":
-      return "Your contacts changed after you signed, so this expired. Check the new preview and sign again.";
+      return "Your labels changed after you signed, so this expired. Check the new preview and sign again.";
     case "underfunded":
       return `${failure.need} Send it to ${failure.address}, then try again.`;
     case "wallet":

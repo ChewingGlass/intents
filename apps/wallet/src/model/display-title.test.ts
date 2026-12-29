@@ -21,9 +21,9 @@ const definition = (id: string, display: string, labelKind: string): InterfaceDe
   postConditions: [],
 });
 
-const CONTACTS = definition(
-  "solana.org/scope.story.sendToContacts",
-  "Let only contacts receive {inputs.actions} in scope {inputs.scope}",
+const LABELED = definition(
+  "solana.org/scope.story.sendToLabeled",
+  "Only allow {inputs.actions} to labeled addresses in scope {inputs.scope}",
   "registry.payout.recipient"
 );
 const ONLY = definition(
@@ -33,7 +33,7 @@ const ONLY = definition(
 );
 
 const offered: Offered = {
-  definitions: new Map([CONTACTS, ONLY].map((one) => [one.id, one])),
+  definitions: new Map([LABELED, ONLY].map((one) => [one.id, one])),
   implementations: new Map(),
   lists: new Map(),
   organizations: [],
@@ -65,14 +65,14 @@ const intent = (interfaceId: string, actions: string[]) => ({
 
 describe("the title of a scope change", () => {
   it("names a list by its group and leaves out the bunker's own scope", () => {
-    const title = `Let only contacts receive ${TRANSFER} to, ${PAY_ALL} to in scope GZ2o…nKrc`;
+    const title = `Only allow ${TRANSFER} to, ${PAY_ALL} to to labeled addresses in scope GZ2o…nKrc`;
 
     expect(
-      typedTitle(title, [intent(CONTACTS.id, [`${TRANSFER} to`, `${PAY_ALL} to`])], {
+      typedTitle(title, [intent(LABELED.id, [`${TRANSFER} to`, `${PAY_ALL} to`])], {
         ownScope: OWN,
         offered,
       })
-    ).toBe("Let only contacts receive sends");
+    ).toBe("Only allow sends to labeled addresses");
   });
 
   it("names several groups, and an item outside them by its title", () => {

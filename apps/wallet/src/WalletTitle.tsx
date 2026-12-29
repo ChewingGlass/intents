@@ -1,4 +1,4 @@
-// A bunker's name, as its own contacts give it.
+// A bunker's name, as its own label book gives it.
 
 import { useBook } from "@/devnet/queries";
 import type { VectorWallet } from "@/devnet/vector";

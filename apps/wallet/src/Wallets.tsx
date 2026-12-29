@@ -16,7 +16,7 @@ import { nextOwnIndex, type VectorWallet } from "@/devnet/vector";
 import { Panel } from "@/Panel";
 import { TOUCH_BUTTON } from "@/touch";
 import { useGuardedSwitch } from "./BunkerSwitcher";
-import { CopyContacts } from "./CopyContacts";
+import { CopyLabels } from "./CopyLabels";
 import type { WalletState } from "./data";
 import { NameBunkerButton } from "./NameBunker";
 import type { RowCommands } from "./RowActions";
@@ -101,15 +101,15 @@ export function WalletsPage(props: {
         </div>
       </Panel>
       {opening.isSuccess && (
-        <Panel size="sm" className="min-w-0" aria-labelledby="copy-contacts">
-          <h2 id="copy-contacts" className="type-heading-xs text-strong">
-            Contacts of the new bunker
+        <Panel size="sm" className="min-w-0" aria-labelledby="copy-labels">
+          <h2 id="copy-labels" className="type-heading-xs text-strong">
+            Labels of the new bunker
           </h2>
           <p className="type-body-sm text-subtle">
-            Each bunker has its own contacts. Copy them from another bunker, so what you sign shows
-            the same names.
+            Each bunker has its own labels. Copy them from another bunker, so what you sign shows
+            the same labels.
           </p>
-          <CopyContacts wallet={props.wallet} commands={props.commands} />
+          <CopyLabels wallet={props.wallet} commands={props.commands} />
         </Panel>
       )}
     </Page>

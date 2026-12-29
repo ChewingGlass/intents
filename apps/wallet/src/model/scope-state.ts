@@ -47,7 +47,7 @@ export type Tightening =
 export interface AppliedText {
   state: ScopeState;
   /// The addresses of the bunker's book other than its own vault.
-  contacts: readonly string[];
+  labeled: readonly string[];
   tightenings: readonly Tightening[];
   /// The scope that the text makes the bunker follow, or the authority that it gives control to,
   /// also when the change waits for the delay.
@@ -162,6 +162,15 @@ const lockOf = (value: unknown): ScopeLock | null =>
 export const itemWords = (inputs: IntentRequest["inputs"]): string[][] =>
   texts(inputs.actions).map((item) => item.split(" "));
 
+/// The labeled addresses story, then its retired id, which still runs until its publisher removes
+/// its versions.
+export const SEND_TO_LABELED = ["scope.story.sendToLabeled", "scope.story.sendToContacts"];
+
+const labeledEntries = (inputs: IntentRequest["inputs"]) =>
+  itemWords(inputs).map(
+    ([action, recipient]) => `limit:interface:${action} where ${recipient ?? ""} in label book`
+  );
+
 /// The entries that each published story adds, from its implementation's recipe.
 const STORY_ENTRIES: Readonly<Record<string, (inputs: IntentRequest["inputs"]) => string[]>> = {
   "scope.story.allowPublisher": (inputs) => [`org:${String(inputs.organization)}`],
@@ -169,10 +178,7 @@ const STORY_ENTRIES: Readonly<Record<string, (inputs: IntentRequest["inputs"]) =
   "scope.story.allowProvider": (inputs) => [`impl:${String(inputs.provider)}`],
   "scope.story.blockAction": (inputs) => [`deny:interface:${String(inputs.action)}`],
   "scope.story.blockProvider": (inputs) => [`deny:impl:${String(inputs.provider)}`],
-  "scope.story.sendToContacts": (inputs) =>
-    itemWords(inputs).map(
-      ([action, recipient]) => `limit:interface:${action} where ${recipient ?? ""} in label book`
-    ),
+  ...Object.fromEntries(SEND_TO_LABELED.map((id) => [id, labeledEntries])),
   "scope.story.limitSend": (inputs) =>
     itemWords(inputs).map(
       ([action, amount, mint]) =>
@@ -182,7 +188,7 @@ const STORY_ENTRIES: Readonly<Record<string, (inputs: IntentRequest["inputs"]) =
 
 /// The number of words that each item of a list story names, by the story's interface.
 export const ITEM_WORDS: Readonly<Record<string, number>> = {
-  "scope.story.sendToContacts": 2,
+  ...Object.fromEntries(SEND_TO_LABELED.map((id) => [id, 2])),
   "scope.story.limitSend": 3,
 };
 
@@ -313,20 +319,20 @@ function waitsForDelay(effect: Effect, state: ScopeState): boolean {
   return effect === "handsOver" || (effect === "loosens" && state.lock === "editable");
 }
 
-function bookAfter(contacts: readonly string[], intent: IntentRequest, own: OwnScope): string[] {
+function bookAfter(labeled: readonly string[], intent: IntentRequest, own: OwnScope): string[] {
   const name = nameOf(intent);
   const addresses = texts(intent.inputs.addresses).filter((address) => address !== own.vault);
-  if (intent.inputs.owner !== own.vault) return [...contacts];
-  if (name === "labels.add") return [...new Set([...contacts, ...addresses])];
-  if (name === "labels.remove") return contacts.filter((address) => !addresses.includes(address));
+  if (intent.inputs.owner !== own.vault) return [...labeled];
+  if (name === "labels.add") return [...new Set([...labeled, ...addresses])];
+  if (name === "labels.remove") return labeled.filter((address) => !addresses.includes(address));
 
-  return [...contacts];
+  return [...labeled];
 }
 
 /// The own scope and book that `intents` leave. An intent on another scope changes nothing here.
 export function applyText(
   before: ScopeState,
-  contacts: readonly string[],
+  labeled: readonly string[],
   intents: readonly IntentRequest[],
   own: OwnScope
 ): AppliedText {
@@ -370,14 +376,11 @@ export function applyText(
       .filter(({ name }) => name === key)
       .map(({ intent }) => text(intent.inputs[input]))
       .at(-1) ?? null;
-  const book = intents.reduce<string[]>(
-    (sum, intent) => bookAfter(sum, intent, own),
-    [...contacts]
-  );
+  const book = intents.reduce<string[]>((sum, intent) => bookAfter(sum, intent, own), [...labeled]);
 
   return {
     state: applied.state,
-    contacts: book,
+    labeled: book,
     tightenings: [
       ...applied.tightenings,
       ...(guardEdits.length > 0 ? [{ kind: "guardChanged" as const }] : []),

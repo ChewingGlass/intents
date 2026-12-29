@@ -1,4 +1,4 @@
-// The bunker in use, and the other bunkers of the owner's key. The balances, the contacts, the scope
+// The bunker in use, and the other bunkers of the owner's key. The balances, the labels, the scope
 // and the owner key belong to the bunker in use, so the switcher sits above those pages.
 
 import { MIGRATED_WALLET_WARNING } from "@intents/client/vector-confirmed-wallet";

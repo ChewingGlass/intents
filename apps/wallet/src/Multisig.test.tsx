@@ -123,7 +123,7 @@ describe("the multisig page", () => {
 
     const unlabeled = page([]);
     expect(unlabeled).not.toMatch(/>You</);
-    expect(unlabeled.match(/Not in your contacts/g)).toHaveLength(2);
+    expect(unlabeled.match(/Not labeled/g)).toHaveLength(2);
   });
 
   it("lists a batch with its progress and a link to its page, and without vote buttons", () => {

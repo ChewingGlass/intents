@@ -9,7 +9,7 @@ import type { HeldScope } from "./send-limits";
 const OWN = { scope: "Own", vault: "Vault" };
 const PUBLISHER = { rule: "org:solana.org", limits: [] };
 const SENDS = { rule: `interface:${TRANSFER}@^1`, limits: [] };
-const CONTACT = "Contact1111111111111111111111111111111111111";
+const LABELED = "Labe1ed1111111111111111111111111111111111111";
 const FOLLOWED = "Followed11111111111111111111111111111111111";
 const CONTROLLER = "Controller111111111111111111111111111111111";
 
@@ -26,9 +26,9 @@ const stateOf = (overrides: Partial<ScopeState> = {}): ScopeState => ({
 
 const bunker = (
   state = stateOf(),
-  contacts: string[] = [],
+  labeled: string[] = [],
   followed: ReadonlyMap<string, HeldScope> = new Map()
-): ScopeBefore => ({ own: OWN, state, contacts, followed });
+): ScopeBefore => ({ own: OWN, state, labeled, followed });
 
 const intent = (name: string, inputs: Record<string, unknown> = {}): IntentRequest => ({
   interface: `solana.org/${name}@^1`,
@@ -40,11 +40,11 @@ const classify = (scope: ScopeBefore, ...intents: IntentRequest[]) =>
   classifyScopeText(scope, intents, CATALOG);
 
 const freeze = intent("scope.setLock", { lock: "frozen" });
-const contactsOnly = intent("scope.story.sendToContacts", { actions: [`${TRANSFER}@^1 to`] });
+const labeledOnly = intent("scope.story.sendToLabeled", { actions: [`${TRANSFER}@^1 to`] });
 
 describe("a text that does not change the own scope", () => {
   it("is not classified", () => {
-    expect(classify(bunker(), { ...intent("token.transfer"), inputs: { to: CONTACT } })).toBeNull();
+    expect(classify(bunker(), { ...intent("token.transfer"), inputs: { to: LABELED } })).toBeNull();
     expect(
       classify(bunker(), intent("scope.setLock", { scope: "Other", lock: "frozen" }))
     ).toBeNull();
@@ -178,17 +178,17 @@ describe("a one-way change", () => {
     });
   });
 
-  it("limits sends to contacts and freezes a bunker that has a contact", () => {
-    const sends = bunker(stateOf({ allows: [SENDS] }), [CONTACT]);
+  it("limits sends to labeled addresses and freezes a bunker that has a label", () => {
+    const sends = bunker(stateOf({ allows: [SENDS] }), [LABELED]);
 
-    expect(classify(sends, contactsOnly, freeze)).toMatchObject({
+    expect(classify(sends, labeledOnly, freeze)).toMatchObject({
       kind: "oneWay",
-      still: [{ answer: "only to its contacts" }, { answer: "no" }],
+      still: [{ answer: "only to its labeled addresses" }, { answer: "no" }],
     });
   });
 
-  it("limits sends to contacts and freezes a bunker that can still add a contact", () => {
-    expect(classify(bunker(), contactsOnly, freeze)?.kind).toBe("oneWay");
+  it("limits sends to labeled addresses and freezes a bunker that can still add a label", () => {
+    expect(classify(bunker(), labeledOnly, freeze)?.kind).toBe("oneWay");
   });
 });
 
@@ -198,11 +198,14 @@ describe("a stranding change", () => {
     expect(outcome?.kind === "stranding" ? outcome.reason : "").toMatch(words);
   };
 
-  it("limits sends to contacts and freezes a bunker with no contacts that cannot add one", () => {
-    strands(classify(bunker(stateOf({ allows: [SENDS] })), contactsOnly, freeze), /no contacts/);
+  it("limits sends to labeled addresses and freezes a bunker with no labels that cannot add one", () => {
+    strands(
+      classify(bunker(stateOf({ allows: [SENDS] })), labeledOnly, freeze),
+      /no labeled addresses/
+    );
   });
 
-  it("forgets the last contact of a frozen bunker that sends only to contacts", () => {
+  it("forgets the last label of a frozen bunker that sends only to labeled addresses", () => {
     const frozen = stateOf({
       lock: "frozen",
       allows: [SENDS],
@@ -211,10 +214,10 @@ describe("a stranding change", () => {
     const forget = {
       interface: "solana.org/labels.remove@^1",
       implementation: "solana.org/intents.labels.remove@^1",
-      inputs: { owner: OWN.vault, addresses: [CONTACT] },
+      inputs: { owner: OWN.vault, addresses: [LABELED] },
     };
 
-    strands(classify(bunker(frozen, [CONTACT]), forget), /no contacts/);
+    strands(classify(bunker(frozen, [LABELED]), forget), /no labeled addresses/);
   });
 
   it("blocks every send and freezes the scope", () => {

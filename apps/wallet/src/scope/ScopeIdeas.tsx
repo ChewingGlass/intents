@@ -11,7 +11,8 @@ import { Suggestion } from "@solana/ui/suggestion";
 import { type MouseEvent, useState } from "react";
 
 import { NOT_POSSIBLE, notPossibleFor } from "@/model/not-possible";
-import { CONTACTS_ONLY, LIMIT_SENDS, ONLY_SENDS, placementOf, type ScopeCommand } from "./commands";
+import { SEND_TO_LABELED } from "@/model/scope-state";
+import { LABELED_ONLY, LIMIT_SENDS, ONLY_SENDS, placementOf, type ScopeCommand } from "./commands";
 
 /// The ideas that show before "More".
 const SHOWN_IDEAS = 8;
@@ -40,7 +41,7 @@ const placedTitle = (placement: Placement): string => {
 /// words come from its action's display.
 const FIRST: readonly string[] = [
   "solana.org/scope.story.allowPublisher",
-  "solana.org/scope.story.sendToContacts",
+  ...SEND_TO_LABELED.map((id) => `solana.org/${id}`),
   "solana.org/scope.story.limitSend",
   "solana.org/guard.limitOutflow",
   "solana.org/scope.story.onlyActions",
@@ -68,7 +69,7 @@ const ordered = (actions: readonly Action[]) =>
 /// what it allows after "only allow sends".
 const IDEA_COMMANDS: Readonly<Record<string, readonly ScopeCommand[]>> = {
   "solana.org/scope.story.onlyActions": ONLY_SENDS,
-  "solana.org/scope.story.sendToContacts": CONTACTS_ONLY,
+  ...Object.fromEntries(SEND_TO_LABELED.map((id) => [`solana.org/${id}`, LABELED_ONLY])),
   "solana.org/scope.story.limitSend": LIMIT_SENDS,
 };
 

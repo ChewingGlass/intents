@@ -1,4 +1,4 @@
-// A wallet state for tests: a vault with SOL, USDC and a coin, one contact and one validator.
+// A wallet state for tests: a vault with SOL, USDC and a coin, one label and one validator.
 
 import { testContext } from "@intents/command/test/definitions";
 import { BOB, COIN_MINT, USDC_MINT, VAULT, VOTE } from "@intents/command/test/wallet";

@@ -1,4 +1,4 @@
-// A registry listing for tests: solana.org with sends and the bunker's own scope and contact
+// A registry listing for tests: solana.org with sends and the bunker's own scope and label
 // actions, chewing.glass with a swap, and ore.com with one stake action. The defaults allow
 // solana.org only.
 

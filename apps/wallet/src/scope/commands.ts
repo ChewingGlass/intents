@@ -58,7 +58,10 @@ export const removeEntries = (entries: readonly string[]) => [
 /// The named group of every send that the story can limit (`registry-values.ts`).
 const SENDS = "sends";
 
-export const CONTACTS_ONLY = [story("sendToContacts", { actions: SENDS })];
+export const LABELED_ONLY = [
+  story("sendToLabeled", { actions: SENDS }),
+  story("sendToContacts", { actions: SENDS }),
+];
 
 export const LIMIT_SENDS = [story("limitSend", { actions: SENDS })];
 

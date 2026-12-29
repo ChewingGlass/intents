@@ -19,20 +19,20 @@ describe("the sentence of who a bunker can pay", () => {
   });
 
   it("names the actions that pay only some addresses by the words before their values", () => {
-    expect(reachSentence([row(TRANSFER, "contacts"), row(TRANSFER_ALL, "anyone")], 2)).toBe(
-      "Anyone. With Send, it pays only your contacts."
+    expect(reachSentence([row(TRANSFER, "labeled"), row(TRANSFER_ALL, "anyone")], 2)).toBe(
+      "Anyone. With Send, it pays only your labeled addresses."
     );
-    expect(reachSentence([row(TRANSFER, "contacts"), row(TRANSFER_ALL, "limited")], 2)).toBe(
-      "Only some addresses. With Send, it pays only your contacts. With Send all, it pays only the addresses that its limits allow."
+    expect(reachSentence([row(TRANSFER, "labeled"), row(TRANSFER_ALL, "limited")], 2)).toBe(
+      "Only some addresses. With Send, it pays only your labeled addresses. With Send all, it pays only the addresses that its limits allow."
     );
   });
 
-  it("counts the contacts when only contacts can receive", () => {
-    expect(reachSentence([row(TRANSFER, "contacts"), row(TRANSFER_ALL, "none")], 1)).toBe(
-      "Only your contacts (1)."
+  it("counts the labeled addresses when only they can receive", () => {
+    expect(reachSentence([row(TRANSFER, "labeled"), row(TRANSFER_ALL, "none")], 1)).toBe(
+      "Only your labeled addresses (1)."
     );
-    expect(reachSentence([row(TRANSFER, "contacts")], 0)).toBe(
-      "Only your contacts (0). You have none yet, so this bunker cannot send."
+    expect(reachSentence([row(TRANSFER, "labeled")], 0)).toBe(
+      "Only your labeled addresses (0). You have none yet, so this bunker cannot send."
     );
     expect(reachSentence([row(TRANSFER, "none")], 0)).toBe("Nobody. This bunker cannot send.");
   });

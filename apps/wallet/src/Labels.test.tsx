@@ -2,7 +2,7 @@ import { VAULT } from "@intents/command/test/wallet";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { MultisigAccountFlag } from "@/Contacts";
+import { MultisigAccountFlag } from "@/Labels";
 import { testWallet } from "@/test/wallet";
 
 // biome-ignore lint/security/noSecrets: a public devnet address.

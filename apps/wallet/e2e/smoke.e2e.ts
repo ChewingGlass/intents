@@ -9,20 +9,20 @@ const SEND = `send 0.001 sol to ${RECIPIENT}`;
 /// The signed text names its document first, and its relay and validity after the intent.
 const METADATA = /^(Relay|Network|Nonce|Valid|Commitment)/;
 
-/// The vault's own label: the name of the contact whose address the wallet page's header shows.
+/// The vault's own label: the label whose address the wallet page's header shows.
 async function vaultLabel(wallet: WalletPage): Promise<string> {
   await wallet.open("#wallet");
   const vault =
     (await wallet.page.locator("main header span[title]").first().getAttribute("title")) ?? "";
-  await wallet.open("#contacts");
-  const contact = wallet.page
-    .getByRole("list", { name: "Contacts" })
+  await wallet.open("#labels");
+  const entry = wallet.page
+    .getByRole("list", { name: "Labels" })
     .getByRole("listitem")
     .filter({ hasText: vault });
-  await expect(contact, `the book has no label for the vault ${vault}`).toBeVisible();
+  await expect(entry, `the book has no label for the vault ${vault}`).toBeVisible();
 
   // The title holds the name, then a badge of the label's kind.
-  return contact
+  return entry
     .locator("[data-list-title]")
     .evaluate((title) => title.firstChild?.textContent?.trim() ?? "");
 }
@@ -41,12 +41,12 @@ test("the wallet loads its vault, holdings and book with no console errors", asy
 
   await page
     .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Contacts" })
+    .getByRole("link", { name: "Labels" })
     .click();
   await expect(
-    page.getByRole("list", { name: "Contacts" }).getByRole("listitem").first()
+    page.getByRole("list", { name: "Labels" }).getByRole("listitem").first()
   ).toBeVisible();
-  await expect(page.getByRole("list", { name: "Contacts" })).toContainText(RECIPIENT);
+  await expect(page.getByRole("list", { name: "Labels" })).toContainText(RECIPIENT);
 
   expect(wallet.errors).toEqual([]);
 });
@@ -120,7 +120,7 @@ test("a small send signs and lands on devnet (spends 0.001 devnet SOL)", async (
   await expect(landed.getByRole("link")).toHaveAttribute("href", /explorer\.solana\.com\/tx\//);
 });
 
-test("the plus button adds a contact that the list then shows (spends devnet rent)", async ({
+test("the plus button adds a label that the list then shows (spends devnet rent)", async ({
   wallet,
 }) => {
   test.skip(
@@ -131,14 +131,14 @@ test("the plus button adds a contact that the list then shows (spends devnet ren
   const { page } = wallet;
   const name = `pal ${Date.now() % 1_000_000}`;
 
-  await wallet.open("#contacts");
-  await page.getByRole("button", { name: "Add contact" }).click();
-  await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByLabel("Address or contact").fill(base58(randomBytes(32)));
-  await page.getByRole("button", { name: "Add contact" }).last().click();
+  await wallet.open("#labels");
+  await page.getByRole("button", { name: "Add a label" }).click();
+  await page.getByLabel("Label", { exact: true }).fill(name);
+  await page.getByLabel("Address or label").fill(base58(randomBytes(32)));
+  await page.getByRole("button", { name: "Add label", exact: true }).click();
 
-  const contacts = page.getByRole("list", { name: "Contacts" });
-  const listed = contacts.getByText(name);
+  const labels = page.getByRole("list", { name: "Labels" });
+  const listed = labels.getByText(name);
   const failed = page.locator(".text-danger");
   await expect(listed.or(failed).first()).toBeVisible({ timeout: 150_000 });
   expect(await failed.allTextContents()).toEqual([]);
@@ -212,18 +212,18 @@ test("erasing a value that Tab wrote leaves the bar working, and typing it again
   expect(wallet.errors).toEqual([]);
 });
 
-test("a send offers every label except those of multisig accounts, which the contacts flag", async ({
+test("a send offers every label except those of multisig accounts, which the labels page flags", async ({
   wallet,
 }) => {
   const { page } = wallet;
-  await wallet.open("#contacts");
-  const contacts = page.getByRole("list", { name: "Contacts" }).getByRole("listitem");
-  await expect(contacts.first()).toBeVisible();
+  await wallet.open("#labels");
+  const entries = page.getByRole("list", { name: "Labels" }).getByRole("listitem");
+  await expect(entries.first()).toBeVisible();
 
-  const names = async (items: ReturnType<typeof contacts.filter>) =>
+  const names = async (items: ReturnType<typeof entries.filter>) =>
     (await items.locator("[data-list-title]").allTextContents()).map((text) => text.trim());
-  const multisigs = contacts.filter({ hasText: "Multisig account: cannot receive funds." });
-  await expect(contacts.filter({ hasText: RECIPIENT })).toHaveCount(1);
+  const multisigs = entries.filter({ hasText: "Multisig account: cannot receive funds." });
+  await expect(entries.filter({ hasText: RECIPIENT })).toHaveCount(1);
   const flagged = await names(multisigs);
 
   await wallet.open("#wallet");

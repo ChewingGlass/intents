@@ -1,6 +1,6 @@
-// Names for the addresses that what the owner signs prints in full. The person names them in one
+// Labels for the addresses that what the owner signs prints in full. The person labels them in one
 // text of their own before signing the command, which then plans again with the new book and prints
-// the names. The command in the box stays as the person typed it while the names land.
+// the labels. The command in the box stays as the person typed it while the labels land.
 
 import { type CommandContext, topActing } from "@intents/command/context";
 import type { Holding } from "@intents/command/model/holdings";
@@ -11,8 +11,8 @@ import { Link } from "@solana/ui/link";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { nameProblem } from "@/AddContact";
-import type { Contact, Landed, WalletState } from "@/data";
+import { labelProblem } from "@/AddLabel";
+import type { LabeledAddress, Landed, WalletState } from "@/data";
 import { labelRows } from "@/devnet/book-label";
 import { useSession } from "@/devnet/session-context";
 import type { LandedCommand, Phase, Preview } from "@/Flow";
@@ -27,7 +27,7 @@ import {
 import { TransactionFailure } from "@/TransactionFailure";
 import { TOUCH_BUTTON } from "@/touch";
 
-/// The landed card offers this many names, then sends the person to the contacts.
+/// The landed card offers this many labels, then sends the person to the labels page.
 const LANDED_OFFERS = 3;
 
 /// The registry refuses these labels for an address other than the book's owner or native SOL.
@@ -49,10 +49,10 @@ function unnamedContext(
   return { wallet, offered, holdings, naming: namingInterface(context) };
 }
 
-/// Why the registry or the command would refuse each name that the person keeps, by address.
+/// Why the registry or the command would refuse each label that the person keeps, by address.
 export function choiceProblems(
   choices: readonly Choice[],
-  book: readonly Contact[]
+  book: readonly LabeledAddress[]
 ): Map<string, string> {
   const kept = choices.filter((choice) => !choice.skipped);
   const taken = (choice: Choice) =>
@@ -63,10 +63,10 @@ export function choiceProblems(
   return new Map(
     kept.flatMap((choice) => {
       const problem =
-        nameProblem(choice.name, book) ??
-        (choice.name.includes(",") ? "A name here cannot hold a comma." : null) ??
-        (RESERVED.test(choice.name) ? "The wallet keeps this name for itself." : null) ??
-        (taken(choice) ? "Two addresses cannot have one name." : null);
+        labelProblem(choice.name, book) ??
+        (choice.name.includes(",") ? "A label here cannot hold a comma." : null) ??
+        (RESERVED.test(choice.name) ? "The wallet keeps this label for itself." : null) ??
+        (taken(choice) ? "Two addresses cannot have one label." : null);
       return problem === null ? [] : [[choice.row.address, problem] as const];
     })
   );
@@ -90,7 +90,7 @@ function ChoiceRow(props: {
       {!choice.skipped && (
         <Input
           className="flex-[1_1_160px]"
-          aria-label={`Name for ${row.shown.short}`}
+          aria-label={`Label for ${row.shown.short}`}
           value={choice.name}
           onChange={(event) => props.onChange({ ...choice, name: event.target.value })}
         />
@@ -101,7 +101,7 @@ function ChoiceRow(props: {
         className={TOUCH_BUTTON}
         onClick={() => props.onChange({ ...choice, skipped: !choice.skipped })}
       >
-        {choice.skipped ? "Name it" : "Skip"}
+        {choice.skipped ? "Label it" : "Skip"}
       </Button>
       {props.problem !== null && (
         <p role="alert" className="basis-full type-body-xs text-danger">
@@ -112,9 +112,9 @@ function ChoiceRow(props: {
   );
 }
 
-/// The names of `rows`, which the owner signs in one text. `named` lists the rows that start chosen,
+/// The labels of `rows`, which the owner signs in one text. `named` lists the rows that start chosen,
 /// or every row when it is absent.
-export function NamesForm(props: {
+export function LabelsForm(props: {
   rows: readonly UnnamedAddress[];
   named?: string;
   context: CommandContext<WalletState>;
@@ -147,7 +147,7 @@ export function NamesForm(props: {
   };
 
   return (
-    <fieldset className="flex flex-col gap-xs" aria-label="Names">
+    <fieldset className="flex flex-col gap-xs" aria-label="Labels">
       <ul className="flex flex-col gap-xs">
         {choices.map((choice) => (
           <ChoiceRow
@@ -158,7 +158,7 @@ export function NamesForm(props: {
           />
         ))}
       </ul>
-      <p className="type-body-xs text-subtle">Anyone can see these names.</p>
+      <p className="type-body-xs text-subtle">Anyone can see these labels.</p>
       {saving.isError && <TransactionFailure error={saving.error} />}
       <div className="flex flex-wrap gap-xs">
         <Button
@@ -169,7 +169,7 @@ export function NamesForm(props: {
             if (problems.size === 0) saving.mutate();
           }}
         >
-          {saving.isPending ? "Saving names…" : kept.length === 1 ? "Save name" : "Save names"}
+          {saving.isPending ? "Saving labels…" : kept.length === 1 ? "Save label" : "Save labels"}
         </Button>
         <Button size="sm" variant="ghost" disabled={saving.isPending} onClick={props.onClose}>
           Cancel
@@ -180,8 +180,8 @@ export function NamesForm(props: {
 }
 
 /// The line above a ready preview's buttons when what the owner signs prints addresses in full.
-/// The person can sign without naming them.
-export function UnnamedLine(props: {
+/// The person can sign without labeling them.
+export function UnlabeledLine(props: {
   preview: Preview;
   phase: Phase;
   holdings: readonly Holding[];
@@ -202,8 +202,8 @@ export function UnnamedLine(props: {
       <div className="flex flex-wrap items-center justify-between gap-x-sm gap-y-xs">
         <span className="type-body-sm text-strong">
           {one
-            ? "1 address has no name. Name it so what you sign is easier to read."
-            : `${rows.length} addresses have no name. Name them so what you sign is easier to read.`}
+            ? "1 address has no label. Label it so what you sign is easier to read."
+            : `${rows.length} addresses have no label. Label them so what you sign is easier to read.`}
         </span>
         {!open && (
           <Button
@@ -212,12 +212,12 @@ export function UnnamedLine(props: {
             className={TOUCH_BUTTON}
             onClick={() => setOpen(true)}
           >
-            {one ? "Name it" : "Name them"}
+            {one ? "Label it" : "Label them"}
           </Button>
         )}
       </div>
       {open && (
-        <NamesForm
+        <LabelsForm
           rows={rows}
           context={props.context}
           onLanded={props.onLanded}
@@ -228,9 +228,9 @@ export function UnnamedLine(props: {
   );
 }
 
-/// The names that the landed card offers: the plan's addresses that still have no name, and the
+/// The labels that the landed card offers: the plan's addresses that still have no label, and the
 /// tokens that the landing added.
-export function LandedNames(props: {
+export function LandedLabels(props: {
   landed: LandedCommand;
   context: CommandContext<WalletState>;
   onLanded: OnLanded;
@@ -255,13 +255,13 @@ export function LandedNames(props: {
             className={TOUCH_BUTTON}
             onClick={() => setNamed(row.address)}
           >
-            Name {row.shown.kind === "suggested" ? row.shown.label : row.shown.short}
+            Label {row.shown.kind === "suggested" ? row.shown.label : row.shown.short}
           </Button>
         ))}
-        {more > 0 && <Link href="#contacts">and {more} more</Link>}
+        {more > 0 && <Link href="#labels">and {more} more</Link>}
       </div>
       {named !== null && (
-        <NamesForm
+        <LabelsForm
           key={named}
           rows={rows}
           named={named}

@@ -83,7 +83,7 @@ const FAMILIES: Readonly<Record<string, string>> = {
   bunker: "Bunker settings",
   guard: "Bunker settings",
   vector: "Bunker settings",
-  labels: "Contacts and names",
+  labels: "Labels",
   registry: "Publishing",
   program: "Programs",
 };

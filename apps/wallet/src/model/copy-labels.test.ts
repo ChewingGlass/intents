@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { missingContacts, nextCopyBatch } from "@/model/copy-contacts";
+import { missingLabels, nextCopyBatch } from "@/model/copy-labels";
 
 const entry = (name: string, at: number, kind = "wallet") => ({
   name,
@@ -8,19 +8,19 @@ const entry = (name: string, at: number, kind = "wallet") => ({
   kind,
 });
 
-describe("missingContacts", () => {
+describe("missingLabels", () => {
   it("keeps only the entries whose address and name the target lacks", () => {
     const target = [entry("bob", 1)];
     const source = [entry("bob", 1), entry("Bob", 2), entry("alice", 3), entry("carol", 4)];
 
-    expect(missingContacts(source, target).copyable.map((row) => row.name)).toEqual([
+    expect(missingLabels(source, target).copyable.map((row) => row.name)).toEqual([
       "alice",
       "carol",
     ]);
   });
 
   it("sets apart a name with a comma, which the command cannot write", () => {
-    const missing = missingContacts([entry("Smith, Jo", 1), entry("ann", 2)], []);
+    const missing = missingLabels([entry("Smith, Jo", 1), entry("ann", 2)], []);
 
     expect(missing.copyable.map((row) => row.name)).toEqual(["ann"]);
     expect(missing.refused.map((row) => row.name)).toEqual(["Smith, Jo"]);

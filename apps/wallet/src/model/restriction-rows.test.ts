@@ -3,21 +3,21 @@ import { describe, expect, it } from "vitest";
 import { CATALOG, TRANSFER, TRANSFER_ALL } from "@/test/catalog";
 import { restrictionRows } from "./restriction-rows";
 
-const CONTACTS = [{ name: "to", operator: 5, value: null }];
+const IN_LABEL_BOOK = [{ name: "to", operator: 5, value: null }];
 
 describe("the rows of a scope's restrictions", () => {
-  it("joins the contacts limit of every send into one row, and removes each of them", () => {
+  it("joins the labeled addresses limit of every send into one row, and removes each of them", () => {
     const rows = restrictionRows(
       [
-        { rule: `interface:${TRANSFER}@^1`, limits: CONTACTS },
-        { rule: `interface:${TRANSFER_ALL}@^1`, limits: CONTACTS },
+        { rule: `interface:${TRANSFER}@^1`, limits: IN_LABEL_BOOK },
+        { rule: `interface:${TRANSFER_ALL}@^1`, limits: IN_LABEL_BOOK },
       ],
       CATALOG
     );
 
     expect(rows).toEqual([
       {
-        title: "Sends go only to your contacts",
+        title: "Sends go only to labeled addresses",
         detail: "For Send and Send all.",
         remove: [
           `limit:interface:${TRANSFER}@^1 where to in label book`,

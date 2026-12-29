@@ -5,8 +5,8 @@ import { Badge } from "@solana/ui/badge";
 import { List } from "@solana/ui/list";
 import { useState } from "react";
 
-import { AddContact } from "./AddContact";
-import { CopyFromAnotherBunker } from "./CopyContacts";
+import { AddLabel } from "./AddLabel";
+import { CopyFromAnotherBunker } from "./CopyLabels";
 import type { Landed, WalletState } from "./data";
 import { IntentPanel } from "./Intent";
 import { PublicLabels } from "./PublicLabels";
@@ -33,24 +33,24 @@ interface Props {
   onLanded: (landed: Landed) => void;
 }
 
-/// The label book lives onchain, so a new name is a signed command like any other. Texts the wallet
-/// signs later print the name instead of the address.
-export function ContactsPage(props: Props) {
+/// The label book lives onchain, so a new label is a signed command like any other. Texts the wallet
+/// signs later print the label instead of the address.
+export function LabelsPage(props: Props) {
   const [started, setStarted] = useState<Placement | null>(null);
   const here: RowCommands = { ...props.commands, onStart: setStarted };
 
   return (
     <Page
-      title="Contacts"
+      title="Labels"
       ofBunker
-      description="What you sign shows these names instead of addresses."
+      description="What you sign shows these labels instead of addresses."
     >
       <div className="flex flex-col gap-xl">
-        <IntentPanel {...props} scope={{ kind: "wallet" }} started={started} onContactsPage />
+        <IntentPanel {...props} scope={{ kind: "wallet" }} started={started} onLabelsPage />
         <PublicLabels />
-        <ContactList wallet={props.wallet} />
+        <LabelList wallet={props.wallet} />
 
-        <AddContact
+        <AddLabel
           book={props.wallet.book}
           commands={props.commands}
           offered={props.wallet.offered !== null}
@@ -63,12 +63,12 @@ export function ContactsPage(props: Props) {
   );
 }
 
-function ContactList(props: { wallet: WalletState }) {
+function LabelList(props: { wallet: WalletState }) {
   if (props.wallet.book.length === 0)
-    return <p className="type-body-sm text-subtle">No contacts yet. Add one below.</p>;
+    return <p className="type-body-sm text-subtle">You have no labels yet. Add one below.</p>;
 
   return (
-    <List.Root aria-label="Contacts">
+    <List.Root aria-label="Labels">
       {props.wallet.book.map((entry) => (
         <List.Item key={entry.address}>
           <List.Media>

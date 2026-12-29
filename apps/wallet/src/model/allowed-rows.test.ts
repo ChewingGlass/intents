@@ -39,7 +39,7 @@ describe("the allowed rows of a scope", () => {
     const core = CATALOG.publishers.find((one) => one.name === "solana.org");
 
     expect(familiesText(core?.providers ?? [], CATALOG.actions)).toBe(
-      "tokens, bunker settings and contacts and names"
+      "tokens, bunker settings and labels"
     );
   });
 });

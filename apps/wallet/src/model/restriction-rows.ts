@@ -1,6 +1,6 @@
 // What a scope restricts, in plain words: one row for each deny, and one row for each set of limits
-// that restrictions share, such as the contacts limit of every send. Each row names the texts that
-// remove it, or none when the page can write neither a limit's text nor the stored hash.
+// that restrictions share, such as the labeled addresses limit of every send. Each row names the
+// texts that remove it, or none when the page can write neither a limit's text nor the stored hash.
 
 import { allowedRows } from "@/model/allowed-rows";
 import { limitsSentence } from "@/model/limit-words";
@@ -17,7 +17,7 @@ export interface RestrictionRow {
 const IN_LABEL_BOOK = 5;
 const RECIPIENT = "to";
 
-const onlyContacts = (restriction: HeldEntry) =>
+const onlyLabeled = (restriction: HeldEntry) =>
   restriction.limits.every((limit) => limit.name === RECIPIENT && limit.operator === IN_LABEL_BOOK);
 
 const ruleTitle = (rule: string, catalog: Catalog) =>
@@ -54,8 +54,8 @@ function limitRow(group: readonly HeldEntry[], catalog: Catalog): RestrictionRow
 
   return {
     title:
-      first === undefined || onlyContacts(first)
-        ? "Sends go only to your contacts"
+      first === undefined || onlyLabeled(first)
+        ? "Sends go only to labeled addresses"
         : limitsSentence(first.limits),
     detail: `For ${new Intl.ListFormat("en", { type: "conjunction" }).format(titles)}.`,
     remove: removalOf(group),

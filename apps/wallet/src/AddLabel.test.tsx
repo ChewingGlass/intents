@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AddContact, MAX_CONTACT_NAME } from "@/AddContact";
+import { AddLabel, MAX_LABEL_LENGTH } from "@/AddLabel";
 import { labelRow } from "@/devnet/book-label";
 import { installDomStubs } from "@/test/dom";
 
@@ -30,55 +30,55 @@ afterEach(cleanup);
 function renderAdd(onLanded = vi.fn(), offered = true) {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <AddContact book={BOOK} commands={commands} offered={offered} onLanded={onLanded} />
+      <AddLabel book={BOOK} commands={commands} offered={offered} onLanded={onLanded} />
     </QueryClientProvider>
   );
-  fireEvent.click(screen.getByRole("button", { name: "Add contact" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add a label" }));
 
   return onLanded;
 }
 
-const submit = () => screen.getAllByRole("button", { name: "Add contact" }).at(-1);
+const submit = () => screen.getByRole("button", { name: "Add label" });
 
-describe("adding a contact", () => {
+describe("adding a label", () => {
   it("opens a form from the plus button", () => {
     renderAdd();
 
-    expect(screen.getByLabelText("Name")).toBeTruthy();
-    expect(screen.getByLabelText("Address or contact")).toBeTruthy();
+    expect(screen.getByLabelText("Label")).toBeTruthy();
+    expect(screen.getByLabelText("Address or label")).toBeTruthy();
   });
 
   it("shows each problem inline and signs nothing", () => {
     renderAdd();
-    fireEvent.change(screen.getByLabelText("Name"), {
-      target: { value: "x".repeat(MAX_CONTACT_NAME + 1) },
+    fireEvent.change(screen.getByLabelText("Label"), {
+      target: { value: "x".repeat(MAX_LABEL_LENGTH + 1) },
     });
-    fireEvent.change(screen.getByLabelText("Address or contact"), { target: { value: "nope" } });
+    fireEvent.change(screen.getByLabelText("Address or label"), { target: { value: "nope" } });
     const button = submit();
     if (button !== undefined) fireEvent.click(button);
 
-    expect(screen.getByText(`A name has 1 to ${MAX_CONTACT_NAME} characters.`)).toBeTruthy();
-    expect(screen.getByText("Enter an address or the name of a contact.")).toBeTruthy();
+    expect(screen.getByText(`A label has 1 to ${MAX_LABEL_LENGTH} characters.`)).toBeTruthy();
+    expect(screen.getByText("Enter an address or a label.")).toBeTruthy();
     expect(labelRow).not.toHaveBeenCalled();
   });
 
-  it("refuses a name that the book holds", () => {
+  it("refuses a label that the book holds", () => {
     renderAdd();
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "bob" } });
-    fireEvent.change(screen.getByLabelText("Address or contact"), {
+    fireEvent.change(screen.getByLabelText("Label"), { target: { value: "bob" } });
+    fireEvent.change(screen.getByLabelText("Address or label"), {
       target: { value: NEW_ADDRESS },
     });
     const button = submit();
     if (button !== undefined) fireEvent.click(button);
 
-    expect(screen.getByText("You already have a contact with this name.")).toBeTruthy();
+    expect(screen.getByText("You already have this label.")).toBeTruthy();
     expect(labelRow).not.toHaveBeenCalled();
   });
 
   it("runs the label flow for an address and reports the landing", async () => {
     const onLanded = renderAdd();
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "alice" } });
-    fireEvent.change(screen.getByLabelText("Address or contact"), {
+    fireEvent.change(screen.getByLabelText("Label"), { target: { value: "alice" } });
+    fireEvent.change(screen.getByLabelText("Address or label"), {
       target: { value: NEW_ADDRESS },
     });
     const button = submit();
@@ -92,10 +92,10 @@ describe("adding a contact", () => {
     });
   });
 
-  it("resolves the name of an existing contact to its address", async () => {
+  it("resolves an existing label to its address", async () => {
     renderAdd();
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "robert" } });
-    fireEvent.change(screen.getByLabelText("Address or contact"), { target: { value: "bob" } });
+    fireEvent.change(screen.getByLabelText("Label"), { target: { value: "robert" } });
+    fireEvent.change(screen.getByLabelText("Address or label"), { target: { value: "bob" } });
     const button = submit();
     if (button !== undefined) fireEvent.click(button);
 

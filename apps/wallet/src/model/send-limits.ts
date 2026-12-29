@@ -23,7 +23,7 @@ export interface HeldScope {
   restrictions: readonly HeldEntry[];
 }
 
-export type Reach = "anyone" | "limited" | "contacts" | "none";
+export type Reach = "anyone" | "limited" | "labeled" | "none";
 
 export interface ReachRow {
   action: CatalogAction;
@@ -60,23 +60,23 @@ const permits = (entry: HeldEntry, provider: CatalogProvider): boolean => {
   return rule !== null && rulePermits(rule, provider.candidate);
 };
 
-const toContacts = (limit: ReadLimit) => limit.operator === IN_LABEL_BOOK;
+const toLabeled = (limit: ReadLimit) => limit.operator === IN_LABEL_BOOK;
 
 function reachOfEntry(entry: HeldEntry): Reach {
   if (entry.limits.length === 0) return "anyone";
 
-  return entry.limits.some(toContacts) ? "contacts" : "limited";
+  return entry.limits.some(toLabeled) ? "labeled" : "limited";
 }
 
 /// Only a limit on the recipient narrows who a restriction lets the bunker pay.
 function reachOfRestriction(restriction: HeldEntry, recipient: string): Reach {
   if (restriction.limits.length === 0) return "none";
-  if (restriction.limits.some(toContacts)) return "contacts";
+  if (restriction.limits.some(toLabeled)) return "labeled";
 
   return restriction.limits.some((limit) => limit.name === recipient) ? "limited" : "anyone";
 }
 
-const RANK: Record<Reach, number> = { none: 0, contacts: 1, limited: 2, anyone: 3 };
+const RANK: Record<Reach, number> = { none: 0, labeled: 1, limited: 2, anyone: 3 };
 
 export const widest = (reaches: readonly Reach[]): Reach =>
   reaches.reduce<Reach>((best, reach) => (RANK[reach] > RANK[best] ? reach : best), "none");
@@ -226,8 +226,8 @@ function contradiction(held: HeldScope, rule: string, limits: readonly string[])
   );
 }
 
-/// The limits that keep each send to the bunker's contacts.
-export function contactsLimit(action: CatalogAction): string[] | null {
+/// The limits that keep each send to the bunker's labeled addresses.
+export function labelsLimit(action: CatalogAction): string[] | null {
   const payout = payoutOf(action.definition);
 
   return payout === null ? null : [`${payout.recipient} in label book`];

@@ -1,6 +1,6 @@
 // The name of an owner's wallet, and the owner's other wallets as a command offers them.
 
-import type { Contact, Sibling } from "@intents/command/model/wallet";
+import type { LabeledAddress, Sibling } from "@intents/command/model/wallet";
 
 import type { VectorWallet } from "@/devnet/vector";
 
@@ -15,7 +15,7 @@ export type WalletName =
 
 export function walletLabel(
   wallet: LabelledWallet,
-  book: readonly Contact[] | undefined
+  book: readonly LabeledAddress[] | undefined
 ): WalletName {
   const name = `Bunker ${wallet.index}`;
   if (book === undefined) return { kind: "unread", name };
@@ -27,7 +27,7 @@ export function walletLabel(
 /// `books` holds the book of each wallet, in the order of `wallets`.
 export function siblingsOf(
   wallets: readonly LabelledWallet[],
-  books: readonly (readonly Contact[] | undefined)[],
+  books: readonly (readonly LabeledAddress[] | undefined)[],
   current: string
 ): Sibling[] {
   return wallets

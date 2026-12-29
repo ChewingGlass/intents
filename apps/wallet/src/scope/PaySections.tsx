@@ -7,7 +7,7 @@ import { Button } from "@solana/ui/button";
 import { reachSentence } from "@/model/reach-sentence";
 import { payReach, sendLimits } from "@/model/send-limits";
 import { ScopeGuards } from "@/ScopeSettings";
-import { CONTACTS_ONLY, LIMIT_SENDS } from "./commands";
+import { LABELED_ONLY, LIMIT_SENDS } from "./commands";
 import { Section } from "./Section";
 import { useScopePage } from "./scope-page-context";
 
@@ -18,21 +18,21 @@ export function PaySections() {
   const rows = payReach(page.held, page.catalog);
   const limits = sendLimits(page.held, page.catalog);
   const anyone = rows.some((row) => row.reach === "anyone");
-  const unlimited = rows.some((row) => row.reach === "anyone" || row.reach === "contacts");
+  const unlimited = rows.some((row) => row.reach === "anyone" || row.reach === "labeled");
   const editable = page.readOnly === null && page.governing === page.own;
-  const contacts = page.wallet.book.length;
+  const labeled = page.wallet.book.length;
 
   return (
     <>
-      <Section title="Who it can pay" state={reachSentence(rows, contacts)}>
+      <Section title="Who it can pay" state={reachSentence(rows, labeled)}>
         {editable && anyone && (
           <Button
             size="sm"
             variant="secondary"
             className="self-start"
-            onClick={() => page.start(CONTACTS_ONLY)}
+            onClick={() => page.start(LABELED_ONLY)}
           >
-            Only send to my contacts
+            Only allow sends to labeled addresses
           </Button>
         )}
       </Section>

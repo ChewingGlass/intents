@@ -32,7 +32,7 @@ import type { MultisigAccount, WalletState } from "./data";
 import { RowActions, type RowCommands } from "./RowActions";
 
 const WalletIcon = icon(RiWallet3Line, RiWallet3Fill);
-const ContactsIcon = icon(RiContactsBook3Line, RiContactsBook3Fill);
+const LabelsIcon = icon(RiContactsBook3Line, RiContactsBook3Fill);
 const TeamIcon = icon(RiTeamLine, RiTeamFill);
 const ScopeIcon = icon(RiFilter3Line, RiFilter3Fill);
 const KeyIcon = icon(RiKey2Line, RiKey2Fill);
@@ -40,7 +40,7 @@ const RegistryIcon = icon(RiBookOpenLine, RiBookOpenFill);
 
 export type Route =
   | { page: "wallet" }
-  | { page: "contacts" }
+  | { page: "labels" }
   | { page: "scope" }
   | { page: "rotation" }
   | { page: "wallets" }
@@ -63,9 +63,11 @@ const BATCH_HASH = /^#ms-([^/]+)\/batch\/(\d+)$/;
 
 /// The page that the hash of a removed page or of a section opens.
 const SCOPE_HASHES = ["#organizations", "#action-sources"];
+const LABELS_HASHES = ["#contacts"];
 
 export function routeOf(hash: string): Route | null {
   if (SCOPE_HASHES.includes(hash)) return { page: "scope" };
+  if (LABELS_HASHES.includes(hash)) return { page: "labels" };
 
   const [, address, index] = BATCH_HASH.exec(hash) ?? [];
   if (address !== undefined && index !== undefined)
@@ -76,7 +78,7 @@ export function routeOf(hash: string): Route | null {
 
   if (
     hash === "#wallet" ||
-    hash === "#contacts" ||
+    hash === "#labels" ||
     hash === "#scope" ||
     hash === "#rotation" ||
     hash === "#wallets" ||
@@ -180,9 +182,9 @@ function VaultLinks(props: Pick<SidebarProps, "route">) {
         <WalletIcon />
         Overview
       </Sidebar.Item>
-      <Sidebar.Item href="#contacts" selected={is({ page: "contacts" })}>
-        <ContactsIcon />
-        Contacts
+      <Sidebar.Item href="#labels" selected={is({ page: "labels" })}>
+        <LabelsIcon />
+        Labels
       </Sidebar.Item>
       <Sidebar.Item href="#scope" selected={is({ page: "scope" })}>
         <ScopeIcon />

@@ -5,7 +5,7 @@ import { SCOPE_LABEL_KIND } from "@intents/command/model/live";
 import type { Offered } from "@intents/command/model/offered";
 import type { RowAddress } from "@intents/command/row-actions";
 
-import type { Contact, MultisigAccount } from "@/data";
+import type { LabeledAddress, MultisigAccount } from "@/data";
 import type { MultisigReading } from "@/devnet/multisig-reading";
 import { useMultisigs } from "@/devnet/queries";
 
@@ -17,7 +17,7 @@ export interface FollowedMultisigs {
   error: Error | null;
 }
 
-export const followedEntries = (book: readonly Contact[]): Contact[] =>
+export const followedEntries = (book: readonly LabeledAddress[]): LabeledAddress[] =>
   book.filter((entry) => entry.kind === SCOPE_LABEL_KIND);
 
 /// A new label keeps the multisig kind, so the multisig stays followed.
@@ -30,7 +30,7 @@ export const followedRow = (multisig: { address: string; name: string }): RowAdd
 
 /// `reads` holds a read for each followed entry of `book`, in the book's order.
 export function namedMultisigs(
-  book: readonly Contact[],
+  book: readonly LabeledAddress[],
   reads: readonly (MultisigReading | undefined)[]
 ): MultisigAccount[] {
   return followedEntries(book).flatMap((entry, at) => {
@@ -40,7 +40,7 @@ export function namedMultisigs(
 }
 
 export function useFollowedMultisigs(
-  book: readonly Contact[],
+  book: readonly LabeledAddress[],
   vault: string,
   offered: Offered | undefined
 ): FollowedMultisigs {

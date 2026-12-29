@@ -1,4 +1,4 @@
-// What a governing scope still lets the bunker do: pay out from its vault, add a contact, and change
+// What a governing scope still lets the bunker do: pay out from its vault, add a label, and change
 // its own list. A limit that no intent can pass counts as a block, and so does an operator that the
 // registry does not know.
 
@@ -6,7 +6,7 @@ import type { ReadLimit } from "@/devnet/scope-limits";
 import { type Payout, payoutOf } from "@/model/payouts";
 import type { Catalog, CatalogAction, CatalogProvider } from "@/model/publisher-catalog";
 import { parseRule, rulePermits } from "@/model/scope-rule";
-import type { ScopeState } from "@/model/scope-state";
+import { type ScopeState, SEND_TO_LABELED } from "@/model/scope-state";
 import { type HeldEntry, type HeldScope, type Reach, widest } from "@/model/send-limits";
 
 const EQUAL = 0;
@@ -21,8 +21,8 @@ const permits = (entry: HeldEntry, provider: CatalogProvider): boolean => {
 };
 
 /// Whether some intent of `payout` passes `limit`. A zero bound on the amount moves nothing.
-function passes(limit: ReadLimit, payout: Payout, contactsUsable: boolean): boolean {
-  if (limit.operator === IN_LABEL_BOOK) return contactsUsable;
+function passes(limit: ReadLimit, payout: Payout, labelsUsable: boolean): boolean {
+  if (limit.operator === IN_LABEL_BOOK) return labelsUsable;
   if (limit.operator < EQUAL || limit.operator > IN_LABEL_BOOK) return false;
 
   const boundsToZero = limit.operator <= AT_MOST && ZERO.test(limit.value ?? "");
@@ -30,49 +30,47 @@ function passes(limit: ReadLimit, payout: Payout, contactsUsable: boolean): bool
   return !(limit.name === payout.amount && boundsToZero);
 }
 
-const RANK: Record<Reach, number> = { none: 0, contacts: 1, limited: 2, anyone: 3 };
+const RANK: Record<Reach, number> = { none: 0, labeled: 1, limited: 2, anyone: 3 };
 
 const narrowest = (reaches: readonly Reach[]): Reach =>
   reaches.reduce<Reach>((worst, reach) => (RANK[reach] < RANK[worst] ? reach : worst), "anyone");
 
 /// Who an entry with limits lets the bunker pay, or `none` when no intent passes its limits.
-function entryReach(entry: HeldEntry, payout: Payout, contactsUsable: boolean): Reach {
-  if (!entry.limits.every((limit) => passes(limit, payout, contactsUsable))) return "none";
+function entryReach(entry: HeldEntry, payout: Payout, labelsUsable: boolean): Reach {
+  if (!entry.limits.every((limit) => passes(limit, payout, labelsUsable))) return "none";
 
-  return entry.limits.some((limit) => limit.operator === IN_LABEL_BOOK) ? "contacts" : "limited";
+  return entry.limits.some((limit) => limit.operator === IN_LABEL_BOOK) ? "labeled" : "limited";
 }
 
 function providerReach(
   held: HeldScope,
   provider: CatalogProvider,
   payout: Payout,
-  contactsUsable: boolean
+  labelsUsable: boolean
 ): Reach {
   const allowed = held.allows
     .filter((entry) => permits(entry, provider))
     .map((entry) =>
-      entry.limits.length === 0 ? "anyone" : entryReach(entry, payout, contactsUsable)
+      entry.limits.length === 0 ? "anyone" : entryReach(entry, payout, labelsUsable)
     );
   const restricted = held.restrictions
     .filter((entry) => permits(entry, provider))
-    .map((entry) =>
-      entry.limits.length === 0 ? "none" : entryReach(entry, payout, contactsUsable)
-    );
+    .map((entry) => (entry.limits.length === 0 ? "none" : entryReach(entry, payout, labelsUsable)));
 
   return narrowest([widest(allowed), ...restricted]);
 }
 
 /// Who the bunker can pay out of its vault under `held`, by the widest action that pays out.
-/// `contactsUsable` says whether a send to contacts can reach anyone: the book has a contact, or the
-/// bunker can add one.
-export function payoutReach(held: HeldScope, catalog: Catalog, contactsUsable: boolean): Reach {
+/// `labelsUsable` says whether a send to labeled addresses can reach anyone: the book has a label,
+/// or the bunker can add one.
+export function payoutReach(held: HeldScope, catalog: Catalog, labelsUsable: boolean): Reach {
   return widest(
     catalog.actions.flatMap((action) => {
       const payout = payoutOf(action.definition);
 
       return payout === null
         ? []
-        : action.providers.map((provider) => providerReach(held, provider, payout, contactsUsable));
+        : action.providers.map((provider) => providerReach(held, provider, payout, labelsUsable));
     })
   );
 }
@@ -123,7 +121,7 @@ const TIGHTENING_ACTIONS = [
   "solana.org/scope.setLock",
   "solana.org/scope.story.blockAction",
   "solana.org/scope.story.blockProvider",
-  "solana.org/scope.story.sendToContacts",
+  ...SEND_TO_LABELED.map((id) => `solana.org/${id}`),
   "solana.org/scope.story.limitSend",
   "solana.org/scope.story.onlyPublisher",
   "solana.org/scope.story.onlyActions",
@@ -149,6 +147,6 @@ export function listChange(
   return runs(TIGHTENING_ACTIONS) ? "lessOnly" : "none";
 }
 
-/// Whether the bunker can add a contact to its book under `governing`.
-export const addsContacts = (governing: HeldScope, catalog: Catalog): boolean =>
+/// Whether the bunker can add a label to its book under `governing`.
+export const addsLabels = (governing: HeldScope, catalog: Catalog): boolean =>
   runsFreely(governing, catalog, "solana.org/labels.add");

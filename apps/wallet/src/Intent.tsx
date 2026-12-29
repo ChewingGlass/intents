@@ -52,9 +52,9 @@ import {
   walletAfter,
 } from "./earlier-steps";
 import { type Flow, type LandedCommand, useFlow } from "./Flow";
+import { LandedLabels, UnlabeledLine } from "./LabelAddresses";
 import { LandedCard } from "./LandedCard";
 import { PHONE_QUERY, useMediaQuery } from "./media";
-import { LandedNames, UnnamedLine } from "./NameAddresses";
 import { CommandPreview } from "./Preview";
 import { LABELS_ADD, PublicLabels } from "./PublicLabels";
 import type { PlacedRoute } from "./RouteList";
@@ -69,8 +69,8 @@ interface Props {
   onLanded: (landed: Landed) => void;
   /** A command that a page starts in the box, such as a vote on a proposal. */
   started?: Placement | null;
-  /** The contacts page has its own form and its own warning that names are public. */
-  onContactsPage?: boolean;
+  /** The labels page has its own form and its own warning that labels are public. */
+  onLabelsPage?: boolean;
   surface?: Surface;
 }
 
@@ -432,7 +432,7 @@ export function IntentPanel(props: Props) {
                 xray={source !== null}
                 onXRay={command.landed.definition === null ? null : toggleXRay}
               />
-              <LandedNames landed={command.landed} context={context} onLanded={props.onLanded} />
+              <LandedLabels landed={command.landed} context={context} onLanded={props.onLanded} />
             </>
           ) : null
         }
@@ -449,7 +449,7 @@ export function IntentPanel(props: Props) {
             commands={[...command.earlier.map((step) => step.text), command.split.command.trim()]}
             onNextStep={addStep}
             names={
-              <UnnamedLine
+              <UnlabeledLine
                 preview={flow.preview}
                 phase={flow.phase}
                 holdings={parsed.acting.holdings}
@@ -463,7 +463,7 @@ export function IntentPanel(props: Props) {
 
       {parsed.action !== null && <PublisherTie action={parsed.action} context={context} />}
 
-      {parsed.action?.id === LABELS_ADD && props.onContactsPage !== true && <PublicLabels />}
+      {parsed.action?.id === LABELS_ADD && props.onLabelsPage !== true && <PublicLabels />}
 
       {source !== null && <XRay source={source} wallet={props.wallet} onClose={closeXRay} />}
 
@@ -483,7 +483,7 @@ export function IntentPanel(props: Props) {
       {parsed.action === null && props.surface === undefined && (
         <ActionChips
           actions={rank(actionsIn(context.offered, context.scope.kind), context).filter(
-            (action) => props.onContactsPage !== true || action.id !== LABELS_ADD
+            (action) => props.onLabelsPage !== true || action.id !== LABELS_ADD
           )}
           scope={props.scope}
           offered={context.offered}

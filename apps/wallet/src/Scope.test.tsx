@@ -139,10 +139,12 @@ describe("the readable state of the scope page", () => {
     await settle();
 
     const refused = within(await screen.findByRole("region", { name: "What this bunker refuses" }));
-    expect(refused.getByText("Sends go only to your contacts")).toBeTruthy();
-    expect(section("Who it can pay").getByText(/it pays only your contacts/)).toBeTruthy();
+    expect(refused.getByText("Sends go only to labeled addresses")).toBeTruthy();
+    expect(section("Who it can pay").getByText(/it pays only your labeled addresses/)).toBeTruthy();
 
-    fireEvent.click(refused.getByRole("button", { name: "Remove Sends go only to your contacts" }));
+    fireEvent.click(
+      refused.getByRole("button", { name: "Remove Sends go only to labeled addresses" })
+    );
     expect(barText()).toMatch(/^narrow scope remove "limit:interface:/);
   });
 
@@ -160,8 +162,8 @@ describe("the readable state of the scope page", () => {
     await settle();
 
     expect(screen.getByText("Send … to …, from any provider")).toBeTruthy();
-    expect(screen.getByText("Only to your contacts.")).toBeTruthy();
-    expect(section("Who it can pay").getByText(/^Only your contacts \(1\)/)).toBeTruthy();
+    expect(screen.getByText("Only to your labeled addresses.")).toBeTruthy();
+    expect(section("Who it can pay").getByText(/^Only your labeled addresses \(1\)/)).toBeTruthy();
   });
 
   it("says that the bunker can do nothing under an empty scope", async () => {
@@ -266,7 +268,7 @@ describe("the scope page's bar", () => {
       .map((chip) => chip.textContent);
     expect(first).toEqual([
       "Allow everything from …",
-      "Let only contacts receive sends",
+      "Only allow sends to labeled addresses",
       "Limit sends to …",
       "Let at most … leave every …",
     ]);
@@ -290,9 +292,11 @@ describe("the buttons of the sections", () => {
     await settle();
 
     fireEvent.click(
-      section("Who it can pay").getByRole("button", { name: "Only send to my contacts" })
+      section("Who it can pay").getByRole("button", {
+        name: "Only allow sends to labeled addresses",
+      })
     );
-    expect(barText()).toBe("let only contacts receive sends");
+    expect(barText()).toBe("only allow sends to labeled addresses");
 
     fireEvent.click(section("How much can leave").getByRole("button", { name: "Limit each send" }));
     expect(barText()).toBe("limit sends to ");

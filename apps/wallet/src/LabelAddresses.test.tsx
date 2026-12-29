@@ -10,11 +10,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { Contact, Landed, WalletState } from "@/data";
+import type { LabeledAddress, Landed, WalletState } from "@/data";
 import type { Planned } from "@/devnet/intent";
 import type { LandedCommand, Preview } from "@/Flow";
 import { IntentPanel } from "@/Intent";
-import { LandedNames, UnnamedLine } from "@/NameAddresses";
+import { LandedLabels, UnlabeledLine } from "@/LabelAddresses";
 import { installDomStubs } from "@/test/dom";
 import { testWallet } from "@/test/wallet";
 
@@ -49,7 +49,7 @@ const NEW_MINT = "Gx8nQ4bU2eTj4ZsLnTGLcZ5kAhKLpxv6Ufy6HS4ZQpJq";
 const SEND = `send 1 usdc to ${STRANGER}`;
 
 /// The service prints each address of the inputs in full, unless the book labels it.
-function plannedFor(intents: readonly IntentRequest[], book: readonly Contact[]): Planned {
+function plannedFor(intents: readonly IntentRequest[], book: readonly LabeledAddress[]): Planned {
   const named = (value: unknown) =>
     typeof value !== "string" ? "" : (book.find((entry) => entry.address === value)?.name ?? value);
   const lines = intents.map(({ inputs }) => `send ${named(inputs.mint)} to ${named(inputs.to)}`);
@@ -126,24 +126,24 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const nameField = (address: string) =>
-  screen.getByRole("textbox", { name: `Name for ${short(address)}` }) as HTMLInputElement;
+  screen.getByRole("textbox", { name: `Label for ${short(address)}` }) as HTMLInputElement;
 
-it("offers to name the addresses that the text prints in full, and opens the list", async () => {
+it("offers to label the addresses that the text prints in full, and opens the list", async () => {
   type(SEND);
 
-  expect(await screen.findByText(/^2 addresses have no name\./)).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Name them" }));
+  expect(await screen.findByText(/^2 addresses have no label\./)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Label them" }));
 
   expect(nameField(STRANGER).value).toBe("");
   expect(nameField(USDC_MINT).value).toBe("USDC");
 });
 
-it("signs one label text for every name, then plans the command again with the names", async () => {
+it("signs one label text for every address, then plans the command again with the labels", async () => {
   type(`send 0.1 sol to bob then ${SEND}`);
-  fireEvent.click(await screen.findByRole("button", { name: "Name them" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Label them" }));
   fireEvent.change(nameField(STRANGER), { target: { value: "Eve" } });
   const plansBefore = calls.planIntents.mock.calls.length;
-  fireEvent.click(screen.getByRole("button", { name: "Save names" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save labels" }));
 
   await waitFor(() => expect(landings).toHaveLength(1));
   expect(calls.plan).toHaveBeenCalledTimes(1);
@@ -156,7 +156,7 @@ it("signs one label text for every name, then plans the command again with the n
     },
   });
 
-  await waitFor(() => expect(screen.queryByText(/have no name/)).toBeNull());
+  await waitFor(() => expect(screen.queryByText(/have no label/)).toBeNull());
   expect(box().value).toBe(SEND);
   expect(screen.getByRole("list", { name: "Earlier steps" }).textContent).toContain("bob");
   expect(calls.planIntents.mock.calls.length).toBeGreaterThan(plansBefore);
@@ -168,11 +168,11 @@ it("signs one label text for every name, then plans the command again with the n
 
 it("leaves a skipped address out of the label text", async () => {
   type(SEND);
-  fireEvent.click(await screen.findByRole("button", { name: "Name them" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Label them" }));
   const [, skipUsdc] = screen.getAllByRole("button", { name: "Skip" });
   if (skipUsdc !== undefined) fireEvent.click(skipUsdc);
   fireEvent.change(nameField(STRANGER), { target: { value: "Eve" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save label" }));
 
   await waitFor(() => expect(landings).toHaveLength(1));
   expect(calls.plan.mock.lastCall?.[0]).toMatchObject({
@@ -180,13 +180,13 @@ it("leaves a skipped address out of the label text", async () => {
   });
 });
 
-it("says why a name is refused, and signs nothing", async () => {
+it("says why a label is refused, and signs nothing", async () => {
   type(SEND);
-  fireEvent.click(await screen.findByRole("button", { name: "Name them" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Label them" }));
   fireEvent.change(nameField(STRANGER), { target: { value: "Bob" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save names" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save labels" }));
 
-  expect(screen.getByRole("alert").textContent).toBe("You already have a contact with this name.");
+  expect(screen.getByRole("alert").textContent).toBe("You already have this label.");
   expect(calls.plan).not.toHaveBeenCalled();
 });
 
@@ -211,7 +211,7 @@ it("shows nothing on a multisig page, which cannot sign a label", () => {
   const line = (scope: Parameters<typeof testContext>[1]) => {
     const context = { ...testContext({}, scope), wallet: testWallet({ offered: OFFERED }) };
     return (
-      <UnnamedLine
+      <UnlabeledLine
         preview={ready([sendIntent])}
         phase="draft"
         holdings={[]}
@@ -225,10 +225,10 @@ it("shows nothing on a multisig page, which cannot sign a label", () => {
   expect(container.textContent).toBe("");
   cleanup();
   render(line({ kind: "wallet" }));
-  expect(screen.getByText(/^2 addresses have no name\./)).toBeTruthy();
+  expect(screen.getByText(/^2 addresses have no label\./)).toBeTruthy();
 });
 
-it("offers on the landed card a name for a token that the landing added", () => {
+it("offers on the landed card a label for a token that the landing added", () => {
   const added = { mint: NEW_MINT, symbol: NEW_MINT, name: NEW_MINT, decimals: 6 };
   const holdings = [...testWallet().holdings, { ...added, amount: 1, units: "1000000" }];
   const named = { ...testWallet({ offered: OFFERED, holdings }), book: [...testWallet().book] };
@@ -241,12 +241,12 @@ it("offers on the landed card a name for a token that the landing added", () => 
 
   render(
     <QueryClientProvider client={client()}>
-      <LandedNames landed={landed} context={context} onLanded={() => undefined} />
+      <LandedLabels landed={landed} context={context} onLanded={() => undefined} />
     </QueryClientProvider>
   );
 
-  expect(screen.getByRole("button", { name: "Name USDC" })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: `Name ${short(NEW_MINT)}` }));
+  expect(screen.getByRole("button", { name: "Label USDC" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: `Label ${short(NEW_MINT)}` }));
   expect(nameField(NEW_MINT).value).toBe("");
-  expect(screen.queryByRole("textbox", { name: `Name for ${short(USDC_MINT)}` })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: `Label for ${short(USDC_MINT)}` })).toBeNull();
 });

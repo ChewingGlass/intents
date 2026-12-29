@@ -11,9 +11,9 @@ export function PublicLabels() {
     <Alert.Root tone="warning">
       <RiEyeLine aria-hidden />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <Alert.Title>Anyone can see your contacts</Alert.Title>
+        <Alert.Title>Anyone can see your labels</Alert.Title>
         <Alert.Description>
-          Contact names are public on Solana. Do not use a name that shows who a person is.
+          Labels are public on Solana. Do not use a label that shows who a person is.
         </Alert.Description>
       </div>
     </Alert.Root>

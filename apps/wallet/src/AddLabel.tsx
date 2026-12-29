@@ -11,84 +11,83 @@ import { labelRow } from "@/devnet/book-label";
 import { useSession } from "@/devnet/session-context";
 import { Panel } from "@/Panel";
 
-import type { Contact, Landed } from "./data";
+import type { LabeledAddress, Landed } from "./data";
 import type { RowCommands } from "./RowActions";
 import { TransactionFailure } from "./TransactionFailure";
 
 /// The registry holds a label of 1 to this many characters.
-export const MAX_CONTACT_NAME = 30;
+export const MAX_LABEL_LENGTH = 30;
 
-/// The address that `target` names: an address as it is, or the name of a contact in the book.
-export function targetAddress(target: string, book: readonly Contact[]): string | null {
+/// The address that `target` names: an address as it is, or a label of the book.
+export function targetAddress(target: string, book: readonly LabeledAddress[]): string | null {
   const text = target.trim();
   if (isAddress(text)) return text;
 
   return book.find((entry) => entry.name === text)?.address ?? null;
 }
 
-/// Why the registry would refuse the contact, or `null` when it takes it. A person sees this before
+/// Why the registry would refuse the label, or `null` when it takes it. A person sees this before
 /// the owner signs anything.
-export function contactProblems(
+export function labelFormProblems(
   name: string,
   target: string,
-  book: readonly Contact[]
+  book: readonly LabeledAddress[]
 ): { name: string | null; target: string | null } {
   return {
-    name: nameProblem(name, book),
-    target:
-      targetAddress(target, book) === null ? "Enter an address or the name of a contact." : null,
+    name: labelProblem(name, book),
+    target: targetAddress(target, book) === null ? "Enter an address or a label." : null,
   };
 }
 
 /// The registry holds each label of a book once, in any case.
-export function nameProblem(name: string, book: readonly Contact[]): string | null {
-  if (name.length === 0 || name.length > MAX_CONTACT_NAME)
-    return `A name has 1 to ${MAX_CONTACT_NAME} characters.`;
+export function labelProblem(name: string, book: readonly LabeledAddress[]): string | null {
+  if (name.length === 0 || name.length > MAX_LABEL_LENGTH)
+    return `A label has 1 to ${MAX_LABEL_LENGTH} characters.`;
 
   if (!/^[ -~]+$/.test(name) || /[|{}]/.test(name) || name.trim() !== name)
     return "Use plain letters, digits and punctuation, without |, { or }, and no space at the start or end.";
 
   if (book.some((entry) => entry.name.toLowerCase() === name.toLowerCase()))
-    return "You already have a contact with this name.";
+    return "You already have this label.";
 
   return null;
 }
 
 interface Props {
-  book: readonly Contact[];
+  book: readonly LabeledAddress[];
   commands: RowCommands;
   /** Whether the registry's definitions loaded. The label action comes from them. */
   offered: boolean;
   onLanded: (landed: Landed) => void | Promise<void>;
 }
 
-/// A "+" button that opens a form for one new contact. The contact is a label in the owner's own
-/// book, which the owner signs like any other command.
-export function AddContact(props: Props) {
+/// A "+" button that opens a form for one new label in the owner's own book, which the owner signs
+/// like any other command.
+export function AddLabel(props: Props) {
   const [open, setOpen] = useState(false);
 
   return (
     <div className="flex flex-col gap-md">
-      <Suggestion.Root aria-label="Contact actions">
+      <Suggestion.Root aria-label="Label actions">
         <Suggestion.Item
           icon={<RiAddLine aria-hidden />}
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
-          Add contact
+          Add a label
         </Suggestion.Item>
       </Suggestion.Root>
-      {open && <ContactForm {...props} onClose={() => setOpen(false)} />}
+      {open && <LabelForm {...props} onClose={() => setOpen(false)} />}
     </div>
   );
 }
 
-function ContactForm(props: Props & { onClose: () => void }) {
+function LabelForm(props: Props & { onClose: () => void }) {
   const session = useSession();
   const [name, setName] = useState("");
   const [target, setTarget] = useState("");
   const [tried, setTried] = useState(false);
-  const problems = contactProblems(name, target, props.book);
+  const problems = labelFormProblems(name, target, props.book);
   const adding = useMutation({
     mutationFn: async () => {
       const address = targetAddress(target, props.book);
@@ -107,9 +106,9 @@ function ContactForm(props: Props & { onClose: () => void }) {
 
   return (
     <Panel variant="elevated" size="sm">
-      <Card.Title>Add a contact</Card.Title>
+      <Card.Title>Add a label</Card.Title>
       <Field.Root>
-        <Field.Label>Name</Field.Label>
+        <Field.Label>Label</Field.Label>
         <Input
           value={name}
           placeholder="Alice"
@@ -125,10 +124,10 @@ function ContactForm(props: Props & { onClose: () => void }) {
         )}
       </Field.Root>
       <Field.Root>
-        <Field.Label>Address or contact</Field.Label>
+        <Field.Label>Address or label</Field.Label>
         <Input
           value={target}
-          placeholder="Paste an address, or a contact's name"
+          placeholder="Paste an address, or a label"
           onChange={(e) => {
             setTarget(e.target.value);
             adding.reset();
@@ -143,7 +142,7 @@ function ContactForm(props: Props & { onClose: () => void }) {
       {adding.isError && <TransactionFailure error={adding.error} />}
       <div className="flex flex-wrap items-center gap-xs">
         <Button disabled={adding.isPending || !props.offered} onClick={submit}>
-          {adding.isPending ? "Signing…" : "Add contact"}
+          {adding.isPending ? "Signing…" : "Add label"}
         </Button>
         <Button variant="ghost" disabled={adding.isPending} onClick={props.onClose}>
           Cancel

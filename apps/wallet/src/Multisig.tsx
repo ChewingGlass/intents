@@ -344,7 +344,7 @@ function Members({ multisig, wallet }: { multisig: MultisigAccount; wallet: Wall
                 {booked ? nameText(name) : <Address value={address} />}
               </List.Title>
               <List.Description>
-                {booked ? <Address value={address} size="xs" /> : "Not in your contacts"}
+                {booked ? <Address value={address} size="xs" /> : "Not labeled"}
               </List.Description>
               <MissingPermissions multisig={multisig} member={address} />
             </List.Content>

@@ -6,7 +6,7 @@ import { wordsOf } from "@intents/command/words";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { CopyContacts } from "@/CopyContacts";
+import { CopyLabels } from "@/CopyLabels";
 import type { VectorWallet } from "@/devnet/vector";
 import { testRowCommands, testWallet } from "@/test/wallet";
 
@@ -39,12 +39,12 @@ vi.mock("@/devnet/queries", () => ({
 
 afterEach(cleanup);
 
-it("plans one naming command with only the entries that the bunker lacks", () => {
+it("plans one labeling command with only the entries that the bunker lacks", () => {
   const onStart = vi.fn();
   const commands = testRowCommands(onStart);
-  render(<CopyContacts wallet={testWallet()} commands={commands} />);
+  render(<CopyLabels wallet={testWallet()} commands={commands} />);
 
-  fireEvent.click(screen.getByRole("button", { name: "Copy contacts from Savings" }));
+  fireEvent.click(screen.getByRole("button", { name: "Copy labels from Savings" }));
 
   expect(onStart).toHaveBeenCalledTimes(1);
   const values = parse(wordsOf(onStart.mock.calls[0]?.[0].text ?? ""), commands.context).values;

@@ -2,15 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import { CATALOG, TRANSFER, TRANSFER_ALL } from "@/test/catalog";
 import {
-  contactsLimit,
   type HeldEntry,
   heldRestrictionText,
+  labelsLimit,
   limitSends,
   payReach,
   sendLimits,
 } from "./send-limits";
 
-const CONTACTS = [{ name: "to", operator: 5, value: null }];
+const IN_LABEL_BOOK = [{ name: "to", operator: 5, value: null }];
 
 const reachOf = (allows: HeldEntry[], restrictions: HeldEntry[] = []) =>
   payReach({ allows, restrictions }, CATALOG).map(({ action, reach }) => [action.id, reach]);
@@ -20,7 +20,7 @@ describe("who a bunker can pay", () => {
     expect(
       reachOf([
         { rule: "org:solana.org", limits: [] },
-        { rule: `interface:${TRANSFER}@^1`, limits: CONTACTS },
+        { rule: `interface:${TRANSFER}@^1`, limits: IN_LABEL_BOOK },
       ])
     ).toEqual([
       [TRANSFER, "anyone"],
@@ -28,9 +28,9 @@ describe("who a bunker can pay", () => {
     ]);
   });
 
-  it("is the contacts when only a contacts entry permits a send", () => {
-    expect(reachOf([{ rule: `interface:${TRANSFER}@^1`, limits: CONTACTS }])).toEqual([
-      [TRANSFER, "contacts"],
+  it("is the labeled addresses when only a label book entry permits a send", () => {
+    expect(reachOf([{ rule: `interface:${TRANSFER}@^1`, limits: IN_LABEL_BOOK }])).toEqual([
+      [TRANSFER, "labeled"],
       [TRANSFER_ALL, "none"],
     ]);
   });
@@ -38,8 +38,10 @@ describe("who a bunker can pay", () => {
   it("is cut by a restriction, whichever allow entry permits the send", () => {
     const publisher = [{ rule: "org:solana.org", limits: [] }];
 
-    expect(reachOf(publisher, [{ rule: `interface:${TRANSFER}@^1`, limits: CONTACTS }])).toEqual([
-      [TRANSFER, "contacts"],
+    expect(
+      reachOf(publisher, [{ rule: `interface:${TRANSFER}@^1`, limits: IN_LABEL_BOOK }])
+    ).toEqual([
+      [TRANSFER, "labeled"],
       [TRANSFER_ALL, "anyone"],
     ]);
     expect(reachOf(publisher, [{ rule: `interface:${TRANSFER_ALL}@^1`, limits: [] }])).toEqual([
@@ -89,7 +91,7 @@ describe("the change that limits each send", () => {
   it("adds a restriction of each send that the scope runs, and keeps every entry", () => {
     const held = { allows: [{ rule: `interface:${TRANSFER}@^1`, limits: [] }], restrictions: [] };
 
-    expect(limitSends({ held, catalog: CATALOG, limitsFor: contactsLimit })).toEqual({
+    expect(limitSends({ held, catalog: CATALOG, limitsFor: labelsLimit })).toEqual({
       add: [`limit:interface:${TRANSFER}@^1 where to in label book`],
       blocked: [],
       problem: null,
@@ -102,14 +104,14 @@ describe("the change that limits each send", () => {
       restrictions: [{ rule: `interface:${TRANSFER}@^1`, limits: [] }],
     };
 
-    expect(limitSends({ held, catalog: CATALOG, limitsFor: contactsLimit }).problem).toContain(
+    expect(limitSends({ held, catalog: CATALOG, limitsFor: labelsLimit }).problem).toContain(
       "cannot send"
     );
   });
 
   it("writes a held restriction back as the text that adds it", () => {
     expect(heldRestrictionText({ rule: "org:ore.com", limits: [] })).toBe("deny:org:ore.com");
-    expect(heldRestrictionText({ rule: `interface:${TRANSFER}@^1`, limits: CONTACTS })).toBe(
+    expect(heldRestrictionText({ rule: `interface:${TRANSFER}@^1`, limits: IN_LABEL_BOOK })).toBe(
       `limit:interface:${TRANSFER}@^1 where to in label book`
     );
     expect(

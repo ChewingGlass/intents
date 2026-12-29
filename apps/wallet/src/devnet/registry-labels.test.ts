@@ -12,7 +12,7 @@ vi.mock("@/devnet/verifier", () => ({ programAddress: vi.fn() }));
 // biome-ignore lint/security/noSecrets: This is a public program address.
 const REGISTRY = "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky";
 const VAULT = new Uint8Array(32).fill(1);
-const CONTACT = new Uint8Array(32).fill(2);
+const LABELED = new Uint8Array(32).fill(2);
 
 async function bookData() {
   const nameHash = await hash(utf8(""));
@@ -25,7 +25,7 @@ async function bookData() {
   dataView(bytes).setUint32(108, 32 + 64, true);
   bytes.set(utf8("person"), 112);
   bytes[143] = 6;
-  bytes.set(CONTACT, 144);
+  bytes.set(LABELED, 144);
   bytes.set(utf8("bob"), 176);
   bytes.set([0, 3], 206);
   return { bytes, nameHash };
@@ -42,7 +42,7 @@ describe("the vault label book", () => {
     });
 
     expect(await readBook(base58(VAULT))).toEqual([
-      { name: "bob", address: base58(CONTACT), kind: "person" },
+      { name: "bob", address: base58(LABELED), kind: "person" },
     ]);
     expect(programAddress).toHaveBeenCalledWith(REGISTRY, [utf8("labels"), VAULT, nameHash]);
     expect(accountInfo).toHaveBeenCalledWith("book");

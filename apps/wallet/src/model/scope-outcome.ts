@@ -7,7 +7,7 @@ import type { IntentRequest } from "@intents/command/fill/prepare";
 
 import { SCOPE_LOCKS } from "@/devnet/scope";
 import type { Catalog } from "@/model/publisher-catalog";
-import { addsContacts, type ListChange, listChange, payoutReach } from "@/model/scope-reach";
+import { addsLabels, type ListChange, listChange, payoutReach } from "@/model/scope-reach";
 import { applyText, type OwnScope, type ScopeState, type Tightening } from "@/model/scope-state";
 import type { HeldScope, Reach } from "@/model/send-limits";
 
@@ -16,7 +16,7 @@ import type { HeldScope, Reach } from "@/model/send-limits";
 export interface ScopeBefore {
   own: OwnScope;
   state: ScopeState;
-  contacts: readonly string[];
+  labeled: readonly string[];
   followed: ReadonlyMap<string, HeldScope>;
 }
 
@@ -67,7 +67,7 @@ function tighteningLost(tightening: Tightening): string {
 const REACH_WORDS: Record<Reach, string> = {
   anyone: "yes, to anyone",
   limited: "yes, within its limits",
-  contacts: "only to its contacts",
+  labeled: "only to its labeled addresses",
   none: "no",
 };
 
@@ -85,19 +85,19 @@ const CHANGE_RANK: Record<ListChange, number> = { none: 0, lessOnly: 1, any: 2 }
 function strandingReason(
   before: ScopeBefore,
   after: ScopeState,
-  contacts: readonly string[],
+  labeled: readonly string[],
   catalog: Catalog
 ): string | null {
   const { vault } = before.own;
   if (after.follows !== null || after.authority !== vault) return null;
   if (listChange(after, after, catalog, vault) === "any") return null;
 
-  const usable = contacts.length > 0 || addsContacts(after, catalog);
+  const usable = labeled.length > 0 || addsLabels(after, catalog);
   if (payoutReach(after, catalog, usable) !== "none") return null;
 
   return payoutReach(after, catalog, true) === "none"
     ? "After this change no action that this bunker's scope allows could move its funds out, and the scope could never change to allow one. The funds would stay in the vault for ever."
-    : "After this change every send must go to a contact, this bunker has no contacts, and it could never add one or change its scope. The funds would stay in the vault for ever.";
+    : "After this change every send must go to a labeled address, this bunker has no labeled addresses, and it could never label one or change its scope. The funds would stay in the vault for ever.";
 }
 
 /// The scope whose entries check what the bunker does under `state`, or `null` when the wallet could
@@ -108,12 +108,12 @@ const governingOf = (state: ScopeState, before: ScopeBefore): HeldScope | null =
 function stillLines(
   before: ScopeBefore,
   after: ScopeState,
-  contacts: readonly string[],
+  labeled: readonly string[],
   catalog: Catalog
 ): StillLine[] {
   const governing = governingOf(after, before);
   const { vault } = before.own;
-  const usable = governing !== null && (contacts.length > 0 || addsContacts(governing, catalog));
+  const usable = governing !== null && (labeled.length > 0 || addsLabels(governing, catalog));
   const send =
     governing === null
       ? "as the followed scope allows"
@@ -141,7 +141,7 @@ export function classifyScopeText(
   intents: readonly IntentRequest[],
   catalog: Catalog
 ): ScopeOutcome | null {
-  const applied = applyText(before.state, before.contacts, intents, before.own);
+  const applied = applyText(before.state, before.labeled, intents, before.own);
   if (!applied.changes) return null;
 
   const [unknown] = applied.unknown;
@@ -152,7 +152,7 @@ export function classifyScopeText(
     };
 
   const after = applied.state;
-  const stranded = strandingReason(before, after, applied.contacts, catalog);
+  const stranded = strandingReason(before, after, applied.labeled, catalog);
   if (stranded !== null) return { kind: "stranding", reason: stranded };
 
   const { vault } = before.own;
@@ -185,7 +185,7 @@ export function classifyScopeText(
       : []),
     ...(changeAfter === "any" ? [] : applied.tightenings.map(tighteningLost)),
   ];
-  const still = stillLines(before, after, applied.contacts, catalog);
+  const still = stillLines(before, after, applied.labeled, catalog);
 
   return lost.length === 0
     ? { kind: "reversible", still }

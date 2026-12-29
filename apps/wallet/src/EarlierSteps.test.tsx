@@ -215,7 +215,7 @@ it("keeps the earlier steps and names the step that has a problem", async () => 
   );
   expect(box().value).toBe("send 0.3 sol to bob");
   await waitFor(() =>
-    expect(stepProblems()).toEqual(["Step 2 · to: nobody is not a contact or an address"])
+    expect(stepProblems()).toEqual(["Step 2 · to: nobody is not a label or an address"])
   );
   expect(screen.getByRole("button", { name: "Edit step 2" })).toBeTruthy();
 });
