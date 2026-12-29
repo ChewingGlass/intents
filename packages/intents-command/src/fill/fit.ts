@@ -42,7 +42,7 @@ export interface FitProblem {
 }
 
 /// The optional inputs that the command leaves out and that take a choice of a label kind. An input
-/// without a label kind takes any contact, so the wallet never tries it.
+/// without a label kind takes any label, so the wallet never tries it.
 export function openOptions(parsed: Parsed): OptionStep[] {
   const { action } = parsed;
   if (action === null || parsed.nested !== null) return [];

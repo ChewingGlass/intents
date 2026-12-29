@@ -64,7 +64,7 @@ function kindOf(base: string, unit: AmountDisplay | null): SlotKind | null {
 }
 
 /// The kind of account that an address input takes when its definition states no label kind. No
-/// contact and no vault is an account of these kinds.
+/// label of the book and no vault is an account of these kinds.
 const KIND_BY_NAME: ReadonlyMap<string, string> = new Map([
   ["scope", OWN_SCOPE_KIND],
   ["follows", "scope.followed"],
@@ -127,7 +127,7 @@ export function hintOf(type: SlotType): string {
 
 const HINTS: Record<SlotKind, string> = {
   mint: "a token",
-  address: "a contact or an address",
+  address: "a label or an address",
   amount: "a number, or all",
   integer: "a whole number",
   string: "any text, in quotes if it has spaces",

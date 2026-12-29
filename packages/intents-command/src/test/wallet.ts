@@ -1,4 +1,4 @@
-// A wallet for tests: a vault with SOL, USDC and a coin, one contact and one validator.
+// A wallet for tests: a vault with SOL, USDC and a coin, one label and one validator.
 
 import type { TokenInfo } from "#/model/holdings";
 import type { CommandWallet } from "#/model/wallet";

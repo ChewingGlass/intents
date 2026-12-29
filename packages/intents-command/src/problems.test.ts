@@ -97,14 +97,14 @@ describe("problems", () => {
 
   it("says that a token is no address", () => {
     expect(check("send 1 sol to usdc").problems).toEqual({
-      to: "usdc is a token, and this slot takes a contact or an address",
+      to: "usdc is a token, and this slot takes a label or an address",
     });
     expect(check("liquid stake 0.01 sol in jito").problems).toEqual({});
   });
 
   it("names the value of a list that fails its type", () => {
     expect(check("create multisig of bob, carol needing 1").problems).toEqual({
-      members: "carol is not a contact or an address",
+      members: "carol is not a label or an address",
     });
     expect(check(`create multisig of bob, ${VOTE} needing 1`).problems).toEqual({});
   });
@@ -119,7 +119,7 @@ describe("problems", () => {
 
   it("finds a value that fails its type", () => {
     expect(check("send 1 usdc to carol").problems).toEqual({
-      to: "carol is not a contact or an address",
+      to: "carol is not a label or an address",
     });
     expect(check("send x usdc to bob").problems).toEqual({
       amount: "an amount is a number, such as 1.5, or all",

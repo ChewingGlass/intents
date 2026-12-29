@@ -6,7 +6,7 @@ import { short } from "./addresses";
 import type { Holding } from "./holdings";
 import type { Offered } from "./offered";
 
-export interface Contact {
+export interface LabeledAddress {
   name: string;
   address: string;
   /** The label's kind in the book, such as `wallet` or `vault`. */
@@ -90,7 +90,7 @@ export interface CommandWallet {
   stakes: StakeAccount[];
   positions: HeldPosition[];
   /** The label book: the names that the signed texts print for addresses. */
-  book: Contact[];
+  book: LabeledAddress[];
   /** What the registry offers, or `null` until the page reads it. */
   offered: Offered | null;
   /// The scope of the current wallet, once the caller knows it.

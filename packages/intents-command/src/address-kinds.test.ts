@@ -17,7 +17,7 @@ const labels = (text: string) => hint(text).items.map((item) => item.label);
 const problems = (text: string) => checked(parse(wordsOf(text), context), context).problems;
 
 describe("address slots by kind", () => {
-  it("fills the current wallet's scope, and offers it and no contact when a command names one", () => {
+  it("fills the current wallet's scope, and offers it and no label when a command names one", () => {
     expect(labels("cancel pending loosening scope ")).toEqual(["This bunker's scope"]);
     expect(problems("cancel pending loosening")).toEqual({});
     expect(
@@ -25,14 +25,14 @@ describe("address slots by kind", () => {
     ).toBe("this bunker's scope");
   });
 
-  it("offers no contact and no vault as a program, a buffer or a verifier", () => {
+  it("offers no label and no vault as a program, a buffer or a verifier", () => {
     for (const text of ["release ", "upgrade ", "migrate vector account to verifier "]) {
       expect(labels(text)).toEqual([]);
       expect(hint(text).header?.hint).toContain("is known here");
     }
   });
 
-  it("says that a contact's name is no program", () => {
+  it("says that a label is no program", () => {
     expect(problems("upgrade carol").program).toBe("carol is not an address or a known program");
   });
 
