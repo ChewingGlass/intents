@@ -120,15 +120,21 @@ async fn circuit(State(service): Shared, Path(path): Path<IndexPath>) -> Answer 
 }
 
 async fn interface_version(State(service): Shared, Path(path): Path<VersionPath>) -> Answer {
-    resources::version(&service.chain, &service.verified_builds, IndexKey::interface(&path.id()?), path.version()?).await.map(Json)
+    resources::version(&service.chain, &service.verified_builds, IndexKey::interface(&path.id()?), path.version()?)
+        .await
+        .map(Json)
 }
 
 async fn implementation_version(State(service): Shared, Path(path): Path<VersionPath>) -> Answer {
-    resources::version(&service.chain, &service.verified_builds, IndexKey::implementation(&path.id()?), path.version()?).await.map(Json)
+    resources::version(&service.chain, &service.verified_builds, IndexKey::implementation(&path.id()?), path.version()?)
+        .await
+        .map(Json)
 }
 
 async fn circuit_version(State(service): Shared, Path(path): Path<VersionPath>) -> Answer {
-    resources::version(&service.chain, &service.verified_builds, IndexKey::circuit(&path.id()?), path.version()?).await.map(Json)
+    resources::version(&service.chain, &service.verified_builds, IndexKey::circuit(&path.id()?), path.version()?)
+        .await
+        .map(Json)
 }
 
 async fn implementations_of(State(service): Shared, Path(path): Path<IndexPath>) -> Answer {

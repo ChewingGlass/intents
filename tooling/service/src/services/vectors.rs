@@ -23,9 +23,9 @@ mod submit;
 pub(crate) use cancel::{cancel, Cancel, PreparedCancel};
 pub(crate) use create::{create, Create, Created};
 pub(crate) use discovery::{discover, Discovered, Discovery};
-pub(crate) use prepare::{prepare, Prepare, Prepared};
 #[cfg(test)]
 pub(crate) use prepare::StepBuilder;
+pub(crate) use prepare::{prepare, Prepare, Prepared};
 pub(crate) use relay::{relay, Relay, Relayed};
 pub(crate) use setup::{setup, ScopeSetupMessages, Setup};
 pub use state::VectorStore;

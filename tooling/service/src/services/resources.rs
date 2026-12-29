@@ -215,9 +215,9 @@ pub async fn version(
             Some(program) => Some(BuilderFacts { chain, builds }.read(&program).await),
             None => None,
         };
-        let pin = view.builder_pin(&version).map(|pin| {
-            json!({ "program": base58(&pin.program), "deploymentSlot": pin.deployment_slot })
-        });
+        let pin = view
+            .builder_pin(&version)
+            .map(|pin| json!({ "program": base58(&pin.program), "deploymentSlot": pin.deployment_slot }));
 
         fields.insert("builder".to_owned(), json!(builder));
         fields.insert("builderPin".to_owned(), json!(pin));
