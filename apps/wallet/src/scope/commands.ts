@@ -1,51 +1,114 @@
-// The commands that the scope page's sections write in the page's bar. Each one is the phrase of a
-// published scope action, so the bar completes, plans and previews it as it does any action.
+// The commands that the scope page's sections write in the page's bar. A section names a published
+// action and the values that it fills, and the engine writes the action's phrase with them, so a
+// button reads as the registry's current display. A request may name a second action that has the
+// same effect, for a registry that does not publish the first one yet.
 
-import { quoted } from "@intents/command/words";
+import { choicesFor } from "@intents/command/choices";
+import type { CommandContext } from "@intents/command/context";
+import { topActing } from "@intents/command/context";
+import { valuesPlacement } from "@intents/command/jump";
+import { type Action, actionsIn, slotsOf } from "@intents/command/model/actions";
+import { commandAt, type Placement } from "@intents/command/parse";
 
 import { parseRule } from "@/model/scope-rule";
 
-/// A value of a list, in quotes when it holds a space, such as a restriction with its limits.
-const listed = (values: readonly string[]) =>
-  values.map((value) => (/\s/.test(value) ? quoted(value) : value)).join(", ");
+/// A published action by its id without a version, and the values of its slots by their keys.
+export interface ScopeCommand {
+  action: string;
+  values?: Readonly<Record<string, string>>;
+}
 
-export const addEntriesCommand = (entries: readonly string[]) => `add ${listed(entries)}`;
+const story = (name: string, values?: Record<string, string>): ScopeCommand => ({
+  action: `solana.org/scope.story.${name}`,
+  ...(values === undefined ? {} : { values }),
+});
 
-export const allowPublisherCommand = (name: string) => `allow everything from ${name}`;
+const scope = (name: string, values?: Record<string, string>): ScopeCommand => ({
+  action: `solana.org/scope.${name}`,
+  ...(values === undefined ? {} : { values }),
+});
+
+export const allowPublisher = (name: string) => [story("allowPublisher", { organization: name })];
 
 /// The story that allows `rule`: a publisher, an action from any provider, or one provider.
-export function allowRuleCommand(rule: string): string {
+export function allowRule(rule: string): ScopeCommand[] {
   const parsed = parseRule(rule);
   const body = rule.slice(rule.indexOf(":") + 1);
 
   switch (parsed?.kind) {
     case "org":
-      return allowPublisherCommand(body);
+      return allowPublisher(body);
     case "interface":
-      return `allow any provider of ${body}`;
+      return [story("allowAction", { action: body })];
     case "impl":
-      return `allow just ${body}`;
+      return [story("allowProvider", { provider: body })];
     case undefined:
-      return addEntriesCommand([rule]);
+      return addEntries([rule]);
   }
 }
 
-export const removeCommand = (entries: readonly string[]) =>
-  `narrow scope remove ${listed(entries)}`;
+export const addEntries = (entries: readonly string[]) => [
+  scope("widen", { entries: entries.join(",") }),
+];
 
-export const contactsCommand = (action: string) => `let only contacts receive ${action}`;
+export const removeEntries = (entries: readonly string[]) => [
+  scope("narrow", { remove: entries.join(",") }),
+];
 
-export const limitSendCommand = (action: string) => `limit each ${action} to `;
+export const contactsOnly = (action: string) => [story("sendToContacts", { action })];
 
-/// The texts that turn on the scope guard of the bunker's own scope: the vault's counter when it has
-/// none, then the guard with the scope's config. The guard refuses every text without either.
-export function turnOnGuardCommand(guard: {
-  program: string;
-  config: string;
-  vault: string;
-  counterExists: boolean;
-}): string {
-  const add = `add guard ${guard.program} with config ${guard.config}`;
+export const limitSend = (action: string) => [story("limitSend", { action })];
 
-  return guard.counterExists ? add : `start guard counter of ${guard.vault} then ${add}`;
+export const FREEZE = [story("freeze"), scope("setLock", { lock: "frozen" })];
+
+export const ALLOW_LESS_ONLY = [story("allowLessOnly"), scope("setLock", { lock: "narrowOnly" })];
+
+export const STOP_FOLLOWING = [story("stopFollowing"), scope("follow")];
+
+export const CANCEL_CHANGE = [scope("cancelChange")];
+
+/// A scope action by its name after `scope.`, such as `setLock` or `story.allowAction`.
+export const setting = (name: string, values?: Record<string, string>) => [scope(name, values)];
+
+export const guardAction = (name: string, values?: Record<string, string>): ScopeCommand => ({
+  action: `solana.org/guard.${name}`,
+  ...(values === undefined ? {} : { values }),
+});
+
+/// The command of `request` in `context`, with each value in the words that the bar reads, and the
+/// caret at the first empty slot. `null` when the registry offers none of its actions.
+export function placementOf(
+  request: readonly ScopeCommand[],
+  context: CommandContext
+): Placement | null {
+  const offered = actionsIn(context.offered, context.scope.kind);
+  const found = request
+    .map((command) => ({ command, action: offered.find((one) => one.id === command.action) }))
+    .find((one): one is { command: ScopeCommand; action: Action } => one.action !== undefined);
+  if (found === undefined) return null;
+
+  const { action, command } = found;
+  const values = command.values ?? {};
+  if (Object.keys(values).length === 0) return commandAt(action, context.offered);
+
+  const slot = { context, action, values: {}, acting: topActing(context) };
+  const keys = Object.fromEntries(
+    slotsOf(action).flatMap((step) => {
+      const value = values[step.key];
+      if (value === undefined) return [];
+
+      const keyOf = (one: string) =>
+        choicesFor(step, slot).find((choice) => choice.value === one)?.key ?? one;
+      return [[step.key, value.split(",").map(keyOf).join(",")]];
+    })
+  );
+  const last = Object.keys(keys).at(-1) ?? "";
+  return valuesPlacement(action, keys, last, context);
+}
+
+/// Two commands that run one after the other, as a typed `then` joins them.
+export function chained(first: Placement, second: Placement): Placement {
+  const text = `${first.text.trimEnd()} then ${second.text}`;
+
+  return { text, caret: text.length };
 }

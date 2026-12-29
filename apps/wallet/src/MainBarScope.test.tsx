@@ -82,7 +82,7 @@ vi.mock("@/devnet/registry-labels", () => ({
 vi.mock("@/devnet/catalog", () => ({ readCatalog: async () => CATALOG }));
 vi.mock("@/devnet/rpc", async (original) => ({
   ...(await original<typeof import("@/devnet/rpc")>()),
-  rentExemption: async () => 3_000_000n,
+  rentExemption: async (bytes: number) => (bytes === 0 ? 0n : 3_000_000n),
 }));
 
 function plannedFor(intents: readonly IntentRequest[]): Planned {

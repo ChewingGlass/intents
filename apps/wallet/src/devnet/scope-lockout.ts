@@ -47,6 +47,13 @@ export function narrowProblem(
   return missing === undefined ? null : `The scope has no rule ${missing}.`;
 }
 
+/// The rent of one more scope entry. The scope account exists, so only its growth costs rent.
+async function oneEntryRent(): Promise<bigint> {
+  const [grown, base] = await Promise.all([rentExemption(ENTRY_LENGTH), rentExemption(0)]);
+
+  return grown - base;
+}
+
 /// A one-way change that the owner must confirm, and the name of the bunker that the owner types.
 export interface OneWayConfirmation {
   outcome: OneWayOutcome;
@@ -164,16 +171,16 @@ export async function checkScopeText(
   const problem = narrows.length === 0 ? null : narrowProblem(scope, added, removals);
   if (problem !== null) fail({ kind: "wallet", reason: problem });
 
-  const [{ before, bunker }, catalog, entryRent] = await Promise.all([
+  const [{ before, bunker }, catalog, rent] = await Promise.all([
     scopeBefore(scope, intents, session),
     readCatalog(),
-    rentExemption(ENTRY_LENGTH).catch(() => null),
+    oneEntryRent().catch(() => null),
   ]);
   const outcome = classifyScopeText(before, intents, catalog);
   if (outcome?.kind === "stranding") fail({ kind: "wallet", reason: outcome.reason });
 
   return {
     oneWay: outcome?.kind === "oneWay" ? { outcome, bunker } : null,
-    notes: scopeNotes(before, intents, catalog, entryRent),
+    notes: scopeNotes(before, intents, catalog, rent),
   };
 }

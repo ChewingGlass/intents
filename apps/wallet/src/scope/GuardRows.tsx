@@ -8,7 +8,7 @@ import { Button } from "@solana/ui/button";
 import { List } from "@solana/ui/list";
 
 import { useOwnGuard } from "@/devnet/guard-lockout";
-import { turnOnGuardCommand } from "./commands";
+import { guardAction, setting } from "./commands";
 import { useScopePage } from "./scope-page-context";
 
 export function GuardRows(props: { locked: string | null }) {
@@ -36,16 +36,26 @@ export function GuardRows(props: { locked: string | null }) {
       </List.Content>
       {props.locked === null && page.own.lock !== "frozen" && (
         <div className="flex flex-wrap gap-2xs">
-          <Button size="xs" variant="secondary" onClick={() => page.start("let at most ")}>
+          <Button
+            size="xs"
+            variant="secondary"
+            onClick={() => page.start([guardAction("limitOutflow")])}
+          >
             Add a cap
           </Button>
           {off && (
             <Button
               size="xs"
               variant="secondary"
-              onClick={() =>
-                page.start(turnOnGuardCommand({ program: SCOPE_GUARD_PROGRAM, ...guard }))
-              }
+              onClick={() => {
+                const add = setting("addGuard", {
+                  program: SCOPE_GUARD_PROGRAM,
+                  config: guard.config,
+                });
+                const register = [guardAction("register", { wallet: guard.vault })];
+                if (guard.counterExists) page.start(add);
+                else page.start(register, add);
+              }}
             >
               Turn on the caps
             </Button>
@@ -57,7 +67,7 @@ export function GuardRows(props: { locked: string | null }) {
                 size="xs"
                 variant="secondary"
                 aria-label={`Remove the cap ${program}`}
-                onClick={() => page.start(`remove guard ${program}`)}
+                onClick={() => page.start(setting("removeGuard", { program }))}
               >
                 Remove this cap
               </Button>

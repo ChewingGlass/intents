@@ -9,7 +9,7 @@ import { useId, useState } from "react";
 
 import type { Catalog } from "@/model/publisher-catalog";
 import { parseRule, ruleOfEntry } from "@/model/scope-rule";
-import { addEntriesCommand } from "./commands";
+import { addEntries } from "./commands";
 import { useScopePage } from "./scope-page-context";
 
 const MAX_SUGGESTIONS = 8;
@@ -72,7 +72,7 @@ export function AdvancedRule() {
             className="self-start"
             disabled={entries.length === 0 || problem !== null}
             onClick={() => {
-              page.start(addEntriesCommand(entries));
+              page.start(addEntries(entries));
               setText("");
             }}
           >

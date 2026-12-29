@@ -5,10 +5,10 @@
 import { Button } from "@solana/ui/button";
 
 import { reachSentence } from "@/model/reach-sentence";
-import { actionNames, actionValue } from "@/model/registry-values";
+import { actionValue } from "@/model/registry-values";
 import { payReach, sendLimits } from "@/model/send-limits";
 import { ScopeGuards } from "@/ScopeSettings";
-import { contactsCommand, limitSendCommand } from "./commands";
+import { contactsOnly, limitSend } from "./commands";
 import { Section } from "./Section";
 import { useScopePage } from "./scope-page-context";
 
@@ -20,8 +20,6 @@ export function PaySections() {
   const limits = sendLimits(page.held, page.catalog);
   const open = rows.find((row) => row.reach === "anyone")?.action;
   const unlimited = rows.find((row) => row.reach === "anyone" || row.reach === "contacts")?.action;
-  const names = actionNames(page.catalog);
-  const named = (action: NonNullable<typeof open>) => names.get(action) ?? actionValue(action);
   const editable = page.readOnly === null && page.governing === page.own;
   const contacts = page.wallet.book.length;
 
@@ -33,7 +31,7 @@ export function PaySections() {
             size="sm"
             variant="secondary"
             className="self-start"
-            onClick={() => page.start(contactsCommand(named(open)))}
+            onClick={() => page.start(contactsOnly(actionValue(open)))}
           >
             Only send to my contacts
           </Button>
@@ -57,7 +55,7 @@ export function PaySections() {
             size="sm"
             variant="secondary"
             className="self-start"
-            onClick={() => page.start(limitSendCommand(named(unlimited)))}
+            onClick={() => page.start(limitSend(actionValue(unlimited)))}
           >
             Limit each send
           </Button>

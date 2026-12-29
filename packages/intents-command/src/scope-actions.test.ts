@@ -133,3 +133,12 @@ describe("closed sets", () => {
     expect(words).toEqual(expect.arrayContaining(["freeze this bunker", "set lock", "block"]));
   });
 });
+
+describe("the header of a closed set", () => {
+  it("asks for a value from the list, not for any text", () => {
+    expect(hint("allow everything from ").header?.hint).toBe("one from the list");
+    expect(hint("only allow ").header?.hint).toBe(
+      "one from the list, or several separated by commas"
+    );
+  });
+});

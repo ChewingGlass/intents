@@ -5,7 +5,7 @@ import { Button } from "@solana/ui/button";
 import { List } from "@solana/ui/list";
 
 import { restrictionRows } from "@/model/restriction-rows";
-import { removeCommand } from "./commands";
+import { removeEntries } from "./commands";
 import { Section } from "./Section";
 import { useScopePage } from "./scope-page-context";
 
@@ -32,7 +32,7 @@ export function RestrictionsSection() {
                   size="xs"
                   variant="secondary"
                   aria-label={`Remove ${row.title}`}
-                  onClick={() => row.remove !== null && page.start(removeCommand(row.remove))}
+                  onClick={() => row.remove !== null && page.start(removeEntries(row.remove))}
                 >
                   Remove
                 </Button>

@@ -11,7 +11,7 @@ import { type CatalogPublisher, familiesText } from "@/model/publisher-catalog";
 import { publisherStatus, statusText } from "@/model/publisher-status";
 import { scopeRulesOf } from "@/model/scope-rule";
 import { RestrictionsNote } from "@/RestrictionsNote";
-import { allowPublisherCommand, removeCommand } from "./commands";
+import { allowPublisher, removeEntries, setting } from "./commands";
 import { Section } from "./Section";
 import { useScopePage } from "./scope-page-context";
 
@@ -44,7 +44,7 @@ export function PublishersSection() {
         size="sm"
         variant="ghost"
         className="self-start"
-        onClick={() => page.start("allow any provider of ")}
+        onClick={() => page.start(setting("story.allowAction"))}
       >
         Allow something more specific
       </Button>
@@ -92,7 +92,7 @@ function PublisherRow(props: {
             <Button
               size="xs"
               variant="secondary"
-              onClick={() => page.start(removeCommand([`org:${publisher.name}`]))}
+              onClick={() => page.start(removeEntries([`org:${publisher.name}`]))}
             >
               Remove
             </Button>
@@ -100,7 +100,7 @@ function PublisherRow(props: {
             <Button
               size="xs"
               disabled={page.own.lock !== "editable"}
-              onClick={() => page.start(allowPublisherCommand(publisher.name))}
+              onClick={() => page.start(allowPublisher(publisher.name))}
             >
               Allow…
             </Button>

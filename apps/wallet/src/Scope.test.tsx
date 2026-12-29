@@ -277,7 +277,7 @@ describe("the buttons of the sections", () => {
     const control = section("Who controls this");
     fireEvent.click(control.getByText("Control, following and the lock"));
     fireEvent.click(control.getByRole("button", { name: "Freeze this bunker" }));
-    expect(barText()).toBe("freeze this bunker");
+    expect(barText()).toBe("freeze this bunker ");
 
     fireEvent.click(
       section("Publishers").getAllByRole("button", { name: "Allow…" })[1] as HTMLElement
@@ -304,7 +304,7 @@ describe("the buttons of the sections", () => {
     expect(section("Publishers").getByText(/Allowed after/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancel the change" }));
 
-    expect(barText()).toBe("cancel pending loosening");
+    expect(barText()).toBe("cancel pending loosening ");
   });
 });
 
@@ -337,6 +337,6 @@ describe("the publishers", () => {
     fireEvent.change(screen.getByLabelText("Allow more"), { target: { value: "stake" } });
     fireEvent.click(screen.getByRole("button", { name: "Allow Stake … SOL with …" }));
 
-    expect(barText()).toMatch(/^allow any provider of ore\.com\/stake\.delegate@\^1$/);
+    expect(barText()).toBe("allow any provider of stake.delegate");
   });
 });

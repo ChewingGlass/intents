@@ -11,7 +11,7 @@ import { NamedText } from "@/NamedText";
 import { namedParts } from "@/names";
 import { AdvancedRule } from "./AdvancedRule";
 import { AllowSearch } from "./AllowSearch";
-import { removeCommand } from "./commands";
+import { removeEntries } from "./commands";
 import { Section } from "./Section";
 import { useScopePage } from "./scope-page-context";
 
@@ -52,7 +52,7 @@ export function AllowedSection() {
                     size="xs"
                     variant="secondary"
                     aria-label={`Remove ${row.title}`}
-                    onClick={() => page.start(removeCommand([row.rule]))}
+                    onClick={() => page.start(removeEntries([row.rule]))}
                   >
                     Remove
                   </Button>

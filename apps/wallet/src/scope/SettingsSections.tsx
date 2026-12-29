@@ -10,6 +10,7 @@ import { SCOPE_LOCK_LABEL } from "@/devnet/scope";
 import { durationText, estimatedText, useSlotTime } from "@/devnet/version-age";
 import type { Catalog } from "@/model/publisher-catalog";
 import { type ScopeRules, scopePermits, scopeRulesOf } from "@/model/scope-rule";
+import { ALLOW_LESS_ONLY, FREEZE, STOP_FOLLOWING, setting } from "./commands";
 import { GuardRows } from "./GuardRows";
 import { Section } from "./Section";
 import { SettingRow } from "./SettingRow";
@@ -74,21 +75,21 @@ export function TimingSection() {
           value={own.loosenDelayHours === 0 ? "Off" : hours(own.loosenDelayHours)}
           protects="Stops a thief with your key from allowing more at once. You get time to cancel."
           locked={locked}
-          starts={[{ label: "Change the wait", command: "wait before allowing more for " }]}
+          starts={[{ label: "Change the wait", command: setting("setLoosenDelay") }]}
         />
         <SettingRow
           title="Signed messages stay valid"
           value={`For at most ${lifetimeText(own.maximumAge)}`}
           protects="A message that you sign cannot run after this time."
           locked={locked}
-          starts={[{ label: "Change how long", command: "let signed messages last " }]}
+          starts={[{ label: "Change how long", command: setting("setMaxMessageAge") }]}
         />
         <SettingRow
           title="Wait for new versions"
           value={minimum === 0 ? "Off" : `${durationText(minimum)}.${builder}`}
           protects="Your bunker keeps the older version until a new one is this old, so a publisher has time to stop a bad update."
           locked={locked}
-          starts={[{ label: "Change the wait", command: "use new versions only after " }]}
+          starts={[{ label: "Change the wait", command: setting("setMinimumVersionAge") }]}
         />
         <SettingRow
           title="Automatic updates"
@@ -130,7 +131,7 @@ export function ControlSection() {
               }
               protects={`Only this key can change what the bunker can do. The scope's address is ${own.address}.`}
               locked={readOnly}
-              starts={[{ label: "Give control to another key", command: "give control to " }]}
+              starts={[{ label: "Give control to another key", command: setting("setAuthority") }]}
             />
             <FollowRow locked={frozen} />
             <GuardRows locked={frozen} />
@@ -144,11 +145,11 @@ export function ControlSection() {
                   ? [
                       {
                         label: "Only allow less from now on",
-                        command: "only allow less from now on",
+                        command: ALLOW_LESS_ONLY,
                       },
                     ]
                   : []),
-                { label: "Freeze this bunker", command: "freeze this bunker" },
+                { label: "Freeze this bunker", command: FREEZE },
               ]}
             />
           </List.Root>
@@ -168,8 +169,8 @@ function FollowRow(props: { locked: string | null }) {
       protects="A company or a family can keep one scope for several bunkers. Whoever controls that scope then decides what this bunker can do, withdrawals included."
       locked={props.locked}
       starts={[
-        { label: "Follow a scope", command: "follow " },
-        ...(own.follows === null ? [] : [{ label: "Stop following", command: "stop following" }]),
+        { label: "Follow a scope", command: setting("follow") },
+        ...(own.follows === null ? [] : [{ label: "Stop following", command: STOP_FOLLOWING }]),
       ]}
     />
   );

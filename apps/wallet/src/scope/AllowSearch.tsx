@@ -9,7 +9,7 @@ import { useState } from "react";
 
 import { type AllowOption, allowOptions } from "@/model/allow-search";
 import type { ScopeRules } from "@/model/scope-rule";
-import { allowRuleCommand } from "./commands";
+import { allowRule } from "./commands";
 import { useScopePage } from "./scope-page-context";
 
 const GROUPS: readonly { kind: AllowOption["kind"]; label: string }[] = [
@@ -64,7 +64,7 @@ export function AllowSearch(props: { scope: ScopeRules }) {
                     disabled={option.allowed}
                     aria-label={`Allow ${option.title}`}
                     onClick={() => {
-                      page.start(allowRuleCommand(option.rule));
+                      page.start(allowRule(option.rule));
                       setQuery("");
                     }}
                   >

@@ -86,7 +86,7 @@ export interface Surface {
 }
 
 /// The offer of `surface`. A read interface stays, because an offered action can read it.
-function surfaced(offered: Offered, surface: Surface | undefined): Offered {
+export function surfaced(offered: Offered, surface: Surface | undefined): Offered {
   if (surface === undefined) return offered;
 
   const kept = [...offered.definitions].filter(

@@ -10,6 +10,7 @@ import { readHeldScope } from "@/devnet/held-scope";
 import type { ScopeView } from "@/devnet/scope";
 import type { Catalog } from "@/model/publisher-catalog";
 import type { HeldScope } from "@/model/send-limits";
+import type { ScopeCommand } from "./commands";
 
 export interface ScopePageState {
   own: ScopeView;
@@ -22,8 +23,9 @@ export interface ScopePageState {
   readOnly: string | null;
   wallet: WalletState;
   onLanded: (landed: Landed) => void;
-  /// Writes `text` in the page's bar and moves the focus there.
-  start: (text: string) => void;
+  /// Writes the first offered action of `request` in the page's bar, then the first of `then` after
+  /// a typed `then`, and moves the focus there.
+  start: (request: readonly ScopeCommand[], then?: readonly ScopeCommand[]) => void;
 }
 
 export const ScopePageContext = createContext<ScopePageState | null>(null);

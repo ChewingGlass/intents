@@ -7,6 +7,7 @@ import { useState } from "react";
 import type { WaitingChange } from "@/devnet/scope-change";
 import { PendingScopeChange } from "@/ScopeChange";
 import { Warning } from "@/ScopeSettings";
+import { CANCEL_CHANGE } from "./commands";
 import { ScopeReview } from "./ScopeReview";
 import { useScopePage } from "./scope-page-context";
 
@@ -21,7 +22,7 @@ function WaitingChangePanel() {
       scope={page.own}
       disabled={page.readOnly !== null}
       onFinish={setFinishing}
-      onCancel={() => page.start("cancel pending loosening")}
+      onCancel={() => page.start(CANCEL_CHANGE)}
       review={
         finishing === null ? null : (
           <ScopeReview

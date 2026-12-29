@@ -154,7 +154,8 @@ const closed = (raw: string, caret: CaretWord) =>
 /// when the vault holds no stake account.
 function headerOf(step: SlotStep, slot: SlotContext): Header {
   const amount = step.type.kind === "amount";
-  const hint = amount && !spendsAmount(slot.action, step.key) ? SENT_NOWHERE_HINT : step.hint;
+  const hint =
+    amount && !spendsAmount(slot.action, step.key) ? SENT_NOWHERE_HINT : listedHint(step, slot);
   if (knowsNone(step, slot))
     return { label: step.label, hint: `${hint}. No ${step.label.toLowerCase()} is known here` };
 
@@ -169,6 +170,14 @@ function headerOf(step: SlotStep, slot: SlotContext): Header {
 }
 
 const SENT_NOWHERE_HINT = "a number";
+
+/// The hint of a slot whose values the page lists, such as the registry's publishers, which the
+/// grammar cannot name because it does not read the page's lists.
+function listedHint(step: SlotStep, slot: SlotContext): string {
+  if (!closedSet(step, slot) || namedValues(step.type.labelKind).length > 0) return step.hint;
+
+  return step.type.list ? "one from the list, or several separated by commas" : "one from the list";
+}
 
 /// An address of a label kind, or a mint of another kind than a plain mint, such as a position.
 const knowsNone = (step: SlotStep, slot: SlotContext) => {

@@ -6,12 +6,13 @@ import { Button } from "@solana/ui/button";
 import { List } from "@solana/ui/list";
 import type { ReactNode } from "react";
 
+import type { ScopeCommand } from "./commands";
 import { useScopePage } from "./scope-page-context";
 
-/// A button's words and the command that it writes, whose caret goes to its end.
+/// A button's words and the published action that it writes.
 export interface SettingStart {
   label: string;
-  command: string;
+  command: readonly ScopeCommand[];
 }
 
 export function SettingRow(props: {

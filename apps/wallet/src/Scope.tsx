@@ -5,10 +5,15 @@
 // scope until it hands control to another key.
 
 import type { InterfaceDefinition } from "@intents/client/service";
+import type { CommandContext } from "@intents/command/context";
+import { NO_LOOKUPS } from "@intents/command/lookups";
 import { ownScopeFills } from "@intents/command/model/grammar";
+import { NOTHING_OFFERED } from "@intents/command/model/offered";
 import type { Placement } from "@intents/command/parse";
+import { NO_PROBES } from "@intents/command/probes";
+import { NO_QUOTES } from "@intents/command/quotes";
 import { Button } from "@solana/ui/button";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { Landed, WalletState } from "@/data";
 import { takeAllowRequest } from "@/devnet/allow-request";
@@ -21,7 +26,7 @@ import { useSession } from "@/devnet/session-context";
 import { SCOPE_THEMES, themeOf } from "@/model/registry-values";
 import { Warning } from "@/ScopeSettings";
 import { AllowedSection } from "@/scope/AllowedSection";
-import { allowPublisherCommand } from "@/scope/commands";
+import { allowPublisher, chained, placementOf } from "@/scope/commands";
 import { PaySections } from "@/scope/PaySections";
 import { PublishersSection } from "@/scope/PublishersSection";
 import { RestrictionsSection } from "@/scope/RestrictionsSection";
@@ -30,7 +35,7 @@ import { ScopedBunker } from "@/scope/ScopedBunker";
 import { NotPossibleYet, ScopeIdeas } from "@/scope/ScopeIdeas";
 import { ControlSection, TimingSection } from "@/scope/SettingsSections";
 import { ScopePageContext, type ScopePageState, useHeldEntries } from "@/scope/scope-page-context";
-import { IntentPanel, type Surface } from "./Intent";
+import { IntentPanel, type Surface, surfaced } from "./Intent";
 import { Page } from "./Shell";
 
 const TITLE = "Scope";
@@ -86,25 +91,49 @@ export function ScopePage(props: PageProps) {
   }
 }
 
+/// The context in which the page writes a section's command, as its bar reads it.
+function barContext(wallet: WalletState): CommandContext<WalletState> {
+  return {
+    wallet,
+    offered: surfaced(wallet.offered ?? NOTHING_OFFERED, SCOPE_SURFACE),
+    scope: { kind: "wallet" },
+    matches: new Map(),
+    fits: new Map(),
+    quotes: NO_QUOTES,
+    lookups: NO_LOOKUPS,
+    probes: NO_PROBES,
+    recent: [],
+  };
+}
+
 /// The command that the page writes in its bar: a section's action, or the publisher that the main
-/// command bar asked this page to allow, read once. Each start is a new placement, so the bar takes
-/// it even when the text is the same.
-function useStartedCommand(): [Placement | null, (text: string) => void] {
-  const [started, setStarted] = useState<Placement | null>(() => {
-    const rule = takeAllowRequest();
-    const text = rule?.startsWith("org:") === true ? allowPublisherCommand(rule.slice(4)) : null;
+/// command bar asked this page to allow, once the offer loads. Each start is a new placement, so the
+/// bar takes it even when the text is the same.
+function useStartedCommand(wallet: WalletState): [Placement | null, ScopePageState["start"]] {
+  const [started, setStarted] = useState<Placement | null>(null);
+  const [requested] = useState(takeAllowRequest);
+  const context = barContext(wallet);
+  const start: ScopePageState["start"] = (request, then = []) => {
+    const first = placementOf(request, context);
+    const second = then.length === 0 ? null : placementOf(then, context);
+    if (first !== null) setStarted(second === null ? first : chained(first, second));
+  };
+  const loaded = wallet.offered !== null && wallet.offered !== undefined;
 
-    return text === null ? null : { text, caret: text.length };
-  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once, when the offer loads.
+  useEffect(() => {
+    if (loaded && requested?.startsWith("org:") === true)
+      start(allowPublisher(requested.slice("org:".length)));
+  }, [loaded]);
 
-  return [started, (text) => setStarted({ text, caret: text.length })];
+  return [started, start];
 }
 
 function ScopeContent(props: PageProps & { own: ScopeView; governing: ScopeView }) {
   const { own, governing, wallet } = props;
   const catalog = useCatalog().data;
   const held = useHeldEntries(governing);
-  const [started, start] = useStartedCommand();
+  const [started, start] = useStartedCommand(wallet);
   const state: ScopePageState = {
     own,
     governing,
