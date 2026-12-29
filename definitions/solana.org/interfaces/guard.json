@@ -341,8 +341,8 @@
         {
           "name": "cooldownSeconds",
           "type": "u32",
-          "default": "0",
-          "labelKind": "duration.seconds"
+          "labelKind": "duration.seconds",
+          "default": "0"
         },
         {
           "name": "maxRent",

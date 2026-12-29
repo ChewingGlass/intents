@@ -34,8 +34,8 @@
     {
       "name": "maxMessageAge",
       "type": "u32",
-      "default": "300",
-      "labelKind": "duration.seconds"
+      "labelKind": "duration.seconds",
+      "default": "300"
     },
     {
       "name": "entries",

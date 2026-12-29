@@ -33,7 +33,7 @@
     "version": "1.1.0",
     "sha256": "7b37583b2d53e3af1e9d7c4270bb263e1f595670f3f2335145c42a1d570c6bff",
     "implements": "",
-    "facets": "75dbd96f96747ea88d028386d0c0c663fdcea7333058e5b71aefacba6903f5d3"
+    "facets": "be64c79ad8d26f0ca30166f175c400911ae72d40f3b3e63ecddd7ac52e4e8964"
   },
   "solana.org/guard.limitOutflow": {
     "version": "1.1.0",
@@ -717,7 +717,7 @@
     "version": "1.1.0",
     "sha256": "11423672afbf136de5a2be480218692f36912daea911f226daebca4740c12a95",
     "implements": "",
-    "facets": "32a40404a11e8c36cbe4edb3c166b88929eff6ae1c04f474f3ba29e90d99b263"
+    "facets": "b321365f27dc3ef843e935668cdc3a965b3f7239103df73551c4eda5a5fde0eb"
   },
   "solana.org/scope.follow": {
     "version": "1.1.0",
