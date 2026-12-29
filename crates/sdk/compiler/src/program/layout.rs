@@ -138,6 +138,7 @@ fn anchor_size(types: &[Value], type_value: &Value) -> Option<Sized> {
             let variants = definition.get("variants")?.as_array()?;
             variants.iter().all(|variant| variant.get("fields").is_none()).then(|| scalar(1))?
         }
+        "type" => anchor_size(types, definition.get("alias")?),
         _ => None,
     }
 }

@@ -99,3 +99,12 @@ fn the_owner_of_a_field_read_picks_its_idl() {
     )
     .is_err());
 }
+
+#[test]
+fn a_field_after_a_type_alias_has_its_offset() {
+    let klend = super::idl::Idl::parse(&read("definitions/chewing.glass/programs/kamino/upstream.json")).unwrap();
+    let layouts = [ProgramLayouts { program: &klend.program, accounts: &klend.accounts }];
+    let read = json!({ "u64": { "account": "{accounts.reserve}", "field": "Reserve.collateral.mint_total_supply" } });
+
+    assert_eq!(resolve_fields(&read, &layouts).unwrap()["u64"]["offset"], "2592");
+}
