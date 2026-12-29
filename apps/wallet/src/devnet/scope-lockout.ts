@@ -9,8 +9,10 @@ import { fail } from "@/devnet/errors";
 import { ownGuardProblem, readOwnGuardState, touchesOwnGuard } from "@/devnet/guard-lockout";
 import { readHeldScope } from "@/devnet/held-scope";
 import { readBook } from "@/devnet/registry-labels";
-import { readScope, type ScopeView } from "@/devnet/scope";
+import { rentExemption } from "@/devnet/rpc";
+import { ENTRY_LENGTH, readScope, type ScopeView } from "@/devnet/scope";
 import type { Session } from "@/devnet/session";
+import { type ScopeNotes, scopeNotes } from "@/model/scope-notes";
 import { classifyScopeText, type OneWayOutcome, type ScopeBefore } from "@/model/scope-outcome";
 import { entryEffectOf, ruleOfEntry } from "@/model/scope-rule";
 import { changesScope, scopeStateOf } from "@/model/scope-state";
@@ -106,6 +108,15 @@ const touchesOwn = (session: Session) => (intent: IntentRequest) =>
   (changesScope(intent) && intent.inputs.scope === session.wallet.scope.address) ||
   (runs("labels.remove")(intent) && intent.inputs.owner === session.wallet.vault);
 
+/// What the check of a text found: the one-way change that the owner confirms, and the notes that
+/// the preview shows. Both are `null` for a text that does not change the bunker's own scope.
+export interface ScopeTextCheck {
+  oneWay: OneWayConfirmation | null;
+  notes: ScopeNotes | null;
+}
+
+const UNCHANGED: ScopeTextCheck = { oneWay: null, notes: null };
+
 /// Refuses `intents` when they would strand the session's bunker or lock it out through its guard,
 /// and answers the one-way change that the owner must confirm, or `null`. The scope of another
 /// bunker is not judged, because this bunker cannot tell what its owner means. A followed scope's
@@ -114,9 +125,17 @@ export async function checkScopeLockout(
   intents: readonly IntentRequest[],
   session: Session
 ): Promise<OneWayConfirmation | null> {
+  return (await checkScopeText(intents, session)).oneWay;
+}
+
+/// `checkScopeLockout`, with the notes of the change.
+export async function checkScopeText(
+  intents: readonly IntentRequest[],
+  session: Session
+): Promise<ScopeTextCheck> {
   const own = session.wallet.scope.address;
   const guards = intents.filter(runs("scope.addGuard"));
-  if (guards.length === 0 && !intents.some(touchesOwn(session))) return null;
+  if (guards.length === 0 && !intents.some(touchesOwn(session))) return UNCHANGED;
 
   const scope = await readScope(own);
   if (guards.some(({ inputs }) => inputs.scope === scope.follows))
@@ -145,12 +164,16 @@ export async function checkScopeLockout(
   const problem = narrows.length === 0 ? null : narrowProblem(scope, added, removals);
   if (problem !== null) fail({ kind: "wallet", reason: problem });
 
-  const [{ before, bunker }, catalog] = await Promise.all([
+  const [{ before, bunker }, catalog, entryRent] = await Promise.all([
     scopeBefore(scope, intents, session),
     readCatalog(),
+    rentExemption(ENTRY_LENGTH).catch(() => null),
   ]);
   const outcome = classifyScopeText(before, intents, catalog);
   if (outcome?.kind === "stranding") fail({ kind: "wallet", reason: outcome.reason });
 
-  return outcome?.kind === "oneWay" ? { outcome, bunker } : null;
+  return {
+    oneWay: outcome?.kind === "oneWay" ? { outcome, bunker } : null,
+    notes: scopeNotes(before, intents, catalog, entryRent),
+  };
 }

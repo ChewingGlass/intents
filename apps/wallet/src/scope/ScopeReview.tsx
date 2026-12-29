@@ -7,7 +7,7 @@ import type { Landed } from "@/data";
 import { ownGuardKey } from "@/devnet/guard-lockout";
 import { OFFERED_KEY } from "@/devnet/queries";
 import { scopeKey } from "@/devnet/scope";
-import { type DelayedEdit, pendingChangeKey, rememberDelayedEdit } from "@/devnet/scope-change";
+import { pendingChangeKey } from "@/devnet/scope-change";
 import { landScopeAction, planScopeAction, type ScopeAction } from "@/devnet/scope-edit";
 import type { Session } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
@@ -18,8 +18,6 @@ export function ScopeReview(props: {
   action: ScopeAction;
   landed: string;
   session?: Session;
-  /// The edit of `action` that the scope's delay holds back.
-  delayed?: DelayedEdit | null;
   onDone: () => void;
   onCancel: () => void;
   onLanded: (landed: Landed) => void;
@@ -28,11 +26,6 @@ export function ScopeReview(props: {
   const session = props.session ?? current;
   const queryClient = useQueryClient();
   const scope = session.wallet.scope.address;
-  const rememberChange = async () => {
-    if (props.delayed != null) await rememberDelayedEdit(scope, props.delayed);
-
-    await queryClient.invalidateQueries({ queryKey: pendingChangeKey(scope) });
-  };
 
   return (
     <TextReview
@@ -52,7 +45,7 @@ export function ScopeReview(props: {
         void queryClient.invalidateQueries({ queryKey: ["plan"] });
         void queryClient.invalidateQueries({ queryKey: OFFERED_KEY });
         void queryClient.invalidateQueries({ queryKey: ownGuardKey(scope) });
-        void rememberChange();
+        void queryClient.invalidateQueries({ queryKey: pendingChangeKey(scope) });
         props.onDone();
       }}
     />

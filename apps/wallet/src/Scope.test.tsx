@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 
+import { IMPLEMENTATION_DOCUMENTS } from "@intents/command/test/definitions";
+import { resetService } from "@intents/command/test/service";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GoverningScope } from "@/devnet/governing-scope";
 import type { ScopeView } from "@/devnet/scope";
-import type { DelayedEdit, PendingChange } from "@/devnet/scope-change";
+import type { PendingChange, WaitingChange } from "@/devnet/scope-change";
 import type { ReadLimit } from "@/devnet/scope-limits";
 import { STAKE, SWAP, TRANSFER } from "@/test/catalog";
-import { renderScopePage, reviewStory, STORY_BOX, tellStory } from "@/test/scope-page";
+import { barText, renderScopePage, SCOPE_BAR, typeInBar } from "@/test/scope-page";
 import { OWN_SCOPE } from "@/test/scope-view";
 
 const OTHER = "0ther1111111111111111111111111111111111111";
@@ -47,11 +49,22 @@ vi.mock("@/devnet/scope-limits", () => ({
 vi.mock("@/devnet/queries", async (original) => ({
   ...(await original<typeof import("@/devnet/queries")>()),
   useRentExemption: () => ({ data: 3_000_000n }),
+  useHistory: () => ({ data: undefined }),
+  useDebounced: <T,>(value: T) => value,
 }));
 vi.mock("@/devnet/scope-change", async (original) => ({
   ...(await original<typeof import("@/devnet/scope-change")>()),
   usePendingChange: () => state.pending,
-  delayedEditOf: () => state.waiting,
+  waitingChangeOf: () => state.waiting,
+}));
+vi.mock("@/devnet/verifier", () => ({}));
+vi.mock("@/devnet/command-service", async () => ({
+  commandService: (await import("@intents/command/test/service")).testCommandService,
+}));
+vi.mock("@/devnet/intent", () => ({
+  planIntents: (...input: unknown[]) => state.plan(...input),
+  signPlanned: vi.fn(),
+  run: vi.fn(),
 }));
 vi.mock("@/devnet/scope-guard", () => ({
   readGuardTexts: async () => ["At most 5 SOL leaves in 60 seconds."],
@@ -65,10 +78,6 @@ vi.mock("@/devnet/version-age", async (original) => ({
   ...(await original<typeof import("@/devnet/version-age")>()),
   useSlotTime: () => ({ secondsPerSlot: 0.2 }),
 }));
-vi.mock("@/devnet/scope-edit", async (original) => ({
-  ...(await original<typeof import("@/devnet/scope-edit")>()),
-  planScopeAction: (...input: unknown[]) => state.plan(...input),
-}));
 vi.mock("@/Shell", () => ({
   Page: (props: { children: React.ReactNode }) => <div>{props.children}</div>,
 }));
@@ -80,12 +89,16 @@ const own = (scope: Partial<ScopeView> = {}): GoverningScope => ({
 
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
 
-/// The edits of the text that the page asked the service to plan last.
-const plannedEdits = () => state.plan.mock.calls.at(-1)?.[1]?.edits;
+/// The intents of the text that the page asked the service to plan last, without their signers.
+const plannedIntents = () =>
+  (state.plan.mock.calls.at(-1)?.[0] as { interface: string; inputs: object }[] | undefined)?.map(
+    (intent) => ({ interface: intent.interface, inputs: intent.inputs })
+  );
 
 const section = (name: string) => within(screen.getByRole("region", { name }));
 
 beforeEach(() => {
+  resetService(IMPLEMENTATION_DOCUMENTS);
   state.governing = own();
   state.pending = null;
   state.waiting = null;
@@ -130,7 +143,7 @@ describe("the readable state of the scope page", () => {
     expect(section("Who it can pay").getByText(/it pays only your contacts/)).toBeTruthy();
 
     fireEvent.click(refused.getByRole("button", { name: "Remove Sends go only to your contacts" }));
-    expect(screen.getByText(/It waits 24 hours/)).toBeTruthy();
+    expect(barText()).toMatch(/^narrow scope remove "limit:interface:/);
   });
 
   it("reads a custom scope with its limits in plain words", async () => {
@@ -186,7 +199,8 @@ describe("the readable state of the scope page", () => {
     await settle();
 
     expect(screen.getAllByText(/Set by/).length).toBeGreaterThan(0);
-    expect((screen.getByLabelText(STORY_BOX) as HTMLInputElement).disabled).toBe(true);
+    expect(screen.queryByRole("combobox", { name: SCOPE_BAR })).toBeNull();
+    expect(screen.getAllByText(/Another key controls this scope/).length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: /^Remove / })).toBeNull();
     expect(screen.queryByRole("button", { name: "Allow…" })).toBeNull();
   });
@@ -210,167 +224,119 @@ describe("the readable state of the scope page", () => {
   });
 });
 
-describe("the stories of the scope page", () => {
-  it("suggests the publishers for a blank and plans the widen of the one picked", async () => {
+describe("the scope page's bar", () => {
+  it("offers only the actions that change this bunker's scope, each from its published phrase", async () => {
     renderScopePage();
     await settle();
-    tellStory("allow everything from ");
+    expect(screen.getByRole("button", { name: "Allow everything from …" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("option", { name: /ore\.com/ }));
-    expect((screen.getByLabelText(STORY_BOX) as HTMLInputElement).value).toBe(
-      "allow everything from ore.com "
+    typeInBar("send");
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+    typeInBar("allow everything from ");
+    expect(screen.getAllByRole("option").map((row) => row.textContent)).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^ore\.com/)])
     );
-    expect(screen.getByText(/any action that ore.com publishes/)).toBeTruthy();
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Review this change" }));
-    expect(screen.getByText(/Holds 0.003 SOL, which you get back when you remove it/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Review and sign" }));
+  it("plans a story as a published intent on this bunker's own scope", async () => {
+    renderScopePage();
+    await settle();
+    typeInBar("allow everything from ore.com");
+    await settle();
 
-    expect(plannedEdits()).toEqual([
-      { kind: "story", story: "allowPublisher", value: "ore.com", entry: "org:ore.com" },
+    expect(plannedIntents()).toEqual([
+      {
+        interface: expect.stringMatching(/^solana\.org\/scope\.story\.allowPublisher@/),
+        inputs: expect.objectContaining({ scope: "Scope", organization: "ore.com" }),
+      },
     ]);
   });
 
-  it("limits sends to the contacts from the pay section, and keeps every other action", async () => {
+  it("explains a goal that is not possible yet", async () => {
+    renderScopePage();
+    await settle();
+    typeInBar("timelock my sends");
+
+    expect(screen.getByText(/Not possible yet: delay one action/)).toBeTruthy();
+  });
+});
+
+describe("the buttons of the sections", () => {
+  it("write the published action in the page's bar", async () => {
     renderScopePage();
     await settle();
 
     fireEvent.click(
       section("Who it can pay").getByRole("button", { name: "Only send to my contacts" })
     );
+    expect(barText()).toMatch(/^let only contacts receive \S+$/);
 
-    expect(screen.getByText(/pays only your contacts \(1\)/)).toBeTruthy();
-    expect(screen.getByText(/Every other action stays allowed/)).toBeTruthy();
-    expect(screen.queryByText(/It stops/)).toBeNull();
+    fireEvent.click(section("How much can leave").getByRole("button", { name: "Limit each send" }));
+    expect(barText()).toMatch(/^limit each \S+ to $/);
+
+    const control = section("Who controls this");
+    fireEvent.click(control.getByText("Control, following and the lock"));
+    fireEvent.click(control.getByRole("button", { name: "Freeze this bunker" }));
+    expect(barText()).toBe("freeze this bunker");
+
+    fireEvent.click(
+      section("Publishers").getAllByRole("button", { name: "Allow…" })[1] as HTMLElement
+    );
+    expect(barText()).toBe("allow everything from ore.com");
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Everything from solana.org" }));
+    expect(barText()).toBe("narrow scope remove org:solana.org");
   });
 
-  it("warns that a bunker without contacts cannot send", async () => {
-    renderScopePage({ book: [] });
-    await settle();
-    tellStory("only send to my contacts");
-
-    expect(screen.getByText(/no contacts yet/)).toBeTruthy();
-  });
-
-  it("explains a goal that is not possible yet", async () => {
+  it("shows a waiting change at the top, and cancels it in the bar", async () => {
+    state.governing = own({ loosenDelayHours: 24 });
+    state.pending = { digest: "d", recordedAt: Date.now() / 1000 } satisfies PendingChange;
+    state.waiting = {
+      display: "Allow everything from ore.com",
+      intents: [],
+      added: ["org:ore.com"],
+    } satisfies WaitingChange;
     renderScopePage();
     await settle();
-    tellStory("timelock my sends");
 
-    expect(screen.getByText(/Not possible yet: delay one action/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Review this change" })).toBeNull();
+    expect(screen.getByText("A change is waiting")).toBeTruthy();
+    expect(screen.getByText("Allow everything from ore.com")).toBeTruthy();
+    expect(section("Publishers").getByText(/Allowed after/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel the change" }));
+
+    expect(barText()).toBe("cancel pending loosening");
   });
 });
 
 describe("the safety settings", () => {
-  it("shows each value, and sets a wait that applies now and can change later", async () => {
+  it("shows each value", async () => {
     renderScopePage();
     await settle();
     const timing = section("When changes take effect");
 
     expect(timing.getByText("For at most 5 minutes")).toBeTruthy();
-    fireEvent.click(timing.getByRole("button", { name: "Change wait before allowing more" }));
-    fireEvent.change(timing.getByLabelText("Hours"), { target: { value: "24" } });
-    fireEvent.click(timing.getByRole("button", { name: "Wait 24 hours before allowing more" }));
-
-    expect(screen.getByText(/two signatures, 24 hours apart/)).toBeTruthy();
-    expect(
-      screen.getByText(/Applies as soon as you sign. You can change this later./)
-    ).toBeTruthy();
-  });
-
-  it("holds a shorter wait for new versions for the delay", async () => {
-    state.governing = own({ loosenDelayHours: 24, minimumVersionAgeSeconds: 259_200n });
-    renderScopePage();
-    await settle();
-    const timing = section("When changes take effect");
-
-    fireEvent.click(timing.getByRole("button", { name: "Change wait for new versions" }));
-    fireEvent.change(timing.getByLabelText("Days"), { target: { value: "1" } });
-    fireEvent.click(timing.getByRole("button", { name: "Wait 1 days before using new versions" }));
-
-    expect(screen.getByText(/Signing starts this change. It waits 24 hours/)).toBeTruthy();
-  });
-
-  it("says that a freeze cannot be undone", async () => {
-    renderScopePage();
-    await settle();
-    const control = section("Who controls this");
-
-    fireEvent.click(control.getByText("Control, following and the lock"));
-    fireEvent.click(control.getByRole("button", { name: "Change lock" }));
-    fireEvent.click(control.getByRole("button", { name: "Freeze this bunker" }));
-
-    expect(screen.getByText(/This cannot be undone/)).toBeTruthy();
-    expect(screen.getByText(/nothing about what this bunker can do changes again/)).toBeTruthy();
-    expect(screen.queryByText(/A frozen scope never changes again/)).toBeNull();
-  });
-
-  it("refuses a removal after which the bunker could never move its funds", async () => {
-    renderScopePage();
-    await settle();
-
-    fireEvent.click(screen.getByRole("button", { name: "Remove Everything from solana.org" }));
-
-    expect(screen.getByText(/The funds would stay in the vault for ever/)).toBeTruthy();
-    expect(
-      (screen.getByRole("button", { name: "Review and sign" }) as HTMLButtonElement).disabled
-    ).toBe(true);
-  });
-
-  it("shows a waiting change at the top and cancels it", async () => {
-    state.governing = own({ loosenDelayHours: 24 });
-    state.pending = { digest: "d", recordedAt: Date.now() / 1000 } satisfies PendingChange;
-    state.waiting = { kind: "widen", add: ["org:ore.com"] } satisfies DelayedEdit;
-    renderScopePage();
-    await settle();
-
-    expect(screen.getByText("A change is waiting")).toBeTruthy();
-    expect(section("Publishers").getByText(/Allowed after/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel the change" }));
-
-    expect(plannedEdits()).toEqual([{ kind: "cancelChange" }]);
+    fireEvent.click(timing.getAllByRole("button", { name: "Change the wait" })[0] as HTMLElement);
+    expect(barText()).toBe("wait before allowing more for ");
   });
 });
 
 describe("the publishers", () => {
-  it("lists a publisher that the scope lacks and allows it with one signed change", async () => {
+  it("lists a publisher that the scope lacks", async () => {
     renderScopePage();
     await settle();
     const publishers = section("Publishers");
 
     expect(publishers.getAllByText("Not allowed")).toHaveLength(2);
     expect(publishers.getByText(/not available in United States/)).toBeTruthy();
-    fireEvent.click(publishers.getAllByRole("button", { name: "Allow…" })[1] as HTMLElement);
-    expect(screen.getByText(/any action that ore.com publishes, now or later/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Review and sign" }));
-
-    expect(plannedEdits()).toEqual([
-      { kind: "story", story: "allowPublisher", value: "ore.com", entry: "org:ore.com" },
-    ]);
   });
 
-  it("finds an action by its plain words in the search", async () => {
+  it("finds an action by its plain words in the search, and writes its story in the bar", async () => {
     renderScopePage();
     await settle();
 
     fireEvent.change(screen.getByLabelText("Allow more"), { target: { value: "stake" } });
+    fireEvent.click(screen.getByRole("button", { name: "Allow Stake … SOL with …" }));
 
-    expect(screen.getByRole("button", { name: "Allow Stake … SOL with …" })).toBeTruthy();
-  });
-
-  it("allows one provider's action from the story box", async () => {
-    renderScopePage();
-    await settle();
-    reviewStory("allow just stakeProgram.delegate");
-
-    expect(plannedEdits()).toEqual([
-      {
-        kind: "story",
-        story: "allowProvider",
-        value: "ore.com/stakeProgram.delegate@1.2.0",
-        entry: "impl:ore.com/stakeProgram.delegate@1.2.0",
-      },
-    ]);
+    expect(barText()).toMatch(/^allow any provider of ore\.com\/stake\.delegate@\^1$/);
   });
 });

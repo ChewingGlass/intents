@@ -1,43 +1,26 @@
 // "Publishers": every publisher that the registry lists, with whether this bunker allows it, what
-// it adds, who controls it, and Allow or Remove as one signed change each.
+// it adds, who controls it, and Allow or Remove, which write their action in the page's bar.
 
 import { Address } from "@solana/ui/address";
 import { Badge } from "@solana/ui/badge";
 import { Button } from "@solana/ui/button";
 import { List } from "@solana/ui/list";
-import { useState } from "react";
 
-import { changeWindow, delayedEditOf, usePendingChange } from "@/devnet/scope-change";
+import { changeWindow, usePendingChange, waitingChangeOf } from "@/devnet/scope-change";
 import { type CatalogPublisher, familiesText } from "@/model/publisher-catalog";
 import { publisherStatus, statusText } from "@/model/publisher-status";
 import { scopeRulesOf } from "@/model/scope-rule";
 import { RestrictionsNote } from "@/RestrictionsNote";
-import { ChangeConfirm, type ProposedChange } from "./ChangeConfirm";
+import { allowPublisherCommand, removeCommand } from "./commands";
 import { Section } from "./Section";
 import { useScopePage } from "./scope-page-context";
 
 const actionsText = (count: number) => (count === 1 ? "1 action" : `${count} actions`);
 
-export const allowPublisher = (name: string): ProposedChange => ({
-  title: `Allow ${name}`,
-  edits: [{ kind: "story", story: "allowPublisher", value: name, entry: `org:${name}` }],
-  effect: [
-    `Your bunker can then take any action that ${name} publishes, now or later.`,
-    "Allow only a publisher that you trust. You still review and sign every action.",
-  ],
-});
-
-const removePublisher = (name: string): ProposedChange => ({
-  title: `Remove ${name}`,
-  edits: [{ kind: "narrow", remove: [`org:${name}`] }],
-  effect: [`Your bunker stops taking the actions of ${name} as soon as you sign.`],
-});
-
 export function PublishersSection() {
   const page = useScopePage();
-  const [proposed, setProposed] = useState<ProposedChange | null>(null);
   const pending = usePendingChange(page.own);
-  const waiting = pending == null ? null : delayedEditOf(page.own.address, pending);
+  const waiting = pending == null ? null : waitingChangeOf(page.own.address, pending);
   const readyAt = pending == null ? null : changeWindow(pending, page.own.loosenDelayHours).readyAt;
   const scope = scopeRulesOf(page.governing);
   const publishers = page.catalog?.publishers ?? [];
@@ -47,14 +30,6 @@ export function PublishersSection() {
       title="Publishers"
       state="Publishers write the actions that a bunker can take. Your bunker takes actions only from publishers that it allows."
     >
-      {proposed !== null && (
-        <ChangeConfirm
-          change={proposed}
-          scope={page.own}
-          onLanded={page.onLanded}
-          onClose={() => setProposed(null)}
-        />
-      )}
       <List.Root aria-label="Publishers">
         {publishers.map((publisher) => (
           <PublisherRow
@@ -62,7 +37,6 @@ export function PublishersSection() {
             publisher={publisher}
             status={publisherStatus(publisher, scope, waiting)}
             readyAt={readyAt}
-            onPropose={setProposed}
           />
         ))}
       </List.Root>
@@ -70,7 +44,7 @@ export function PublishersSection() {
         size="sm"
         variant="ghost"
         className="self-start"
-        onClick={() => page.startStory("allow any provider of ")}
+        onClick={() => page.start("allow any provider of ")}
       >
         Allow something more specific
       </Button>
@@ -82,7 +56,6 @@ function PublisherRow(props: {
   publisher: CatalogPublisher;
   status: ReturnType<typeof publisherStatus>;
   readyAt: number | null;
-  onPropose: (change: ProposedChange) => void;
 }) {
   const { publisher, status } = props;
   const page = useScopePage();
@@ -119,7 +92,7 @@ function PublisherRow(props: {
             <Button
               size="xs"
               variant="secondary"
-              onClick={() => props.onPropose(removePublisher(publisher.name))}
+              onClick={() => page.start(removeCommand([`org:${publisher.name}`]))}
             >
               Remove
             </Button>
@@ -127,7 +100,7 @@ function PublisherRow(props: {
             <Button
               size="xs"
               disabled={page.own.lock !== "editable"}
-              onClick={() => props.onPropose(allowPublisher(publisher.name))}
+              onClick={() => page.start(allowPublisherCommand(publisher.name))}
             >
               Allow…
             </Button>

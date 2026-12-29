@@ -3,39 +3,25 @@
 
 import { Button } from "@solana/ui/button";
 import { List } from "@solana/ui/list";
-import { useState } from "react";
 
-import { type AllowedRow, allowedRows } from "@/model/allowed-rows";
+import { allowedRows } from "@/model/allowed-rows";
 import { limitsSentence } from "@/model/limit-words";
 import { scopeRulesOf } from "@/model/scope-rule";
 import { NamedText } from "@/NamedText";
 import { namedParts } from "@/names";
 import { AdvancedRule } from "./AdvancedRule";
 import { AllowSearch } from "./AllowSearch";
-import { ChangeConfirm, type ProposedChange } from "./ChangeConfirm";
+import { removeCommand } from "./commands";
 import { Section } from "./Section";
 import { useScopePage } from "./scope-page-context";
 
-function removal(row: AllowedRow, count: number): ProposedChange {
-  return {
-    title: `Remove: ${row.title}`,
-    edits: [{ kind: "narrow", remove: [row.rule] }],
-    effect: [
-      "Your bunker stops taking these actions as soon as you sign.",
-      ...(count > 1 ? [`This removes the ${count} rules for it, with each of their limits.`] : []),
-    ],
-  };
-}
-
 export function AllowedSection() {
   const page = useScopePage();
-  const [proposed, setProposed] = useState<ProposedChange | null>(null);
   const rules = page.governing.rules.map(({ rule }) => rule);
   const editable = page.readOnly === null && page.governing === page.own;
   const rows = page.catalog === undefined ? [] : allowedRows(rules, page.catalog);
   const keyOf = (rule: string, index: number) =>
     `${rule}#${rules.slice(0, index).filter((one) => one === rule).length}`;
-  const count = (rule: string) => rules.filter((one) => one === rule).length;
 
   return (
     <Section
@@ -66,7 +52,7 @@ export function AllowedSection() {
                     size="xs"
                     variant="secondary"
                     aria-label={`Remove ${row.title}`}
-                    onClick={() => setProposed(removal(row, count(row.rule)))}
+                    onClick={() => page.start(removeCommand([row.rule]))}
                   >
                     Remove
                   </Button>
@@ -75,14 +61,6 @@ export function AllowedSection() {
             </List.Item>
           ))}
         </List.Root>
-      )}
-      {proposed !== null && (
-        <ChangeConfirm
-          change={proposed}
-          scope={page.own}
-          onLanded={page.onLanded}
-          onClose={() => setProposed(null)}
-        />
       )}
       {editable && <AllowSearch scope={scopeRulesOf(page.governing)} />}
       {editable && <AdvancedRule />}

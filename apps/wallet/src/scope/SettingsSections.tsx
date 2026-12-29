@@ -74,46 +74,28 @@ export function TimingSection() {
           value={own.loosenDelayHours === 0 ? "Off" : hours(own.loosenDelayHours)}
           protects="Stops a thief with your key from allowing more at once. You get time to cancel."
           locked={locked}
-          editors={[
-            {
-              story: "waitBeforeAllowingMore",
-              blank: { name: "hours", label: "Hours", placeholder: "24" },
-              title: (value) => `Wait ${value || "…"} hours before allowing more`,
-            },
-          ]}
+          starts={[{ label: "Change the wait", command: "wait before allowing more for " }]}
         />
         <SettingRow
           title="Signed messages stay valid"
           value={`For at most ${lifetimeText(own.maximumAge)}`}
           protects="A message that you sign cannot run after this time."
           locked={locked}
-          editors={[
-            {
-              story: "messageLifetime",
-              blank: { name: "minutes", label: "Minutes", placeholder: "5" },
-              title: (value) => `Let signed messages last ${value || "…"} minutes`,
-            },
-          ]}
+          starts={[{ label: "Change how long", command: "let signed messages last " }]}
         />
         <SettingRow
           title="Wait for new versions"
           value={minimum === 0 ? "Off" : `${durationText(minimum)}.${builder}`}
           protects="Your bunker keeps the older version until a new one is this old, so a publisher has time to stop a bad update."
           locked={locked}
-          editors={[
-            {
-              story: "waitForNewVersions",
-              blank: { name: "days", label: "Days", placeholder: "3" },
-              title: (value) => `Wait ${value || "…"} days before using new versions`,
-            },
-          ]}
+          starts={[{ label: "Change the wait", command: "use new versions only after " }]}
         />
         <SettingRow
           title="Automatic updates"
           value={automaticUpdates(catalog, scopeRulesOf(governing))}
           protects="Each action's publisher decides this. Wait for new versions to give it time to stop a bad one."
           locked={null}
-          editors={[]}
+          starts={[]}
         />
       </List.Root>
     </Section>
@@ -148,13 +130,7 @@ export function ControlSection() {
               }
               protects={`Only this key can change what the bunker can do. The scope's address is ${own.address}.`}
               locked={readOnly}
-              editors={[
-                {
-                  story: "giveControl",
-                  blank: { name: "controller", label: "Key or contact", placeholder: "Address" },
-                  title: () => "Give control to this key",
-                },
-              ]}
+              starts={[{ label: "Give control to another key", command: "give control to " }]}
             />
             <FollowRow locked={frozen} />
             <GuardRows locked={frozen} />
@@ -163,17 +139,16 @@ export function ControlSection() {
               value={SCOPE_LOCK_LABEL[own.lock]}
               protects="A lock stops changes for good. It cannot be undone."
               locked={frozen}
-              editors={[
+              starts={[
                 ...(own.lock === "editable"
                   ? [
                       {
-                        story: "allowLessOnly" as const,
-                        blank: null,
-                        title: () => "Only allow less from now on",
+                        label: "Only allow less from now on",
+                        command: "only allow less from now on",
                       },
                     ]
                   : []),
-                { story: "freeze", blank: null, title: () => "Freeze this bunker" },
+                { label: "Freeze this bunker", command: "freeze this bunker" },
               ]}
             />
           </List.Root>
@@ -192,15 +167,9 @@ function FollowRow(props: { locked: string | null }) {
       value={own.follows === null ? "No" : <Address value={own.follows} />}
       protects="A company or a family can keep one scope for several bunkers. Whoever controls that scope then decides what this bunker can do, withdrawals included."
       locked={props.locked}
-      editors={[
-        {
-          story: "follow",
-          blank: { name: "scope", label: "Address of the scope", placeholder: "Address" },
-          title: () => "Follow this scope",
-        },
-        ...(own.follows === null
-          ? []
-          : [{ story: "stopFollowing" as const, blank: null, title: () => "Stop following" }]),
+      starts={[
+        { label: "Follow a scope", command: "follow " },
+        ...(own.follows === null ? [] : [{ label: "Stop following", command: "stop following" }]),
       ]}
     />
   );

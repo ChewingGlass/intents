@@ -55,6 +55,8 @@ export interface AppliedText {
   authority: string | null;
   /// The interfaces of the text that change the own scope in a way that this file does not know.
   unknown: readonly string[];
+  /// Whether a loosening or a handover of the text waits for the scope's delay.
+  waits: boolean;
   /// Whether an intent of the text changes the own scope, its guard or its book.
   changes: boolean;
 }
@@ -171,6 +173,31 @@ const STORY_ENTRIES: Readonly<Record<string, (inputs: IntentRequest["inputs"]) =
 
 const keeps = (state: ScopeState, effect: Effect = "tightens"): Step => ({ state, effect });
 
+/// The allow rules become `kept`, as `AllowOnlyScopeEntries` builds them: the rules that the scope
+/// lacks are added, and every other allow rule goes. Restrictions stay.
+function allowedOnly(state: ScopeState, kept: readonly string[]): Step {
+  const held = state.allows.map(({ rule }) => rule);
+  const added = kept.filter((rule) => !held.includes(rule));
+  const removed = [...new Set(held.filter((rule) => !kept.includes(rule)))];
+
+  return {
+    state: {
+      ...state,
+      allows: [
+        ...state.allows.filter(({ rule }) => kept.includes(rule)),
+        ...added.map((rule) => heldOf(rule)),
+      ],
+    },
+    effect: added.length > 0 ? "loosens" : "tightens",
+    tightenings: removed.map((rule) => ({ kind: "allowRemoved" as const, rule })),
+  };
+}
+
+const lockedTo =
+  (lock: ScopeLock): Handler =>
+  (state) =>
+    tighter(lock, state.lock) ? keeps({ ...state, lock }) : keeps(state);
+
 type Handler = (state: ScopeState, inputs: IntentRequest["inputs"]) => Step;
 
 /// What each known change of the own scope does. A guard action changes only the guard's config.
@@ -207,6 +234,19 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
   "scope.setMaxMessageAge": (state) => keeps(state),
   "scope.setMinimumVersionAge": (state) => keeps(state),
   "scope.cancelChange": (state) => keeps(state),
+  "scope.story.onlyPublisher": (state, inputs) =>
+    allowedOnly(
+      state,
+      texts(inputs.organizations).map((name) => `org:${name}`)
+    ),
+  "scope.story.onlyActions": (state, inputs) =>
+    allowedOnly(
+      state,
+      texts(inputs.actions).map((id) => `interface:${id}`)
+    ),
+  "scope.story.freeze": lockedTo("frozen"),
+  "scope.story.allowLessOnly": lockedTo("narrowOnly"),
+  "scope.story.stopFollowing": (state) => keeps({ ...state, follows: null }, "loosens"),
   ...Object.fromEntries(
     Object.entries(STORY_ENTRIES).map(([name, entry]): [string, Handler] => [
       name,
@@ -251,6 +291,13 @@ function appliesNow(effect: Effect, state: ScopeState): boolean {
   }
 }
 
+/// Whether the registry records `effect` as a change that waits for the delay, rather than refusing it.
+function waitsForDelay(effect: Effect, state: ScopeState): boolean {
+  if (state.loosenDelayHours === 0) return false;
+
+  return effect === "handsOver" || (effect === "loosens" && state.lock === "editable");
+}
+
 function bookAfter(contacts: readonly string[], intent: IntentRequest, own: OwnScope): string[] {
   const name = nameOf(intent);
   const addresses = texts(intent.inputs.addresses).filter((address) => address !== own.vault);
@@ -290,10 +337,18 @@ export function applyText(
       const step = handler(sum.state, intent.inputs);
 
       return appliesNow(step.effect, sum.state)
-        ? { state: step.state, tightenings: [...sum.tightenings, ...(step.tightenings ?? [])] }
-        : sum;
+        ? {
+            state: step.state,
+            tightenings: [...sum.tightenings, ...(step.tightenings ?? [])],
+            waits: sum.waits,
+          }
+        : {
+            state: sum.state,
+            tightenings: sum.tightenings,
+            waits: sum.waits || waitsForDelay(step.effect, sum.state),
+          };
     },
-    { state: before, tightenings: [] as Tightening[] }
+    { state: before, tightenings: [] as Tightening[], waits: false }
   );
   const stated = (key: string, input: string) =>
     known
@@ -315,6 +370,7 @@ export function applyText(
     follows: stated("scope.follow", "follows"),
     authority: stated("scope.setAuthority", "newAuthority"),
     unknown,
+    waits: applied.waits,
     changes:
       ofOwn.length > 0 ||
       intents.some(

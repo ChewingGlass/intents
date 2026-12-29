@@ -54,6 +54,8 @@ interface Props {
   /** A command written from outside the box, with where its caret goes. */
   placement: Placement | null;
   placeholder: string;
+  /// The name of the box, when a page asks its own question, such as the scope page.
+  label?: string;
   /// Where the first step ends, before a typed `then`. `parsed` reads the text up to it.
   commandEnd: number;
   /// The box's step in the plan, or `null` for a plan of one command.
@@ -502,7 +504,7 @@ function CommandInput({
           <textarea
             ref={command.inputRef}
             role="combobox"
-            aria-label="Command"
+            aria-label={command.label ?? "Command"}
             aria-autocomplete="list"
             aria-expanded={listShown}
             aria-controls={listId}

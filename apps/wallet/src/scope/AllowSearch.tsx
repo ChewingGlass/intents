@@ -1,5 +1,5 @@
 // "Allow more": a search over the published publishers, actions and providers by their names. A
-// result opens the confirmation of the rule that allows it.
+// result writes the story that allows it in the page's bar.
 
 import { Button } from "@solana/ui/button";
 import { Field } from "@solana/ui/field";
@@ -9,7 +9,7 @@ import { useState } from "react";
 
 import { type AllowOption, allowOptions } from "@/model/allow-search";
 import type { ScopeRules } from "@/model/scope-rule";
-import { ChangeConfirm, type ProposedChange } from "./ChangeConfirm";
+import { allowRuleCommand } from "./commands";
 import { useScopePage } from "./scope-page-context";
 
 const GROUPS: readonly { kind: AllowOption["kind"]; label: string }[] = [
@@ -18,19 +18,9 @@ const GROUPS: readonly { kind: AllowOption["kind"]; label: string }[] = [
   { kind: "provider", label: "Actions with one provider" },
 ];
 
-const allowing = (option: AllowOption): ProposedChange => ({
-  title: `Allow: ${option.title}`,
-  edits: [{ kind: "widen", add: [option.rule] }],
-  effect: [
-    option.explanation,
-    "Allow only what you trust. You still review and sign every action.",
-  ],
-});
-
 export function AllowSearch(props: { scope: ScopeRules }) {
   const page = useScopePage();
   const [query, setQuery] = useState("");
-  const [proposed, setProposed] = useState<ProposedChange | null>(null);
   const options = page.catalog === undefined ? [] : allowOptions(page.catalog, props.scope, query);
   const refused = page.own.lock !== "editable";
 
@@ -73,7 +63,10 @@ export function AllowSearch(props: { scope: ScopeRules }) {
                     variant="secondary"
                     disabled={option.allowed}
                     aria-label={`Allow ${option.title}`}
-                    onClick={() => setProposed(allowing(option))}
+                    onClick={() => {
+                      page.start(allowRuleCommand(option.rule));
+                      setQuery("");
+                    }}
                   >
                     {option.allowed ? "Allowed" : "Allow…"}
                   </Button>
@@ -83,17 +76,6 @@ export function AllowSearch(props: { scope: ScopeRules }) {
           </List.Root>
         );
       })}
-      {proposed !== null && (
-        <ChangeConfirm
-          change={proposed}
-          scope={page.own}
-          onLanded={page.onLanded}
-          onClose={() => {
-            setProposed(null);
-            setQuery("");
-          }}
-        />
-      )}
     </div>
   );
 }

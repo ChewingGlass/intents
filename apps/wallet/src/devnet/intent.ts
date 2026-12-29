@@ -28,7 +28,11 @@ import { confirmOneWay } from "@/devnet/one-way-confirmation";
 import { type OwnerTextSignature, signOwnerText } from "@/devnet/owner";
 import { feePayerOf, landAsPayer, type Payer, payerOf, routeOf } from "@/devnet/payer";
 import { confirm, sendTransaction } from "@/devnet/rpc";
-import { checkScopeLockout, type OneWayConfirmation } from "@/devnet/scope-lockout";
+import {
+  checkScopeText,
+  type OneWayConfirmation,
+  type ScopeTextCheck,
+} from "@/devnet/scope-lockout";
 import type { Session } from "@/devnet/session";
 import {
   type CoSignature,
@@ -47,6 +51,7 @@ import {
   reviewVectorText,
   signatureBufferOf,
 } from "@/devnet/verifier";
+import type { ScopeNotes } from "@/model/scope-notes";
 
 /// A planned request whose next step is the owner's text.
 export interface Planned {
@@ -73,6 +78,9 @@ export interface Planned {
   /// The change of the bunker's scope that no later text can undo, which the owner confirms before
   /// the wallet signs. It is absent for every other text.
   oneWay?: OneWayConfirmation;
+  /// What the text does to the bunker's own scope, which the preview shows. It is absent for every
+  /// other text.
+  scope?: ScopeNotes;
 }
 
 /// Reviews the service's text in the page, and refuses a text that the review does not accept.
@@ -159,7 +167,7 @@ export async function planIntents(
   if (migrates && newKeys.length > 0)
     fail({ kind: "wallet", reason: "A Migrate cannot create an account with a new key." });
 
-  const oneWay = await checkScopeLockout(intents, session);
+  const check = await checkScopeText(intents, session);
   const registrations = await followSetupOf({
     plan: { intents },
     payer: feePayerOf(owner),
@@ -177,7 +185,7 @@ export async function planIntents(
       },
       intents,
       [registrations],
-      oneWay
+      check
     );
   const follows = intents.some(({ interface: name }) => name.startsWith(FOLLOW_INTERFACE));
   if (migrates || follows) return prepared(false);
@@ -209,7 +217,7 @@ async function plannedWith(
   request: PrepareRequest,
   intents: readonly IntentRequest[],
   setups: readonly (readonly ExpectedInstruction[])[],
-  oneWay: OneWayConfirmation | null
+  { oneWay, notes }: ScopeTextCheck
 ): Promise<Planned> {
   const { relay } = request;
   const [preview] = await Promise.all([prepareText(request), syncChainClock()]);
@@ -231,6 +239,7 @@ async function plannedWith(
     commitment: review.commitment,
     setups,
     ...(oneWay === null ? {} : { oneWay }),
+    ...(notes === null ? {} : { scope: notes }),
   };
 }
 

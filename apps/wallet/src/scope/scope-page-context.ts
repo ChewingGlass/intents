@@ -1,5 +1,6 @@
 // What every section of the scope page reads: the bunker's own scope, the scope that governs it,
-// the catalog, the entries with their limits, and why the page cannot change the list, if it cannot.
+// the catalog, the entries with their limits, why the page cannot change the scope, if it cannot,
+// and how a section writes its action in the page's bar.
 
 import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
@@ -9,7 +10,6 @@ import { readHeldScope } from "@/devnet/held-scope";
 import type { ScopeView } from "@/devnet/scope";
 import type { Catalog } from "@/model/publisher-catalog";
 import type { HeldScope } from "@/model/send-limits";
-import type { StoryWorld } from "@/model/story-edits";
 
 export interface ScopePageState {
   own: ScopeView;
@@ -22,10 +22,8 @@ export interface ScopePageState {
   readOnly: string | null;
   wallet: WalletState;
   onLanded: (landed: Landed) => void;
-  /// Writes `text` in the story box and moves the focus there.
-  startStory: (text: string) => void;
-  /// What the stories read, `undefined` until the catalog and the entries load.
-  world: StoryWorld | undefined;
+  /// Writes `text` in the page's bar and moves the focus there.
+  start: (text: string) => void;
 }
 
 export const ScopePageContext = createContext<ScopePageState | null>(null);

@@ -1,3 +1,4 @@
+import type { InterfaceDefinition } from "@intents/client/service";
 import { rank } from "@intents/command";
 import type { Scope } from "@intents/command/context";
 import { fitPlacement, fitsOf, routeBase } from "@intents/command/fill/fit";
@@ -27,6 +28,7 @@ import { Link } from "@solana/ui/link";
 import { Suggestion } from "@solana/ui/suggestion";
 import {
   type MouseEvent,
+  type ReactNode,
   type RefObject,
   useCallback,
   useEffect,
@@ -68,6 +70,29 @@ interface Props {
   started?: Placement | null;
   /** The contacts page has its own form and its own warning that names are public. */
   onContactsPage?: boolean;
+  surface?: Surface;
+}
+
+/// A page whose bar offers some of the wallet's actions, such as the scope page.
+export interface Surface {
+  /// The question above the bar, which also names the bar.
+  label: string;
+  placeholder: string;
+  offers: (definition: InterfaceDefinition) => boolean;
+  /// What the page shows under an empty bar, in place of the featured actions.
+  ideas: (actions: Action[], start: (action: Action) => void) => ReactNode;
+  /// What the page says under a text that names no action.
+  unmatched: (text: string) => ReactNode;
+}
+
+/// The offer of `surface`. A read interface stays, because an offered action can read it.
+function surfaced(offered: Offered, surface: Surface | undefined): Offered {
+  if (surface === undefined) return offered;
+
+  const kept = [...offered.definitions].filter(
+    ([, definition]) => definition.read === true || surface.offers(definition)
+  );
+  return { ...offered, definitions: new Map(kept) };
 }
 
 type Icon = RemixiconComponentType;
@@ -151,7 +176,7 @@ function useContextOf(props: Props): ContextOf {
 
   return (earlier, readings) => ({
     wallet: walletAfter(props.wallet, earlier),
-    offered: props.wallet.offered ?? NOTHING_OFFERED,
+    offered: surfaced(props.wallet.offered ?? NOTHING_OFFERED, props.surface),
     scope: props.scope,
     ...readings,
     earlier: membersOf(earlier),
@@ -365,7 +390,14 @@ export function IntentPanel(props: Props) {
     >
       <EarlierSteps steps={command.earlier} onEditLast={editLast} />
 
+      {props.surface !== undefined && (
+        <p aria-hidden className="type-body-sm text-strong">
+          {props.surface.label}
+        </p>
+      )}
+
       <CommandLine
+        label={props.surface?.label}
         inputRef={command.input}
         text={command.text}
         parsed={parsed}
@@ -373,7 +405,11 @@ export function IntentPanel(props: Props) {
         flow={flow}
         history={command.history}
         placement={command.placement}
-        placeholder={command.earlier.length === 0 ? "What do you want to do?" : "Then what?"}
+        placeholder={
+          command.earlier.length > 0
+            ? "Then what?"
+            : (props.surface?.placeholder ?? "What do you want to do?")
+        }
         commandEnd={command.split.command.length}
         stepNumber={chained ? command.earlier.length + 1 : null}
         onText={command.write}
@@ -426,7 +462,17 @@ export function IntentPanel(props: Props) {
 
       {parsed.action === null && <NotAllowedHint text={command.text} context={context} />}
 
-      {parsed.action === null && (
+      {parsed.action === null && props.surface !== undefined && (
+        <>
+          {props.surface.unmatched(command.text)}
+          {props.surface.ideas(
+            rank(actionsIn(context.offered, context.scope.kind), context),
+            (action) => command.place(commandAt(action))
+          )}
+        </>
+      )}
+
+      {parsed.action === null && props.surface === undefined && (
         <ActionChips
           actions={rank(actionsIn(context.offered, context.scope.kind), context).filter(
             (action) => props.onContactsPage !== true || action.id !== LABELS_ADD

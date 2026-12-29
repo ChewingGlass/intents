@@ -99,6 +99,8 @@ const LOOSENING_ACTIONS = [
   "solana.org/scope.story.allowPublisher",
   "solana.org/scope.story.allowAction",
   "solana.org/scope.story.allowProvider",
+  "solana.org/scope.story.onlyPublisher",
+  "solana.org/scope.story.onlyActions",
   "solana.org/scope.follow",
   "solana.org/scope.setAuthority",
 ];
@@ -111,6 +113,10 @@ const TIGHTENING_ACTIONS = [
   "solana.org/scope.story.blockProvider",
   "solana.org/scope.story.sendToContacts",
   "solana.org/scope.story.limitSend",
+  "solana.org/scope.story.onlyPublisher",
+  "solana.org/scope.story.onlyActions",
+  "solana.org/scope.story.freeze",
+  "solana.org/scope.story.allowLessOnly",
 ];
 
 /// What the bunker can do to its own list: `any` change, `lessOnly`, or `none`.

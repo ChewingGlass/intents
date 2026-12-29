@@ -15,6 +15,7 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { cancelUnsentTexts } from "@/devnet/cancel";
+import { useCatalog } from "@/devnet/catalog";
 import { describeUnknown } from "@/devnet/errors";
 import { useFollowedMultisigs } from "@/devnet/followed-multisigs";
 import { type GoverningScope, governingView, useGoverningScope } from "@/devnet/governing-scope";
@@ -40,6 +41,7 @@ import { SessionContext } from "@/devnet/session-context";
 import { isTemporaryTestKeyWallet } from "@/devnet/test-key";
 import type { VectorWallet } from "@/devnet/vector";
 import { walletClient } from "@/devnet/wallets";
+import { registryValues } from "@/model/registry-values";
 import { organizationOf, scopeRulesOf } from "@/model/scope-rule";
 import { ActivityList } from "./Activity";
 import { BatchPage } from "./Batch";
@@ -209,7 +211,8 @@ function useSessionWallet(session: Session, onCreated: (multisig: string) => voi
 }
 
 /// What the governing scope lets the vault run, ranked by the publishers that the person picked
-/// when two of them offered the same words. A scope that fails to read offers nothing.
+/// when two of them offered the same words. A scope that fails to read offers nothing. The catalog
+/// names the publishers, actions and providers that the scope actions take, once it loads.
 function useOfferedUnder(governing: GoverningScope, vault: string): Offered | null {
   const view = governingView(governing);
   const rules =
@@ -220,6 +223,7 @@ function useOfferedUnder(governing: GoverningScope, vault: string): Offered | nu
         : scopeRulesOf(view);
   const offered = useOffered(rules, vault).data;
   const picks = usePicks(vault);
+  const catalog = useCatalog().data;
 
   return useMemo(() => {
     if (offered === undefined) return null;
@@ -227,9 +231,12 @@ function useOfferedUnder(governing: GoverningScope, vault: string): Offered | nu
     const publishers = [...offered.implementations.values()]
       .flat()
       .map((implementation) => organizationOf(implementation.id));
+    const chosen = rankedPublishers(picks, [...new Set(publishers)]);
 
-    return { ...offered, chosen: rankedPublishers(picks, [...new Set(publishers)]) };
-  }, [offered, picks]);
+    return catalog === undefined
+      ? { ...offered, chosen }
+      : { ...offered, chosen, named: registryValues(catalog) };
+  }, [offered, picks, catalog]);
 }
 
 const governingDenies = (governing: GoverningScope): readonly string[] => {

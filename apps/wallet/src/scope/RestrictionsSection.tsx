@@ -3,24 +3,14 @@
 
 import { Button } from "@solana/ui/button";
 import { List } from "@solana/ui/list";
-import { useState } from "react";
 
-import { type RestrictionRow, restrictionRows } from "@/model/restriction-rows";
-import { ChangeConfirm, type ProposedChange } from "./ChangeConfirm";
+import { restrictionRows } from "@/model/restriction-rows";
+import { removeCommand } from "./commands";
 import { Section } from "./Section";
 import { useScopePage } from "./scope-page-context";
 
-const removal = (row: RestrictionRow, remove: readonly string[]): ProposedChange => ({
-  title: `Remove: ${row.title}`,
-  edits: [{ kind: "narrow", remove }],
-  effect: [
-    "Your bunker can then do more, so this change waits for your loosening delay before it applies.",
-  ],
-});
-
 export function RestrictionsSection() {
   const page = useScopePage();
-  const [proposed, setProposed] = useState<ProposedChange | null>(null);
   if (page.catalog === undefined || page.held === undefined) return null;
   if (page.held.restrictions.length === 0) return null;
 
@@ -42,7 +32,7 @@ export function RestrictionsSection() {
                   size="xs"
                   variant="secondary"
                   aria-label={`Remove ${row.title}`}
-                  onClick={() => row.remove !== null && setProposed(removal(row, row.remove))}
+                  onClick={() => row.remove !== null && page.start(removeCommand(row.remove))}
                 >
                   Remove
                 </Button>
@@ -51,14 +41,6 @@ export function RestrictionsSection() {
           </List.Item>
         ))}
       </List.Root>
-      {proposed !== null && (
-        <ChangeConfirm
-          change={proposed}
-          scope={page.own}
-          onLanded={page.onLanded}
-          onClose={() => setProposed(null)}
-        />
-      )}
     </Section>
   );
 }

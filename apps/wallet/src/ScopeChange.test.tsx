@@ -21,7 +21,11 @@ vi.mock("@/devnet/scope-change", async (original) => ({
     digest: "digest",
     recordedAt: NOW_MS / 1000 - HOUR_SECONDS + SECONDS_TO_READY,
   }),
-  delayedEditOf: () => ({ kind: "setMaxMessageAge", seconds: 600 }),
+  waitingChangeOf: () => ({
+    display: "Let signed messages last 600 seconds",
+    intents: [],
+    added: [],
+  }),
 }));
 
 const SCOPE: ScopeView = {
@@ -50,7 +54,13 @@ afterEach(() => {
 
 it("offers to finish the change when the delay ends while the page is open", () => {
   render(
-    <PendingScopeChange scope={SCOPE} disabled={false} onPick={() => undefined} review={null} />
+    <PendingScopeChange
+      scope={SCOPE}
+      disabled={false}
+      onFinish={() => undefined}
+      onCancel={() => undefined}
+      review={null}
+    />
   );
   expect(screen.queryByText("Finish the change")).toBeNull();
 

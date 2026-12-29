@@ -1,6 +1,6 @@
 // Whether a bunker allows a publisher: in full, some of its actions, after a waiting change, or not.
 
-import type { DelayedEdit } from "@/devnet/scope-change";
+import type { WaitingChange } from "@/devnet/scope-change";
 import type { CatalogPublisher } from "@/model/publisher-catalog";
 import { type ScopeRules, scopePermits } from "@/model/scope-rule";
 
@@ -15,7 +15,7 @@ export type PublisherStatus =
 export function publisherStatus(
   publisher: CatalogPublisher,
   scope: ScopeRules,
-  waiting: DelayedEdit | null
+  waiting: Pick<WaitingChange, "added"> | null
 ): PublisherStatus {
   const rule = `org:${publisher.name}`;
   const count = publisher.providers.filter((provider) =>
@@ -23,7 +23,7 @@ export function publisherStatus(
   ).length;
   if (scope.allows.includes(rule) && count === publisher.providers.length)
     return { kind: "allowed" };
-  if (waiting?.kind === "widen" && waiting.add.includes(rule)) return { kind: "waiting" };
+  if (waiting?.added.includes(rule) === true) return { kind: "waiting" };
 
   return count === 0 ? { kind: "notAllowed" } : { kind: "some", count };
 }

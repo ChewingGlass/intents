@@ -1,24 +1,22 @@
-// "Spending caps": the guards of the bunker's own list, each with Remove, and the story that adds a
-// cap. The story box turns on the scope guard with the bunker's own config and counter, so the
-// bunker can still change and remove the guard (`devnet/guard-lockout.ts`).
+// "Spending caps": the guards of the bunker's own scope, each with Remove, the action that adds a
+// cap, and the texts that turn the scope guard on once a cap is set. A cap does nothing until the
+// scope names the guard, and the guard refuses every text without the vault's counter
+// (`devnet/guard-lockout.ts`). Each button writes its action in the page's bar.
 
+import { SCOPE_GUARD_PROGRAM } from "@intents/client/vector-create-review";
 import { Button } from "@solana/ui/button";
 import { List } from "@solana/ui/list";
-import { useState } from "react";
 
-import { ChangeConfirm, type ProposedChange } from "./ChangeConfirm";
+import { useOwnGuard } from "@/devnet/guard-lockout";
+import { turnOnGuardCommand } from "./commands";
 import { useScopePage } from "./scope-page-context";
-
-const removal = (program: string): ProposedChange => ({
-  title: "Remove the spending cap",
-  edits: [{ kind: "removeGuard", program }],
-  effect: ["Your bunker can then send without this cap."],
-});
 
 export function GuardRows(props: { locked: string | null }) {
   const page = useScopePage();
-  const [proposed, setProposed] = useState<ProposedChange | null>(null);
   const { guards } = page.own;
+  const guard = useOwnGuard(page.own.address, page.wallet.vault).data;
+  const named = guards.some(({ program }) => program === SCOPE_GUARD_PROGRAM);
+  const off = guard !== undefined && guard.stored !== null && !named;
 
   return (
     <List.Item className="flex-col items-stretch">
@@ -29,12 +27,29 @@ export function GuardRows(props: { locked: string | null }) {
             ? "None. A cap limits how much of a token leaves this bunker over time."
             : "A cap limits what leaves this bunker over time. How much can leave shows what each cap allows."}
         </List.Description>
+        {off && (
+          <List.Description>
+            This bunker has caps, and its scope does not use them yet. Turn them on to make them
+            count.
+          </List.Description>
+        )}
       </List.Content>
       {props.locked === null && page.own.lock !== "frozen" && (
         <div className="flex flex-wrap gap-2xs">
-          <Button size="xs" variant="secondary" onClick={() => page.startStory("let at most ")}>
+          <Button size="xs" variant="secondary" onClick={() => page.start("let at most ")}>
             Add a cap
           </Button>
+          {off && (
+            <Button
+              size="xs"
+              variant="secondary"
+              onClick={() =>
+                page.start(turnOnGuardCommand({ program: SCOPE_GUARD_PROGRAM, ...guard }))
+              }
+            >
+              Turn on the caps
+            </Button>
+          )}
           {page.own.lock === "editable" &&
             guards.map(({ program }) => (
               <Button
@@ -42,20 +57,12 @@ export function GuardRows(props: { locked: string | null }) {
                 size="xs"
                 variant="secondary"
                 aria-label={`Remove the cap ${program}`}
-                onClick={() => setProposed(removal(program))}
+                onClick={() => page.start(`remove guard ${program}`)}
               >
                 Remove this cap
               </Button>
             ))}
         </div>
-      )}
-      {proposed !== null && (
-        <ChangeConfirm
-          change={proposed}
-          scope={page.own}
-          onLanded={page.onLanded}
-          onClose={() => setProposed(null)}
-        />
       )}
     </List.Item>
   );

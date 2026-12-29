@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 
 import type { HeldBackVersion } from "@intents/client/service-types";
-import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Planned } from "@/devnet/intent";
-import { renderScopePage, reviewStory } from "@/test/scope-page";
+import { renderScopePage } from "@/test/scope-page";
 
 const calls = vi.hoisted(() => ({ plan: vi.fn(), land: vi.fn() }));
 
@@ -27,8 +27,17 @@ vi.mock("@/devnet/session-context", () => ({
 }));
 vi.mock("@/devnet/governing-scope", async () => {
   const { OWN_SCOPE } = await import("@/test/scope-view");
-  return { useGoverningScope: () => ({ kind: "own", own: OWN_SCOPE }) };
+  return { useGoverningScope: () => ({ kind: "own", own: { ...OWN_SCOPE, loosenDelayHours: 1 } }) };
 });
+vi.mock("@/devnet/scope-change", async (original) => ({
+  ...(await original<typeof import("@/devnet/scope-change")>()),
+  usePendingChange: () => ({ digest: "digest", recordedAt: Date.now() / 1000 - 3600 - 120 }),
+  waitingChangeOf: () => ({
+    display: "Allow everything from ore.com",
+    intents: [],
+    added: ["org:ore.com"],
+  }),
+}));
 vi.mock("@/devnet/catalog", async () => {
   const { CATALOG } = await import("@/test/catalog");
   return { useCatalog: () => ({ data: CATALOG }) };
@@ -85,10 +94,14 @@ function planned(heldBack: HeldBackVersion[], version: string): Planned {
   } as unknown as Planned;
 }
 
+/// The waiting change, whose review holds its own Sign button beside the page's bar.
+const review = () => within(screen.getByRole("region", { name: "Waiting change" }));
+
+/// Opens the review of the waiting change, which signs its recorded intents again.
 async function openReview() {
   renderScopePage();
   await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
-  reviewStory("allow everything from ore.com");
+  fireEvent.click(screen.getByRole("button", { name: "Finish the change" }));
 }
 
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
@@ -112,7 +125,7 @@ describe("the version notices of a review", () => {
 
     expect(screen.getByText(HELD_BACK_TEXT)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Sign" }));
+    fireEvent.click(review().getByRole("button", { name: "Sign" }));
     await settle();
 
     expect(screen.getByText(/The change failed/)).toBeTruthy();
@@ -127,7 +140,7 @@ describe("the version notices of a review", () => {
 
     expect(screen.queryByText(/since you last signed it/)).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Sign" }));
+    fireEvent.click(review().getByRole("button", { name: "Sign" }));
     await settle();
     cleanup();
     calls.plan.mockResolvedValue(planned([], "1.1.0"));

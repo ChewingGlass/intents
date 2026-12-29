@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DevnetError } from "@/devnet/errors";
 import type { Planned } from "@/devnet/intent";
-import { renderScopePage, reviewStory } from "@/test/scope-page";
+import { renderScopePage } from "@/test/scope-page";
 
 const NOW_MS = Date.parse("2026-12-15T10:00:00Z");
 const VALID_SECONDS = 300;
@@ -32,8 +32,17 @@ vi.mock("@/devnet/session-context", () => ({
 }));
 vi.mock("@/devnet/governing-scope", async () => {
   const { OWN_SCOPE } = await import("@/test/scope-view");
-  return { useGoverningScope: () => ({ kind: "own", own: OWN_SCOPE }) };
+  return { useGoverningScope: () => ({ kind: "own", own: { ...OWN_SCOPE, loosenDelayHours: 1 } }) };
 });
+vi.mock("@/devnet/scope-change", async (original) => ({
+  ...(await original<typeof import("@/devnet/scope-change")>()),
+  usePendingChange: () => ({ digest: "digest", recordedAt: Date.now() / 1000 - 3600 - 120 }),
+  waitingChangeOf: () => ({
+    display: "Allow everything from ore.com",
+    intents: [],
+    added: ["org:ore.com"],
+  }),
+}));
 vi.mock("@/devnet/catalog", async () => {
   const { CATALOG } = await import("@/test/catalog");
   return { useCatalog: () => ({ data: CATALOG }) };
@@ -65,10 +74,14 @@ function plannedFor(seconds: number, line: string): Planned {
   } as unknown as Planned;
 }
 
+/// The waiting change, whose review holds its own Sign button beside the page's bar.
+const review = () => within(screen.getByRole("region", { name: "Waiting change" }));
+
+/// Opens the review of the waiting change, which signs its recorded intents again.
 async function openReview() {
   renderScopePage();
   await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
-  reviewStory("allow everything from ore.com");
+  fireEvent.click(screen.getByRole("button", { name: "Finish the change" }));
 }
 
 /// Lets the query client deliver its answers. Only `Date` and the intervals are faked, so its
@@ -100,14 +113,14 @@ describe("the scope review when the preview expires", () => {
     await settle();
 
     expect(screen.getByText("Valid for 5:00")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Sign" }) as HTMLButtonElement).disabled).toBe(
+    expect((review().getByRole("button", { name: "Sign" }) as HTMLButtonElement).disabled).toBe(
       false
     );
 
     await elapse(VALID_SECONDS + 1);
 
     expect(screen.getByText("This preview expired. Refresh to get a new one.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Sign" })).toBeNull();
+    expect(review().queryByRole("button", { name: "Sign" })).toBeNull();
     const firstAction = calls.plan.mock.calls[0]?.[1];
 
     fireEvent.click(screen.getByRole("button", { name: "Refresh preview" }));
@@ -120,7 +133,7 @@ describe("the scope review when the preview expires", () => {
       0
     );
     expect(screen.getByText("Changed in this preview")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Sign" })).toBeTruthy();
+    expect(review().getByRole("button", { name: "Sign" })).toBeTruthy();
   });
 
   it("refuses a late signature, explains it, and offers the refresh", async () => {
@@ -129,12 +142,12 @@ describe("the scope review when the preview expires", () => {
     await openReview();
     await settle();
 
-    fireEvent.click(screen.getByRole("button", { name: "Sign" }));
+    fireEvent.click(review().getByRole("button", { name: "Sign" }));
     await settle();
 
     expect(screen.getByText(/expired while you were signing/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Refresh preview" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Sign" })).toBeNull();
+    expect(review().queryByRole("button", { name: "Sign" })).toBeNull();
   });
 
   it("shows the one-way warning above the text that the owner signs", async () => {

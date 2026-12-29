@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 
 import type { InterfaceDefinition } from "@intents/client/service";
+import type { CommandContext } from "@intents/command/context";
+import { NO_LOOKUPS } from "@intents/command/lookups";
 import { actionsIn } from "@intents/command/model/actions";
+import { NO_PROBES } from "@intents/command/probes";
+import { NO_QUOTES } from "@intents/command/quotes";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -9,7 +13,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { takeAllowRequest } from "@/devnet/allow-request";
 import { savedPicks } from "@/devnet/publisher-picks";
-import { storyContext } from "@/model/story-parse";
 import { NotAllowedHint, PublisherTie } from "@/ScopeHint";
 import { installDomStubs } from "@/test/dom";
 import { testWallet } from "@/test/wallet";
@@ -49,18 +52,24 @@ vi.mock("@/devnet/offered", () => ({
 
 const wallet = testWallet();
 
-function contextWith(definitions: InterfaceDefinition[]) {
-  const context = storyContext(wallet, new Map(), new Map(), []);
-
+function contextWith(definitions: InterfaceDefinition[]): CommandContext<typeof wallet> {
   return {
-    ...context,
+    wallet,
     offered: {
-      ...context.offered,
       definitions: new Map(definitions.map((one) => [one.id, one])),
       implementations: new Map(
         definitions.map((one) => [one.id, [{ id: `${one.id}.impl`, version: "1.0.0" }]])
       ),
+      lists: new Map(),
+      organizations: [],
     },
+    scope: { kind: "wallet" },
+    matches: new Map(),
+    fits: new Map(),
+    quotes: NO_QUOTES,
+    lookups: NO_LOOKUPS,
+    probes: NO_PROBES,
+    recent: [],
   };
 }
 

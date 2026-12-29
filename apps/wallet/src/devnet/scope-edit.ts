@@ -92,10 +92,9 @@ export type ScopeEdit =
   /** Clears the loosening that waits for the scope's delay. */
   | { kind: "cancelChange" };
 
-/// What one signed text does to the wallet's scope.
-export interface ScopeAction {
-  edits: readonly ScopeEdit[];
-}
+/// What one signed text does to the wallet's scope: edits, or the intents of a recorded text that a
+/// second signature finishes.
+export type ScopeAction = { edits: readonly ScopeEdit[] } | { intents: readonly IntentRequest[] };
 
 type EditKind = ScopeEdit["kind"];
 type EditsByKind = { [E in ScopeEdit as E["kind"]]: E };
@@ -341,7 +340,11 @@ export function delayedEdit(
 
 /// The intents of `action`, which the owner signs as one text.
 export const actionIntents = (session: Session, action: ScopeAction): IntentRequest[] =>
-  composedEdits(action.edits).map((edit) => intentOf(session, session.wallet.scope.address, edit));
+  "intents" in action
+    ? [...action.intents]
+    : composedEdits(action.edits).map((edit) =>
+        intentOf(session, session.wallet.scope.address, edit)
+      );
 
 /// The text of `action` for the owner to review.
 export async function planScopeAction(session: Session, action: ScopeAction): Promise<Planned> {

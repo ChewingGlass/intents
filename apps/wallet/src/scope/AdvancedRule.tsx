@@ -1,5 +1,5 @@
 // "Advanced: write a rule": the rule syntax for what the stories do not cover, with the published
-// rules as suggestions and a check of the form before the confirmation.
+// rules as suggestions and a check of the form before it writes them in the page's bar.
 
 import { Button } from "@solana/ui/button";
 import { Collapsible } from "@solana/ui/collapsible";
@@ -9,7 +9,7 @@ import { useId, useState } from "react";
 
 import type { Catalog } from "@/model/publisher-catalog";
 import { parseRule, ruleOfEntry } from "@/model/scope-rule";
-import { ChangeConfirm, type ProposedChange } from "./ChangeConfirm";
+import { addEntriesCommand } from "./commands";
 import { useScopePage } from "./scope-page-context";
 
 const MAX_SUGGESTIONS = 8;
@@ -39,7 +39,6 @@ function entriesProblem(entries: readonly string[]): string | null {
 export function AdvancedRule() {
   const page = useScopePage();
   const [text, setText] = useState("");
-  const [proposed, setProposed] = useState<ProposedChange | null>(null);
   const entries = text
     .split(";")
     .map((entry) => entry.trim())
@@ -72,27 +71,13 @@ export function AdvancedRule() {
             size="sm"
             className="self-start"
             disabled={entries.length === 0 || problem !== null}
-            onClick={() =>
-              setProposed({
-                title: "Add these rules",
-                edits: [{ kind: "widen", add: entries }],
-                effect: ["Your bunker can then take what these rules allow."],
-              })
-            }
+            onClick={() => {
+              page.start(addEntriesCommand(entries));
+              setText("");
+            }}
           >
-            Review the rules
+            Write the rules in the bar
           </Button>
-          {proposed !== null && (
-            <ChangeConfirm
-              change={proposed}
-              scope={page.own}
-              onLanded={page.onLanded}
-              onClose={() => {
-                setProposed(null);
-                setText("");
-              }}
-            />
-          )}
         </div>
       </Collapsible.Panel>
     </Collapsible.Root>

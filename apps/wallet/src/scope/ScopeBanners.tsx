@@ -4,31 +4,32 @@
 import { Address } from "@solana/ui/address";
 import { useState } from "react";
 
-import { describeEdit, type ScopeEdit } from "@/devnet/scope-edit";
+import type { WaitingChange } from "@/devnet/scope-change";
 import { PendingScopeChange } from "@/ScopeChange";
 import { Warning } from "@/ScopeSettings";
 import { ScopeReview } from "./ScopeReview";
 import { useScopePage } from "./scope-page-context";
 
-function WaitingChange() {
+/// Finishing signs the recorded intents again, because the registry runs only the change that it
+/// recorded. Cancelling is a published action, so it goes through the page's bar.
+function WaitingChangePanel() {
   const page = useScopePage();
-  const [edit, setEdit] = useState<ScopeEdit | null>(null);
+  const [finishing, setFinishing] = useState<WaitingChange | null>(null);
 
   return (
     <PendingScopeChange
       scope={page.own}
       disabled={page.readOnly !== null}
-      onPick={setEdit}
+      onFinish={setFinishing}
+      onCancel={() => page.start("cancel pending loosening")}
       review={
-        edit === null ? null : (
+        finishing === null ? null : (
           <ScopeReview
-            action={{ edits: [edit] }}
-            landed={
-              edit.kind === "cancelChange" ? "Canceled the waiting change" : describeEdit(edit)
-            }
+            action={{ intents: finishing.intents }}
+            landed={finishing.display}
             onLanded={page.onLanded}
-            onCancel={() => setEdit(null)}
-            onDone={() => setEdit(null)}
+            onCancel={() => setFinishing(null)}
+            onDone={() => setFinishing(null)}
           />
         )
       }
@@ -41,7 +42,7 @@ export function ScopeBanners() {
 
   return (
     <>
-      <WaitingChange />
+      <WaitingChangePanel />
       {own.authority !== wallet.vault && (
         <Warning>
           <span className="wrap-anywhere">

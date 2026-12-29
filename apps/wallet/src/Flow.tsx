@@ -21,7 +21,7 @@ import type { Parsed } from "@intents/command/parse";
 import { type Probes, probeKey } from "@intents/command/probes";
 import { checked, isComplete } from "@intents/command/problems";
 import { commandQuoteKey, NO_QUOTES, type Quotes } from "@intents/command/quotes";
-import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { bookFingerprint, sendingSignedWithBook } from "@/devnet/book-change";
@@ -31,6 +31,7 @@ import { rememberCreated } from "@/devnet/created";
 import { describeUnknown, failedTransaction, isPreviewExpired } from "@/devnet/errors";
 import { type Planned, planIntents, type Ran, run, signPlanned } from "@/devnet/intent";
 import { useDebounced } from "@/devnet/queries";
+import { afterScopeText } from "@/devnet/scope-landing";
 import { useSession } from "@/devnet/session-context";
 import {
   type MeasuredAmount,
@@ -401,6 +402,7 @@ function landedCommand(signing: Signing, ran: Ran): LandedCommand {
 /// phase from signing to landing.
 function useSigning(onLanded: (landed: Landed, command: LandedCommand) => void) {
   const session = useSession();
+  const queryClient = useQueryClient();
   const [textSigned, setTextSigned] = useState(false);
 
   const signing = useMutation({
@@ -415,6 +417,7 @@ function useSigning(onLanded: (landed: Landed, command: LandedCommand) => void) 
       );
       const created = ready.newKeys.map((key) => key.address);
       rememberCreated(session.wallet.vault, created);
+      await afterScopeText(ready.planned, session, queryClient);
 
       return landedCommand(signed, ran);
     },

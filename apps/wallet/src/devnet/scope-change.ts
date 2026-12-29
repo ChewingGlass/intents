@@ -108,20 +108,37 @@ export function usePendingChange(scope: ScopeView): PendingChange | null | undef
   return scope.loosenDelayHours > 0 ? read.data : null;
 }
 
-const Remembered = z.object({ digest: z.string(), edit: DelayedEdit });
+/// A text whose change waits for the delay: its title, its intents, which finish it when the owner
+/// signs them again, and the allow rules that it adds.
+const WaitingChange = z.object({
+  display: z.string(),
+  intents: z
+    .array(
+      z.object({
+        interface: z.string(),
+        implementation: z.string(),
+        inputs: z.record(z.string(), z.unknown()),
+      })
+    )
+    .readonly(),
+  added: z.array(z.string()).readonly(),
+});
+export type WaitingChange = z.infer<typeof WaitingChange>;
+
+const Remembered = z.object({ digest: z.string(), change: WaitingChange });
 const remembered = (scope: string) => persisted(`intents:scope-change:${scope}`, Remembered);
 
-/// Keeps `edit` as the change that the registry just recorded for `scope`.
-export async function rememberDelayedEdit(scope: string, edit: DelayedEdit): Promise<void> {
-  const change = await readPendingChange(scope);
-  if (change === null) return;
+/// Keeps `change` as the change that the registry just recorded for `scope`.
+export async function rememberWaitingChange(scope: string, change: WaitingChange): Promise<void> {
+  const pending = await readPendingChange(scope);
+  if (pending === null) return;
 
-  remembered(scope).write({ digest: change.digest, edit });
+  remembered(scope).write({ digest: pending.digest, change });
 }
 
-/// The edit behind `change`, or `null` when another page recorded it.
-export function delayedEditOf(scope: string, change: PendingChange): DelayedEdit | null {
+/// The text behind `pending`, or `null` when another page or wallet recorded it.
+export function waitingChangeOf(scope: string, pending: PendingChange): WaitingChange | null {
   const kept = remembered(scope).read();
 
-  return kept !== null && kept.digest === change.digest ? kept.edit : null;
+  return kept !== null && kept.digest === pending.digest ? kept.change : null;
 }
