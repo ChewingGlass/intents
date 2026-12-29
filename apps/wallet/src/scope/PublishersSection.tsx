@@ -107,7 +107,7 @@ function PublisherRow(props: {
           {families === "" ? "." : `: ${families}.`}
         </List.Description>
         <List.Description className="wrap-anywhere">
-          Controlled by <Address value={publisher.controller} />.
+          Controlled by <Address value={publisher.controller} />
         </List.Description>
         <RestrictionsNote providers={publisher.providers} />
         {page.readOnly !== null && <List.Description>{page.readOnly}</List.Description>}
