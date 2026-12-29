@@ -12,3 +12,5 @@ test-results/
 /crates/*/*/fixtures/*.so
 # The Kora fee payer and API key of one machine. `devnet/local-config.mjs` reads KORA_DIR.
 /devnet/kora/
+# Working notes of one machine: plans, reviews and old fixtures. Nothing here is published.
+/notes/
