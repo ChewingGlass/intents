@@ -39,7 +39,9 @@ export function ChangeConfirm(props: {
   const terms = changeTerms(change.edits, props.scope, entryRent);
   const outcome = changeOutcome(useScopePage(), useSession(), change.edits);
   const stranding = outcome?.kind === "stranding" ? outcome.reason : null;
-  const undo = outcome?.kind === "oneWay" ? "This cannot be undone." : terms.undo;
+  const oneWay = outcome?.kind === "oneWay";
+  const undo = oneWay ? "This cannot be undone." : terms.undo;
+  const warnings = oneWay ? [] : terms.warnings;
 
   return (
     <Panel
@@ -54,7 +56,7 @@ export function ChangeConfirm(props: {
           {line}
         </Card.Description>
       ))}
-      {terms.warnings.map((warning) => (
+      {warnings.map((warning) => (
         <Alert.Root key={warning} tone="danger">
           <RiAlertFill aria-hidden />
           <Alert.Description>{warning}</Alert.Description>

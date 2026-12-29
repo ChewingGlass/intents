@@ -109,6 +109,13 @@ async function reviewed(
 
     return result;
   } catch (error) {
+    if (error instanceof VerifyError && error.code === "rpc")
+      return fail({
+        kind: "wallet",
+        reason:
+          "The wallet could not read devnet to check this message. Wait a moment and try again.",
+      });
+
     if (error instanceof VerifyError)
       return fail({ kind: "wallet", reason: `The wallet refused this message: ${error.message}` });
 

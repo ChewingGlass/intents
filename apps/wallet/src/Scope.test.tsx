@@ -302,7 +302,8 @@ describe("the safety settings", () => {
     fireEvent.click(control.getByRole("button", { name: "Freeze this bunker" }));
 
     expect(screen.getByText(/This cannot be undone/)).toBeTruthy();
-    expect(screen.getByText(/A frozen scope never changes again/)).toBeTruthy();
+    expect(screen.getByText(/nothing about what this bunker can do changes again/)).toBeTruthy();
+    expect(screen.queryByText(/A frozen scope never changes again/)).toBeNull();
   });
 
   it("refuses a removal after which the bunker could never move its funds", async () => {
