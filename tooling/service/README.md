@@ -82,11 +82,12 @@ The service trusts the API for no decision, and states the status as one of thre
 
 What happens when the API changes:
 
-- It fails or is slow: the status is `notChecked`, and the wallet shows nothing. The service asks
+- It fails or is slow: the status is `notChecked`, and the wallet shows no badge. The service asks
   again after 30 seconds, so a request does not wait for each timeout.
-- It lies: it can call an unverified build verified only with the deployed hash, so the lie is
-  about the repository. It can call a verified build unverified. The wallet then shows a notice
-  that is wrong, and the owner can check the repository with `solana-verify`.
+- It lies: it can call an unverified build verified only when it states the deployed hash, so the
+  lie is about the repository. The wallet then shows a "Source verified" badge that links a
+  repository that does not build the program. It can also call a verified build unverified, and
+  the badge is then missing. The owner can check a repository with `solana-verify`.
 - It is stale: the service keys its cache by the deploy slot and the executable hash, and the API
   caches its answer for about 5 minutes. A redeploy therefore gets a new answer. A verification
   that is new to the API can show as `unverified` for up to 10 minutes.

@@ -1,5 +1,5 @@
 //! The verified-build status of a builder program, from the OtterSec verification API
-//! (`GET <base>/status/<program>`, `tooling/service/README.md`, "Verified builds").
+//! (`GET <base>/status/<program>`, `tooling/service/README.md`, "Builder programs and verified builds").
 //!
 //! The API is not trusted. A status is `verified` only when the API's hashes equal the executable
 //! hash that the service computed from the chain. A failed, slow or malformed answer is `notChecked`,
