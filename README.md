@@ -15,7 +15,7 @@ tools. The protocol design is in [DESIGN.md](packages/intents/DESIGN.md).
 | `tooling/` | The service, the CLI, the chain cache, and the playground's local wallet |
 | `programs/core/` | The registry, the scope guard, and the Vector text verifiers |
 | `programs/builders/`, `programs/testing/` | The builder program of each protocol, and the test programs |
-| `definitions/` | The interfaces and implementations that the registry publishes |
+| `definitions/` | The interfaces and implementations that the registry publishes. Each organization's README says which folders a person edits |
 | `apps/intents-playground/` | A local explorer for the registry |
 | `packages/intents-verifier/` | The transaction verifier for TypeScript, built from the Rust verifier |
 | `packages/intents/DESIGN.md` | The design |
@@ -187,7 +187,7 @@ node scripts/ship.mjs --skip check           # or --only build,deploy
 
 | Phase | What it does |
 | :-- | :-- |
-| `check` | Format, Clippy and tests of both Cargo workspaces, the definitions lint, and each TypeScript package's typecheck, Biome and tests, in parallel. It stops at the first failure and prints its log. |
+| `check` | Format, Clippy and tests of both Cargo workspaces, the definitions lint, the check of the vendored IDLs, and each TypeScript package's typecheck, Biome and tests, in parallel. It stops at the first failure and prints its log. |
 | `push` | Fast-forwards `origin/main`. It refuses another branch, changes to tracked files, and a commit whose `%G?` is not `G`. |
 | `build` | Verified builds of the programs in `devnet/programs.json` whose inputs changed, cached in `target/ship-cache`. |
 | `deploy` | Upgrades each program whose devnet hash differs, in the order of `devnet/programs.json`, and checks the hash again. Then it closes leftover buffers and writes each changed IDL. |

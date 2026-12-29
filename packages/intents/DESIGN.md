@@ -2806,25 +2806,34 @@ without a `vault.withdraw` implementation for the same vaults.
 
 ### 4.13 Definitions and CLI
 
-The definitions live in `definitions/<organization>/` as JSON: an `organization.json`, the sources,
-the snapshots, `versions.lock.json`, `circuits/`, `labels/`, and `retired.json` (4.23). Each
-organization folder has its own lock, and a program file can read an IDL of another folder by a
-relative path. A dot in a name is a folder, and a
-part of a name is camelCase. An implementation's name is its protocol, then its product when it has
-one, then the interface that it implements, such as `kamino.vault.withdraw` and
-`jupiter.lend.vault.withdraw`. A protocol that serves one interface family leaves the family out,
-such as `squads.v4.propose` and `splToken.transfer`.
+The definitions live in `definitions/<organization>/` as JSON. A person edits the sources,
+`organization.json`, `circuits/`, `labels/` and `retired.json` (4.23). A tool writes `compiled/`,
+`idls/` and `versions.lock.json`, and the checks refuse a hand edit there. The README of each
+organization folder lists the folders and the command that writes each one. Each organization
+folder has its own lock, and a program file can read an IDL of another folder by a relative path.
+A dot in a name is a folder, and a part of a name is camelCase. An implementation's name is its
+protocol, then its product when it has one, then the interface that it implements, such as
+`kamino.vault.withdraw` and `jupiter.lend.vault.withdraw`. A protocol that serves one interface
+family leaves the family out, such as `squads.v4.propose` and `splToken.transfer`.
 
-The sources are one program file per program, `programs/<program>/program.json`, and one interface
-group file per theme, `interfaces/<theme>.json`, keyed by name. A program file can reference the
-program's IDL, an Anchor IDL or a Codama v2 tree, through `idl.path`. An entry of its
-`instructions` map then states only what the IDL does not know: the message, `applies`,
+The sources are the program files, `programs/<program>/program.json`, and one interface group file
+per theme, `interfaces/<theme>.json`, keyed by name. A program file names the IDLs of its programs
+in `idls`, a map from a name that the author picks to an Anchor IDL or a Codama v2 tree. A file can
+name the IDLs of several programs. `programName` is the first part of the id of each document of
+the file. Every reference to an IDL item starts with the name of its IDL, such as
+`"instruction": "token.transferChecked"`, `"builder": "orcaBuilder.build_swap_v1"`,
+`"accountType": "klend.Reserve"` and `"field": "klend.Reserve.liquidity.mint_pubkey"`. An entry of
+the `implementations` map then states only what the IDL does not know: the message, `applies`,
 postconditions, and the binding of a shared interface's inputs to the instruction's slots. An entry
-with no `implements` compiles to a generated interface. The `implementations` map holds the
-documents that are not one instruction, with an explicit `recipe`. A vendored IDL has `source.json`
-beside it, with its origin and SHA-256. `BUILDER_MACRO_DESIGN.md` has the format.
+with no `implements` compiles to a generated interface, and an entry with a `recipe` is explicit.
+The module doc of the compiler's `program` module has the format.
 
-Each document has a snapshot at the place of its id, such as `implementations/kamino/vault/withdraw.json`.
+`scripts/refresh-idls.mjs` writes each IDL from outside this repository to
+`idls/fetched/<idl>/`, and copies the IDL of each program of this repository to
+`idls/built/<idl>/`. Beside each IDL, `source.json` records its origin and the SHA-256 of each file.
+
+Each document has a snapshot at the place of its id below `compiled`, such as
+`compiled/implementations/kamino/vault/withdraw.json`.
 `intents compile` writes the snapshots and `versions.lock.json`, and the other commands and
 programs read the snapshots. A document that states no version takes a computed one: the locked
 version while its bytes do not change, and otherwise the next major, minor or patch (design 3.8). The
@@ -2836,8 +2845,8 @@ the highest version that it covers, in semver order. An organization's labels li
 | Command | Effect |
 | :-- | :-- |
 | `intents compile [--check]` | Resolves every program file and interface group file, and writes the snapshots and `versions.lock.json`. `--check` writes nothing and fails on a snapshot that is not current. |
-| `intents init <idl>` | Writes a program file with an entry per instruction, or adds an entry for each instruction that has none. An instruction with no display text gets a `TODO:` message, which `lint` warns on and `plan` refuses. |
-| `intents drift [--rpc <url>]` | Lowers each program file against its program's current onchain IDL, and warns about each document that it changes. It reads only a program whose `source.json` fetches from an account or from our build. An IDL from a published file has no onchain origin. |
+| `intents init <idl> [--name <idl name>]` | Writes a program file that names the IDL in `idls`, with an entry per instruction, or adds the IDL and an entry for each instruction that has none. An instruction with no display text gets a `TODO:` message, which `lint` warns on and `plan` refuses. |
+| `intents drift [--rpc <url>]` | Lowers each program file against the current onchain IDL of each IDL that it names, and warns about each document that it changes. It reads only an IDL whose `source.json` fetches from an account or from our build. An IDL from a published file has no onchain origin. |
 | `intents landing --from <lock>... [--multisig <address> --member <address> --index <n>] [--program <address> --program-buffer <address> --idl-buffer <address>]` | Prints the staged landing of the documents that changed since the deployed locks. Each `--from` lock names one organization, and the landing plans only the documents of those organizations. With `--multisig`, it reads the registry over `--rpc` and prints the buffer writes and the Squads vault transactions. The stage splits where a vault transaction would go over a v1 limit, and each part turns the approval policies off first. The flip is one vault transaction: it refuses the old heads, upgrades the program, writes its IDL with `SetData`, moves every changed head, and approves. The registry moves a head only to a published version, so the flip fails until the stage has executed. |
 | `intents explain <program file> [instruction]` | Prints each resolved document with the origin of each value. |
 | `intents lint` | Checks the schema, the round trip, references, encodings, `implements`, version bumps, and approvals. The tree must deploy to an empty registry: the lower bound of each `implements` range and of each read binding is the version that the tree holds. |
@@ -3635,6 +3644,10 @@ it. A read implementation declares inputs, but binds no read, so reads stay one 
   "quote": { "implementation": "chewing.glass/orca.whirlpools.swap.quote@^2", "inputs": { "pool": "{inputs.pool}" } }
 }
 ```
+
+In a program file, an entry declares an implementation input in its `inputs` map: the value is the
+declaration as an object, and its `slot` binds the input to the instruction, such as
+`"pool": { "slot": "data.args.pool", "type": "address", "optional": true, "labelKind": "pool", "from": "{reads.route.outputs.pool}" }`.
 
 1. An implementation input is not a signer, has no `new`, and has no `amount` display. Its name is
    not the name of an interface input. `{inputs.<name>}` finds the interface's input first.

@@ -26,9 +26,10 @@ stays at the top of the organization folder. It holds the version and the SHA-25
 `idls/fetched/<idl>/` holds an IDL from outside this repository: `upstream.json` as fetched, the
 converted `idl.json` or `tree.json` when the program files read a converted form, and
 `source.json`. `source.json` records where the IDL comes from, the SHA-256 of each file, and the
-conversion. When an IDL needs `anchor idl convert`, the refresh names the folder, and a person runs
-the conversion. `idls/built/<idl>/` holds the IDL of a program of this repository as `idl.json`, and its
-`source.json`. Each folder has the name that the program files give the IDL in `idls`.
+conversion. When an IDL needs `anchor idl convert`, the refresh names the folder, and a person
+runs the conversion. `idls/built/<idl>/` holds the IDL of a program of this repository as
+`idl.json`, and its `source.json`. Each folder has the name that the program files give the IDL in
+`idls`.
 
 ## Checks
 

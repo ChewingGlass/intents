@@ -2,8 +2,9 @@
 //
 //     node scripts/ship.mjs [--dry-run] [--changed] [--skip <phases>] [--only <phases>] [--jobs <n>]
 //
-// check    formats, Clippy and tests of both Cargo workspaces, the definitions lint, and the
-//          TypeScript packages; `--changed` runs only what the diff against origin/main touches
+// check    formats, Clippy and tests of both Cargo workspaces, the definitions lint, the check of
+//          the vendored IDLs, and the TypeScript packages; `--changed` runs only what the diff
+//          against origin/main touches
 // plan     writes the devnet definitions and plans the registry steps that they need; it stops ship
 //          on a publish that the registry refuses, before the push and the deploy; publish needs it
 // push     fast-forwards origin/main to a clean, signed `main`

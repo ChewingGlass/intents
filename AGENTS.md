@@ -41,10 +41,16 @@ the constraints of each field say what the program proves about that account.
 
 ## Definitions
 
-- The sources of `definitions/` are `<organization>/programs/<program>/program.json` and
-  `<organization>/interfaces/<theme>.json`. The files at the document places are snapshots. Edit a
-  source, then run `cargo run -q -p intents-cli -- compile`. Lint fails on a snapshot that is not
-  current.
+- A person edits `<organization>/programs/<program>/program.json` and
+  `<organization>/interfaces/<theme>.json`. Edit a source, then run
+  `cargo run -q -p intents-cli -- compile`, which writes `compiled/` and `versions.lock.json`.
+  Lint fails on a snapshot that is not current.
+- Tools write `compiled/`, `idls/fetched/` and `idls/built/`. Never edit them by hand.
+  `node scripts/refresh-idls.mjs --check` fails on a vendored IDL that does not have the SHA-256 of
+  its `source.json`. The README of each organization folder names the command for each folder.
+- A program file has only `idls`, and every reference names its IDL: `"instruction": "<idl>.<name>"`,
+  `"builder": "<idl>.<name>"`, `"accountType": "<idl>.<Account>"`. Give a program the same IDL name
+  in every file, and name its folder of `idls/` the same way.
 - A new protocol starts with `intents init <idl> --program programs/<program>/program.json`, which
   writes a short entry for each instruction. There is no tool that moves an explicit recipe to the
   short form.
