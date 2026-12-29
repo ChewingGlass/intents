@@ -1,0 +1,3 @@
+# Tools write these folders, so a review shows the sources. See definitions/<organization>/README.md.
+definitions/**/compiled/** linguist-generated=true
+definitions/**/idls/** linguist-generated=true
