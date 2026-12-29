@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 
 import { REGISTRY } from "./registry-labels";
 import { parseScope } from "./scope";
-import { lockPermits } from "./scope-edit";
 
 /// A frozen scope with no authority.
 function frozenScopeAccount(rules: readonly string[]): Uint8Array {
@@ -44,7 +43,7 @@ describe("a frozen scope", () => {
     expect(scope.guards).toEqual([]);
     expect(scope.follows).toBeNull();
     expect(scope.rules.map(({ rule }) => rule)).toEqual(rules);
-    expect(lockPermits(scope.lock, "widen")).toBe(false);
+    expect(scope.lock).toBe("frozen");
   });
 
   it("reads every guard of its own scope and the scope that it follows", () => {

@@ -130,7 +130,7 @@ function JoinNewList(props: {
     <>
       <Card.Title>Join the new scope</Card.Title>
       <ScopeReview
-        action={{ edits: [{ kind: "follow", follows: props.opened.follows }] }}
+        action={{ follows: props.opened.follows }}
         landed="Joined the new scope"
         session={props.opened.session}
         onLanded={props.onLanded}

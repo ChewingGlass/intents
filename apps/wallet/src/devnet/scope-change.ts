@@ -1,6 +1,6 @@
 // The loosening of a scope that waits for the scope's delay. The registry stores only its digest and
-// the time that it was recorded. This browser keeps the edit that it recorded, so the scope page can
-// say what waits and run it again once it is ready.
+// the time that it was recorded. This browser keeps the text that it recorded, so the scope page can
+// say what waits and sign it again once it is ready.
 
 import { fromBase58, toBase64 } from "@intents/client/encoding";
 import type { PageAccount } from "@intents/client/page-account";
@@ -20,30 +20,6 @@ const ACCOUNT_LENGTH = 56;
 const DIGEST_OFFSET = 16;
 const RECORDED_AT_OFFSET = 48;
 const SECONDS_PER_HOUR = 3600;
-
-/// The edits that a delay holds back. The registry keeps one of them pending at a time.
-const DelayedEdit = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("widen"), add: z.array(z.string()).readonly() }),
-  /** `replace` holds entries whose stricter limits take the place of the held entries of their rules. */
-  z.object({
-    kind: z.literal("narrow"),
-    remove: z.array(z.string()).readonly(),
-    replace: z.array(z.string()).readonly().optional(),
-  }),
-  z.object({ kind: z.literal("setMaxMessageAge"), seconds: z.number() }),
-  z.object({ kind: z.literal("removeGuard"), program: z.string() }),
-  z.object({ kind: z.literal("follow"), follows: z.string().nullable() }),
-  z.object({ kind: z.literal("setAuthority"), authority: z.string() }),
-  z.object({ kind: z.literal("setLoosenDelay"), hours: z.number() }),
-  /** `builderSlots` is `seconds` at the cluster's measured slot time, and `shown` names both. */
-  z.object({
-    kind: z.literal("setMinimumVersionAge"),
-    seconds: z.number(),
-    builderSlots: z.number(),
-    shown: z.string(),
-  }),
-]);
-export type DelayedEdit = z.infer<typeof DelayedEdit>;
 
 export interface PendingChange {
   /// The digest of the change, in base64.

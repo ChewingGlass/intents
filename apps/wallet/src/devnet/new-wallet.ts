@@ -95,10 +95,7 @@ async function openShared(
   const session = sessionOf(owner, wallet);
   if (existing !== null && (await readScope(existing.scope.address)).follows !== address) {
     await fundEntries(session, 0n, 0n);
-    await landScopeAction(
-      session,
-      await planScopeAction(session, { edits: [{ kind: "follow", follows: address }] })
-    );
+    await landScopeAction(session, await planScopeAction(session, { follows: address }));
   }
 
   recordWallet(owner.address, wallet.address);
