@@ -119,8 +119,10 @@ export function BunkerSwitcher(props: { onSwitch: (wallet: VectorWallet) => void
         <Avatar.Root shape="square" className="bg-brand text-on-brand">
           <BrandIcon aria-hidden />
         </Avatar.Root>
-        <span className="min-w-0 flex-1 truncate">
-          <WalletTitle label={label} />
+        <span
+          className={`min-w-0 flex-1 truncate ${label.kind === "fallback" ? "type-body-sm text-subtle italic" : "type-body-sm-strong"}`}
+        >
+          {label.name}
         </span>
         <RiArrowDownSLine aria-hidden className="size-icon-sm text-subtle" />
       </Sidebar.Item>
