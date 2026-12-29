@@ -299,6 +299,13 @@ function ghostOf(caret: CaretWord, at: SlotHere, items: Suggestion[], after: str
   return { completion: completionOf(items, caret.typed), parts: after };
 }
 
+/// The filler words of a tail without those that the text after the caret holds.
+function untypedFillers(fillers: string[], caret: CaretWord): string[] {
+  const after = caret.typed === "" ? [caret.word.value, ...caret.later] : caret.later;
+  const later = new Set(after.map((word) => word.toLowerCase()));
+  return fillers.filter((word) => !later.has(word.toLowerCase()));
+}
+
 /// Whether the service found several implementations and the command picks none.
 function viaPending(slot: SlotContext, parsed: Parsed): boolean {
   const matched = slot.context.matches.get(slot.action.id) ?? [];
@@ -375,7 +382,7 @@ function slotHint(
         slot.context.scope.kind === "wallet" &&
         slot.acting.stored !== true &&
         !unset.some((option) => option.required === true),
-      fillers: fillersFrom(steps, parsed.next),
+      fillers: untypedFillers(fillersFrom(steps, parsed.next), caret),
       quoted: quoteRows(slot, unset, caret.typed),
       waiting: waitingFor(pendingInputs(parsed, slot.context), unset, caret.typed),
       fitting: slot.context.fits,
@@ -493,17 +500,21 @@ function optionsHint(
         : COMPLETE
       : { label: "Options", hint: "each shows the value used if you skip it" };
   const pending = via ? ["via", placeholder("implementation")] : optionsGhost(addable(unset));
+  // The caret word may start the next filler word of the tail. The ghost then ends that word.
+  const [filler, ...more] = typedLead(fillers, caret.typed);
+  const ending = filler === undefined ? null : filler.slice(caret.typed.length);
 
   return {
     header,
     items,
     tab: typed
-      ? (items[0]?.insert ?? joined(closed(raw, caret), ...fillers))
+      ? (items[0]?.insert ??
+        (ending === null ? joined(closed(raw, caret), ...fillers) : joined(filler ?? "", ...more)))
       : via
         ? (items[0]?.insert ?? null)
         : null,
-    completion: completionOf(items, caret.typed),
-    rest: restOf(typed, [...fillers, ...(typed ? [] : pending)]),
+    completion: ending ?? completionOf(items, caret.typed),
+    rest: restOf(typed, [...(ending === null ? fillers : more), ...(typed ? [] : pending)]),
     active: null,
     pending: via ? [] : waiting,
   };

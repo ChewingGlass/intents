@@ -6,6 +6,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { prepare } from "#/fill/prepare";
+import { valuesPlacement } from "#/jump";
 import type { NamedValue } from "#/model/named-values";
 import { parse } from "#/parse";
 import { checked } from "#/problems";
@@ -114,6 +115,34 @@ describe("closed sets", () => {
       `${TRANSFER} to`,
       `${PAYMENT} to`,
     ]);
+  });
+
+  it("shows no ghost that repeats a tail word that the text holds", () => {
+    const ghost = (text: string, caret = text.length) => {
+      const shown = hintAt(text, caret, context);
+      return `${shown.completion}${shown.rest}`;
+    };
+    const labeled = "only allow sends to labeled addresses";
+    const each = "limit sends to 1 sol each";
+
+    expect(ghost(labeled)).toBe("");
+    expect(ghost(each)).toBe("");
+    expect(hint(labeled).tab).toBe("addresses ");
+    expect(ghost("only allow sends to labeled addr")).toBe("esses");
+    expect(ghost("limit sends to 1 sol ea")).toBe("ch");
+    expect(ghost(labeled, labeled.indexOf("addresses") + 4)).toBe("esses");
+    expect(ghost(labeled, labeled.indexOf("labeled"))).not.toMatch(/labeled|addresses/);
+    expect(ghost(each, each.indexOf("each"))).not.toMatch(/each/);
+  });
+
+  it("shows no ghost that repeats a tail word after a button writes the command", () => {
+    const action = read("only allow sends to labeled addresses").action;
+    const written =
+      action === null ? null : valuesPlacement(action, { actions: "sends" }, "actions", context);
+    const shown = written === null ? null : hintAt(written.text, written.caret, context);
+
+    expect(written?.text.trim()).toBe("only allow sends to labeled addresses");
+    expect(`${shown?.completion}${shown?.rest}`).not.toMatch(/labeled|addresses/);
   });
 
   it("finds the labeled addresses story by the word contacts", () => {

@@ -41,13 +41,16 @@ export interface CaretWord {
   word: Word;
   /** The part of the word before the caret, without quotes. */
   typed: string;
+  /** The values of the words after the caret word. */
+  later: string[];
 }
 
 export function caretWord(text: string, words: Word[], caret: number): CaretWord {
   const index = words.findIndex((word) => word.start <= caret && caret <= word.end);
   const word = words[index];
   if (word !== undefined) {
-    return { index, word, typed: text.slice(word.start, caret).replaceAll('"', "") };
+    const typed = text.slice(word.start, caret).replaceAll('"', "");
+    return { index, word, typed, later: words.slice(index + 1).map((one) => one.value) };
   }
 
   const before = words.filter((word) => word.end < caret);
@@ -57,5 +60,6 @@ export function caretWord(text: string, words: Word[], caret: number): CaretWord
     index: before.length,
     word: { value: "", start: caret, end: caret, commaBefore },
     typed: "",
+    later: words.slice(before.length).map((one) => one.value),
   };
 }
