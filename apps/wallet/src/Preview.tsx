@@ -38,6 +38,7 @@ import {
 } from "@/model/vault-funding";
 import { versionNotices } from "@/model/version-notices";
 import { namedText, type ShownName, shownName } from "@/names";
+import { OneWayNotice } from "@/OneWayWarning";
 import { Panel } from "@/Panel";
 import { ProposalEffect } from "@/ProposalWords";
 import { Warning } from "@/ScopeSettings";
@@ -307,6 +308,8 @@ export function CommandPreview(props: {
       <MultisigNotes ready={preview} parsed={props.parsed} wallet={wallet} />
 
       <StepWarnings ready={preview} holdings={props.parsed.acting.holdings} />
+
+      {preview.planned.oneWay !== undefined && <OneWayNotice change={preview.planned.oneWay} />}
 
       {versionNotices(preview.planned.preview).map((notice) => (
         <Warning key={notice}>{notice}</Warning>

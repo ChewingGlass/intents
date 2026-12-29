@@ -128,9 +128,6 @@ describe("the terms of a change", () => {
     );
     expect(
       changeTerms([{ kind: "narrow", remove: ["org:solana.org"] }], SCOPE, 3_000_000n)
-    ).toMatchObject({
-      problem: expect.stringContaining("ever changing"),
-      cost: "You get back 0.003 SOL.",
-    });
+    ).toMatchObject({ problem: null, cost: "You get back 0.003 SOL." });
   });
 });

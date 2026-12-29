@@ -6,10 +6,13 @@ import { type Planned, signPlanned } from "@/devnet/intent";
 import type { Session } from "@/devnet/session";
 
 const NOW_MS = Date.parse("2026-12-15T10:00:00Z");
-const signing = vi.hoisted(() => ({ sign: vi.fn() }));
+const signing = vi.hoisted(() => ({ sign: vi.fn(), confirm: vi.fn() }));
 
 vi.mock("@/devnet/owner", () => ({
   signOwnerText: (...input: unknown[]) => signing.sign(...input),
+}));
+vi.mock("@/devnet/one-way-confirmation", () => ({
+  confirmOneWay: (...input: unknown[]) => signing.confirm(...input),
 }));
 
 const session = { owner: { address: "Owner" } } as unknown as Session;
@@ -25,6 +28,7 @@ function plannedFor(seconds: number): Planned {
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW_MS });
   signing.sign.mockReset();
+  signing.confirm.mockReset();
   setChainOffsetForTest(null);
 });
 
@@ -84,5 +88,30 @@ describe("signing a planned text", () => {
     signing.sign.mockResolvedValue({ signature: new Uint8Array() });
 
     await expect(signPlanned(plannedFor(60), session)).resolves.toBeDefined();
+  });
+
+  it("asks the owner to confirm a one-way change before the wallet signs it", async () => {
+    const oneWay = {
+      bunker: "Savings",
+      outcome: { kind: "oneWay", lost: [], still: [], handovers: [] },
+    };
+    const planned = { ...plannedFor(60), oneWay } as unknown as Planned;
+    signing.sign.mockResolvedValue({ signature: new Uint8Array() });
+
+    signing.confirm.mockResolvedValue(false);
+    await expect(signPlanned(planned, session)).rejects.toThrow("You did not confirm the change");
+    expect(signing.sign).not.toHaveBeenCalled();
+
+    signing.confirm.mockResolvedValue(true);
+    await expect(signPlanned(planned, session)).resolves.toBeDefined();
+    expect(signing.confirm).toHaveBeenCalledWith(oneWay);
+  });
+
+  it("does not ask to confirm a text without a one-way change", async () => {
+    signing.sign.mockResolvedValue({ signature: new Uint8Array() });
+
+    await signPlanned(plannedFor(60), session);
+
+    expect(signing.confirm).not.toHaveBeenCalled();
   });
 });

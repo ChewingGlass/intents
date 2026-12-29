@@ -1,36 +1,21 @@
-// Refuses the scope changes that a bunker cannot undo. A scope that no longer permits a widen, a
-// restriction of the widen or the narrow, or a guard that refuses every text, stops the bunker for
-// ever, because the change that repairs the scope is itself a text that the scope and its guards
-// must permit.
+// The check of every planned text that changes the bunker's own scope. It refuses a text after which
+// the bunker could never move its funds again, and a guard that would refuse every text. It answers
+// a one-way change, which the owner confirms before the wallet signs it (`one-way-confirmation.ts`).
 
-import { permitsScopeWiden, restrictsScopeChange } from "@intents/client/own-scope";
 import type { IntentRequest } from "@intents/command/fill/prepare";
 
+import { readCatalog } from "@/devnet/catalog";
 import { fail } from "@/devnet/errors";
 import { ownGuardProblem, readOwnGuardState, touchesOwnGuard } from "@/devnet/guard-lockout";
+import { readHeldScope } from "@/devnet/held-scope";
+import { readBook } from "@/devnet/registry-labels";
 import { readScope, type ScopeView } from "@/devnet/scope";
 import type { Session } from "@/devnet/session";
-import { entryEffectOf } from "@/model/scope-rule";
-
-/// A scope entry as a text states it: a rule, optionally followed by ` where <input> <op> <value>`.
-interface Entry {
-  rule: string;
-  limited: boolean;
-}
-
-const LIMITS_START = " where ";
-
-function entryOf(text: string): Entry {
-  const [rule = "", ...limits] = text.split(LIMITS_START);
-
-  return { rule: rule.trim(), limited: limits.length > 0 };
-}
-
-const entriesHeld = (scope: Pick<ScopeView, "rules">): Entry[] =>
-  scope.rules.map(({ rule, limits }) => ({ rule, limited: limits.length > 0 }));
-
-const permitsWiden = (entries: readonly Entry[]): boolean =>
-  entries.some(({ rule, limited }) => !limited && permitsScopeWiden(rule));
+import { classifyScopeText, type OneWayOutcome, type ScopeBefore } from "@/model/scope-outcome";
+import { entryEffectOf, ruleOfEntry } from "@/model/scope-rule";
+import { changesScope } from "@/model/scope-state";
+import type { HeldScope } from "@/model/send-limits";
+import { walletLabel } from "@/model/wallet-label";
 
 export interface Narrowing {
   remove: readonly string[];
@@ -38,9 +23,9 @@ export interface Narrowing {
   replace: readonly string[];
 }
 
-/// Why `narrowing` must not run on `scope`, or `null`. `added` holds the entries that the same text
-/// adds before it. They count only without a delay, because a delay leaves them pending while the
-/// narrowing applies at once.
+/// Why the registry would refuse `narrowing` on `scope`, or `null`. `added` holds the allow entries
+/// that the same text adds before it. They count only without a delay, because a delay leaves them
+/// pending while the narrowing applies at once.
 export function narrowProblem(
   scope: Pick<ScopeView, "rules" | "loosenDelayHours">,
   added: readonly string[],
@@ -50,30 +35,21 @@ export function narrowProblem(
 
   const allowsAdded = added.filter((entry) => entryEffectOf(entry).effect === "allow");
   const held = [
-    ...entriesHeld(scope),
-    ...(scope.loosenDelayHours === 0 ? allowsAdded.map(entryOf) : []),
+    ...scope.rules.map(({ rule }) => rule),
+    ...(scope.loosenDelayHours === 0 ? allowsAdded.map(ruleOfEntry) : []),
   ];
-  const replacements = replace.map(entryOf);
   const removedAllows = remove.filter((entry) => entryEffectOf(entry).effect === "allow");
-  const dropped = [
-    ...removedAllows.map((rule) => rule.trim()),
-    ...replacements.map(({ rule }) => rule),
-  ];
-  const missing = dropped.find((rule) => !held.some((entry) => entry.rule === rule));
-  if (missing !== undefined) return `The scope has no rule ${missing}.`;
+  const dropped = [...removedAllows.map((rule) => rule.trim()), ...replace.map(ruleOfEntry)];
+  const missing = dropped.find((rule) => !held.includes(rule));
 
-  const kept = [...held.filter(({ rule }) => !dropped.includes(rule)), ...replacements];
-
-  return permitsWiden(held) && !permitsWiden(kept)
-    ? "This would stop your bunker from ever changing what it allows again. Keep everything from solana.org allowed, or first allow the action that lets it allow more (interface:solana.org/scope.widen@^1)."
-    : null;
+  return missing === undefined ? null : `The scope has no rule ${missing}.`;
 }
 
-/// Why the restrictions among `added` must not enter the bunker's own scope, or `null`.
-export const restrictionProblem = (added: readonly string[]): string | null =>
-  added.some(restrictsScopeChange)
-    ? "This would stop your bunker from ever changing what it allows again, because it restricts the actions that change the list (solana.org/scope.widen and solana.org/scope.narrow)."
-    : null;
+/// A one-way change that the owner must confirm, and the name of the bunker that the owner types.
+export interface OneWayConfirmation {
+  outcome: OneWayOutcome;
+  bunker: string;
+}
 
 const runs = (name: string) => (intent: IntentRequest) =>
   intent.interface.startsWith(`solana.org/${name}@`);
@@ -81,33 +57,73 @@ const runs = (name: string) => (intent: IntentRequest) =>
 const texts = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((entry) => typeof entry === "string") : [];
 
-/// The entries that `intent` adds: a widen's entries, and the deny of a block story.
-function addedEntries(intent: IntentRequest): string[] {
-  if (runs("scope.widen")(intent)) return texts(intent.inputs.entries);
-  if (runs("scope.story.blockAction")(intent))
-    return [`deny:interface:${String(intent.inputs.action)}`];
-  if (runs("scope.story.blockProvider")(intent))
-    return [`deny:impl:${String(intent.inputs.provider)}`];
+/// The entries of the scopes that the bunker follows now or that `intents` make it follow. A scope
+/// that the wallet cannot read is left out, and the classification then treats it as unknown.
+async function followedScopes(
+  scope: ScopeView,
+  intents: readonly IntentRequest[]
+): Promise<Map<string, HeldScope>> {
+  const targets = intents
+    .filter(runs("scope.follow"))
+    .flatMap(({ inputs }) => (typeof inputs.follows === "string" ? [inputs.follows] : []));
+  const addresses = [...new Set([...(scope.follows === null ? [] : [scope.follows]), ...targets])];
+  const read = await Promise.all(
+    addresses.map((address) =>
+      readScope(address)
+        .then(readHeldScope)
+        .then((held) => [address, held] as const)
+        .catch(() => null)
+    )
+  );
 
-  return [];
+  return new Map(read.flatMap((entry) => (entry === null ? [] : [entry])));
 }
 
-/// Refuses `intents` when one of them would lock the session's bunker out of its own scope. The
-/// scope of another bunker is not judged, because this bunker cannot tell what its owner means. A
-/// followed scope's guard is not this bunker's to configure, so a guard on it is refused.
+/// What the classification reads from the chain before the text, and the bunker's name.
+async function scopeBefore(
+  scope: ScopeView,
+  intents: readonly IntentRequest[],
+  session: Session
+): Promise<{ before: ScopeBefore; bunker: string }> {
+  const { vault } = session.wallet;
+  const [held, book, followed] = await Promise.all([
+    readHeldScope(scope),
+    readBook(vault),
+    followedScopes(scope, intents),
+  ]);
+  const before: ScopeBefore = {
+    own: { scope: scope.address, vault },
+    state: {
+      ...held,
+      lock: scope.lock,
+      authority: scope.authority,
+      follows: scope.follows,
+      loosenDelayHours: scope.loosenDelayHours,
+      guards: scope.guards.map(({ program }) => program),
+    },
+    contacts: book.map(({ address }) => address).filter((address) => address !== vault),
+    followed,
+  };
+
+  return { before, bunker: walletLabel(session.wallet, book).name };
+}
+
+/// Whether `intent` changes the bunker's own scope, its guard, or removes a contact of its book.
+const touchesOwn = (session: Session) => (intent: IntentRequest) =>
+  (changesScope(intent) && intent.inputs.scope === session.wallet.scope.address) ||
+  (runs("labels.remove")(intent) && intent.inputs.owner === session.wallet.vault);
+
+/// Refuses `intents` when they would strand the session's bunker or lock it out through its guard,
+/// and answers the one-way change that the owner must confirm, or `null`. The scope of another
+/// bunker is not judged, because this bunker cannot tell what its owner means. A followed scope's
+/// guard is not this bunker's to configure, so a guard on it is refused.
 export async function checkScopeLockout(
   intents: readonly IntentRequest[],
   session: Session
-): Promise<void> {
+): Promise<OneWayConfirmation | null> {
   const own = session.wallet.scope.address;
-  const ofOwn = intents.filter(({ inputs }) => inputs.scope === own);
   const guards = intents.filter(runs("scope.addGuard"));
-  const narrows = ofOwn.filter(runs("scope.narrow"));
-  const restricted = restrictionProblem(ofOwn.flatMap(addedEntries));
-  if (restricted !== null) fail({ kind: "wallet", reason: restricted });
-
-  const guardChanges = touchesOwnGuard(intents, own);
-  if (guards.length === 0 && narrows.length === 0 && !guardChanges) return;
+  if (guards.length === 0 && !intents.some(touchesOwn(session))) return null;
 
   const scope = await readScope(own);
   if (guards.some(({ inputs }) => inputs.scope === scope.follows))
@@ -117,19 +133,31 @@ export async function checkScopeLockout(
         "Your bunker follows this scope, so it cannot add a guard to it. The owner of the shared list adds its guards.",
     });
 
-  if (guardChanges) {
+  if (touchesOwnGuard(intents, own)) {
     const guardProblem = ownGuardProblem(
       intents,
       await readOwnGuardState(own, session.wallet.vault)
     );
+
     if (guardProblem !== null) fail({ kind: "wallet", reason: guardProblem });
   }
 
+  const ofOwn = intents.filter(({ inputs }) => inputs.scope === own);
   const added = ofOwn.filter(runs("scope.widen")).flatMap(({ inputs }) => texts(inputs.entries));
+  const narrows = ofOwn.filter(runs("scope.narrow"));
   const removals: Narrowing = {
     remove: narrows.flatMap(({ inputs }) => texts(inputs.remove)),
     replace: narrows.flatMap(({ inputs }) => texts(inputs.replace)),
   };
   const problem = narrows.length === 0 ? null : narrowProblem(scope, added, removals);
   if (problem !== null) fail({ kind: "wallet", reason: problem });
+
+  const [{ before, bunker }, catalog] = await Promise.all([
+    scopeBefore(scope, intents, session),
+    readCatalog(),
+  ]);
+  const outcome = classifyScopeText(before, intents, catalog);
+  if (outcome?.kind === "stranding") fail({ kind: "wallet", reason: outcome.reason });
+
+  return outcome?.kind === "oneWay" ? { outcome, bunker } : null;
 }

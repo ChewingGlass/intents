@@ -2,23 +2,39 @@
 import type { IntentRequest } from "@intents/command/fill/prepare";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CATALOG } from "@/test/catalog";
 import { checkScopeLockout, narrowProblem } from "./scope-lockout";
 import type { Session } from "./session";
 
-const calls = vi.hoisted(() => ({ readScope: vi.fn(), readOwnGuardState: vi.fn() }));
-vi.mock("@/devnet/scope", () => ({ readScope: calls.readScope }));
+const calls = vi.hoisted(() => ({
+  readScope: vi.fn(),
+  readOwnGuardState: vi.fn(),
+  readBook: vi.fn(),
+}));
+vi.mock("@/devnet/scope", async (actual) => ({
+  ...(await actual<typeof import("./scope")>()),
+  readScope: calls.readScope,
+}));
 vi.mock("@/devnet/guard-lockout", async (actual) => ({
   ...(await actual<typeof import("./guard-lockout")>()),
   readOwnGuardState: calls.readOwnGuardState,
 }));
+vi.mock("@/devnet/registry-labels", () => ({ readBook: calls.readBook }));
+vi.mock("@/devnet/scope-limits", () => ({ readEntryLimits: async () => [] }));
+vi.mock("@/devnet/catalog", () => ({ readCatalog: async () => CATALOG }));
 
 const session = {
-  wallet: { vault: "Vault", scope: { kind: "own", address: "Own" } },
+  wallet: { vault: "Vault", index: 3, scope: { kind: "own", address: "Own" } },
 } as unknown as Session;
 const scope = {
+  address: "Own",
+  lock: "editable",
+  authority: "Vault",
   loosenDelayHours: 0,
-  follows: "Followed",
+  follows: null,
+  guards: [],
   rules: ["org:chewing.glass", "org:solana.org"].map((rule) => ({ rule, limits: [] })),
+  restrictions: [],
 };
 const WIDEN = "interface:solana.org/scope.widen@^1";
 const removing = (...remove: string[]) => ({ remove, replace: [] });
@@ -28,6 +44,9 @@ const intent = (name: string, inputs: Record<string, unknown>) =>
 
 beforeEach(() => {
   calls.readScope.mockReset().mockResolvedValue(scope);
+  calls.readBook
+    .mockReset()
+    .mockResolvedValue([{ address: "Vault", name: "Savings", kind: "wallet" }]);
   calls.readOwnGuardState.mockReset().mockResolvedValue({
     scope: "Own",
     vault: "Vault",
@@ -38,30 +57,19 @@ beforeEach(() => {
 });
 
 describe("a narrowing", () => {
-  it("runs while a rule still permits a widening", () => {
+  it("runs while the scope holds each removed rule", () => {
     expect(narrowProblem(scope, [], removing("org:chewing.glass"))).toBeNull();
-    expect(narrowProblem(scope, [WIDEN], removing("org:solana.org"))).toBeNull();
-  });
-
-  it("is refused when no rule permits a widening after it", () => {
-    expect(narrowProblem(scope, [], removing("org:solana.org"))).toContain("ever changing");
+    expect(narrowProblem(scope, [WIDEN], removing(WIDEN))).toBeNull();
   });
 
   it("does not count an added rule that a delay holds back", () => {
     const delayed = { ...scope, loosenDelayHours: 24 };
 
-    expect(narrowProblem(delayed, [WIDEN], removing("org:solana.org"))).toContain("ever changing");
+    expect(narrowProblem(delayed, [WIDEN], removing(WIDEN))).toContain(`no rule ${WIDEN}`);
   });
 
-  it("is refused when a replacement limits the last rule that permits a widening", () => {
-    const replace = ["org:solana.org where amount <= 1"];
-
-    expect(narrowProblem(scope, [], { remove: [], replace })).toContain("ever changing");
-  });
-
-  it("removes a restriction without counting it as a rule that permits a widening", () => {
+  it("removes a restriction without looking for its rule among the allow entries", () => {
     expect(narrowProblem(scope, [], removing("deny:interface:a.b/c@^1"))).toBeNull();
-    expect(narrowProblem(scope, ["deny:org:ore.com"], removing("org:chewing.glass"))).toBeNull();
   });
 
   it("is refused without a rule and with a rule that the scope lacks", () => {
@@ -71,13 +79,15 @@ describe("a narrowing", () => {
 });
 
 describe("the check of a planned text", () => {
-  it("reads no scope for a text that neither narrows nor guards", async () => {
-    await checkScopeLockout([intent("token.transfer", {})], session);
+  it("reads no scope for a text that changes neither the scope nor its guard", async () => {
+    await expect(checkScopeLockout([intent("token.transfer", {})], session)).resolves.toBeNull();
 
     expect(calls.readScope).not.toHaveBeenCalled();
   });
 
   it("refuses a guard on the followed scope", async () => {
+    calls.readScope.mockResolvedValue({ ...scope, follows: "Followed" });
+
     await expect(
       checkScopeLockout([intent("scope.addGuard", { scope: "Followed" })], session)
     ).rejects.toMatchObject({ failure: { reason: expect.stringContaining("follows") } });
@@ -90,30 +100,36 @@ describe("the check of a planned text", () => {
     expect(calls.readOwnGuardState).toHaveBeenCalledWith("Own", "Vault");
   });
 
-  it("refuses a restriction of the actions that change the list, from a widen or a block story", async () => {
-    const widen = intent("scope.widen", { scope: "Own", entries: ["deny:org:solana.org"] });
-    const block = intent("scope.story.blockAction", {
-      scope: "Own",
-      action: "solana.org/scope.narrow@^1",
+  it("refuses a text after which the bunker could never move its funds", async () => {
+    const deny = intent("scope.widen", { scope: "Own", entries: ["deny:org:solana.org"] });
+
+    await expect(checkScopeLockout([deny], session)).rejects.toMatchObject({
+      failure: { reason: expect.stringContaining("The funds would stay in the vault for ever.") },
     });
+  });
 
-    for (const refused of [widen, block])
-      await expect(checkScopeLockout([refused], session)).rejects.toMatchObject({
-        failure: { reason: expect.stringContaining("ever changing") },
-      });
+  it("answers a freeze with the bunker's name, so the owner confirms it", async () => {
+    const freeze = intent("scope.setLock", { scope: "Own", lock: "frozen" });
 
-    const other = intent("scope.story.blockAction", {
+    await expect(checkScopeLockout([freeze], session)).resolves.toMatchObject({
+      bunker: "Savings",
+      outcome: { kind: "oneWay", lost: ["Change its list in any way."] },
+    });
+  });
+
+  it("answers nothing for a change that a later text can undo", async () => {
+    const block = intent("scope.story.blockAction", {
       scope: "Own",
       action: "ore.com/stake.delegate@^1",
     });
-    await expect(checkScopeLockout([other], session)).resolves.toBeUndefined();
+
+    await expect(checkScopeLockout([block], session)).resolves.toBeNull();
   });
 
-  it("refuses the lockout and leaves the scope of another bunker alone", async () => {
-    const narrow = (target: string) =>
-      intent("scope.narrow", { scope: target, remove: ["org:solana.org"], replace: [] });
+  it("leaves the scope of another bunker alone", async () => {
+    const narrow = intent("scope.narrow", { scope: "Other", remove: ["org:solana.org"] });
 
-    await expect(checkScopeLockout([narrow("Own")], session)).rejects.toBeDefined();
-    await expect(checkScopeLockout([narrow("Other")], session)).resolves.toBeUndefined();
+    await expect(checkScopeLockout([narrow], session)).resolves.toBeNull();
+    expect(calls.readScope).not.toHaveBeenCalled();
   });
 });

@@ -7,7 +7,7 @@ import { fail } from "@/devnet/errors";
 import { type Planned, planIntents, run, signPlanned } from "@/devnet/intent";
 import { SCOPE_LOCKS, type ScopeLock, type ScopeView } from "@/devnet/scope";
 import type { DelayedEdit } from "@/devnet/scope-change";
-import { narrowProblem, restrictionProblem } from "@/devnet/scope-lockout";
+import { narrowProblem } from "@/devnet/scope-lockout";
 import type { Session } from "@/devnet/session";
 import { durationText, type SlotTime, secondsOf, slotsOf } from "@/devnet/version-age";
 import { entryEffectOf } from "@/model/scope-rule";
@@ -449,7 +449,8 @@ export function rulesProblem(rules: readonly string[]): string | null {
     : `${malformed} is not a rule. A rule starts with org:, interface: or impl:.`;
 }
 
-/// Why the registry would refuse `edits`, or why the owner would lose the bunker, or `null`.
+/// Why the registry would refuse `edits`, or `null`. The planned text's check refuses a change that
+/// strands the bunker, and the owner confirms a one-way change (`scope-lockout.ts`).
 export function editsProblem(edits: readonly ScopeEdit[], current: CurrentScope): string | null {
   const loosens = (edit: ScopeEdit) =>
     (edit.kind === "widen" && addsAllow(edit.add)) ||
@@ -471,8 +472,6 @@ export function editsProblem(edits: readonly ScopeEdit[], current: CurrentScope)
     return "The scope has a delay, and one change can wait at a time. Make these changes one by one.";
 
   const added = entriesAdded(edits);
-  const restricted = restrictionProblem(added);
-  if (restricted !== null) return restricted;
 
   return (
     edits

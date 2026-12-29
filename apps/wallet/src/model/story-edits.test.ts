@@ -115,12 +115,12 @@ describe("the stories of the scope box", () => {
     ]);
   });
 
-  it("refuses to keep only a publisher that cannot change the list again", () => {
+  it("keeps only a publisher that cannot change the list, and leaves the warning to the signed text", () => {
     const scope = { ...DEFAULT, rules: [...DEFAULT.rules, { rule: "org:ore.com", limits: [] }] };
-    const change = changeOf("only allow actions from ore.com", worldOf(scope));
 
-    expect(change).toMatchObject({ kind: "refused" });
-    expect(change.kind === "refused" && change.reason).toContain("ever changing");
+    expect(editsOf("only allow actions from ore.com", worldOf(scope))).toEqual([
+      { kind: "narrow", remove: ["org:solana.org"] },
+    ]);
   });
 
   it("keeps only sends, and the actions that change the list", () => {
@@ -239,10 +239,8 @@ describe("the stories of the scope box", () => {
     expect(changeOf("block stake.delegate", denied)).toMatchObject({ kind: "refused" });
   });
 
-  it("refuses to block the actions that change the list", () => {
-    const change = changeOf(`block ${WIDEN.split("/")[1]}`);
-
-    expect(change.kind === "refused" && change.reason).toContain("ever changing");
+  it("blocks an action that changes the list, and leaves the warning to the signed text", () => {
+    expect(changeOf(`block ${WIDEN.split("/")[1]}`).kind).toBe("ready");
   });
 
   it("sets the waits and the lifetime of a signed message", () => {

@@ -56,7 +56,7 @@ async function profilesOf(listing: Registry): Promise<[string, PublisherProfile]
   return read.flatMap((entry) => (entry === null ? [] : [entry]));
 }
 
-async function readCatalog(): Promise<Catalog> {
+export async function readCatalog(): Promise<Catalog> {
   const listing = await registryListing();
   const references = listing.interfaces.flatMap((listed) =>
     listed.shown === null ? [] : [`${listed.id}@${listed.shown}`]

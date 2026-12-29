@@ -1,14 +1,12 @@
 // What every section of the scope page reads: the bunker's own scope, the scope that governs it,
 // the catalog, the entries with their limits, and why the page cannot change the list, if it cannot.
 
-import { base58 } from "@intents/client/encoding";
 import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext } from "react";
 
 import type { Landed, WalletState } from "@/data";
-import { hash } from "@/devnet/bytes";
+import { readHeldScope } from "@/devnet/held-scope";
 import type { ScopeView } from "@/devnet/scope";
-import { readEntryLimits } from "@/devnet/scope-limits";
 import type { Catalog } from "@/model/publisher-catalog";
 import type { HeldScope } from "@/model/send-limits";
 import type { StoryWorld } from "@/model/story-edits";
@@ -39,28 +37,11 @@ export function useScopePage(): ScopePageState {
   return state;
 }
 
-const readEntries = (entries: ScopeView["rules"]) =>
-  Promise.all(
-    entries.map(async ({ rule, limits }) => ({ rule, limits: await readEntryLimits(rule, limits) }))
-  );
-
-const readRestrictions = (restrictions: ScopeView["restrictions"]) =>
-  Promise.all(
-    restrictions.map(async ({ rule, limits, entry }) => ({
-      rule,
-      limits: await readEntryLimits(rule, limits),
-      hash: base58(await hash(entry)),
-    }))
-  );
-
 /// The entries of `scope` with their limits read from their interfaces.
 export function useHeldEntries(scope: ScopeView): HeldScope | undefined {
   return useQuery({
     queryKey: ["scope-entries", scope.address, scope.rules, scope.restrictions],
-    queryFn: async () => ({
-      allows: await readEntries(scope.rules),
-      restrictions: await readRestrictions(scope.restrictions),
-    }),
+    queryFn: () => readHeldScope(scope),
     retry: false,
   }).data;
 }

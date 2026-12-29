@@ -7,6 +7,7 @@ import { relyingParty } from "@/devnet/passkey-vault/relying-party";
 
 import { App } from "./App";
 import { followColorMode } from "./color-mode";
+import { OneWayConfirmation } from "./OneWayWarning";
 import { SignatureConfirmation } from "./SignatureConfirmation";
 
 // A mainnet page whose passkey signs in the wallet's own origin stops here, before it renders.
@@ -24,6 +25,7 @@ if (container !== null) {
   createRoot(container).render(
     <QueryClientProvider client={queryClient}>
       <App />
+      <OneWayConfirmation />
       <SignatureConfirmation />
     </QueryClientProvider>
   );

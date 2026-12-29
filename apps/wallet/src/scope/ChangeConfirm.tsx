@@ -1,6 +1,8 @@
 // The confirmation of one scope change: its consequence, its cost and its timing, then the review
 // of the text that the owner signs. Every control of the scope page ends here.
 
+import { RiAlertFill } from "@remixicon/react";
+import { Alert } from "@solana/ui/alert";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { useState } from "react";
@@ -46,7 +48,10 @@ export function ChangeConfirm(props: {
         </Card.Description>
       ))}
       {terms.warnings.map((warning) => (
-        <Warning key={warning}>{warning}</Warning>
+        <Alert.Root key={warning} tone="danger">
+          <RiAlertFill aria-hidden />
+          <Alert.Description>{warning}</Alert.Description>
+        </Alert.Root>
       ))}
       {terms.problem !== null && <Warning>{terms.problem}</Warning>}
       {terms.problem === null && (

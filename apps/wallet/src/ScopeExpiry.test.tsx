@@ -136,4 +136,25 @@ describe("the scope review when the preview expires", () => {
     expect(screen.getByRole("button", { name: "Refresh preview" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Sign" })).toBeNull();
   });
+
+  it("shows the one-way warning above the text that the owner signs", async () => {
+    const oneWay = {
+      bunker: "Bunker 0",
+      outcome: {
+        kind: "oneWay",
+        lost: ["Change its list in any way."],
+        still: [{ label: "Can still send", answer: "yes, to anyone" }],
+        handovers: [],
+      },
+    };
+    calls.plan.mockResolvedValue({ ...plannedFor(VALID_SECONDS, "Freeze"), oneWay });
+    await openReview();
+    await settle();
+
+    const warning = screen.getByText("This cannot be undone");
+    const text = screen.getByText(/Valid: soon/);
+
+    expect(warning.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText("Change its list in any way.")).toBeTruthy();
+  });
 });

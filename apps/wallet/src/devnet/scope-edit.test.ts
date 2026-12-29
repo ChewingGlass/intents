@@ -156,11 +156,11 @@ describe("a form of scope edits", () => {
     ).toContain("follow");
   });
 
-  it("refuses a removal that locks the bunker out", () => {
+  it("drafts a removal of the last rule that changes the list, which the signed text's check classifies", () => {
     const { edits, problem } = draftEdits({ ...EMPTY_DRAFT, remove: ["org:solana.org"] }, current);
 
-    expect(edits).toEqual([]);
-    expect(problem).toContain("ever changing");
+    expect(edits).toEqual([{ kind: "narrow", remove: ["org:solana.org"] }]);
+    expect(problem).toBeNull();
   });
 
   it("refuses what the lock forbids", () => {
@@ -282,14 +282,13 @@ describe("a lock", () => {
     ).toContain("frozen");
   });
 
-  it("refuses a restriction of the actions that change the list", () => {
+  it("drafts a restriction of the actions that change the list, which the signed text's check classifies", () => {
     for (const entry of [
       "deny:org:solana.org",
       "limit:interface:solana.org/scope.narrow@^1 where scope == x",
+      "deny:org:ore.com",
     ])
-      expect(editsProblem([{ kind: "widen", add: [entry] }], current)).toContain("ever changing");
-
-    expect(editsProblem([{ kind: "widen", add: ["deny:org:ore.com"] }], current)).toBeNull();
+      expect(editsProblem([{ kind: "widen", add: [entry] }], current)).toBeNull();
   });
 });
 

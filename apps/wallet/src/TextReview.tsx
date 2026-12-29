@@ -11,6 +11,7 @@ import { isPreviewExpired } from "@/devnet/errors";
 import type { Planned } from "@/devnet/intent";
 import { canSign, changedLines } from "@/model/validity";
 import { rememberSigned, versionNotices } from "@/model/version-notices";
+import { OneWayNotice } from "@/OneWayWarning";
 import { Warning } from "@/ScopeSettings";
 import { TextBox } from "@/SignedText";
 import { TransactionFailure } from "@/TransactionFailure";
@@ -74,7 +75,7 @@ export function TextReview<Text extends ReviewedText>(props: Props<Text>) {
       </>
     );
 
-  const { text, preview, serviceChosen } = reviewed.data.planned;
+  const { text, preview, serviceChosen, oneWay } = reviewed.data.planned;
   // After a failure, the notices follow it, because a newer version can be the fix.
   const notices = versionNotices(preview).map((notice) => <Warning key={notice}>{notice}</Warning>);
   const refresh = () => {
@@ -86,6 +87,7 @@ export function TextReview<Text extends ReviewedText>(props: Props<Text>) {
   return (
     <div className="flex min-w-0 flex-col gap-xs">
       <Card.Description>{reviewed.data.lead}</Card.Description>
+      {oneWay !== undefined && <OneWayNotice change={oneWay} />}
       <TextBox text={text.text} />
       <RefreshedChanges
         changes={
