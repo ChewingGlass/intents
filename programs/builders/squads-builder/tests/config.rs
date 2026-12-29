@@ -10,7 +10,7 @@ use intents_squads as squads;
 
 use common::{debug, send, solana, spec, squad, Squad, SOL};
 
-const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/solana.org");
+const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/solana.org/compiled");
 const TRANSACTION_INDEX: u64 = 1;
 /// The threshold of a multisig follows its discriminator, its create key, and its config authority.
 const THRESHOLD: usize = 8 + 32 + 32;

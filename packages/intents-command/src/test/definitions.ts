@@ -13,14 +13,14 @@ import { NO_QUOTES } from "#/quotes";
 import { testWallet } from "#/test/wallet";
 
 const INTERFACES = import.meta.glob(
-  "../../../../definitions/{solana.org,chewing.glass}/interfaces/*/**/*.json",
+  "../../../../definitions/{solana.org,chewing.glass}/compiled/interfaces/**/*.json",
   {
     eager: true,
     import: "default",
   }
 );
 const IMPLEMENTATIONS = import.meta.glob(
-  "../../../../definitions/{solana.org,chewing.glass}/implementations/**/*.json",
+  "../../../../definitions/{solana.org,chewing.glass}/compiled/implementations/**/*.json",
   { eager: true, import: "default" }
 );
 /// `token.swap` 1.3.0 and its Orca implementations, whose interface states the pool.

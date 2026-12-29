@@ -1,12 +1,12 @@
 {
   "idls": {
     "whirlpools": {
-      "path": "upstream.json",
+      "path": "../../idls/fetched/whirlpools/upstream.json",
       "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
       "format": "anchor"
     },
     "orcaBuilder": {
-      "path": "builder.json",
+      "path": "../../idls/built/orcaBuilder/idl.json",
       "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U"
     }
   },

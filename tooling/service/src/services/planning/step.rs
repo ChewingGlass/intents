@@ -333,7 +333,7 @@ mod tests {
     /// The relay fee counts the new mint's signature and not the creator's, which Vector supplies.
     #[test]
     fn a_token_create_has_one_new_account() {
-        let definitions = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org"));
+        let definitions = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org/compiled"));
         let read = |path: &str| std::fs::read_to_string(definitions.join(path)).unwrap();
         let mut catalog = Catalog::default()
             .with_publisher("solana.org", organization_address("solana.org").unwrap())

@@ -217,8 +217,8 @@ fn keywords_are_lowercase_words_other_than_the_verb() {
 }
 
 const STORED_INTENT_TREE: &str =
-    include_str!("../../../../../definitions/solana.org/interfaces/multisig/storedIntent.json");
-const APPROVE: &str = include_str!("../../../../../definitions/solana.org/interfaces/multisig/approve.json");
+    include_str!("../../../../../definitions/solana.org/compiled/interfaces/multisig/storedIntent.json");
+const APPROVE: &str = include_str!("../../../../../definitions/solana.org/compiled/interfaces/multisig/approve.json");
 
 /// The stored `execute` of an `intent` output is a `bytes` output of a read.
 #[test]
@@ -278,7 +278,7 @@ fn an_output_can_be_optional() {
     assert!(publishers().compile_interface(&address).is_err());
 }
 
-const SWAP_TREE: &str = include_str!("../../../../../definitions/solana.org/interfaces/token/swap.json");
+const SWAP_TREE: &str = include_str!("../../../../../definitions/solana.org/compiled/interfaces/token/swap.json");
 
 /// `token.swap` with no rank.
 fn swap() -> String {

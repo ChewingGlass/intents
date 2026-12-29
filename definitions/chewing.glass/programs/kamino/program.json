@@ -1,20 +1,20 @@
 {
   "idls": {
     "klend": {
-      "path": "upstream.json",
+      "path": "../../idls/fetched/klend/upstream.json",
       "program": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
       "format": "anchor"
     },
     "kaminoBuilder": {
-      "path": "builder.json",
+      "path": "../../idls/built/kaminoBuilder/idl.json",
       "program": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu"
     },
     "kvault": {
-      "path": "../kaminoVault/idl.json",
+      "path": "../../idls/fetched/kvault/idl.json",
       "program": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd"
     },
     "token": {
-      "path": "../../../solana.org/programs/splToken/tree.json",
+      "path": "../../../solana.org/idls/fetched/token/tree.json",
       "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
     }
   },

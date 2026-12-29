@@ -29,12 +29,14 @@ pub(crate) fn publishers() -> Catalog {
     })
 }
 
-/// The text of the document at `path`, such as `interfaces/vault/deposit`, in the first
-/// organization folder that holds it.
+/// The text of the document at `path`, such as `interfaces/vault/deposit`, in the `compiled` folder
+/// of the first organization that holds it.
 pub(crate) fn definition_text(path: &str) -> String {
     ORGANIZATIONS
         .iter()
-        .find_map(|organization| std::fs::read_to_string(format!("{DEFINITIONS}/{organization}/{path}.json")).ok())
+        .find_map(|organization| {
+            std::fs::read_to_string(format!("{DEFINITIONS}/{organization}/compiled/{path}.json")).ok()
+        })
         .unwrap()
 }
 
@@ -113,7 +115,7 @@ impl Compiled {
     }
 
     pub(crate) fn compile(implementation: &str, intent: &str) -> Self {
-        let interface = include_str!("../../../../definitions/solana.org/interfaces/token/transfer.json");
+        let interface = include_str!("../../../../definitions/solana.org/compiled/interfaces/token/transfer.json");
 
         Self::compile_with_interface(interface, implementation, intent)
     }
@@ -130,14 +132,14 @@ impl Compiled {
 
     pub(crate) fn system_transfer(intent: &str) -> Self {
         Self::compile(
-            include_str!("../../../../definitions/solana.org/implementations/system/token/transfer.json"),
+            include_str!("../../../../definitions/solana.org/compiled/implementations/system/token/transfer.json"),
             intent,
         )
     }
 
     pub(crate) fn spl_transfer() -> Self {
         Self::compile(
-            include_str!("../../../../definitions/solana.org/implementations/splToken/transfer.json"),
+            include_str!("../../../../definitions/solana.org/compiled/implementations/splToken/transfer.json"),
             include_str!("../../../../fixtures/intents/spl-token-transfer.json"),
         )
     }
@@ -150,12 +152,13 @@ impl Compiled {
                 "../../../../definitions/chewing.glass/circuits/privacyRings/confidential.json"
             ))
             .unwrap();
-        let interface = catalog
-            .compile_interface(include_str!("../../../../definitions/solana.org/interfaces/token/transfer.json"));
+        let interface = catalog.compile_interface(include_str!(
+            "../../../../definitions/solana.org/compiled/interfaces/token/transfer.json"
+        ));
         let interface = interface.unwrap().bytes.clone();
         let implementation = catalog
             .compile_implementation(include_str!(
-                "../../../../definitions/chewing.glass/implementations/privacyRings/token/transfer.json"
+                "../../../../definitions/chewing.glass/compiled/implementations/privacyRings/token/transfer.json"
             ))
             .unwrap()
             .bytes
@@ -169,7 +172,8 @@ impl Compiled {
 
     /// The Token-2022 implementation, with its builder at `BUILDER`. The sender pays the rent.
     pub(crate) fn token_2022_transfer() -> Self {
-        let implementation = include_str!("../../../../definitions/solana.org/implementations/token2022/transfer.json");
+        let implementation =
+            include_str!("../../../../definitions/solana.org/compiled/implementations/token2022/transfer.json");
         let builder = bs58::encode(BUILDER.0).into_string();
         let compiled = Self::compile(
             &implementation.replace("Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp", &builder),

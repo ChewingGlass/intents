@@ -316,7 +316,7 @@ mod tests {
 
     use super::*;
 
-    const INTERFACES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org/interfaces");
+    const INTERFACES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org/compiled/interfaces");
 
     fn step(intent: &[u8]) -> StepView<'_> {
         StepView {

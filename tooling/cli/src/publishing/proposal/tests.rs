@@ -25,7 +25,7 @@ fn catalog() -> Catalog {
 }
 
 fn registry_idl() -> Value {
-    let path = root().join("definitions/solana.org/programs/registry/idl.json");
+    let path = root().join("definitions/solana.org/idls/built/registry/idl.json");
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 

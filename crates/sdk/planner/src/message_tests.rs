@@ -16,9 +16,10 @@ const MINT: &str = "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo";
 const TRANSFER_FEE_CONFIG: u16 = 1;
 const METADATA_POINTER: u16 = 18;
 
-const TRANSFER: &str = include_str!("../../../../definitions/solana.org/implementations/token2022/transfer.json");
+const TRANSFER: &str =
+    include_str!("../../../../definitions/solana.org/compiled/implementations/token2022/transfer.json");
 const WITH_FEE: &str =
-    include_str!("../../../../definitions/solana.org/implementations/token2022/transfer/withTransferFee.json");
+    include_str!("../../../../definitions/solana.org/compiled/implementations/token2022/transfer/withTransferFee.json");
 const INTENT: &str = include_str!("../../../../fixtures/intents/token-2022-transfer.json");
 
 /// A Token-2022 mint with 6 decimals and an entry of each of `extensions`.

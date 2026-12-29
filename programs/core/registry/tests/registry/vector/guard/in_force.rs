@@ -12,8 +12,10 @@ use crate::fixture::Organization;
 use crate::intents::{intent_text, publish_pair, Published};
 
 const LIMIT_OUTFLOW: (&str, &str) = (
-    include_str!("../../../../../../../definitions/solana.org/interfaces/guard/limitOutflow.json"),
-    include_str!("../../../../../../../definitions/solana.org/implementations/intents/guard/limitOutflow.json"),
+    include_str!("../../../../../../../definitions/solana.org/compiled/interfaces/guard/limitOutflow.json"),
+    include_str!(
+        "../../../../../../../definitions/solana.org/compiled/implementations/intents/guard/limitOutflow.json"
+    ),
 );
 
 /// A guarded wallet whose system address is the authority of its scope, with `guard.limitOutflow`

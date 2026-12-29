@@ -127,11 +127,13 @@ mod tests {
                 "/../../../definitions"
             )));
         let interface = catalog
-            .compile_interface(include_str!("../../../../definitions/solana.org/interfaces/token/transfer.json"))
+            .compile_interface(include_str!(
+                "../../../../definitions/solana.org/compiled/interfaces/token/transfer.json"
+            ))
             .unwrap()
             .bytes
             .clone();
-        let source = include_str!("../../../../definitions/solana.org/implementations/splToken/transfer.json");
+        let source = include_str!("../../../../definitions/solana.org/compiled/implementations/splToken/transfer.json");
         let source = match declarations.is_empty() {
             true => std::borrow::ToOwned::to_owned(source),
             false => {

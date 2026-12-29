@@ -1,24 +1,24 @@
 {
   "idls": {
     "token": {
-      "path": "tree.json",
+      "path": "../../idls/fetched/token/tree.json",
       "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
       "format": "codama"
     },
     "associatedToken": {
-      "path": "../associatedToken/tree.json",
+      "path": "../../idls/fetched/associatedToken/tree.json",
       "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
     },
     "memo": {
-      "path": "../memo/tree.json",
+      "path": "../../idls/fetched/memo/tree.json",
       "program": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
     },
     "system": {
-      "path": "../system/tree.json",
+      "path": "../../idls/fetched/system/tree.json",
       "program": "11111111111111111111111111111111"
     },
     "tokenMetadata": {
-      "path": "../tokenMetadata/tree.json",
+      "path": "../../idls/fetched/tokenMetadata/tree.json",
       "program": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s"
     }
   },

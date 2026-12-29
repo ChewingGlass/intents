@@ -39,7 +39,7 @@ fn a_recorded_program_metadata_account_holds_the_vendored_idl() {
     let data = base64::engine::general_purpose::STANDARD.decode(recorded.trim()).unwrap();
     let idl = onchain_idl(Some(&data), None).unwrap().unwrap();
     let source: Value = serde_json::from_str(
-        &std::fs::read_to_string(root().join("definitions/ore.com/programs/oreStake/source.json")).unwrap(),
+        &std::fs::read_to_string(root().join("definitions/ore.com/idls/fetched/oreStake/source.json")).unwrap(),
     )
     .unwrap();
     let digest: String = Sha256::digest(&idl).iter().map(|byte| format!("{byte:02x}")).collect();
@@ -56,7 +56,7 @@ fn an_onchain_idl_that_changes_an_account_role_changes_its_documents() {
     let text = std::fs::read_to_string(&path).unwrap();
     let file = ProgramFile::read(&path, &text).unwrap();
     let idl = file.idls.iter().find(|idl| idl.name == "registry").unwrap();
-    let vendored = std::fs::read(root().join("definitions/solana.org/programs/registry/idl.json")).unwrap();
+    let vendored = std::fs::read(root().join("definitions/solana.org/idls/built/registry/idl.json")).unwrap();
 
     let same = onchain_idl(None, Some(&anchor_account(&vendored))).unwrap().unwrap();
     assert_eq!(file.drift(idl, &same, &catalog, &snapshots), Drift::Current);

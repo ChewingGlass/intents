@@ -1,15 +1,15 @@
 {
   "idls": {
     "programBuilder": {
-      "path": "builder.json",
+      "path": "../../idls/built/programBuilder/idl.json",
       "program": "ProgsxUXqXPTULNTyRnRyNd9fiPGER3BsLjPH9MN1mc"
     },
     "programMetadata": {
-      "path": "../pmp/tree.json",
+      "path": "../../idls/fetched/programMetadata/tree.json",
       "program": "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S"
     },
     "otterVerify": {
-      "path": "../otterVerify/upstream.json",
+      "path": "../../idls/fetched/otterVerify/upstream.json",
       "program": "verifycLy8mB96wd9wqq3WDXQwM4oU6r42Th37Db9fC"
     }
   },

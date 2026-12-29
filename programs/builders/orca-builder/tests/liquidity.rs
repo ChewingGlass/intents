@@ -34,10 +34,10 @@ const FROM_SOL_IMPLEMENTATION: &str =
 /// The liquidity interfaces are of solana.org, and the Orca implementations of chewing.glass.
 macro_rules! definition {
     ("interfaces", $path:literal) => {
-        include_str!(concat!("../../../../definitions/solana.org/interfaces/", $path))
+        include_str!(concat!("../../../../definitions/solana.org/compiled/interfaces/", $path))
     };
     ("implementations", $path:literal) => {
-        include_str!(concat!("../../../../definitions/chewing.glass/implementations/", $path))
+        include_str!(concat!("../../../../definitions/chewing.glass/compiled/implementations/", $path))
     };
 }
 

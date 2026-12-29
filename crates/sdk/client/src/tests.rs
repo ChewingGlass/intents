@@ -22,11 +22,11 @@ fn plans_an_spl_transfer_over_rpc() {
             "/../../../definitions"
         )));
     catalog
-        .compile_interface(include_str!("../../../../definitions/solana.org/interfaces/token/transfer.json"))
+        .compile_interface(include_str!("../../../../definitions/solana.org/compiled/interfaces/token/transfer.json"))
         .unwrap();
     catalog
         .compile_implementation(include_str!(
-            "../../../../definitions/solana.org/implementations/splToken/transfer.json"
+            "../../../../definitions/solana.org/compiled/implementations/splToken/transfer.json"
         ))
         .unwrap();
     let plan = catalog.compile_plan(include_str!("../../../../fixtures/plans/mainnet/usdc-transfer.json")).unwrap();

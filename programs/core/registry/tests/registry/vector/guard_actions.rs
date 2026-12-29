@@ -15,9 +15,13 @@ const GUARD_SO: &[u8] = include_bytes!("../../../../../target/deploy/scope_guard
 macro_rules! guard_definitions {
     ($name:literal) => {
         (
-            include_str!(concat!("../../../../../../definitions/solana.org/interfaces/guard/", $name, ".json")),
             include_str!(concat!(
-                "../../../../../../definitions/solana.org/implementations/intents/guard/",
+                "../../../../../../definitions/solana.org/compiled/interfaces/guard/",
+                $name,
+                ".json"
+            )),
+            include_str!(concat!(
+                "../../../../../../definitions/solana.org/compiled/implementations/intents/guard/",
                 $name,
                 ".json"
             )),

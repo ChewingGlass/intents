@@ -99,7 +99,7 @@ mod tests {
 
     macro_rules! definition {
         ($path:literal) => {
-            include_str!(concat!("../../../../definitions/solana.org/", $path))
+            include_str!(concat!("../../../../definitions/solana.org/compiled/", $path))
         };
     }
 

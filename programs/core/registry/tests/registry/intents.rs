@@ -202,7 +202,8 @@ pub fn guard_target(program: &Address, config: &Address) -> intents_spec::regist
 /// A catalog of `organization` with every read interface, and each implementation of a read
 /// interface, under the names that `read` gives them.
 pub fn catalog(organization: &Organization) -> Catalog {
-    let definitions = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/solana.org"));
+    let definitions =
+        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/solana.org/compiled"));
     let mut catalog = Catalog::default()
         .with_publisher(&organization.name, spec_address(&organization.address))
         .compile_read_interfaces(&definitions.join("interfaces"));
@@ -217,7 +218,7 @@ pub fn catalog(organization: &Organization) -> Catalog {
     let implementations = ORGANIZATIONS
         .iter()
         .flat_map(|organization| {
-            json_files(&std::path::Path::new(DEFINITIONS).join(organization).join("implementations"))
+            json_files(&std::path::Path::new(DEFINITIONS).join(organization).join("compiled/implementations"))
         })
         .filter_map(|path| std::fs::read_to_string(path).ok())
         .map(|text| text.replace("\"chewing.glass/", "\"solana.org/"));
@@ -244,8 +245,8 @@ pub fn report(report: intents_compiler::diagnostic::Report) -> Failure {
     failure(format!("{report:?}"))
 }
 
-/// A definition, such as `interfaces/program.upgrade`, from the first organization folder that holds
-/// it. Each dot names a folder. One test organization, `solana.org`, publishes every document, so a
+/// A definition, such as `interfaces/program.upgrade`, from the `compiled` folder of the first
+/// organization that holds it. Each dot names a folder. One test organization, `solana.org`, publishes every document, so a
 /// document of `chewing.glass` takes the name `solana.org`.
 pub fn read(path: &str) -> Result<String, Failure> {
     let folders = match path.split_once('@') {
@@ -254,7 +255,9 @@ pub fn read(path: &str) -> Result<String, Failure> {
     };
     let text = ORGANIZATIONS
         .iter()
-        .find_map(|organization| std::fs::read_to_string(format!("{DEFINITIONS}/{organization}/{folders}.json")).ok())
+        .find_map(|organization| {
+            std::fs::read_to_string(format!("{DEFINITIONS}/{organization}/compiled/{folders}.json")).ok()
+        })
         .ok_or_else(|| failure(format!("no organization holds {folders}")))?;
 
     Ok(text.replace("\"chewing.glass/", "\"solana.org/"))

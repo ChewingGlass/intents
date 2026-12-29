@@ -17,9 +17,9 @@ use stake_builder::refusal::Refusal;
 
 const BUILDER_PROGRAM: &[u8] = include_bytes!("../../../target/deploy/stake_builder.so");
 const POOL_ACCOUNTS: &str = include_str!("../fixtures/pool-accounts.json");
-const INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/stake/liquid.json");
+const INTERFACE: &str = include_str!("../../../../definitions/solana.org/compiled/interfaces/stake/liquid.json");
 const IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/solana.org/implementations/splStakePool/liquid.json");
+    include_str!("../../../../definitions/solana.org/compiled/implementations/splStakePool/liquid.json");
 
 const STAKE: Address = Address::from_str_const("Stake11111111111111111111111111111111111111");
 const STAKE_POOL_PROGRAM: Address = Address::from_str_const("SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy");

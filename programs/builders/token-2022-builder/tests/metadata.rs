@@ -9,8 +9,9 @@ use solana_address::Address;
 use spl_token_2022_interface::ID as TOKEN_2022;
 
 const BUILDER_PROGRAM: &[u8] = include_bytes!("../../../target/deploy/token_2022_builder.so");
-const INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/token/metadata.json");
-const IMPLEMENTATION: &str = include_str!("../../../../definitions/solana.org/implementations/token2022/metadata.json");
+const INTERFACE: &str = include_str!("../../../../definitions/solana.org/compiled/interfaces/token/metadata.json");
+const IMPLEMENTATION: &str =
+    include_str!("../../../../definitions/solana.org/compiled/implementations/token2022/metadata.json");
 
 const SOL: u64 = 1_000_000_000;
 /// The base mint is 82 bytes. Token-2022 pads it to the 165 bytes of a token account.

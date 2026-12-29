@@ -29,13 +29,13 @@ const TOKEN_PROGRAM: &str = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const BUILDER_PROGRAM: &[u8] = include_bytes!("../../../target/deploy/kamino_builder.so");
 const LEND_SOL_ACCOUNTS: &str = include_str!("../fixtures/lend-sol-accounts.json");
 const DEPOSIT_IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/kamino/lend/vault/deposit.json");
+    include_str!("../../../../definitions/chewing.glass/compiled/implementations/kamino/lend/vault/deposit.json");
 const WITHDRAW_IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/kamino/lend/vault/withdraw.json");
+    include_str!("../../../../definitions/chewing.glass/compiled/implementations/kamino/lend/vault/withdraw.json");
 const SOL_DEPOSIT_IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/kamino/lend/vault/deposit/sol.json");
+    include_str!("../../../../definitions/chewing.glass/compiled/implementations/kamino/lend/vault/deposit/sol.json");
 const SOL_WITHDRAW_IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/kamino/lend/vault/withdraw/sol.json");
+    include_str!("../../../../definitions/chewing.glass/compiled/implementations/kamino/lend/vault/withdraw/sol.json");
 
 const SOL: u64 = 1_000_000_000;
 /// Lamports that the owner holds besides its SOL to deposit, for the rent of a wrapped SOL account.

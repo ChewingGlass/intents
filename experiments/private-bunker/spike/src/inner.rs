@@ -72,7 +72,7 @@ pub struct CheckCall {
 }
 
 pub fn catalog() -> Result<Catalog, String> {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass/");
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/chewing.glass/compiled/");
     let publisher =
         intents_registry_client::organization_address("chewing.glass").map_err(|_| "no organization address")?;
     let mut catalog = Catalog::default().with_publisher("solana.org", publisher).compile_every_read_interface(

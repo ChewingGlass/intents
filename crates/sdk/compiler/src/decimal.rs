@@ -314,7 +314,9 @@ mod tests {
             .with_publisher("solana.org", Address([7; 32]))
             .with_publisher("chewing.glass", Address([9; 32]));
         catalog
-            .compile_interface(include_str!("../../../../definitions/solana.org/interfaces/token/transfer.json"))
+            .compile_interface(include_str!(
+                "../../../../definitions/solana.org/compiled/interfaces/token/transfer.json"
+            ))
             .unwrap();
 
         catalog
@@ -350,9 +352,9 @@ mod tests {
         assert_eq!(report.diagnostics.len(), 1);
     }
 
-    const WITHDRAW: &str = include_str!("../../../../definitions/solana.org/interfaces/vault/withdraw.json");
+    const WITHDRAW: &str = include_str!("../../../../definitions/solana.org/compiled/interfaces/vault/withdraw.json");
     const KAMINO_WITHDRAW: &str =
-        include_str!("../../../../definitions/chewing.glass/implementations/kamino/vault/withdraw.json");
+        include_str!("../../../../definitions/chewing.glass/compiled/implementations/kamino/vault/withdraw.json");
     const SHARE_MINT: &str = "7D8C5pDFxug58L9zkwK7bCiDg4kD4AygzbcZUmf5usHS";
 
     fn withdrawals(implementation: &str) -> Catalog {

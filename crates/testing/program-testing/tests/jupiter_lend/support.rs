@@ -12,12 +12,14 @@ use solana_account::Account;
 use solana_address::Address;
 use solana_clock::Clock;
 
-const VAULT_DEPOSIT: &str = include_str!("../../../../../definitions/solana.org/interfaces/vault/deposit.json");
-const VAULT_WITHDRAW: &str = include_str!("../../../../../definitions/solana.org/interfaces/vault/withdraw.json");
+const VAULT_DEPOSIT: &str =
+    include_str!("../../../../../definitions/solana.org/compiled/interfaces/vault/deposit.json");
+const VAULT_WITHDRAW: &str =
+    include_str!("../../../../../definitions/solana.org/compiled/interfaces/vault/withdraw.json");
 const DEPOSIT_IMPLEMENTATION: &str =
-    include_str!("../../../../../definitions/chewing.glass/implementations/jupiter/lend/vault/deposit.json");
+    include_str!("../../../../../definitions/chewing.glass/compiled/implementations/jupiter/lend/vault/deposit.json");
 const WITHDRAW_IMPLEMENTATION: &str =
-    include_str!("../../../../../definitions/chewing.glass/implementations/jupiter/lend/vault/withdraw.json");
+    include_str!("../../../../../definitions/chewing.glass/compiled/implementations/jupiter/lend/vault/withdraw.json");
 
 pub const MARKET: &[u8] = include_bytes!("../../fixtures/jupiter_lend_usdt_market.bin");
 

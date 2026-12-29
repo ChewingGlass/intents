@@ -11,9 +11,10 @@ use common::*;
 
 const SHARE_UNIT: u64 = 1_000_000;
 
-const POSITION_INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/vault/position.json");
+const POSITION_INTERFACE: &str =
+    include_str!("../../../../definitions/solana.org/compiled/interfaces/vault/position.json");
 const POSITION_IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/kamino/vault/position.json");
+    include_str!("../../../../definitions/chewing.glass/compiled/implementations/kamino/vault/position.json");
 
 fn read_position(setup: &Setup) -> Result<ReadRun, String> {
     let intent = format!(

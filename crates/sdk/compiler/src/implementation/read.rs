@@ -52,9 +52,10 @@ mod tests {
     use crate::diagnostic::Code;
     use crate::test_support::{edit, publishers, TOKEN_TRANSFER};
 
-    const TOKEN_BALANCE: &str = include_str!("../../../../../definitions/solana.org/interfaces/token/balance.json");
+    const TOKEN_BALANCE: &str =
+        include_str!("../../../../../definitions/solana.org/compiled/interfaces/token/balance.json");
     const SPL_TOKEN_BALANCE: &str =
-        include_str!("../../../../../definitions/solana.org/implementations/splToken/balance.json");
+        include_str!("../../../../../definitions/solana.org/compiled/implementations/splToken/balance.json");
 
     #[test]
     fn compiles_a_balance_that_selects_zero_for_a_missing_account() {
@@ -110,9 +111,10 @@ mod computed_tests {
     use crate::diagnostic::Code;
     use crate::test_support::{edit, publishers};
 
-    const QUOTE: &str = include_str!("../../../../../definitions/solana.org/interfaces/multisig/propose/quote.json");
+    const QUOTE: &str =
+        include_str!("../../../../../definitions/solana.org/compiled/interfaces/multisig/propose/quote.json");
     const SQUADS_QUOTE: &str =
-        include_str!("../../../../../definitions/solana.org/implementations/squads/v4/propose/quote.json");
+        include_str!("../../../../../definitions/solana.org/compiled/implementations/squads/v4/propose/quote.json");
 
     #[test]
     fn compiles_a_computed_output_as_nodes_in_post_order() {

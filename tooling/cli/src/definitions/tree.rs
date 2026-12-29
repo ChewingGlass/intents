@@ -1,8 +1,9 @@
 //! The definitions tree under one root. A dot in a name is a folder, and each part of a name starts
 //! with a lowercase letter and holds only letters and digits, such as `proposeAddMember`.
 //!
-//! A document with one version is one file, `<organization>/<kind>/<name folders>.json`, such as
-//! `solana.org/interfaces/vault/withdraw.json`. Its version is in the file, and it is the head.
+//! A document with one version is one file, `<organization>/<kind folder>/<name folders>.json`, such
+//! as `solana.org/compiled/interfaces/vault/withdraw.json`. Its version is in the file, and it is the
+//! head.
 //! A document with several versions is a folder of `<version>.json` files. The registry settings of
 //! a document are in the `index` key of one file, which [`crate::indexes`] reads.
 
@@ -20,19 +21,22 @@ pub enum Kind {
 }
 
 impl Kind {
-    fn from_folder(folder: &str) -> Option<Self> {
-        match folder {
-            "interfaces" => Some(Self::Interface),
-            "implementations" => Some(Self::Implementation),
-            "circuits" => Some(Self::Circuit),
+    /// The kind of the documents below `parts`, and the parts after its folder. `intents compile`
+    /// writes interfaces and implementations below `compiled`. A person writes circuits.
+    fn from_folder<'p>(parts: &'p [&'p str]) -> Option<(Self, &'p [&'p str])> {
+        match parts {
+            ["compiled", "interfaces", rest @ ..] => Some((Self::Interface, rest)),
+            ["compiled", "implementations", rest @ ..] => Some((Self::Implementation, rest)),
+            ["circuits", rest @ ..] => Some((Self::Circuit, rest)),
             _ => None,
         }
     }
 
+    /// The folder below the organization folder that holds the documents of this kind.
     pub fn folder(self) -> &'static str {
         match self {
-            Self::Interface => "interfaces",
-            Self::Implementation => "implementations",
+            Self::Interface => "compiled/interfaces",
+            Self::Implementation => "compiled/implementations",
             Self::Circuit => "circuits",
         }
     }
@@ -53,12 +57,10 @@ impl Position {
     /// Reads a path relative to the root. A file at any other place is `None`.
     pub fn parse(relative: &Path) -> Option<Self> {
         let parts = parts(relative)?;
-        let [organization, kind, folders @ .., file] = parts.as_slice() else {
-            return None;
-        };
+        let [organization, below @ ..] = parts.as_slice() else { return None };
+        let (kind, [folders @ .., file]) = Kind::from_folder(below)? else { return None };
         // `index.json` held the settings before they moved into the documents.
         let stem = file.strip_suffix(".json").filter(|stem| *stem != "index")?;
-        let kind = Kind::from_folder(kind)?;
         let organization = (*organization).to_owned();
 
         match stem.starts_with(|first: char| first.is_ascii_digit()) {
@@ -75,7 +77,8 @@ impl Position {
         format!("{}/{}", self.organization, self.name)
     }
 
-    /// The file or the folder that holds the document, such as `solana.org/interfaces/vault/withdraw.json`.
+    /// The file or the folder that holds the document, such as
+    /// `solana.org/compiled/interfaces/vault/withdraw.json`.
     pub fn place(&self) -> String {
         let folders = self.name.replace('.', "/");
 
@@ -297,7 +300,7 @@ enum Place {
     Lock {
         organization: String,
     },
-    /// A file that a program file reads: an IDL, an include, or the origin of a vendored IDL.
+    /// A file that a program file reads: an include, an IDL, or the origin of a vendored IDL.
     SourceSupport,
     Organization {
         organization: String,
@@ -324,7 +327,7 @@ impl Place {
             Some([organization, LOCK_FILE]) => Self::Lock { organization: (*organization).to_owned() },
             Some([organization, RETIRED_FILE]) => Self::Retired { organization: (*organization).to_owned() },
             Some([_, "programs", _, "program.json"]) => Self::Program,
-            Some([_, "programs", ..]) => Self::SourceSupport,
+            Some([_, "programs" | "idls", ..]) => Self::SourceSupport,
             Some([_, "interfaces", _]) => Self::InterfaceGroup,
             Some([organization, "labels", folders @ .., file]) => {
                 let parts: Vec<&str> = folders.iter().copied().chain(file.strip_suffix(".json")).collect();
@@ -383,16 +386,19 @@ mod tests {
 
     #[test]
     fn reads_a_position_from_the_path() {
-        let one = Position::parse(Path::new("chewing.glass/implementations/system/token/transfer.json")).unwrap();
-        let folder = Position::parse(Path::new("chewing.glass/interfaces/vault/withdraw/1.1.0.json")).unwrap();
+        let one =
+            Position::parse(Path::new("chewing.glass/compiled/implementations/system/token/transfer.json")).unwrap();
+        let folder = Position::parse(Path::new("chewing.glass/compiled/interfaces/vault/withdraw/1.1.0.json")).unwrap();
+        let circuit = Position::parse(Path::new("chewing.glass/circuits/privacyRings/confidential.json")).unwrap();
 
         assert_eq!(one.id(), "chewing.glass/system.token.transfer");
         assert_eq!(one.kind, Kind::Implementation);
         assert_eq!(one.version, None);
-        assert_eq!(one.place(), "chewing.glass/implementations/system/token/transfer.json");
+        assert_eq!(one.place(), "chewing.glass/compiled/implementations/system/token/transfer.json");
         assert_eq!(folder.id(), "chewing.glass/vault.withdraw");
         assert_eq!(folder.version.as_deref(), Some("1.1.0"));
-        assert_eq!(folder.place(), "chewing.glass/interfaces/vault/withdraw/");
+        assert_eq!(folder.place(), "chewing.glass/compiled/interfaces/vault/withdraw/");
+        assert_eq!((circuit.kind, circuit.id()), (Kind::Circuit, "chewing.glass/privacyRings.confidential".into()));
     }
 
     #[test]
@@ -400,18 +406,20 @@ mod tests {
         [
             "chewing.glass/token.json",
             "chewing.glass/intents/token/transfer.json",
-            "chewing.glass/interfaces/1.0.0.json",
-            "chewing.glass/interfaces/token.transfer.json",
-            "chewing.glass/implementations/system-transfer.json",
-            "chewing.glass/implementations/System/transfer.json",
-            "chewing.glass/interfaces/token/transfer/index.json",
+            "chewing.glass/interfaces/token/transfer.json",
+            "chewing.glass/implementations/system/transfer.json",
+            "chewing.glass/compiled/interfaces/1.0.0.json",
+            "chewing.glass/compiled/interfaces/token.transfer.json",
+            "chewing.glass/compiled/implementations/system-transfer.json",
+            "chewing.glass/compiled/implementations/System/transfer.json",
+            "chewing.glass/compiled/interfaces/token/transfer/index.json",
             "chewing.glass/organization.json",
         ]
         .iter()
         .for_each(|path| assert_eq!(Position::parse(Path::new(path)), None, "{path}"));
     }
 
-    /// The document files under `<root>/<organization>/<kind>`, at any depth.
+    /// The document files under `<root>/<organization>/<kind folder>`, at any depth.
     fn document_files(root: &Path, kind: &str) -> usize {
         let organizations = std::fs::read_dir(root).unwrap().map(|organization| organization.unwrap().path());
         let mut folders: Vec<PathBuf> = organizations.map(|organization| organization.join(kind)).collect();
@@ -419,10 +427,8 @@ mod tests {
 
         while let Some(folder) = folders.pop() {
             for path in std::fs::read_dir(&folder).into_iter().flatten().map(|entry| entry.unwrap().path()) {
-                let at_kind = path.parent().and_then(Path::file_name).is_some_and(|parent| parent == kind);
                 match path.is_dir() {
                     true => folders.push(path),
-                    false if at_kind => {}
                     false => count = count.saturating_add(usize::from(path.extension().is_some_and(|e| e == "json"))),
                 }
             }
@@ -435,9 +441,9 @@ mod tests {
     fn reads_the_definitions_in_this_repository() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../definitions");
         let tree = Tree::read(&root).unwrap();
-        let interfaces = document_files(&root, "interfaces");
+        let interfaces = document_files(&root, "compiled/interfaces");
 
-        let others = document_files(&root, "implementations") + document_files(&root, "circuits");
+        let others = document_files(&root, "compiled/implementations") + document_files(&root, "circuits");
 
         assert_eq!(tree.definitions.len(), interfaces + others);
         assert_eq!(tree.of_kind(Kind::Interface).count(), interfaces);

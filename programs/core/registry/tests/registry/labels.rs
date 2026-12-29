@@ -18,9 +18,9 @@ use crate::intents::{catalog, publish_transfer, spec_address};
 use crate::svm::{failure, funded, send, send_plan, svm, Failure, SOL};
 use intents_spec::wire::DocumentKind;
 
-const LABELS_ADD: &str = include_str!("../../../../../definitions/solana.org/interfaces/labels/add.json");
+const LABELS_ADD: &str = include_str!("../../../../../definitions/solana.org/compiled/interfaces/labels/add.json");
 const LABELS_ADD_IMPLEMENTATION: &str =
-    include_str!("../../../../../definitions/solana.org/implementations/intents/labels/add.json");
+    include_str!("../../../../../definitions/solana.org/compiled/implementations/intents/labels/add.json");
 
 pub(crate) fn solana(instruction: RegistryInstruction) -> Instruction {
     let accounts = instruction

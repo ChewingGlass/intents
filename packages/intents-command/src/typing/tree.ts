@@ -8,14 +8,17 @@ import { z } from "zod";
 import type { OfferedImplementation } from "#/model/offered";
 import { InterfaceFile } from "#/test/definitions";
 
-const INTERFACES = import.meta.glob("../../../../definitions/*/interfaces/*/**/*.json", {
+const INTERFACES = import.meta.glob("../../../../definitions/*/compiled/interfaces/**/*.json", {
   eager: true,
   import: "default",
 });
-const IMPLEMENTATIONS = import.meta.glob("../../../../definitions/*/implementations/**/*.json", {
-  eager: true,
-  import: "default",
-});
+const IMPLEMENTATIONS = import.meta.glob(
+  "../../../../definitions/*/compiled/implementations/**/*.json",
+  {
+    eager: true,
+    import: "default",
+  }
+);
 
 const ExampleValue = z.union([z.string(), z.array(z.string())]);
 /// A sentence prints a list with commas, so a list reads as that text.

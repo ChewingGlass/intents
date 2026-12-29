@@ -468,7 +468,7 @@ mod tests {
 
     macro_rules! ore {
         ($path:literal) => {
-            include_str!(concat!("../../../../definitions/ore.com/", $path))
+            include_str!(concat!("../../../../definitions/ore.com/compiled/", $path))
         };
     }
 

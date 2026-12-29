@@ -2,8 +2,9 @@
 //
 //     node scripts/refresh-idls.mjs [--root definitions] [--rpc <url>] [--compile]
 //
-// Each `definitions/<organization>/programs/<program>/source.json` names the origin of the
-// program's IDL in `fetch`, and each `builder.source.json` names the origin of its builder's IDL:
+// Each `definitions/<organization>/idls/fetched/<idl>/source.json` names the origin of an IDL
+// from outside this repository, and each `idls/built/<idl>/source.json` names a program of this
+// repository. `fetch` holds the origin:
 //
 // - `url` and `branch`: a file at a commit of a GitHub repository, written to `upstream.json`. The
 //   script reads the last commit on `branch` that changed the file. When the file at that commit
@@ -13,7 +14,7 @@
 // - `account` and `layout`: an onchain IDL account, read over RPC and written to `upstream.json`.
 //   The layout is `anchorIdl` or `programMetadata`.
 // - `build`: our own program, whose IDL `cargo run -p intents-idl` writes to `programs/target/idl`.
-//   It is copied to `builder.json`, or to `idl.json` for a `source.json`.
+//   It is copied to `idl.json`. Only a folder of `idls/built` holds a `build` source.
 //
 // `tree.upgrade` upgrades a Codama v1 tree, and `tree.importer` imports a legacy Anchor or Shank IDL.
 // Both write `tree.json`. A `convert` step needs `anchor idl convert`, so the script only names the
@@ -42,14 +43,24 @@ export const ORIGINS = {
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
-function sourcePaths(root) {
-  return readdirSync(root, { withFileTypes: true })
-    .filter((organization) => organization.isDirectory())
-    .map((organization) => join(root, organization.name, "programs"))
-    .filter((programs) => existsSync(programs))
-    .flatMap((programs) => readdirSync(programs).map((program) => join(programs, program)))
-    .flatMap((folder) => ["source.json", "builder.source.json"].map((name) => join(folder, name)))
-    .filter((path) => existsSync(path));
+/// The folders of `idls` that hold each kind of origin.
+const FOLDERS = { fetched: (fetch) => !fetch.build, built: (fetch) => Boolean(fetch.build) };
+
+const subfolders = (folder) =>
+  existsSync(folder)
+    ? readdirSync(folder, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => join(folder, entry.name))
+        .sort()
+    : [];
+
+/// Each `source.json` of an IDL folder under `root`, with the kind of its folder.
+function sources(root) {
+  return subfolders(root).flatMap((organization) =>
+    Object.keys(FOLDERS).flatMap((kind) =>
+      subfolders(join(organization, "idls", kind)).map((folder) => ({ kind, path: join(folder, "source.json") }))
+    )
+  );
 }
 
 /// The repository, commit and path of a `raw.githubusercontent.com` URL.
@@ -158,10 +169,7 @@ async function tree(source, bytes) {
   return rootNodeFromAnchor(idl);
 }
 
-function vendoredName(path, source) {
-  if (path.endsWith("builder.source.json")) return "builder.json";
-  return source.fetch.build ? "idl.json" : "upstream.json";
-}
+const vendoredName = (source) => (source.fetch.build ? "idl.json" : "upstream.json");
 
 /// Writes a changed IDL, its tree and its source file, and returns the paths that it wrote.
 async function refreshSource(origins, path) {
@@ -170,7 +178,7 @@ async function refreshSource(origins, path) {
   if (!found || sha256(found.bytes) === source.sha256) return [];
 
   const folder = dirname(path);
-  const vendored = join(folder, vendoredName(path, source));
+  const vendored = join(folder, vendoredName(source));
   writeFileSync(vendored, found.bytes);
   source.sha256 = sha256(found.bytes);
   if (found.url) source.fetch.url = found.url;
@@ -191,7 +199,7 @@ async function refreshSource(origins, path) {
 /// Refreshes each source under `root` in turn, and returns the paths that it wrote.
 export async function refresh(root, origins = ORIGINS) {
   const written = [];
-  for (const path of sourcePaths(root)) written.push(...(await refreshSource(origins, path)));
+  for (const { path } of sources(root)) written.push(...(await refreshSource(origins, path)));
   return written;
 }
 

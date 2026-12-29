@@ -12,16 +12,19 @@ use crate::intents::{catalog, report};
 use crate::svm::{failure, funded, send_plan, svm, Failure, SOL};
 use crate::token::{associated_token_account, set_mint, set_token_account, token_amount};
 
-const EXACT: &str = include_str!("../../../../../definitions/solana.org/interfaces/token/payment.json");
-const NET: &str = include_str!("../../../../../definitions/solana.org/interfaces/token/netPayment.json");
-const ALL: &str = include_str!("../../../../../definitions/solana.org/interfaces/token/paymentAll.json");
-const EXACT_SOL: &str = include_str!("../../../../../definitions/solana.org/implementations/system/token/payment.json");
-const EXACT_SPL: &str = include_str!("../../../../../definitions/solana.org/implementations/splToken/payment.json");
-const ALL_SPL: &str = include_str!("../../../../../definitions/solana.org/implementations/splToken/paymentAll.json");
+const EXACT: &str = include_str!("../../../../../definitions/solana.org/compiled/interfaces/token/payment.json");
+const NET: &str = include_str!("../../../../../definitions/solana.org/compiled/interfaces/token/netPayment.json");
+const ALL: &str = include_str!("../../../../../definitions/solana.org/compiled/interfaces/token/paymentAll.json");
+const EXACT_SOL: &str =
+    include_str!("../../../../../definitions/solana.org/compiled/implementations/system/token/payment.json");
+const EXACT_SPL: &str =
+    include_str!("../../../../../definitions/solana.org/compiled/implementations/splToken/payment.json");
+const ALL_SPL: &str =
+    include_str!("../../../../../definitions/solana.org/compiled/implementations/splToken/paymentAll.json");
 const TOKEN_2022_NET: &str =
-    include_str!("../../../../../definitions/solana.org/implementations/token2022/netPayment.json");
+    include_str!("../../../../../definitions/solana.org/compiled/implementations/token2022/netPayment.json");
 const TOKEN_2022_ALL: &str =
-    include_str!("../../../../../definitions/solana.org/implementations/token2022/paymentAll.json");
+    include_str!("../../../../../definitions/solana.org/compiled/implementations/token2022/paymentAll.json");
 const BUILDER: &[u8] = include_bytes!("../../../../target/deploy/token_2022_builder.so");
 
 const BUILDER_PROGRAM: Address = Address::from_str_const("Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp");

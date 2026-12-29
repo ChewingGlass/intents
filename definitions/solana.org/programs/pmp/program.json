@@ -1,12 +1,12 @@
 {
   "idls": {
     "programMetadata": {
-      "path": "tree.json",
+      "path": "../../idls/fetched/programMetadata/tree.json",
       "program": "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S",
       "format": "codama"
     },
     "programBuilder": {
-      "path": "builder.json",
+      "path": "../../idls/built/programBuilder/idl.json",
       "program": "ProgsxUXqXPTULNTyRnRyNd9fiPGER3BsLjPH9MN1mc"
     }
   },

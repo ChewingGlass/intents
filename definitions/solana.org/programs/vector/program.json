@@ -1,7 +1,7 @@
 {
   "idls": {
     "vector": {
-      "path": "tree.json",
+      "path": "../../idls/fetched/vector/tree.json",
       "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
       "format": "codama"
     }

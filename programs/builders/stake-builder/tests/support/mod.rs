@@ -10,12 +10,13 @@ use stake_builder::{seed, stake_account_at};
 
 const BUILDER_PROGRAM: &[u8] = include_bytes!("../../../../target/deploy/stake_builder.so");
 const FIXTURE_ACCOUNTS: &str = include_str!("../../fixtures/accounts.json");
-pub const INTERFACE: &str = include_str!("../../../../../definitions/solana.org/interfaces/stake/delegate.json");
+pub const INTERFACE: &str =
+    include_str!("../../../../../definitions/solana.org/compiled/interfaces/stake/delegate.json");
 pub const IMPLEMENTATION: &str =
-    include_str!("../../../../../definitions/solana.org/implementations/stakeProgram/delegate.json");
-const LIST_INTERFACE: &str = include_str!("../../../../../definitions/solana.org/interfaces/stake/list.json");
+    include_str!("../../../../../definitions/solana.org/compiled/implementations/stakeProgram/delegate.json");
+const LIST_INTERFACE: &str = include_str!("../../../../../definitions/solana.org/compiled/interfaces/stake/list.json");
 const LIST_IMPLEMENTATION: &str =
-    include_str!("../../../../../definitions/solana.org/implementations/stakeProgram/list.json");
+    include_str!("../../../../../definitions/solana.org/compiled/implementations/stakeProgram/list.json");
 
 const STAKE: Address = Address::from_str_const("Stake11111111111111111111111111111111111111");
 pub const VOTE: Address = Address::from_str_const("CertusDeBmqN8ZawdkxK5kFGMwBXdudvWHYwtNgNhvLu");

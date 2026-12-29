@@ -1,7 +1,7 @@
 {
   "idls": {
     "stakeBuilder": {
-      "path": "builder.json",
+      "path": "../../idls/built/stakeBuilder/idl.json",
       "program": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA"
     }
   },

@@ -1,16 +1,16 @@
 {
   "idls": {
     "pumpFun": {
-      "path": "upstream.json",
+      "path": "../../idls/fetched/pumpFun/upstream.json",
       "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
       "format": "anchor"
     },
     "associatedToken": {
-      "path": "../../../solana.org/programs/associatedToken/tree.json",
+      "path": "../../../solana.org/idls/fetched/associatedToken/tree.json",
       "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
     },
     "pumpFees": {
-      "path": "../pumpFees/upstream.json",
+      "path": "../../idls/fetched/pumpFees/upstream.json",
       "program": "pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ"
     }
   },

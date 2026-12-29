@@ -291,9 +291,9 @@ fn schedule(guarded: &mut Guarded, digest: Address) -> Result<TransactionMetadat
     let setup = &mut guarded.setup;
     let organization = &setup.published.organization;
     let mut compiled = catalog(organization);
-    let interface = include_str!("../../../../../../definitions/solana.org/interfaces/guard/schedule.json");
+    let interface = include_str!("../../../../../../definitions/solana.org/compiled/interfaces/guard/schedule.json");
     let implementation =
-        include_str!("../../../../../../definitions/solana.org/implementations/intents/guard/schedule.json");
+        include_str!("../../../../../../definitions/solana.org/compiled/implementations/intents/guard/schedule.json");
     let interface_doc = compiled.compile_interface(interface).map_err(compile_error)?.bytes.clone();
     let implementation_doc = compiled.compile_implementation(implementation).map_err(compile_error)?.bytes.clone();
     let interface_index = organization.index(DocumentKind::Interface, "guard.schedule");

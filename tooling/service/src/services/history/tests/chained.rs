@@ -51,13 +51,13 @@ fn catalog() -> Catalog {
         .fold(Catalog::default(), |catalog, name| catalog.with_publisher(name, organization_address(name).unwrap()))
         .compile_read_definitions(definitions);
 
-    for path in ["solana.org/interfaces/token/swap.json", "solana.org/interfaces/stake/liquid.json"] {
+    for path in ["solana.org/compiled/interfaces/token/swap.json", "solana.org/compiled/interfaces/stake/liquid.json"] {
         catalog.compile_interface(&read(path)).unwrap();
     }
 
     for path in [
-        "chewing.glass/implementations/orca/whirlpools/swap/toSol.json",
-        "solana.org/implementations/splStakePool/liquid.json",
+        "chewing.glass/compiled/implementations/orca/whirlpools/swap/toSol.json",
+        "solana.org/compiled/implementations/splStakePool/liquid.json",
     ] {
         catalog.compile_implementation(&read(path)).unwrap();
     }

@@ -142,10 +142,12 @@ fn documents(build: Build) -> [Vec<u8>; 3] {
             "/../../../definitions"
         )));
     let base58 = |address: Address| bs58::encode(address.0).into_string();
-    let interface = include_str!("../../../../definitions/solana.org/interfaces/token/transfer.json");
+    let interface = include_str!("../../../../definitions/solana.org/compiled/interfaces/token/transfer.json");
     let interface = catalog.compile_interface(interface).unwrap().bytes.clone();
     let implementation = match build {
-        Build::Static => include_str!("../../../../definitions/solana.org/implementations/splToken/transfer.json"),
+        Build::Static => {
+            include_str!("../../../../definitions/solana.org/compiled/implementations/splToken/transfer.json")
+        }
         Build::Remote => REMOTE_TRANSFER,
     };
     let implementation = catalog.compile_implementation(implementation).unwrap().bytes.clone();

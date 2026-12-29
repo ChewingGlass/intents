@@ -21,8 +21,8 @@ fn resolved_accounts(accounts: Value) -> Result<Value, String> {
     });
     let text = program.to_string();
     let idls = IdlTexts::from([
-        ("pumpFun".to_owned(), read("definitions/chewing.glass/programs/pumpFun/upstream.json")),
-        ("squads".to_owned(), read("definitions/solana.org/programs/squads/idl.json")),
+        ("pumpFun".to_owned(), read("definitions/chewing.glass/idls/fetched/pumpFun/upstream.json")),
+        ("squads".to_owned(), read("definitions/solana.org/idls/fetched/squads/idl.json")),
     ]);
     let documents = resolve_program(ProgramText { text: &text, path: None }, &idls, &Catalog::default());
 
@@ -61,7 +61,10 @@ fn a_pda_reference_names_a_pda_of_a_codama_tree() {
         }] } } },
     });
     let text = program.to_string();
-    let idls = IdlTexts::from([("programMetadata".to_owned(), read("definitions/solana.org/programs/pmp/tree.json"))]);
+    let idls = IdlTexts::from([(
+        "programMetadata".to_owned(),
+        read("definitions/solana.org/idls/fetched/programMetadata/tree.json"),
+    )]);
     let documents = resolve_program(ProgramText { text: &text, path: None }, &idls, &Catalog::default()).unwrap();
 
     assert_eq!(
@@ -89,7 +92,7 @@ fn a_pda_reference_names_each_seed_once() {
 
 #[test]
 fn an_account_type_gives_the_owner_and_the_discriminator() {
-    let squads = super::idl::Idl::parse(&read("definitions/solana.org/programs/squads/idl.json")).unwrap();
+    let squads = super::idl::Idl::parse(&read("definitions/solana.org/idls/fetched/squads/idl.json")).unwrap();
     let layouts = [ProgramLayouts { name: "squads", program: &squads.program, accounts: &squads.accounts }];
     let applies =
         json!({ "account": "{inputs.multisig}", "accountType": "squads.Multisig", "message": "not a multisig" });
@@ -110,8 +113,8 @@ fn an_account_type_gives_the_owner_and_the_discriminator() {
 
 #[test]
 fn the_prefix_of_a_field_read_picks_its_idl() {
-    let pump = super::idl::Idl::parse(&read("definitions/chewing.glass/programs/pumpFun/upstream.json")).unwrap();
-    let squads = super::idl::Idl::parse(&read("definitions/solana.org/programs/squads/idl.json")).unwrap();
+    let pump = super::idl::Idl::parse(&read("definitions/chewing.glass/idls/fetched/pumpFun/upstream.json")).unwrap();
+    let squads = super::idl::Idl::parse(&read("definitions/solana.org/idls/fetched/squads/idl.json")).unwrap();
     let layouts = [
         ProgramLayouts { name: "pumpFun", program: &pump.program, accounts: &pump.accounts },
         ProgramLayouts { name: "squads", program: &squads.program, accounts: &squads.accounts },
@@ -135,7 +138,7 @@ fn the_prefix_of_a_field_read_picks_its_idl() {
 
 #[test]
 fn a_field_after_a_type_alias_has_its_offset() {
-    let klend = super::idl::Idl::parse(&read("definitions/chewing.glass/programs/kamino/upstream.json")).unwrap();
+    let klend = super::idl::Idl::parse(&read("definitions/chewing.glass/idls/fetched/klend/upstream.json")).unwrap();
     let layouts = [ProgramLayouts { name: "klend", program: &klend.program, accounts: &klend.accounts }];
     let read =
         json!({ "u64": { "account": "{accounts.reserve}", "field": "klend.Reserve.collateral.mint_total_supply" } });

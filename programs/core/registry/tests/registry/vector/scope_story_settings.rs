@@ -15,9 +15,13 @@ const TRANSFER: &str = "interface:solana.org/token.transfer@^1";
 macro_rules! story_definitions {
     ($name:literal) => {
         (
-            include_str!(concat!("../../../../../../definitions/solana.org/interfaces/scope/story/", $name, ".json")),
             include_str!(concat!(
-                "../../../../../../definitions/solana.org/implementations/intents/scope/story/",
+                "../../../../../../definitions/solana.org/compiled/interfaces/scope/story/",
+                $name,
+                ".json"
+            )),
+            include_str!(concat!(
+                "../../../../../../definitions/solana.org/compiled/implementations/intents/scope/story/",
                 $name,
                 ".json"
             )),

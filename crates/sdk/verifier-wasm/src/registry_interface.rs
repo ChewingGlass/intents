@@ -87,7 +87,7 @@ mod tests {
     use super::*;
     use intents_compiler::Catalog;
 
-    const INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/token/transfer.json");
+    const INTERFACE: &str = include_str!("../../../../definitions/solana.org/compiled/interfaces/token/transfer.json");
     const REFERENCE: &str = "solana.org/token.transfer@1.1.0";
 
     #[test]

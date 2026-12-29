@@ -10,7 +10,7 @@ use intents_squads::{self as squads, VaultTransaction, ALL_PERMISSIONS};
 
 use common::{cancel_vote, debug, send, set_account, solana, spec, squad, squad_of, Squad};
 
-const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/solana.org");
+const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/solana.org/compiled");
 const TIME_LOCK_OFFSET: usize = 8 + 32 + 32 + 2;
 const STALE_INDEX_OFFSET: usize = TIME_LOCK_OFFSET + 4 + 8;
 const PROPOSAL_STATUS_OFFSET: usize = 8 + 32 + 8;

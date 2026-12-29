@@ -213,11 +213,11 @@ mod tests {
     use crate::test_support::{edit, publishers};
     use crate::Catalog;
 
-    const DEPOSIT: &str = include_str!("../../../../../definitions/solana.org/interfaces/vault/deposit.json");
+    const DEPOSIT: &str = include_str!("../../../../../definitions/solana.org/compiled/interfaces/vault/deposit.json");
     const KAMINO_DEPOSIT: &str =
-        include_str!("../../../../../definitions/chewing.glass/implementations/kamino/vault/deposit.json");
+        include_str!("../../../../../definitions/chewing.glass/compiled/implementations/kamino/vault/deposit.json");
     const ONDO_DEPOSIT: &str =
-        include_str!("../../../../../definitions/chewing.glass/implementations/ondo/usdy/vault/deposit.json");
+        include_str!("../../../../../definitions/chewing.glass/compiled/implementations/ondo/usdy/vault/deposit.json");
     const KAMINO_LEND: &str = "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD";
     const SHARES_DELTA: &str = r#""sharesMinted": {
       "delta": {

@@ -69,7 +69,7 @@ mod tests {
     use crate::test_support::{TOKEN_TRANSFER, USDC};
 
     const PRIVATE_TRANSFER: &str =
-        include_str!("../../../../definitions/chewing.glass/implementations/privacyRings/token/transfer.json");
+        include_str!("../../../../definitions/chewing.glass/compiled/implementations/privacyRings/token/transfer.json");
     const CIRCUIT: &str = include_str!("../../../../definitions/chewing.glass/circuits/privacyRings/confidential.json");
 
     fn intent() -> String {

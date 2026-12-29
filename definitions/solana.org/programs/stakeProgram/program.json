@@ -1,12 +1,12 @@
 {
   "idls": {
     "stake": {
-      "path": "tree.json",
+      "path": "../../idls/fetched/stake/tree.json",
       "program": "Stake11111111111111111111111111111111111111",
       "format": "codama"
     },
     "stakeBuilder": {
-      "path": "builder.json",
+      "path": "../../idls/built/stakeBuilder/idl.json",
       "program": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA"
     }
   },

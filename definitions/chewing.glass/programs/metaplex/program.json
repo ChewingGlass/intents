@@ -1,16 +1,16 @@
 {
   "idls": {
     "metaplexCore": {
-      "path": "../metaplexCore/tree.json",
+      "path": "../../idls/fetched/metaplexCore/tree.json",
       "program": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d",
       "format": "codama"
     },
     "metaplexBuilder": {
-      "path": "builder.json",
+      "path": "../../idls/built/metaplexBuilder/idl.json",
       "program": "MpxydA8J2zRA2LGEGZtXp3jYRnDRTfVXyYLFsY5ABhK"
     },
     "tokenMetadata": {
-      "path": "../../../solana.org/programs/tokenMetadata/tree.json",
+      "path": "../../../solana.org/idls/fetched/tokenMetadata/tree.json",
       "program": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s"
     }
   },

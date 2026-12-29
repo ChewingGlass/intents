@@ -1,7 +1,9 @@
-//! Every program folder of the definitions reads the IDLs that exist for its programs, and states
-//! no fact as bytes that one of its IDLs names: a static or program recipe, a PDA, an account
-//! discriminator, an authority offset or a field offset. Each exception has a reason.
+//! Every program folder of the definitions reads the IDLs that exist for its programs, every vendored
+//! IDL has a program file that reads it, and no program file states a fact as bytes that one of its
+//! IDLs names: a static or program recipe, a PDA, an account discriminator, an authority offset or a
+//! field offset. Each exception has a reason.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -46,20 +48,25 @@ const LAYOUT_DIFFERS: [(&str, &str); 1] = [(
     "The Codama trees of ORE leave out the 8-byte Steel discriminator, so each field offset is 8 bytes early.",
 )];
 
-fn program_folders() -> Vec<PathBuf> {
-    let listed = |folder: &Path| -> Vec<PathBuf> {
-        let mut entries: Vec<PathBuf> =
-            std::fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path()).collect();
-        entries.sort();
-        entries
-    };
+fn listed(folder: &Path) -> Vec<PathBuf> {
+    let mut entries: Vec<PathBuf> =
+        std::fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path()).collect();
+    entries.sort();
+    entries
+}
 
+/// The folders below `<organization>/<below>` of every organization.
+fn organization_folders(below: &str) -> Vec<PathBuf> {
     listed(&Path::new(ROOT).join("definitions"))
         .iter()
-        .map(|organization| organization.join("programs"))
-        .filter(|programs| programs.is_dir())
-        .flat_map(|programs| listed(&programs))
+        .map(|organization| organization.join(below))
+        .filter(|folder| folder.is_dir())
+        .flat_map(|folder| listed(&folder))
         .collect()
+}
+
+fn program_folders() -> Vec<PathBuf> {
+    organization_folders("programs")
 }
 
 fn folder_name(folder: &Path) -> String {
@@ -81,13 +88,8 @@ fn every_program_folder_reads_an_idl_or_states_why_not() {
     let missing: Vec<String> = program_folders()
         .iter()
         .filter(|folder| {
-            let program: Option<Value> = std::fs::read_to_string(folder.join("program.json"))
-                .ok()
-                .map(|text| serde_json::from_str(&text).unwrap());
-            let reads_an_idl = match &program {
-                Some(program) => program.get("idls").is_some(),
-                None => folder.join("source.json").exists(),
-            };
+            let text = std::fs::read_to_string(folder.join("program.json")).unwrap();
+            let reads_an_idl = serde_json::from_str::<Value>(&text).unwrap().get("idls").is_some();
 
             !reads_an_idl && !NO_IDL.iter().any(|(name, _)| *name == folder_name(folder))
         })
@@ -95,6 +97,33 @@ fn every_program_folder_reads_an_idl_or_states_why_not() {
         .collect();
 
     assert!(missing.is_empty(), "program folders without an IDL or a reason: {missing:?}");
+}
+
+#[test]
+fn every_vendored_idl_is_read_by_a_program_file() {
+    let read: BTreeSet<PathBuf> = program_folders()
+        .iter()
+        .flat_map(|folder| {
+            let value: Value =
+                serde_json::from_str(&std::fs::read_to_string(folder.join("program.json")).unwrap()).unwrap();
+            let paths: Vec<PathBuf> = value
+                .get("idls")
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+                .filter_map(|(_, idl)| folder.join(idl.get("path")?.as_str()?).canonicalize().ok())
+                .collect();
+            paths
+        })
+        .collect();
+    let unread: Vec<String> = ["idls/fetched", "idls/built"]
+        .iter()
+        .flat_map(|kind| organization_folders(kind))
+        .filter(|folder| !listed(folder).iter().any(|file| file.canonicalize().is_ok_and(|file| read.contains(&file))))
+        .map(|folder| folder_name(&folder))
+        .collect();
+
+    assert!(unread.is_empty(), "vendored IDLs that no program file reads: {unread:?}");
 }
 
 #[test]

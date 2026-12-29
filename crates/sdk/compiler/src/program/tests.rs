@@ -25,7 +25,7 @@ pub(super) fn catalog() -> Catalog {
     let root = format!("{ROOT}/definitions");
     let folders = organization_folders(Path::new(&root));
     let interfaces: Vec<String> =
-        folders.iter().flat_map(|folder| definition_texts(&folder.join("interfaces"))).collect();
+        folders.iter().flat_map(|folder| definition_texts(&folder.join("compiled/interfaces"))).collect();
     let mut catalog = publishers();
     for _ in 0..3 {
         interfaces.iter().for_each(|text| drop(catalog.compile_interface(text)));
@@ -33,12 +33,12 @@ pub(super) fn catalog() -> Catalog {
 
     folders
         .iter()
-        .fold(catalog, |catalog, folder| catalog.compile_read_implementations(&folder.join("implementations")))
+        .fold(catalog, |catalog, folder| catalog.compile_read_implementations(&folder.join("compiled/implementations")))
 }
 
 fn today(path: &str) -> Vec<u8> {
     catalog()
-        .compile_implementation(&read(&format!("definitions/solana.org/implementations/{path}")))
+        .compile_implementation(&read(&format!("definitions/solana.org/compiled/implementations/{path}")))
         .unwrap()
         .bytes
         .clone()
@@ -293,9 +293,11 @@ fn an_idl_path_that_leaves_the_definitions_root_is_refused() {
         super::idl_texts(ProgramText { text: &text, path: Some(&path) }).map_err(|report| report.diagnostics)
     };
 
-    assert!(idl_at("../../../ore.com/programs/oreStake/tree.json").is_ok_and(|texts| texts.contains_key("oreStake")));
+    assert!(
+        idl_at("../../../ore.com/idls/fetched/oreStake/tree.json").is_ok_and(|texts| texts.contains_key("oreStake"))
+    );
 
-    let absolute = format!("{ROOT}/definitions/solana.org/programs/system/tree.json");
+    let absolute = format!("{ROOT}/definitions/solana.org/idls/fetched/system/tree.json");
     for outside in ["../../../../Cargo.toml", &absolute] {
         let diagnostics = idl_at(outside).unwrap_err();
         assert_eq!(diagnostics[0].pointer, "/idls/oreStake/path");
@@ -343,7 +345,7 @@ fn an_entry_without_implements_generates_its_interface() {
 
 #[test]
 fn an_implementations_entry_with_a_recipe_compiles_to_todays_bytes() {
-    let today_text = read("definitions/solana.org/implementations/system/token/transfer.json");
+    let today_text = read("definitions/solana.org/compiled/implementations/system/token/transfer.json");
     let mut entry: Value = serde_json::from_str(&today_text).unwrap();
     entry.as_object_mut().unwrap().retain(|key, _| !["spec", "kind", "cluster"].contains(&key.as_str()));
     let program = json!({
@@ -366,7 +368,7 @@ fn resolved_entry(key: &str, entry: Value) -> Value {
         "implementations": { key: entry },
     });
     let text = program.to_string();
-    let idls = IdlTexts::from([("registry".to_owned(), read("definitions/solana.org/programs/registry/idl.json"))]);
+    let idls = IdlTexts::from([("registry".to_owned(), read("definitions/solana.org/idls/built/registry/idl.json"))]);
     let documents = resolve_program(ProgramText { text: &text, path: None }, &idls, &Catalog::default());
 
     documents.unwrap().remove(0).value
@@ -437,7 +439,7 @@ fn an_instruction_entry_keeps_its_output_accounts() {
 
 #[test]
 fn a_read_names_an_account_field_by_its_idl_path() {
-    let idl = super::idl::Idl::parse(&read("definitions/chewing.glass/programs/pumpFun/upstream.json")).unwrap();
+    let idl = super::idl::Idl::parse(&read("definitions/chewing.glass/idls/fetched/pumpFun/upstream.json")).unwrap();
     let name = "pumpFun";
     let field = |path: &str, key: &str| {
         let read = json!({ key: { "account": "{accounts.curve}", "field": path } });
@@ -461,7 +463,7 @@ fn a_read_names_an_account_field_by_its_idl_path() {
 
 #[test]
 fn a_field_after_a_fixed_option_has_its_offset() {
-    let idl = super::idl::Idl::parse(&read("definitions/solana.org/programs/splToken/tree.json")).unwrap();
+    let idl = super::idl::Idl::parse(&read("definitions/solana.org/idls/fetched/token/tree.json")).unwrap();
     let name = "token";
     let read = json!({ "read": { "account": "{accounts.mint}", "field": "token.mint.decimals" } });
 
@@ -477,7 +479,7 @@ fn a_field_after_a_fixed_option_has_its_offset() {
 
 #[test]
 fn an_address_read_names_an_account_field_without_a_length() {
-    let idl = super::idl::Idl::parse(&read("definitions/chewing.glass/programs/marinade/idl.json")).unwrap();
+    let idl = super::idl::Idl::parse(&read("definitions/chewing.glass/idls/fetched/marinade/idl.json")).unwrap();
     let name = "marinade";
     let account = json!({
         "name": "mint",
@@ -499,7 +501,7 @@ fn an_address_read_names_an_account_field_without_a_length() {
 
 #[test]
 fn a_field_path_names_an_element_of_a_fixed_array() {
-    let idl = super::idl::Idl::parse(&read("definitions/chewing.glass/programs/pumpFun/upstream.json")).unwrap();
+    let idl = super::idl::Idl::parse(&read("definitions/chewing.glass/idls/fetched/pumpFun/upstream.json")).unwrap();
     let name = "pumpFun";
     let field = |path: &str| {
         let read = json!({ "address": { "read": { "account": "{accounts.global}", "field": path } } });

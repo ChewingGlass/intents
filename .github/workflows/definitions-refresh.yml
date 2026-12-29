@@ -1,9 +1,10 @@
 name: Definitions refresh
 
-# Fetches each vendored IDL, and builds the IDL of each of our programs, once a day. A file vendored
-# from GitHub follows the branch that its source.json names. A changed IDL opens a pull request
-# with the new IDL, its new commit, and the snapshots that `intents compile` writes from it. When
-# the program files no longer resolve, the job fails, and the log shows the resolver's refusal.
+# Fetches each IDL of `definitions/*/idls/fetched`, and builds the IDL of each program of
+# `definitions/*/idls/built`, once a day. A file vendored from GitHub follows the branch that its
+# source.json names. A changed IDL opens a pull request with the new IDL, its new commit, and the
+# snapshots that `intents compile` writes from it. When the program files no longer resolve, the
+# job fails, and the log shows the resolver's refusal.
 
 permissions:
   contents: write

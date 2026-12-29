@@ -75,7 +75,7 @@ mod tests {
 
     use super::*;
 
-    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org");
+    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org/compiled");
     const ORGANIZATION: intents_spec::Address = intents_spec::Address([7; 32]);
 
     /// The read returns a stored intent as JSON, and a proposal takes that JSON as its stated intent. It

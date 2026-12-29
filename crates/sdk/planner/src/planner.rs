@@ -654,8 +654,9 @@ mod tests {
     /// runs.
     #[test]
     fn a_direct_intent_plans_its_built_instructions() {
-        let implementation = include_str!("../../../../definitions/solana.org/implementations/splToken/transfer.json")
-            .replacen(r#""kind": "implementation","#, r#""kind": "implementation", "runs": "direct","#, 1);
+        let implementation =
+            include_str!("../../../../definitions/solana.org/compiled/implementations/splToken/transfer.json")
+                .replacen(r#""kind": "implementation","#, r#""kind": "implementation", "runs": "direct","#, 1);
         let documents =
             Compiled::compile(&implementation, include_str!("../../../../fixtures/intents/spl-token-transfer.json"));
         let (simulated, plan) = registry_plan(&documents);
@@ -775,7 +776,7 @@ mod tests {
     fn refuses_implementations_of_two_clusters() {
         let mainnet = Compiled::spl_transfer();
         let devnet = Compiled::compile(
-            &include_str!("../../../../definitions/solana.org/implementations/splToken/transfer.json")
+            &include_str!("../../../../definitions/solana.org/compiled/implementations/splToken/transfer.json")
                 .replace("5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "devnet"),
             include_str!("../../../../fixtures/intents/spl-token-transfer.json"),
         );

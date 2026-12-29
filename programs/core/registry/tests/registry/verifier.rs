@@ -84,7 +84,7 @@ fn the_implementation_line_uses_its_own_organization() {
         .with_publisher(&publisher.name, spec_address(&publisher.address))
         .compile_read_interfaces(std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../../definitions/solana.org/interfaces"
+            "/../../../definitions/solana.org/compiled/interfaces"
         )));
     catalog.compile_interface(definitions::TOKEN_TRANSFER).unwrap();
     let source = definitions::SYSTEM_TRANSFER.replace("solana.org/system.token.transfer", "publisher.example/transfer");

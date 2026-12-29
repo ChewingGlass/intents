@@ -85,12 +85,12 @@ mod tests {
     #[test]
     fn a_bound_below_the_trees_version_is_a_finding() {
         let interface = definition(
-            "chewing.glass/interfaces/vault/position.json",
+            "chewing.glass/compiled/interfaces/vault/position.json",
             r#"{ "id": "chewing.glass/vault.position", "version": "1.2.0" }"#,
         );
         let implementation = |range: &str| {
             definition(
-                "chewing.glass/implementations/kamino/vault/position.json",
+                "chewing.glass/compiled/implementations/kamino/vault/position.json",
                 &format!(
                     r#"{{ "id": "chewing.glass/kamino.vault.position", "version": "1.0.0", "implements": "{range}" }}"#
                 ),
@@ -108,12 +108,12 @@ mod tests {
     fn a_bound_can_name_an_older_version_in_the_tree() {
         let interface = |version| {
             definition(
-                &format!("chewing.glass/interfaces/vault/position/{version}.json"),
+                &format!("chewing.glass/compiled/interfaces/vault/position/{version}.json"),
                 &format!(r#"{{ "id": "chewing.glass/vault.position", "version": "{version}" }}"#),
             )
         };
         let implementation = definition(
-            "chewing.glass/implementations/kamino/vault/position.json",
+            "chewing.glass/compiled/implementations/kamino/vault/position.json",
             r#"{ "implements": "chewing.glass/vault.position@^1" }"#,
         );
         let versions = TreeVersions::of(&[interface("1.0.0"), interface("2.0.0")]);
@@ -124,11 +124,11 @@ mod tests {
     #[test]
     fn a_read_binding_names_the_version_that_the_tree_holds() {
         let read = definition(
-            "chewing.glass/implementations/squads/v4/storedIntent.json",
+            "chewing.glass/compiled/implementations/squads/v4/storedIntent.json",
             r#"{ "id": "chewing.glass/squads.v4.storedIntent", "version": "2.0.0" }"#,
         );
         let vote = definition(
-            "chewing.glass/implementations/squads/v4/approve.json",
+            "chewing.glass/compiled/implementations/squads/v4/approve.json",
             r#"{ "id": "chewing.glass/squads.v4.approve", "version": "1.2.0",
                  "reads": { "stored": "chewing.glass/squads.v4.storedIntent@^1" } }"#,
         );

@@ -48,18 +48,18 @@ impl ReadDocuments {
 
     fn token_balance() -> Self {
         Self::compile(
-            include_str!("../../../../definitions/solana.org/interfaces/token/balance.json"),
-            include_str!("../../../../definitions/solana.org/implementations/splToken/balance.json"),
+            include_str!("../../../../definitions/solana.org/compiled/interfaces/token/balance.json"),
+            include_str!("../../../../definitions/solana.org/compiled/implementations/splToken/balance.json"),
             json!({ "owner": OWNER, "mint": USDC }),
         )
     }
 
     fn kamino_position() -> Self {
         let implementation =
-            include_str!("../../../../definitions/chewing.glass/implementations/kamino/vault/position.json");
+            include_str!("../../../../definitions/chewing.glass/compiled/implementations/kamino/vault/position.json");
 
         Self::compile(
-            include_str!("../../../../definitions/solana.org/interfaces/vault/position.json"),
+            include_str!("../../../../definitions/solana.org/compiled/interfaces/vault/position.json"),
             &implementation
                 .replace("Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu", &bs58::encode(BUILDER.0).into_string()),
             json!({ "owner": OWNER, "vault": VAULT }),
@@ -68,8 +68,8 @@ impl ReadDocuments {
 
     fn kamino_vaults() -> Self {
         Self::compile(
-            include_str!("../../../../definitions/solana.org/interfaces/vault/list.json"),
-            include_str!("../../../../definitions/chewing.glass/implementations/kamino/vault/list.json"),
+            include_str!("../../../../definitions/solana.org/compiled/interfaces/vault/list.json"),
+            include_str!("../../../../definitions/chewing.glass/compiled/implementations/kamino/vault/list.json"),
             json!({ "asset": USDC }),
         )
     }
@@ -171,13 +171,14 @@ fn a_missing_token_account_reads_as_zero() {
 
 #[test]
 fn a_field_of_a_missing_account_fails_the_read_without_a_select() {
-    let mut implementation: serde_json::Value =
-        serde_json::from_str(include_str!("../../../../definitions/solana.org/implementations/splToken/balance.json"))
-            .unwrap();
+    let mut implementation: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../definitions/solana.org/compiled/implementations/splToken/balance.json"
+    ))
+    .unwrap();
     let amount = implementation.pointer_mut("/recipe/outputs/amount").unwrap();
     *amount = amount.pointer("/select/1").unwrap().clone();
     let documents = ReadDocuments::compile(
-        include_str!("../../../../definitions/solana.org/interfaces/token/balance.json"),
+        include_str!("../../../../definitions/solana.org/compiled/interfaces/token/balance.json"),
         &implementation.to_string(),
         json!({ "owner": OWNER, "mint": USDC }),
     );

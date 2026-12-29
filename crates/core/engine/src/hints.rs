@@ -157,7 +157,7 @@ mod tests {
     use intents_spec::Address;
 
     const VECTOR_WITHDRAW: &str =
-        include_str!("../../../../definitions/solana.org/implementations/vector/account/withdraw.json");
+        include_str!("../../../../definitions/solana.org/compiled/implementations/vector/account/withdraw.json");
     const SYSTEM_PROGRAM: &str = "11111111111111111111111111111111";
     const VECTOR_PROGRAM: &str = "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV";
 

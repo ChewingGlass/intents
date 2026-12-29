@@ -259,15 +259,17 @@ mod tests {
     fn chain_catalog() -> Catalog {
         let mut catalog = full_catalog().compile_read_definitions(std::path::Path::new(DEFINITIONS));
         for interface in [
-            include_str!("../../../../definitions/solana.org/interfaces/token/swap.json"),
-            include_str!("../../../../definitions/solana.org/interfaces/stake/liquid.json"),
+            include_str!("../../../../definitions/solana.org/compiled/interfaces/token/swap.json"),
+            include_str!("../../../../definitions/solana.org/compiled/interfaces/stake/liquid.json"),
         ] {
             catalog.compile_interface(interface).unwrap();
         }
 
         for implementation in [
-            include_str!("../../../../definitions/chewing.glass/implementations/orca/whirlpools/swap/toSol.json"),
-            include_str!("../../../../definitions/solana.org/implementations/splStakePool/liquid.json"),
+            include_str!(
+                "../../../../definitions/chewing.glass/compiled/implementations/orca/whirlpools/swap/toSol.json"
+            ),
+            include_str!("../../../../definitions/solana.org/compiled/implementations/splStakePool/liquid.json"),
         ] {
             catalog.compile_implementation(implementation).unwrap();
         }

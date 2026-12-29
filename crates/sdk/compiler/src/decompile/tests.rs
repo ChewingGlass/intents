@@ -109,7 +109,7 @@ fn compile_tree() -> Tree {
         .collect();
     // An interface names the read interfaces that fill its inputs, so the reads compile first.
     let (reads, writes): (Vec<SourceFile>, Vec<SourceFile>) =
-        files("interfaces").into_iter().partition(|file| file.text.contains(r#""read": true"#));
+        files("compiled/interfaces").into_iter().partition(|file| file.text.contains(r#""read": true"#));
     let read_ids: Vec<String> = reads.iter().map(|file| format!("\"{}@", stated_id(&file.text))).collect();
     let interfaces = reads
         .into_iter()
@@ -122,7 +122,7 @@ fn compile_tree() -> Tree {
         .collect();
 
     // An implementation binds the implementations of its reads, so each compiles after them.
-    let (served_reads, writes): (Vec<SourceFile>, Vec<SourceFile>) = files("implementations")
+    let (served_reads, writes): (Vec<SourceFile>, Vec<SourceFile>) = files("compiled/implementations")
         .into_iter()
         .partition(|file| read_ids.iter().any(|id| file.text.contains(&format!(r#""implements": {id}"#))));
     let implementations = served_reads
@@ -320,7 +320,7 @@ fn decompiled_json_differs_from_the_source_only_in_canonical_spellings() {
         format!("{} /cluster: \"5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d\" became \"mainnet\"", definition.path)
     });
 
-    let flag_order = "chewing.glass/implementations/hastra/prime/vault/withdraw.json /recipe/accounts/1: \
+    let flag_order = "chewing.glass/compiled/implementations/hastra/prime/vault/withdraw.json /recipe/accounts/1: \
                       keys [\"name\", \"address\", \"signer\", \"writable\"] became [\"name\", \"address\", \"writable\", \"signer\"]";
 
     let mut expected: Vec<String> = clusters.chain([flag_order.to_owned()]).collect();
@@ -438,9 +438,9 @@ fn decompile_keeps_the_count_of_every_element() {
 }
 
 const MULTISIG_QUOTE: &str =
-    include_str!("../../../../../definitions/solana.org/interfaces/multisig/propose/quote.json");
+    include_str!("../../../../../definitions/solana.org/compiled/interfaces/multisig/propose/quote.json");
 const SQUADS_QUOTE: &str =
-    include_str!("../../../../../definitions/solana.org/implementations/squads/v4/propose/quote.json");
+    include_str!("../../../../../definitions/solana.org/compiled/implementations/squads/v4/propose/quote.json");
 
 /// The Squads quote and its interface, with `expression` as the computed output.
 fn squads_quote_with(expression: Value) -> (Catalog, Vec<u8>, Vec<u8>) {

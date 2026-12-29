@@ -1,20 +1,20 @@
 {
   "idls": {
     "jupiterLend": {
-      "path": "upstream.json",
+      "path": "../../idls/fetched/jupiterLend/upstream.json",
       "program": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
       "format": "anchor"
     },
     "jupiterLiquidity": {
-      "path": "../jupiterLiquidity/upstream.json",
+      "path": "../../idls/fetched/jupiterLiquidity/upstream.json",
       "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC"
     },
     "jupiterRewards": {
-      "path": "../jupiterRewards/upstream.json",
+      "path": "../../idls/fetched/jupiterRewards/upstream.json",
       "program": "jup7TthsMgcR9Y3L277b8Eo9uboVSmu1utkuXHNUKar"
     },
     "associatedToken": {
-      "path": "../../../solana.org/programs/associatedToken/tree.json",
+      "path": "../../../solana.org/idls/fetched/associatedToken/tree.json",
       "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
     }
   },

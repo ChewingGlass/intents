@@ -14,9 +14,13 @@ const SOL_MINT: &str = "11111111111111111111111111111111";
 macro_rules! story_definitions {
     ($name:literal) => {
         (
-            include_str!(concat!("../../../../../../definitions/solana.org/interfaces/scope/story/", $name, ".json")),
             include_str!(concat!(
-                "../../../../../../definitions/solana.org/implementations/intents/scope/story/",
+                "../../../../../../definitions/solana.org/compiled/interfaces/scope/story/",
+                $name,
+                ".json"
+            )),
+            include_str!(concat!(
+                "../../../../../../definitions/solana.org/compiled/implementations/intents/scope/story/",
                 $name,
                 ".json"
             )),
@@ -236,11 +240,11 @@ fn a_value_with_a_separator_a_quote_a_slash_or_a_non_ascii_letter_is_refused() {
 fn send_to_labeled_restricts_six_sends_in_one_text() {
     let (mut changes, scope, vault) = changes_for(story_definitions!("sendToLabeled"));
     for document in [
-        include_str!("../../../../../../definitions/solana.org/interfaces/token/mint.json"),
-        include_str!("../../../../../../definitions/solana.org/interfaces/token/netPayment.json"),
-        include_str!("../../../../../../definitions/solana.org/interfaces/token/payment.json"),
-        include_str!("../../../../../../definitions/solana.org/interfaces/token/paymentAll.json"),
-        include_str!("../../../../../../definitions/solana.org/interfaces/token/transferAll.json"),
+        include_str!("../../../../../../definitions/solana.org/compiled/interfaces/token/mint.json"),
+        include_str!("../../../../../../definitions/solana.org/compiled/interfaces/token/netPayment.json"),
+        include_str!("../../../../../../definitions/solana.org/compiled/interfaces/token/payment.json"),
+        include_str!("../../../../../../definitions/solana.org/compiled/interfaces/token/paymentAll.json"),
+        include_str!("../../../../../../definitions/solana.org/compiled/interfaces/token/transferAll.json"),
     ] {
         changes.publish_interface(document).unwrap();
     }

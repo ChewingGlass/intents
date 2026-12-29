@@ -228,7 +228,7 @@ impl Published<'_> {
 
 /// The interface of a Vector nonce close, and its one implementation, which runs direct.
 fn close_nonce_documents() -> Vec<(Address, Account)> {
-    let definitions = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org"));
+    let definitions = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org/compiled"));
     let read = |path: &str| std::fs::read_to_string(definitions.join(path)).unwrap();
     let mut catalog = Catalog::default().with_publisher(ORGANIZATION, organization_address(ORGANIZATION).unwrap());
     catalog.compile_interface(&read("interfaces/vector/closeNonce.json")).unwrap();
@@ -362,7 +362,7 @@ fn editable_scope(authority: Address, allows: &[&str]) -> Account {
 
 /// The send interface, and its system implementation, which the registry approves.
 fn transfer_documents() -> (Vec<(Address, Account)>, Vec<Address>) {
-    let definitions = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org"));
+    let definitions = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org/compiled"));
     let read = |path: &str| std::fs::read_to_string(definitions.join(path)).unwrap();
     let mut catalog = Catalog::default().with_publisher(ORGANIZATION, organization_address(ORGANIZATION).unwrap());
     catalog.compile_interface(&read("interfaces/token/transfer.json")).unwrap();

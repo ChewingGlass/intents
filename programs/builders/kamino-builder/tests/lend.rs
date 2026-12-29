@@ -24,14 +24,15 @@ const ASSOCIATED_TOKEN: &str = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 const BUILDER_PROGRAM: &[u8] = include_bytes!("../../../target/deploy/kamino_builder.so");
 const LEND_ACCOUNTS: &str = include_str!("../fixtures/lend-accounts.json");
 const DEPOSIT_IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/kamino/lend/vault/deposit.json");
+    include_str!("../../../../definitions/chewing.glass/compiled/implementations/kamino/lend/vault/deposit.json");
 const WITHDRAW_IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/kamino/lend/vault/withdraw.json");
-const POSITION_INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/vault/position.json");
+    include_str!("../../../../definitions/chewing.glass/compiled/implementations/kamino/lend/vault/withdraw.json");
+const POSITION_INTERFACE: &str =
+    include_str!("../../../../definitions/solana.org/compiled/interfaces/vault/position.json");
 const POSITION_IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/kamino/lend/vault/position.json");
+    include_str!("../../../../definitions/chewing.glass/compiled/implementations/kamino/lend/vault/position.json");
 const SOL_DEPOSIT_IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/kamino/lend/vault/deposit/sol.json");
+    include_str!("../../../../definitions/chewing.glass/compiled/implementations/kamino/lend/vault/deposit/sol.json");
 
 const UNIT: u64 = 1_000_000;
 const SOL: u64 = 1_000_000_000;

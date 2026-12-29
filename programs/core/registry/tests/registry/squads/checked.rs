@@ -68,7 +68,7 @@ pub(super) struct StoredRead {
 /// The read of the transaction at `index`, which loads the keys of each lookup table that the
 /// message names. `None` when the read refuses the message as unchecked.
 pub(super) fn stored_read(setup: &Setup, index: u64) -> Result<Option<StoredRead>, Failure> {
-    let definitions = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/solana.org");
+    let definitions = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/solana.org/compiled");
     let definition = |path: &str| {
         std::fs::read_to_string(format!("{definitions}/{path}.json")).map_err(|error| failure(error.to_string()))
     };

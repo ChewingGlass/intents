@@ -1,12 +1,12 @@
 {
   "idls": {
     "squads": {
-      "path": "idl.json",
+      "path": "../../idls/fetched/squads/idl.json",
       "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
       "format": "anchor"
     },
     "squadsBuilder": {
-      "path": "builder.json",
+      "path": "../../idls/built/squadsBuilder/idl.json",
       "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr"
     }
   },

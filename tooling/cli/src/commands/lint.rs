@@ -408,9 +408,10 @@ fn canonical(path: &Path) -> Result<PathBuf, CliError> {
 mod tests {
     use super::*;
 
-    const TOKEN_TRANSFER: &str = include_str!("../../../../definitions/solana.org/interfaces/token/transfer.json");
+    const TOKEN_TRANSFER: &str =
+        include_str!("../../../../definitions/solana.org/compiled/interfaces/token/transfer.json");
     const SYSTEM_TRANSFER: &str =
-        include_str!("../../../../definitions/solana.org/implementations/system/token/transfer.json");
+        include_str!("../../../../definitions/solana.org/compiled/implementations/system/token/transfer.json");
 
     /// A baseline that holds every UX finding of `definitions`, so that a test sees only the others.
     fn held(definitions: &[Definition]) -> crate::tree::UxBaselineFile {
@@ -449,12 +450,12 @@ mod tests {
     /// document whose index did not read published with none of its settings.
     #[test]
     fn a_publish_takes_only_a_tree_that_lint_passes() {
-        let interface = || vec![Definition::at("solana.org/interfaces/token/transfer.json", TOKEN_TRANSFER)];
+        let interface = || vec![Definition::at("solana.org/compiled/interfaces/token/transfer.json", TOKEN_TRANSFER)];
         assert!(check(&tree(interface())).is_ok());
 
         let mut broken_index = tree(interface());
         broken_index.index_problems.push(crate::indexes::IndexProblem {
-            path: PathBuf::from("solana.org/interfaces/token/transfer.json"),
+            path: PathBuf::from("solana.org/compiled/interfaces/token/transfer.json"),
             text: TOKEN_TRANSFER.to_owned(),
             message: "two versions hold `index`".to_owned(),
         });
@@ -477,8 +478,8 @@ mod tests {
     #[test]
     fn the_id_and_version_match_the_place_of_the_file() {
         let tree = tree(vec![
-            Definition::at("solana.org/interfaces/token/transfer.json", TOKEN_TRANSFER),
-            Definition::at("chewing.glass/implementations/sol/transfer/9.9.9.json", SYSTEM_TRANSFER),
+            Definition::at("solana.org/compiled/interfaces/token/transfer.json", TOKEN_TRANSFER),
+            Definition::at("chewing.glass/compiled/implementations/sol/transfer/9.9.9.json", SYSTEM_TRANSFER),
         ]);
 
         let reports = lint(&tree, UxLevel::Baseline).reports;
@@ -488,7 +489,7 @@ mod tests {
         assert_eq!(report.codes(), [Code::PathMismatch, Code::PathMismatch]);
         assert_eq!(
             report.diagnostics.first().unwrap().message,
-            "the id is `solana.org/system.token.transfer`, but `chewing.glass/implementations/sol/transfer/` is the place of \
+            "the id is `solana.org/system.token.transfer`, but `chewing.glass/compiled/implementations/sol/transfer/` is the place of \
              `chewing.glass/sol.transfer`"
         );
     }
@@ -497,8 +498,8 @@ mod tests {
     fn an_implementation_of_a_failed_interface_says_so() {
         let broken = TOKEN_TRANSFER.replacen("\"type\": \"address\"", "\"type\": \"adress\"", 1);
         let tree = tree(vec![
-            Definition::at("solana.org/interfaces/token/transfer.json", &broken),
-            Definition::at("solana.org/implementations/system/token/transfer.json", SYSTEM_TRANSFER),
+            Definition::at("solana.org/compiled/interfaces/token/transfer.json", &broken),
+            Definition::at("solana.org/compiled/implementations/system/token/transfer.json", SYSTEM_TRANSFER),
         ]);
 
         let codes: Vec<Vec<Code>> =

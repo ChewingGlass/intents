@@ -19,8 +19,9 @@ const ORE: Address = Address::from_str_const("oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4N
 const BOARD: Address = Address::from_str_const("BrcSxdp1nXFzou1YyDnQJcPNBNHgoypZmTsyKBSLLXzi");
 
 const FIXTURE_ACCOUNTS: &str = include_str!("../fixtures/accounts.json");
-const INTERFACE: &str = include_str!("../../../../definitions/ore.com/interfaces/miner/deploy.json");
-const IMPLEMENTATION: &str = include_str!("../../../../definitions/ore.com/implementations/ore/miner/deploy.json");
+const INTERFACE: &str = include_str!("../../../../definitions/ore.com/compiled/interfaces/miner/deploy.json");
+const IMPLEMENTATION: &str =
+    include_str!("../../../../definitions/ore.com/compiled/implementations/ore/miner/deploy.json");
 
 const AMOUNT: u64 = 10_000_000;
 /// The rent-exempt minimum of an account with no data.

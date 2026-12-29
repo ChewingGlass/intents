@@ -16,8 +16,8 @@
 //!     catalog.compile_intent(intent).map(|intent| intent.bytes)
 //! }
 //! # let compiled = compile_intent(
-//! #     include_str!("../../../../definitions/solana.org/interfaces/token/transfer.json"),
-//! #     include_str!("../../../../definitions/solana.org/implementations/system/token/transfer.json"),
+//! #     include_str!("../../../../definitions/solana.org/compiled/interfaces/token/transfer.json"),
+//! #     include_str!("../../../../definitions/solana.org/compiled/implementations/system/token/transfer.json"),
 //! #     include_str!("../../../../fixtures/intents/system-transfer.json"),
 //! # );
 //! # assert!(compiled.is_ok());

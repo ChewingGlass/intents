@@ -10,8 +10,10 @@ use intents_registry_client as registry_client;
 
 use super::*;
 
-const OPEN_INTERFACE: &str = include_str!("../../../../../../definitions/solana.org/interfaces/bunker/open.json");
-const OPEN: &str = include_str!("../../../../../../definitions/solana.org/implementations/intents/bunker/open.json");
+const OPEN_INTERFACE: &str =
+    include_str!("../../../../../../definitions/solana.org/compiled/interfaces/bunker/open.json");
+const OPEN: &str =
+    include_str!("../../../../../../definitions/solana.org/compiled/implementations/intents/bunker/open.json");
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack.windows(needle.len()).any(|window| window == needle)

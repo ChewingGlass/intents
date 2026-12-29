@@ -298,7 +298,7 @@ mod tests {
     use crate::test_support::{edit, publishers, with_reads};
     use crate::Catalog;
 
-    const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/solana.org");
+    const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions/solana.org/compiled");
 
     fn definition(path: &str) -> String {
         std::fs::read_to_string(format!("{ROOT}/{path}.json")).unwrap()

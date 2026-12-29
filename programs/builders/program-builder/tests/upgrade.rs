@@ -11,9 +11,9 @@ const PROGRAM_BUILDER: &[u8] = include_bytes!("../../../target/deploy/program_bu
 const OLD_EXECUTABLE: &[u8] = include_bytes!("../../../target/deploy/test_builder.so");
 const NEW_EXECUTABLE: &[u8] = include_bytes!("../../../target/deploy/test_transfer_hook.so");
 const LOADER: Address = Address::from_str_const("BPFLoaderUpgradeab1e11111111111111111111111");
-const INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/program/upgrade.json");
+const INTERFACE: &str = include_str!("../../../../definitions/solana.org/compiled/interfaces/program/upgrade.json");
 const IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/solana.org/implementations/bpf/program/upgrade.json");
+    include_str!("../../../../definitions/solana.org/compiled/implementations/bpf/program/upgrade.json");
 const SOL: u64 = 1_000_000_000;
 
 struct Setup {

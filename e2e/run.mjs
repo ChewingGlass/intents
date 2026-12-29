@@ -101,7 +101,7 @@ const LANDING_ROUTES = new Set(["/send", "/development/send-unverified", "/ring/
 /// The organizations that the local registry holds, in the order that a name is looked up.
 const ORGANIZATIONS = ["solana.org", "chewing.glass"];
 const treeFile = (organization, kind, name) =>
-  new URL(`../definitions/${organization}/${kind}/${name.replaceAll(".", "/")}.json`, import.meta.url);
+  new URL(`../definitions/${organization}/compiled/${kind}/${name.replaceAll(".", "/")}.json`, import.meta.url);
 
 /// The organization whose folder holds the document `name` of `kind`.
 const organizationOf = (kind, name) => {
@@ -268,7 +268,11 @@ function definitionCounts() {
         .map(document),
     ).size;
 
-  return { interfaces: count("interfaces"), implementations: count("implementations"), circuits: count("circuits") };
+  return {
+    interfaces: count("compiled/interfaces"),
+    implementations: count("compiled/implementations"),
+    circuits: count("circuits"),
+  };
 }
 
 /// Whether the TypeScript verifier, which reads only the RPC, proves the plan's message from the

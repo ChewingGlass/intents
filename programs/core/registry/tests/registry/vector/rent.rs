@@ -17,9 +17,9 @@ use super::host::{programs, relayed, send_decoded};
 use super::*;
 
 pub(super) const LABELS_ADD_INTERFACE: &str =
-    include_str!("../../../../../../definitions/solana.org/interfaces/labels/add.json");
+    include_str!("../../../../../../definitions/solana.org/compiled/interfaces/labels/add.json");
 pub(super) const LABELS_ADD: &str =
-    include_str!("../../../../../../definitions/solana.org/implementations/intents/labels/add.json");
+    include_str!("../../../../../../definitions/solana.org/compiled/implementations/intents/labels/add.json");
 const RELAY_FEE: u64 = 1_000;
 const NETWORK_FEE: u64 = 5_000;
 

@@ -47,9 +47,9 @@ before(async () => {
 
 after(() => server.close());
 
-function vendoredTree(fetch, sha = sha256(OLD_IDL)) {
+function vendoredTree(fetch, sha = sha256(OLD_IDL), kind = "fetched") {
   const root = mkdtempSync(join(tmpdir(), "refresh-idls-"));
-  const folder = join(root, "acme.xyz/programs/pump");
+  const folder = join(root, `acme.xyz/idls/${kind}/pump`);
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "upstream.json"), OLD_IDL);
   writeFileSync(

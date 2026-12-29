@@ -3,7 +3,7 @@ use scope_guard::state::counter_address;
 use super::*;
 
 const WITHDRAW: &str =
-    include_str!("../../../../../../../definitions/solana.org/implementations/vector/account/withdraw.json");
+    include_str!("../../../../../../../definitions/solana.org/compiled/implementations/vector/account/withdraw.json");
 
 fn digest_of(seed: u8) -> Address {
     Address::new_from_array([seed; 32])

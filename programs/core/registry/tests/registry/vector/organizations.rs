@@ -11,9 +11,9 @@ use crate::intents::{intent_text, publish_pair, report};
 
 use super::*;
 
-const WIDEN: &str = include_str!("../../../../../../definitions/solana.org/interfaces/scope/widen.json");
+const WIDEN: &str = include_str!("../../../../../../definitions/solana.org/compiled/interfaces/scope/widen.json");
 const WIDEN_RECIPE: &str =
-    include_str!("../../../../../../definitions/solana.org/implementations/intents/scope/widen.json");
+    include_str!("../../../../../../definitions/solana.org/compiled/implementations/intents/scope/widen.json");
 const CORE_TRANSFER: &str = "solana.org/system.token.transfer";
 const OTHER_TRANSFER: &str = "chewing.glass/system.token.transfer";
 

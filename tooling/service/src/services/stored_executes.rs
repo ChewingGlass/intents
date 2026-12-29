@@ -277,7 +277,7 @@ mod tests {
 
     use super::*;
 
-    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org");
+    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org/compiled");
     const ORGANIZATION: Address = Address([7; 32]);
 
     fn described(interface: &str, implementation: &str) -> Described {

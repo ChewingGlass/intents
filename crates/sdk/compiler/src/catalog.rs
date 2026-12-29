@@ -132,7 +132,7 @@ impl Catalog {
     }
 
     /// Compiles every read interface in the folder `root` and below, such as
-    /// `definitions/solana.org/interfaces`, for a tool or a test that compiles an interface whose
+    /// `definitions/solana.org/compiled/interfaces`, for a tool or a test that compiles an interface whose
     /// reads name them. A file that does not read or does not compile is skipped.
     pub fn compile_read_interfaces(mut self, root: &std::path::Path) -> Self {
         for text in definition_texts(root).iter().filter(|text| text.contains(r#""read": true"#)) {
@@ -143,7 +143,7 @@ impl Catalog {
     }
 
     /// Compiles every implementation in the folder `root` and below that implements a read interface
-    /// of the catalog, such as `definitions/solana.org/implementations`, for a tool or a test that
+    /// of the catalog, such as `definitions/solana.org/compiled/implementations`, for a tool or a test that
     /// compiles an implementation whose reads bind them. Compile the read interfaces first. A file
     /// that does not compile is skipped.
     pub fn compile_read_implementations(mut self, root: &std::path::Path) -> Self {
@@ -170,7 +170,7 @@ impl Catalog {
     pub fn compile_every_read_interface(self, root: &std::path::Path) -> Self {
         organization_folders(root)
             .iter()
-            .fold(self, |catalog, folder| catalog.compile_read_interfaces(&folder.join("interfaces")))
+            .fold(self, |catalog, folder| catalog.compile_read_interfaces(&folder.join("compiled/interfaces")))
     }
 
     /// Compiles the read interfaces of every organization folder under `root`, then the
@@ -178,7 +178,7 @@ impl Catalog {
     /// every interface comes first.
     pub fn compile_read_definitions(self, root: &std::path::Path) -> Self {
         organization_folders(root).iter().fold(self.compile_every_read_interface(root), |catalog, folder| {
-            catalog.compile_read_implementations(&folder.join("implementations"))
+            catalog.compile_read_implementations(&folder.join("compiled/implementations"))
         })
     }
 

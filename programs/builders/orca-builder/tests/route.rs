@@ -25,9 +25,9 @@ const DEEP_ACCOUNTS: &str = include_str!("../fixtures/devnet-75cF-accounts.json"
 const SHALLOW_ACCOUNTS: &str = include_str!("../fixtures/devnet-5GPC-accounts.json");
 const TO_SOL_1X: &str =
     include_str!("../../../../fixtures/definitions/swap-1.x/implementations/orca/whirlpools/swap/toSol.json");
-const SWAP_2: &str = include_str!("../../../../definitions/solana.org/interfaces/token/swap.json");
+const SWAP_2: &str = include_str!("../../../../definitions/solana.org/compiled/interfaces/token/swap.json");
 const TO_SOL_2: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/orca/whirlpools/swap/toSol.json");
+    include_str!("../../../../definitions/chewing.glass/compiled/implementations/orca/whirlpools/swap/toSol.json");
 
 const SOL: u64 = 1_000_000_000;
 const USDC: u64 = 1_000_000;

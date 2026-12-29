@@ -138,9 +138,9 @@ mod tests {
 
     use super::*;
 
-    const INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/token/transfer.json");
+    const INTERFACE: &str = include_str!("../../../../definitions/solana.org/compiled/interfaces/token/transfer.json");
     const IMPLEMENTATION: &str =
-        include_str!("../../../../definitions/solana.org/implementations/system/token/transfer.json");
+        include_str!("../../../../definitions/solana.org/compiled/implementations/system/token/transfer.json");
     const INTENT: &str = include_str!("../../../../fixtures/intents/system-transfer.json");
 
     fn catalog() -> Catalog {

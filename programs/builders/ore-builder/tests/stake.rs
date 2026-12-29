@@ -19,8 +19,9 @@ const TOKEN: Address = Address::from_str_const("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf
 const ASSOCIATED_TOKEN: Address = Address::from_str_const("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
 
 const FIXTURE_ACCOUNTS: &str = include_str!("../fixtures/stake-accounts.json");
-const INTERFACE: &str = include_str!("../../../../definitions/ore.com/interfaces/stake/deposit.json");
-const IMPLEMENTATION: &str = include_str!("../../../../definitions/ore.com/implementations/ore/stake/deposit.json");
+const INTERFACE: &str = include_str!("../../../../definitions/ore.com/compiled/interfaces/stake/deposit.json");
+const IMPLEMENTATION: &str =
+    include_str!("../../../../definitions/ore.com/compiled/implementations/ore/stake/deposit.json");
 
 const HELD: u64 = 50_000_000_000;
 const AMOUNT: u64 = 20_000_000_000;

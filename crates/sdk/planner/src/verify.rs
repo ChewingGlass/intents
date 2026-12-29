@@ -500,7 +500,7 @@ mod tests {
 
     /// The SPL Token transfer with `declarations` before its postconditions.
     fn declared(declarations: &str) -> Compiled {
-        let source = include_str!("../../../../definitions/solana.org/implementations/splToken/transfer.json")
+        let source = include_str!("../../../../definitions/solana.org/compiled/implementations/splToken/transfer.json")
             .replace("\n  \"postConditions\": [", &format!("\n  {declarations},\n  \"postConditions\": ["));
 
         Compiled::compile(&source, include_str!("../../../../fixtures/intents/spl-token-transfer.json"))
@@ -650,8 +650,9 @@ mod tests {
     #[test]
     fn the_guarantees_name_the_rent_and_the_programs_that_the_intent_calls() {
         let programs = r#"{ "invokesOnly": ["11111111111111111111111111111111", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"] },"#;
-        let source = include_str!("../../../../definitions/solana.org/implementations/system/token/transfer.json")
-            .replace("\n  \"postConditions\": [", &format!("\n  \"postConditions\": [{programs}"));
+        let source =
+            include_str!("../../../../definitions/solana.org/compiled/implementations/system/token/transfer.json")
+                .replace("\n  \"postConditions\": [", &format!("\n  \"postConditions\": [{programs}"));
         let compiled = Compiled::compile(&source, crate::test_support::SYSTEM_TRANSFER);
         let from = account(FROM);
 
@@ -674,7 +675,8 @@ mod tests {
     /// The SOL transfer with the test vault kind. A remote build names an endpoint and the programs
     /// that it may call in place of the recipe.
     fn sol_transfer(remote: bool) -> Compiled {
-        let source = include_str!("../../../../definitions/solana.org/implementations/system/token/transfer.json");
+        let source =
+            include_str!("../../../../definitions/solana.org/compiled/implementations/system/token/transfer.json");
         let (head, rest) = source.split_once("  \"recipe\": {").unwrap();
         let (_, tail) = rest.split_once("  \"postConditions\": [").unwrap();
         let source = match remote {

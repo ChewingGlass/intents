@@ -18,17 +18,17 @@ use super::scope::{entry, install, Scopes};
 use super::*;
 
 const MAXIMUM_AGE: u32 = 300;
-const WIDEN: &str = include_str!("../../../../../../definitions/solana.org/interfaces/scope/widen.json");
+const WIDEN: &str = include_str!("../../../../../../definitions/solana.org/compiled/interfaces/scope/widen.json");
 const WIDEN_RECIPE: &str =
-    include_str!("../../../../../../definitions/solana.org/implementations/intents/scope/widen.json");
-const NARROW: &str = include_str!("../../../../../../definitions/solana.org/interfaces/scope/narrow.json");
+    include_str!("../../../../../../definitions/solana.org/compiled/implementations/intents/scope/widen.json");
+const NARROW: &str = include_str!("../../../../../../definitions/solana.org/compiled/interfaces/scope/narrow.json");
 const NARROW_RECIPE: &str =
-    include_str!("../../../../../../definitions/solana.org/implementations/intents/scope/narrow.json");
-const MIGRATE: &str = include_str!("../../../../../../definitions/solana.org/interfaces/vector/migrate.json");
+    include_str!("../../../../../../definitions/solana.org/compiled/implementations/intents/scope/narrow.json");
+const MIGRATE: &str = include_str!("../../../../../../definitions/solana.org/compiled/interfaces/vector/migrate.json");
 const MIGRATE_RECIPE: &str =
-    include_str!("../../../../../../definitions/solana.org/implementations/vector/account/migrate.json");
+    include_str!("../../../../../../definitions/solana.org/compiled/implementations/vector/account/migrate.json");
 const MIGRATE_OWN_RECIPE: &str =
-    include_str!("../../../../../../definitions/solana.org/implementations/vector/account/migrateOwn.json");
+    include_str!("../../../../../../definitions/solana.org/compiled/implementations/vector/account/migrateOwn.json");
 
 /// The scope defaults that allow only the `scope.widen` implementation.
 const WIDEN_ONLY: [&str; 1] = ["impl:solana.org/intents.scope.widen@1.5.0"];

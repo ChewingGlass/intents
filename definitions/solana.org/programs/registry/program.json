@@ -1,7 +1,7 @@
 {
   "idls": {
     "registry": {
-      "path": "idl.json",
+      "path": "../../idls/built/registry/idl.json",
       "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
       "format": "anchor"
     }

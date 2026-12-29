@@ -166,9 +166,9 @@ mod tests {
     use crate::test_support::{account, publishers, DEFINITIONS};
     use crate::{Account, TOKEN_PROGRAM};
 
-    const WITHDRAW: &str = include_str!("../../../../definitions/solana.org/interfaces/vault/withdraw.json");
+    const WITHDRAW: &str = include_str!("../../../../definitions/solana.org/compiled/interfaces/vault/withdraw.json");
     const KAMINO_WITHDRAW: &str =
-        include_str!("../../../../definitions/chewing.glass/implementations/kamino/vault/withdraw.json");
+        include_str!("../../../../definitions/chewing.glass/compiled/implementations/kamino/vault/withdraw.json");
     const KVAULT: &str = "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd";
     const VAULT: &str = "HDsayqAsDWy3QvANGqh2yNraqcD8Fnjgh73Mhb3WRS5E";
     const OWNER: &str = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";

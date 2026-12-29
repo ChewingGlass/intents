@@ -13,9 +13,10 @@ use intents_registry_client::{self as registry_client, LabelEntry};
 
 use super::*;
 
-const LABELS_ADD_INTERFACE: &str = include_str!("../../../../../../definitions/solana.org/interfaces/labels/add.json");
+const LABELS_ADD_INTERFACE: &str =
+    include_str!("../../../../../../definitions/solana.org/compiled/interfaces/labels/add.json");
 const LABELS_ADD: &str =
-    include_str!("../../../../../../definitions/solana.org/implementations/intents/labels/add.json");
+    include_str!("../../../../../../definitions/solana.org/compiled/implementations/intents/labels/add.json");
 
 fn label_bob(setup: &Setup) -> Result<Plan, Failure> {
     let wallet = setup.wallet.system_address();

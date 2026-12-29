@@ -54,11 +54,13 @@ fn requested_intent() -> Value {
 fn catalog() -> Catalog {
     let mut catalog = Catalog::default().with_publisher(ORGANIZATION, organization_address(ORGANIZATION).unwrap());
     catalog
-        .compile_interface(include_str!("../../../../../definitions/solana.org/interfaces/token/transfer.json"))
+        .compile_interface(include_str!(
+            "../../../../../definitions/solana.org/compiled/interfaces/token/transfer.json"
+        ))
         .unwrap();
     catalog
         .compile_implementation(include_str!(
-            "../../../../../definitions/solana.org/implementations/system/token/transfer.json"
+            "../../../../../definitions/solana.org/compiled/implementations/system/token/transfer.json"
         ))
         .unwrap();
 

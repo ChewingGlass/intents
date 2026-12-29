@@ -445,16 +445,16 @@ mod tests {
     use crate::diagnostic::Code;
     use crate::test_support::{edit, one_line, publishers};
 
-    const DEPOSIT: &str = include_str!("../../../../../definitions/solana.org/interfaces/vault/deposit.json");
+    const DEPOSIT: &str = include_str!("../../../../../definitions/solana.org/compiled/interfaces/vault/deposit.json");
     const KAMINO_DEPOSIT: &str =
-        include_str!("../../../../../definitions/chewing.glass/implementations/kamino/vault/deposit.json");
+        include_str!("../../../../../definitions/chewing.glass/compiled/implementations/kamino/vault/deposit.json");
 
-    const LIQUID: &str = include_str!("../../../../../definitions/solana.org/interfaces/stake/liquid.json");
+    const LIQUID: &str = include_str!("../../../../../definitions/solana.org/compiled/interfaces/stake/liquid.json");
     const MARINADE: &str =
-        include_str!("../../../../../definitions/chewing.glass/implementations/marinade/liquid.json");
+        include_str!("../../../../../definitions/chewing.glass/compiled/implementations/marinade/liquid.json");
 
     const MARINADE_QUOTE: &str =
-        include_str!("../../../../../definitions/chewing.glass/implementations/marinade/liquid/quote.json");
+        include_str!("../../../../../definitions/chewing.glass/compiled/implementations/marinade/liquid/quote.json");
 
     #[test]
     fn a_builder_binds_only_an_output_that_is_one_address() {

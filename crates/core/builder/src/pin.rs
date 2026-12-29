@@ -19,7 +19,7 @@ pub fn assert_outputs<'f>(fields: impl IntoIterator<Item = &'f OutputField>, int
 fn declared_outputs(interface: &str) -> Vec<String> {
     let (organization, name) = interface.split_once('/').unwrap_or_else(|| panic!("{interface} has no organization"));
     let path = format!(
-        "{}/../../../definitions/{organization}/interfaces/{}.json",
+        "{}/../../../definitions/{organization}/compiled/interfaces/{}.json",
         env!("CARGO_MANIFEST_DIR"),
         name.replace('.', "/")
     );

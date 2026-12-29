@@ -1,12 +1,12 @@
 {
   "idls": {
     "system": {
-      "path": "tree.json",
+      "path": "../../idls/fetched/system/tree.json",
       "program": "11111111111111111111111111111111",
       "format": "codama"
     },
     "memo": {
-      "path": "../memo/tree.json",
+      "path": "../../idls/fetched/memo/tree.json",
       "program": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
     }
   },

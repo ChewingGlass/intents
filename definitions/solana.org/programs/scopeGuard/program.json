@@ -1,7 +1,7 @@
 {
   "idls": {
     "scopeGuard": {
-      "path": "idl.json",
+      "path": "../../idls/built/scopeGuard/idl.json",
       "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
       "format": "anchor"
     }

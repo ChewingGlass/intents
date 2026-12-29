@@ -74,7 +74,8 @@ const documents = ORGANIZATIONS.flatMap((organization) => {
   const source = join(DEFINITIONS, organization);
   return files(source).map((path) => {
     const text = onDevnetAddresses(readFileSync(path, "utf8"));
-    return { path, text, json: JSON.parse(text), organization, kind: relative(source, path).split("/")[0] };
+    const [folder, below] = relative(source, path).split("/");
+    return { path, text, json: JSON.parse(text), organization, kind: folder === "compiled" ? below : folder };
   });
 });
 

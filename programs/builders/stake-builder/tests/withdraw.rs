@@ -14,7 +14,7 @@ use support::{debug, delegate, list, setup, stake_address, Setup, AMOUNT, SOL};
 
 macro_rules! definition {
     ($path:literal) => {
-        include_str!(concat!("../../../../definitions/solana.org/", $path, ".json"))
+        include_str!(concat!("../../../../definitions/solana.org/compiled/", $path, ".json"))
     };
 }
 

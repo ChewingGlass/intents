@@ -23,9 +23,13 @@ const WAITS_FOR_A_SECOND_SIGNATURE: &str = "under a loosening delay, this change
 macro_rules! scope_definitions {
     ($name:literal) => {
         (
-            include_str!(concat!("../../../../../../definitions/solana.org/interfaces/scope/", $name, ".json")),
             include_str!(concat!(
-                "../../../../../../definitions/solana.org/implementations/intents/scope/",
+                "../../../../../../definitions/solana.org/compiled/interfaces/scope/",
+                $name,
+                ".json"
+            )),
+            include_str!(concat!(
+                "../../../../../../definitions/solana.org/compiled/implementations/intents/scope/",
                 $name,
                 ".json"
             )),
@@ -484,11 +488,11 @@ fn narrow_removes_a_restriction_by_its_text_and_waits_for_the_delay() {
 fn the_contacts_restriction_of_every_send_fits_one_widen() {
     let mut changes = ScopeChanges::new(scope_definitions!("widen")).unwrap();
     for document in [
-        include_str!("../../../../../../definitions/solana.org/interfaces/token/mint.json"),
-        include_str!("../../../../../../definitions/solana.org/interfaces/token/netPayment.json"),
-        include_str!("../../../../../../definitions/solana.org/interfaces/token/payment.json"),
-        include_str!("../../../../../../definitions/solana.org/interfaces/token/paymentAll.json"),
-        include_str!("../../../../../../definitions/solana.org/interfaces/token/transferAll.json"),
+        include_str!("../../../../../../definitions/solana.org/compiled/interfaces/token/mint.json"),
+        include_str!("../../../../../../definitions/solana.org/compiled/interfaces/token/netPayment.json"),
+        include_str!("../../../../../../definitions/solana.org/compiled/interfaces/token/payment.json"),
+        include_str!("../../../../../../definitions/solana.org/compiled/interfaces/token/paymentAll.json"),
+        include_str!("../../../../../../definitions/solana.org/compiled/interfaces/token/transferAll.json"),
     ] {
         changes.publish_interface(document).unwrap();
     }

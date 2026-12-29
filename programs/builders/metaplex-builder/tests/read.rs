@@ -9,13 +9,14 @@ use solana_account::Account;
 use solana_address::Address;
 
 const BUILDER_PROGRAM: &[u8] = include_bytes!("../../../target/deploy/metaplex_builder.so");
-const TOKEN_INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/token/metadata.json");
+const TOKEN_INTERFACE: &str =
+    include_str!("../../../../definitions/solana.org/compiled/interfaces/token/metadata.json");
 const TOKEN_IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/metaplex/tokenMetadata/metadata.json");
+    include_str!("../../../../definitions/chewing.glass/compiled/implementations/metaplex/tokenMetadata/metadata.json");
 const COLLECTIBLE_INTERFACE: &str =
-    include_str!("../../../../definitions/chewing.glass/interfaces/collectible/metadata.json");
+    include_str!("../../../../definitions/chewing.glass/compiled/interfaces/collectible/metadata.json");
 const CORE_IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/metaplex/core/metadata.json");
+    include_str!("../../../../definitions/chewing.glass/compiled/implementations/metaplex/core/metadata.json");
 
 const TOKEN_PROGRAM: Address = Address::from_str_const("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 const SOL: u64 = 1_000_000_000;

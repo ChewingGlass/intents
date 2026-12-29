@@ -5,18 +5,19 @@ use super::scope::{entry, Scopes};
 
 use super::*;
 
-const CLOSE: &str = include_str!("../../../../../../definitions/solana.org/interfaces/vector/close.json");
-const CLOSE_NONCE: &str = include_str!("../../../../../../definitions/solana.org/interfaces/vector/closeNonce.json");
-const MIGRATE: &str = include_str!("../../../../../../definitions/solana.org/interfaces/vector/migrate.json");
+const CLOSE: &str = include_str!("../../../../../../definitions/solana.org/compiled/interfaces/vector/close.json");
+const CLOSE_NONCE: &str =
+    include_str!("../../../../../../definitions/solana.org/compiled/interfaces/vector/closeNonce.json");
+const MIGRATE: &str = include_str!("../../../../../../definitions/solana.org/compiled/interfaces/vector/migrate.json");
 const CLOSE_RECIPE: &str =
-    include_str!("../../../../../../definitions/solana.org/implementations/vector/account/close.json");
+    include_str!("../../../../../../definitions/solana.org/compiled/implementations/vector/account/close.json");
 const CLOSE_NONCE_RECIPE: &str =
-    include_str!("../../../../../../definitions/solana.org/implementations/vector/account/closeNonce.json");
+    include_str!("../../../../../../definitions/solana.org/compiled/implementations/vector/account/closeNonce.json");
 const MIGRATE_RECIPE: &str =
-    include_str!("../../../../../../definitions/solana.org/implementations/vector/account/migrate.json");
+    include_str!("../../../../../../definitions/solana.org/compiled/implementations/vector/account/migrate.json");
 
 const WITHDRAW_RECIPE: &str =
-    include_str!("../../../../../../definitions/solana.org/implementations/vector/account/withdraw.json");
+    include_str!("../../../../../../definitions/solana.org/compiled/implementations/vector/account/withdraw.json");
 
 fn plan(setup: &mut Setup, action: &str, inputs: &str) -> Result<Plan, Failure> {
     plan_op(setup, &format!("vector.{action}"), &format!("vector.account.{action}"), inputs)

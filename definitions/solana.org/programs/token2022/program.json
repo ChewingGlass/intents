@@ -1,20 +1,20 @@
 {
   "idls": {
     "token2022": {
-      "path": "tree.json",
+      "path": "../../idls/fetched/token2022/tree.json",
       "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
       "format": "codama"
     },
     "token2022Builder": {
-      "path": "builder.json",
+      "path": "../../idls/built/token2022Builder/idl.json",
       "program": "Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp"
     },
     "associatedToken": {
-      "path": "../associatedToken/tree.json",
+      "path": "../../idls/fetched/associatedToken/tree.json",
       "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
     },
     "system": {
-      "path": "../system/tree.json",
+      "path": "../../idls/fetched/system/tree.json",
       "program": "11111111111111111111111111111111"
     }
   },

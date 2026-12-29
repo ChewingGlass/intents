@@ -197,16 +197,17 @@ mod tests {
             .with_publisher("solana.org", publisher("solana.org"))
             .with_publisher("chewing.glass", publisher("chewing.glass"))
             .compile_every_read_interface(std::path::Path::new(DEFINITIONS));
-        for interface in
-            ["chewing.glass/interfaces/collectible/mint.json", "solana.org/interfaces/multisig/propose.json"]
-        {
+        for interface in [
+            "chewing.glass/compiled/interfaces/collectible/mint.json",
+            "solana.org/compiled/interfaces/multisig/propose.json",
+        ] {
             catalog.compile_interface(&read(interface)).unwrap();
         }
         for implementation in [
-            "chewing.glass/implementations/metaplex/core/mint/quote.json",
-            "chewing.glass/implementations/metaplex/core/mint.json",
-            "solana.org/implementations/squads/v4/propose/quote.json",
-            "solana.org/implementations/squads/v4/propose.json",
+            "chewing.glass/compiled/implementations/metaplex/core/mint/quote.json",
+            "chewing.glass/compiled/implementations/metaplex/core/mint.json",
+            "solana.org/compiled/implementations/squads/v4/propose/quote.json",
+            "solana.org/compiled/implementations/squads/v4/propose.json",
         ] {
             catalog.compile_implementation(&read(implementation)).unwrap();
         }

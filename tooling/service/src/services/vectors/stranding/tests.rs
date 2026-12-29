@@ -20,7 +20,8 @@ const TRANSFER: &str = "interface:solana.org/token.transfer@^1";
 
 /// The compiled interface at `path`, after the read interfaces that it names.
 fn compiled(path: &str) -> Vec<u8> {
-    let definitions = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org/interfaces"));
+    let definitions =
+        Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org/compiled/interfaces"));
     let read = |path: &str| std::fs::read_to_string(definitions.join(path)).unwrap();
     let mut catalog = Catalog::default().with_publisher("solana.org", organization_address("solana.org").unwrap());
     for reads in ["token/swap/quote.json", "token/swap/route.json"] {

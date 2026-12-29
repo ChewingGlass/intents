@@ -132,7 +132,7 @@ mod tests {
     use super::*;
     use crate::tree::Definition;
 
-    const PATH: &str = "chewing.glass/interfaces/test/pay.json";
+    const PATH: &str = "chewing.glass/compiled/interfaces/test/pay.json";
     const PAY: &str = r#"{ "spec": "intents@1", "kind": "interface", "id": "chewing.glass/test.pay", "version": "1.0.0",
         "inputs": [{ "name": "owner", "type": "address", "signer": true }], "outputs": [],
         "display": "Pay now.. or later", "postConditions": [] }"#;

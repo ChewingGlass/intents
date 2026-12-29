@@ -2,8 +2,8 @@
 //!
 //! An organization's sources are its interface group files, `<organization>/interfaces/<theme>.json`,
 //! and its program files, `<organization>/programs/<program>/program.json`. Each document that they
-//! resolve to has a snapshot at the place of its id, which `intents compile` writes and
-//! `intents compile --check` compares by value. In an organization with sources, every document
+//! resolve to has a snapshot at the place of its id below `<organization>/compiled`, which
+//! `intents compile` writes and `intents compile --check` compares by value. In an organization with sources, every document
 //! file is a snapshot. A document that states no `version` takes the version that
 //! `<organization>/versions.lock.json` holds for its id, or `1.0.0`.
 
@@ -17,7 +17,7 @@ use intents_compiler::{idl_texts, resolve_interface_group, resolve_program, Cata
 
 use crate::error::CliError;
 use crate::lint::publisher;
-use crate::tree::{Definition, Position};
+use crate::tree::{Definition, Kind, Position};
 
 pub const LOCK_FILE: &str = "versions.lock.json";
 
@@ -123,9 +123,8 @@ fn definition(root: &Path, document: ResolvedDocument, locks: &BTreeMap<String, 
     let id = value.get("id")?.as_str()?.to_owned();
     let (organization, name) = id.split_once('/')?;
 
-    let kind = value.get("kind")?.as_str()?;
-    let folder = if kind == "interface" { "interfaces" } else { "implementations" };
-    let relative = PathBuf::from(organization).join(folder).join(format!("{}.json", name.replace('.', "/")));
+    let kind = if value.get("kind")?.as_str()? == "interface" { Kind::Interface } else { Kind::Implementation };
+    let relative = PathBuf::from(organization).join(kind.folder()).join(format!("{}.json", name.replace('.', "/")));
     let position = Position::parse(&relative)?;
 
     let text = format!("{}\n", serde_json::to_string_pretty(&value).ok()?);

@@ -107,9 +107,9 @@ mod tests {
     use intents_spec::REGISTRY_PROGRAM;
 
     const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../definitions");
-    const INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/vault/deposit.json");
+    const INTERFACE: &str = include_str!("../../../../definitions/solana.org/compiled/interfaces/vault/deposit.json");
     const IMPLEMENTATION: &str =
-        include_str!("../../../../definitions/chewing.glass/implementations/kamino/lend/vault/deposit.json");
+        include_str!("../../../../definitions/chewing.glass/compiled/implementations/kamino/lend/vault/deposit.json");
     const RESERVE: &str = "HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW";
     const KAMINO: &str = "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD";
     const ASSET: &str = "BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k";

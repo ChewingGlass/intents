@@ -12,10 +12,13 @@ const EXECUTABLE: &[u8] = include_bytes!("../../../target/deploy/test_builder.so
 const LOADER: Address = Address::from_str_const("BPFLoaderUpgradeab1e11111111111111111111111");
 const PROGRAM_METADATA: Address = Address::from_str_const("ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S");
 const PROGRAM_TESTING: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../crates/testing/program-testing");
-const INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/program/setIdl.json");
-const IMPLEMENTATION: &str = include_str!("../../../../definitions/solana.org/implementations/pmp/program/setIdl.json");
-const RELEASE_INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/program/release.json");
-const RELEASE: &str = include_str!("../../../../definitions/solana.org/implementations/bpf/program/release.json");
+const INTERFACE: &str = include_str!("../../../../definitions/solana.org/compiled/interfaces/program/setIdl.json");
+const IMPLEMENTATION: &str =
+    include_str!("../../../../definitions/solana.org/compiled/implementations/pmp/program/setIdl.json");
+const RELEASE_INTERFACE: &str =
+    include_str!("../../../../definitions/solana.org/compiled/interfaces/program/release.json");
+const RELEASE: &str =
+    include_str!("../../../../definitions/solana.org/compiled/implementations/bpf/program/release.json");
 const SOL: u64 = 1_000_000_000;
 const HEADER_LEN: usize = 96;
 
