@@ -590,7 +590,9 @@ async function createOwn(owner, payer, index, { entries, relay = false, name } =
     payer: payer.address,
     scope: edit && { ...edit, scope: created.scope },
   });
-  expect(plan.intents.length === (entries === undefined ? 1 : 3), "the open step and the custom entries are one plan");
+  const removed = entries === undefined ? 0 : SCOPE_DEFAULT_RULES.filter((rule) => !entries.includes(rule)).length;
+  const steps = 1 + (added > 0 ? 1 : 0) + (removed > 0 ? 1 : 0);
+  expect(plan.intents.length === steps, "the open step and the custom entries are one plan");
 
   const opening = relay ? plan : { ...plan, payers };
   const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: created.wallet, plan: opening, relay });
@@ -599,7 +601,10 @@ async function createOwn(owner, payer, index, { entries, relay = false, name } =
     prepared.text.includes(`open bunker ${created.systemWallet} as ${/\s/.test(label) ? `"${label}"` : label}, where`),
     "the text opens the bunker with its label"
   );
-  expect(entries === undefined || /^3\. \S+@\S+$/m.test(prepared.text), "the open step and the custom entries are one flow text");
+  expect(
+    steps === 1 || new RegExp(`^${steps}\\. \\S+@\\S+$`, "m").test(prepared.text),
+    "the open step and the custom entries are one flow text"
+  );
 
   const before = await balance(created.systemWallet);
   const signature = Buffer.from(await owner.sign(new TextEncoder().encode(prepared.text))).toString("base64");
