@@ -1,0 +1,8 @@
+{
+  "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+  "format": "anchor",
+  "fetch": {
+    "build": "programs/core/scope-guard"
+  },
+  "sha256": "40c03716a310595275bd7941b1d8016c43e71a8c176d4e170329288dd1f4ff7e"
+}

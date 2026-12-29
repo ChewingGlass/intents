@@ -1,0 +1,869 @@
+{
+  "address": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+  "metadata": {
+    "name": "scope_guard",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Delay, cooldown and spending limits for registry scopes"
+  },
+  "instructions": [
+    {
+      "name": "cancel",
+      "discriminator": [
+        232,
+        219,
+        223,
+        41,
+        219,
+        236,
+        220,
+        190
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "scope"
+        },
+        {
+          "name": "counter",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "digest",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "configure",
+      "docs": [
+        "Replaces the whole rule set."
+      ],
+      "discriminator": [
+        245,
+        7,
+        108,
+        117,
+        95,
+        196,
+        54,
+        217
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "scope"
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  117,
+                  97,
+                  114,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "scope"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "ConfigureArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "register",
+      "discriminator": [
+        211,
+        124,
+        67,
+        15,
+        211,
+        194,
+        178,
+        240
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "scope"
+        },
+        {
+          "name": "config"
+        },
+        {
+          "name": "wallet"
+        },
+        {
+          "name": "counter",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  114,
+                  101,
+                  97,
+                  107,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "scope"
+              },
+              {
+                "kind": "account",
+                "path": "wallet"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "remove_mint_rule",
+      "discriminator": [
+        153,
+        121,
+        3,
+        142,
+        110,
+        239,
+        218,
+        195
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "scope"
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  117,
+                  97,
+                  114,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "scope"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "mint",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "remove_timing",
+      "discriminator": [
+        88,
+        134,
+        125,
+        141,
+        9,
+        108,
+        87,
+        101
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "scope"
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  117,
+                  97,
+                  114,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "scope"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "interface",
+          "type": {
+            "defined": {
+              "name": "InterfaceRef"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "schedule",
+      "discriminator": [
+        149,
+        203,
+        229,
+        209,
+        47,
+        51,
+        221,
+        206
+      ],
+      "accounts": [
+        {
+          "name": "wallet",
+          "signer": true
+        },
+        {
+          "name": "scope"
+        },
+        {
+          "name": "counter",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "ScheduleArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "set_mint_rule",
+      "docs": [
+        "Sets the cap of one mint, and keeps the other rules."
+      ],
+      "discriminator": [
+        185,
+        191,
+        159,
+        93,
+        213,
+        204,
+        227,
+        207
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "scope"
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  117,
+                  97,
+                  114,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "scope"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "rule",
+          "type": {
+            "defined": {
+              "name": "MintRuleArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "set_timing",
+      "docs": [
+        "Sets the delay and the cooldown of one interface, and keeps the other rules."
+      ],
+      "discriminator": [
+        14,
+        216,
+        98,
+        185,
+        54,
+        189,
+        253,
+        135
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "scope"
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  117,
+                  97,
+                  114,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "scope"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "InterfaceTimingArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "set_unlisted",
+      "docs": [
+        "Sets what a mint that no rule names may lose: nothing, or any amount."
+      ],
+      "discriminator": [
+        24,
+        206,
+        163,
+        109,
+        11,
+        63,
+        44,
+        210
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "scope"
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  117,
+                  97,
+                  114,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "scope"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "unlisted",
+          "type": "u8"
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "ConfigV2",
+      "discriminator": [
+        2,
+        19,
+        141,
+        11,
+        71,
+        106,
+        211,
+        166
+      ]
+    },
+    {
+      "name": "CounterV2",
+      "discriminator": [
+        240,
+        106,
+        128,
+        248,
+        205,
+        245,
+        177,
+        206
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 1,
+      "name": "Delay",
+      "msg": "The intent has no live schedule, or its delay did not pass"
+    },
+    {
+      "code": 2,
+      "name": "Cooldown",
+      "msg": "The cooldown of the interface did not pass, or the counter has no free cooldown slot"
+    },
+    {
+      "code": 3,
+      "name": "SpendLimit",
+      "msg": "The losses pass the limit of a mint, the mint has no rule, or the counter has no free debt slot"
+    },
+    {
+      "code": 4,
+      "name": "NotScopeAuthority",
+      "msg": "The signer is not the scope authority"
+    },
+    {
+      "code": 5,
+      "name": "WrongScope",
+      "msg": "The account is not the scope that the config, the counter or the claim names"
+    },
+    {
+      "code": 6,
+      "name": "WrongWallet",
+      "msg": "The account is not the wallet that the counter or the claim names"
+    },
+    {
+      "code": 7,
+      "name": "WrongTrackedAccounts",
+      "msg": "The tracked accounts are not the accounts that the claim names"
+    },
+    {
+      "code": 8,
+      "name": "WrongVersion",
+      "msg": "The config or the counter is not one that this version of the guard writes"
+    },
+    {
+      "code": 9,
+      "name": "BadConfig",
+      "msg": "The config is not in its one encoding"
+    },
+    {
+      "code": 10,
+      "name": "BadScope",
+      "msg": "The registry scope is not a scope in its one encoding"
+    },
+    {
+      "code": 11,
+      "name": "CallOpen",
+      "msg": "An execute call is already open on the counter"
+    },
+    {
+      "code": 12,
+      "name": "NoCallOpen",
+      "msg": "No execute call is open on the counter"
+    },
+    {
+      "code": 13,
+      "name": "CallDiffers",
+      "msg": "The after hook names another call than the before hook"
+    },
+    {
+      "code": 14,
+      "name": "ScopeLocked",
+      "msg": "The lock of the scope refuses this config"
+    },
+    {
+      "code": 15,
+      "name": "BadSchedule",
+      "msg": "The digest is zero, or the window is not between one second and 30 days"
+    },
+    {
+      "code": 16,
+      "name": "AlreadyScheduled",
+      "msg": "The intent is already scheduled"
+    },
+    {
+      "code": 17,
+      "name": "ScheduleFull",
+      "msg": "The counter has no free schedule slot"
+    },
+    {
+      "code": 18,
+      "name": "NotScheduled",
+      "msg": "The counter holds no schedule of the digest"
+    },
+    {
+      "code": 19,
+      "name": "BadHolding",
+      "msg": "A tracked account is not an account whose holding the guard reads"
+    },
+    {
+      "code": 20,
+      "name": "NoRule",
+      "msg": "The config holds no rule of that mint or interface"
+    },
+    {
+      "code": 21,
+      "name": "NoSolCap",
+      "msg": "A config that blocks tokens without a cap needs a cap on SOL, which pays the fees"
+    },
+    {
+      "code": 22,
+      "name": "SolCapTooLow",
+      "msg": "The SOL cap must be an amount of at least 0.01 SOL in each window, because SOL pays the fees"
+    },
+    {
+      "code": 23,
+      "name": "WrappedSolCap",
+      "msg": "Cap SOL instead of wrapped SOL: the guard counts wrapped SOL as SOL"
+    },
+    {
+      "code": 24,
+      "name": "TimingTooLong",
+      "msg": "A delay or a cooldown must be shorter than 30 days, the longest life of a schedule"
+    },
+    {
+      "code": 25,
+      "name": "DelayedSchedule",
+      "msg": "guard.schedule cannot have a delay, because a delayed intent then could never be scheduled"
+    }
+  ],
+  "types": [
+    {
+      "name": "ConfigV2",
+      "docs": [
+        "The Anchor header of a config. The tail holds a `GuardConfigDoc`."
+      ],
+      "serialization": "bytemuck",
+      "repr": {
+        "kind": "c"
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "reserved",
+            "type": {
+              "array": [
+                "u8",
+                8
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ConfigureArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "unlisted",
+            "type": "u8"
+          },
+          {
+            "name": "mints",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "MintRuleArgs"
+                }
+              }
+            }
+          },
+          {
+            "name": "timings",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "TimingRuleArgs"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "CounterV2",
+      "docs": [
+        "The Anchor header of a counter. The tail holds a `GuardCounterDoc`."
+      ],
+      "serialization": "bytemuck",
+      "repr": {
+        "kind": "c"
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "reserved",
+            "type": {
+              "array": [
+                "u8",
+                8
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "InterfaceRef",
+      "docs": [
+        "An interface at a major version, by the name of its organization and its own name. The guard",
+        "derives the organization's registry account from the name and hashes the three to the key that",
+        "the registry gives the interface's scope rule. A signed message then names the interface, and no",
+        "address can name a publisher that is not an organization's account."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "organization",
+            "type": "string"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "major",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "InterfaceTimingArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "interface",
+            "type": {
+              "defined": {
+                "name": "InterfaceRef"
+              }
+            }
+          },
+          {
+            "name": "delay",
+            "type": "u32"
+          },
+          {
+            "name": "cooldown",
+            "type": "u32"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MintRuleArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "window_seconds",
+            "type": "u32"
+          },
+          {
+            "name": "mode",
+            "type": "u8"
+          },
+          {
+            "name": "limit",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ScheduleArgs",
+      "docs": [
+        "A request without a window gets the longest one."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "digest",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "window_seconds",
+            "type": {
+              "option": "u32"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "TimingRuleArgs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "interface",
+            "docs": [
+              "The scope key of the interface at its major version."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "delay",
+            "type": "u32"
+          },
+          {
+            "name": "cooldown",
+            "type": "u32"
+          }
+        ]
+      }
+    }
+  ]
+}
