@@ -1157,7 +1157,7 @@ async function followScope(owner, payer, wallet, follows) {
 
 /// Scope action: edit. A widen and a new maximum message age are one flow with one text, first with
 /// the external fee payer, then through Kora. A narrow follows in its own text. The registry returns
-/// at most 1,024 bytes of text, and the relayed flow of all three changes is longer.
+/// at most 1,024 bytes of text, and a relayed flow of five changes is longer.
 async function editScope(owner, payer, wallet) {
   const authority = wallet.systemWallet;
   const scope = await ownScopeAddress(authority);
@@ -1179,10 +1179,16 @@ async function editScope(owner, payer, wallet) {
   expect(edited.rules.join() === "org:ore.com,org:solana.org", `the scope holds the edited rules: ${edited.rules.join(", ")}`);
   expect((await maximumAge()) === 200, "the scope holds the new maximum message age");
 
-  const allThree = { spec: "intents@1", kind: "plan", intents: [...widenAndAge("org:chewing.glass", "250"), ...narrow("org:ore.com").intents] };
-  const tooLong = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan: allThree, relay: true })
+  const [, laterAge] = widenAndAge("org:chewing.glass", "260");
+  const [, lastAge] = widenAndAge("org:chewing.glass", "270");
+  const fiveChanges = {
+    spec: "intents@1",
+    kind: "plan",
+    intents: [...widenAndAge("org:chewing.glass", "250"), ...narrow("org:ore.com").intents, laterAge, lastAge],
+  };
+  const tooLong = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan: fiveChanges, relay: true })
     .then(() => null, (error) => error.message);
-  expect(tooLong?.includes("the registry returns at most 1024") === true, `the relayed flow of three changes is too long (${tooLong})`);
+  expect(tooLong?.includes("the registry returns at most 1024") === true, `the relayed flow of five changes is too long (${tooLong})`);
 
   const relayed = { spec: "intents@1", kind: "plan", intents: widenAndAge("org:chewing.glass", "250") };
   const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: wallet.wallet, plan: relayed, relay: true });
