@@ -155,13 +155,13 @@ function ScopeContent(props: PageProps & { own: ScopeView; governing: ScopeView 
           />
         )}
         <ScopeBanners />
+        <PublishersSection />
         <StoryBox context={context} text={storyText} onText={setStoryText} inputRef={storyInput} />
         {state.readOnly === null && <StoryIdeas context={context} onStart={state.startStory} />}
         <AllowedSection />
         <PaySections />
         <TimingSection />
         <ControlSection />
-        <PublishersSection />
         <ScopedBunker onOpened={props.onOpened} />
       </Page>
     </ScopePageContext.Provider>
