@@ -1,0 +1,9 @@
+{
+  "program": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
+  "format": "anchor",
+  "fetch": {
+    "url": "https://raw.githubusercontent.com/jup-ag/jupiter-lend/0ab370a0dff439ff895bb8e78f085ec9bb11b168/target/idl/lending.json",
+    "branch": "main"
+  },
+  "sha256": "e09900402f9a7e60cf9f67c64021ed1662198dd0606527e60fcb7e34cebf9d2c"
+}

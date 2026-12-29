@@ -1,0 +1,9 @@
+{
+  "program": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+  "format": "anchor",
+  "fetch": {
+    "account": "7foczkk5NMzePs7cnpXnWbwSXNMw4n66MN2PFNB4kfdt",
+    "layout": "programMetadata"
+  },
+  "sha256": "6824b271145739a3dbf26f045cacf386de31be9e4a138f6f541f4feaff5c06ee"
+}

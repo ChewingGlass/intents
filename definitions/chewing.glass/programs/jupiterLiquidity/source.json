@@ -1,0 +1,9 @@
+{
+  "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC",
+  "format": "anchor",
+  "fetch": {
+    "url": "https://raw.githubusercontent.com/jup-ag/jupiter-lend/0ab370a0dff439ff895bb8e78f085ec9bb11b168/target/idl/liquidity.json",
+    "branch": "main"
+  },
+  "sha256": "53ea89ff208b3e8201fdea0367237c711fcd04522fbf14acf672b8e3d46a75e9"
+}

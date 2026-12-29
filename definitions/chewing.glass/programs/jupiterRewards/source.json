@@ -1,0 +1,9 @@
+{
+  "program": "jup7TthsMgcR9Y3L277b8Eo9uboVSmu1utkuXHNUKar",
+  "format": "anchor",
+  "fetch": {
+    "url": "https://raw.githubusercontent.com/jup-ag/jupiter-lend/0ab370a0dff439ff895bb8e78f085ec9bb11b168/target/idl/lending_reward_rate_model.json",
+    "branch": "main"
+  },
+  "sha256": "70c71978677ced702c78c24daa79cbb1529c0127653f1e5be1f52bbdd486ec4f"
+}

@@ -1,0 +1,9 @@
+{
+  "program": "verifycLy8mB96wd9wqq3WDXQwM4oU6r42Th37Db9fC",
+  "format": "anchor",
+  "fetch": {
+    "account": "3a5khSzVnggJBRvcSToaRxjon7kA1SB1t5q6CBK9ckYB",
+    "layout": "anchorIdl"
+  },
+  "sha256": "0a14cc509e7c553d9d45093012a351c924090360ea931d75b92938a4614ac630"
+}

@@ -1,0 +1,13 @@
+{
+  "program": "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S",
+  "format": "codama",
+  "fetch": {
+    "url": "https://raw.githubusercontent.com/solana-program/program-metadata/3967bc167a719eb73cfb1ca11741877aa271c35c/idl.json",
+    "branch": "main"
+  },
+  "sha256": "00970bf98894cf614c1bf5696f5fbf7dcdcd914c097f85bb023abc3bbbbac14f",
+  "tree": {
+    "upgrade": "@codama/upgrade@2.0.0-rc.1",
+    "sha256": "985ff4c2cb7e8c37edc08ca273bda47440ffbd7aa0a27c5e61c19d988d51c887"
+  }
+}
