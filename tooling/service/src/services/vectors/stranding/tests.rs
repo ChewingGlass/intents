@@ -192,3 +192,24 @@ fn a_removed_contact_leaves_the_book_and_the_system_wallet_does_not_count() {
     assert_eq!(contacts_after(book.clone(), &[], &SYSTEM), 1);
     assert_eq!(contacts_after(book, &[remove], &SYSTEM), 0);
 }
+
+#[test]
+fn a_story_that_keeps_only_a_publisher_without_payouts_strands_the_bunker() {
+    let only = intent("scope.story.onlyPublisher", json!({ "organizations": ["chewing.glass"] }));
+    let kept = intent("scope.story.onlyPublisher", json!({ "organizations": ["solana.org"] }));
+    let before = scope(&["org:solana.org", "org:chewing.glass"]);
+
+    assert_eq!(strands(&before, &[only], 0), Some(Stranding::NoPayout));
+    assert_eq!(strands(&before, &[kept], 0), None);
+}
+
+#[test]
+fn the_freeze_and_lock_stories_tighten_the_lock() {
+    let frozen = intent("scope.story.freeze", json!({}));
+    let deny = intent("scope.widen", json!({ "entries": ["deny:org:solana.org"] }));
+
+    assert_eq!(strands(&scope(&["org:solana.org"]), std::slice::from_ref(&frozen), 0), None);
+    assert_eq!(strands(&scope(&["org:solana.org"]), &[deny, frozen], 0), Some(Stranding::NoPayout));
+    assert_eq!(strands(&scope(&["org:solana.org"]), &[intent("scope.story.allowLessOnly", json!({}))], 0), None);
+    assert_eq!(strands(&scope(&["org:solana.org"]), &[intent("scope.story.stopFollowing", json!({}))], 0), None);
+}

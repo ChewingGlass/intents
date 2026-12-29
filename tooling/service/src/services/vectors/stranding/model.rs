@@ -182,6 +182,11 @@ impl ScopeModel {
                 inputs.get("amount").map(Value::to_string).unwrap_or_default().trim_matches('"'),
                 text("mint")
             )),
+            "scope.story.onlyPublisher" => self.allowed_only(&prefixed("org:", &texts(inputs, "organizations"))),
+            "scope.story.onlyActions" => self.allowed_only(&prefixed("interface:", &texts(inputs, "actions"))),
+            "scope.story.freeze" => (Effect::Tightens, self.locked(Some("frozen"))),
+            "scope.story.allowLessOnly" => (Effect::Tightens, self.locked(Some("narrowOnly"))),
+            "scope.story.stopFollowing" => (Effect::Loosens, Self { follows: None, ..self.clone() }),
             name if GUARD_ACTIONS.contains(&name) => (Effect::Tightens, self.clone()),
             _ => return Err(UnknownChange(intent.interface.clone())),
         })
@@ -225,6 +230,20 @@ impl ScopeModel {
         (effect, Self { allows, restrictions, ..self.clone() })
     }
 
+    /// The allow rules become `kept`, as `AllowOnlyScopeEntries` builds them: the rules that the scope
+    /// lacks are added, and every other allow rule goes. Restrictions stay.
+    fn allowed_only(&self, kept: &[String]) -> (Effect, Self) {
+        let added: Vec<HeldEntry> = kept
+            .iter()
+            .filter(|rule| !self.allows.iter().any(|held| &held.rule == *rule))
+            .map(|rule| entry_of_text(rule).1)
+            .collect();
+        let effect = if added.is_empty() { Effect::Tightens } else { Effect::Loosens };
+        let allows = self.allows.iter().filter(|held| kept.contains(&held.rule)).cloned().chain(added).collect();
+
+        (effect, Self { allows, ..self.clone() })
+    }
+
     fn locked(&self, lock: Option<&str>) -> Self {
         let lock = match lock {
             Some("narrowOnly") => ScopeLock::NarrowOnly,
@@ -234,6 +253,10 @@ impl ScopeModel {
 
         Self { lock: if lock.code() > self.lock.code() { lock } else { self.lock }, ..self.clone() }
     }
+}
+
+fn prefixed(prefix: &str, values: &[String]) -> Vec<String> {
+    values.iter().map(|value| format!("{prefix}{value}")).collect()
 }
 
 /// The guard actions. Each one changes only the guard's config or counter, not the scope.

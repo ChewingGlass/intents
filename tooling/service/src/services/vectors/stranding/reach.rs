@@ -10,12 +10,14 @@ use super::model::{HeldEntry, HeldLimit, ScopeModel};
 
 /// The actions that let the bunker allow more again: an added entry, a removed restriction, a
 /// followed scope, and a handover to a key that changes the list without the bunker's scope.
-const LOOSENING_ACTIONS: [&str; 7] = [
+const LOOSENING_ACTIONS: [&str; 9] = [
     "solana.org/scope.widen",
     "solana.org/scope.narrow",
     "solana.org/scope.story.allowPublisher",
     "solana.org/scope.story.allowAction",
     "solana.org/scope.story.allowProvider",
+    "solana.org/scope.story.onlyPublisher",
+    "solana.org/scope.story.onlyActions",
     "solana.org/scope.follow",
     "solana.org/scope.setAuthority",
 ];
