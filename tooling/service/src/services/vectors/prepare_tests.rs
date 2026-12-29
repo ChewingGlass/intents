@@ -409,7 +409,8 @@ fn stranding_service(wallet: &Wallet, allows: &[&str], contact: bool) -> Arc<Ser
     Arc::new(service)
 }
 
-/// A text of the scope's own changes, each one `(interface, inputs)`.
+/// A text of the scope's own changes, each one `(interface, inputs)`. An interface without a range
+/// takes `^1`.
 fn scope_text(wallet: &Wallet, changes: &[(&str, Value)]) -> Value {
     let scope = base58(&own_scope_address(&wallet.system).unwrap());
     let intents: Vec<Value> = changes
@@ -419,9 +420,11 @@ fn scope_text(wallet: &Wallet, changes: &[(&str, Value)]) -> Value {
             inputs["scope"] = json!(scope);
             inputs["authority"] = json!(base58(&wallet.system));
 
+            let (name, range) = name.split_once('@').unwrap_or((name, "^1"));
+
             json!({
-                "interface": format!("solana.org/{name}@^1"),
-                "implementation": format!("solana.org/intents.{name}@^1"),
+                "interface": format!("solana.org/{name}@{range}"),
+                "implementation": format!("solana.org/intents.{name}@{range}"),
                 "inputs": inputs,
             })
         })
@@ -457,7 +460,7 @@ async fn a_text_that_denies_every_send_and_every_change_is_refused_in_plain_word
 
 #[tokio::test]
 async fn sends_to_contacts_and_a_freeze_are_refused_for_a_bunker_with_no_contacts() {
-    let contacts = ("scope.story.sendToContacts", json!({ "action": "solana.org/token.transfer@^1" }));
+    let contacts = ("scope.story.sendToContacts@^2", json!({ "actions": ["solana.org/token.transfer@^1 to"] }));
     let freeze = ("scope.setLock", json!({ "lock": "frozen" }));
     let (status, body) = prepare_scope_text(&[SENDS], false, &[contacts.clone(), freeze.clone()]).await;
 
