@@ -190,10 +190,7 @@ fn widen_adds_an_amount_limit_in_its_mints_decimals_and_refuses_another_spelling
     let text = changes
         .run("widen", &format!(r#"{{"authority":"{vault}","scope":"{scope}","entries":["{CAPPED}"]}}"#))
         .unwrap();
-    assert!(
-        text.contains(&format!(r#"add entries to scope {scope} as {vault}: "{CAPPED}"; pay at most"#)),
-        "{text}"
-    );
+    assert!(text.contains(&format!(r#"add entries to scope {scope} as {vault}: "{CAPPED}"; pay at most"#)), "{text}");
     assert!(text.contains("pay at most 0.05 SOL of rent"), "{text}");
     let stored = changes.stored(&scope).unwrap();
     assert_eq!(stored.rules.len(), 2);
