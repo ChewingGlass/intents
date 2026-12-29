@@ -6,8 +6,8 @@
 //
 // The RPC comes from `resolveUpstream` in `scripts/rpc.mjs`: `MAINNET_RPC_URL` with `RPC_KEY`, read
 // from Doppler with `--doppler`, else the public mainnet RPC. A file whose hash already matches is
-// kept. A program that changed on mainnet fails the check, because the account fixtures were dumped
-// against the pinned version. Dump the account fixtures again, then pin the new hash.
+// kept. A program that changed upstream fails the check and is not written, because the tests and
+// the account fixtures follow the pinned version. The message says how to review and pin the change.
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -70,16 +70,31 @@ async function fetchFromUpstream(fixtures) {
     const fetched = await fetchProgram(rpc, fixture.program).catch((error) => {
       throw new Error(redact(error.message));
     });
-    writeFixture(fixture, fetched.binary, `mainnet slot ${fetched.deploySlot}`);
+    writeFixture(fixture, fetched.binary, {
+      change: `changed on mainnet. Its last deploy is at slot ${fetched.deploySlot}`,
+      review: `its release notes and https://verify.osec.io/status/${fixture.program}`,
+    });
   }
 }
 
 let failed = false;
-function writeFixture({ program, file, sha256: pinned }, binary, source) {
+function writeFixture({ program, file, sha256: pinned }, binary, upstream) {
   const hash = sha256(binary);
 
   if (hash !== pinned) {
-    console.error(`${file} (${program}) differs from ${source}: pinned ${pinned}, now ${hash}`);
+    console.error(
+      [
+        `The program ${program} of ${file} ${upstream.change}.`,
+        `  pinned:  ${pinned}`,
+        `  fetched: ${hash}`,
+        "The tests run only against the pinned program, so the file is not written.",
+        `1. Review the upstream change, such as ${upstream.review}.`,
+        `2. Set the sha256 of ${file} in programs/tools/fixture-programs.json to the fetched hash.`,
+        "3. Run this script again, then the tests that load the program.",
+        "   Dump the account fixtures again if the program changed an account layout.",
+        "",
+      ].join("\n")
+    );
     failed = true;
     return;
   }
@@ -93,7 +108,10 @@ function writeFixture({ program, file, sha256: pinned }, binary, source) {
 for (const fixture of missing.filter(({ url }) => url)) {
   const response = await fetch(fixture.url);
   if (!response.ok) throw new Error(`cannot fetch ${fixture.file}: HTTP ${response.status}`);
-  writeFixture(fixture, Buffer.from(await response.arrayBuffer()), fixture.url);
+  writeFixture(fixture, Buffer.from(await response.arrayBuffer()), {
+    change: `changed at ${fixture.url}`,
+    review: "the commit history of that file",
+  });
 }
 
 const mainnet = missing.filter(({ url }) => !url);
