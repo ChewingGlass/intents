@@ -22,11 +22,13 @@ describe("a payout read from the published documents", () => {
       sender: "from",
       recipient: "to",
       amount: "amount",
+      mint: "mint",
     });
     expect(payoutOf(published("solana.org", "token", "token.transferAll"))).toEqual({
       sender: "from",
       recipient: "to",
       amount: null,
+      mint: "mint",
     });
     expect(payoutOf(published("solana.org", "token", "token.payment"))?.recipient).toBe("to");
   });

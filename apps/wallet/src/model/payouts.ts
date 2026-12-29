@@ -11,6 +11,8 @@ export interface Payout {
   recipient: string;
   /// The input that bounds the outflow, or `null` for a `closes`, which moves the whole balance.
   amount: string | null;
+  /// The input that names the token that leaves.
+  mint: string;
 }
 
 type Document = Pick<InterfaceDefinition, "inputs" | "postConditions">;
@@ -70,5 +72,10 @@ export function payoutOf(definition: Document | null): Payout | null {
 
   if (outflow == null || recipient === undefined) return null;
 
-  return { sender: outflow.sender, recipient: recipient.name, amount: outflow.amount };
+  return {
+    sender: outflow.sender,
+    recipient: recipient.name,
+    amount: outflow.amount,
+    mint: outflow.mint,
+  };
 }

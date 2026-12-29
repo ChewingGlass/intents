@@ -55,9 +55,15 @@ export const removeEntries = (entries: readonly string[]) => [
   scope("narrow", { remove: entries.join(",") }),
 ];
 
-export const contactsOnly = (action: string) => [story("sendToContacts", { action })];
+/// The named group of every send that the story can limit (`registry-values.ts`).
+const SENDS = "sends";
 
-export const limitSend = (action: string) => [story("limitSend", { action })];
+export const CONTACTS_ONLY = [story("sendToContacts", { actions: SENDS })];
+
+export const LIMIT_SENDS = [story("limitSend", { actions: SENDS })];
+
+/// The sends and the scope changes, so the bunker can still change what it allows.
+export const ONLY_SENDS = [story("onlyActions", { actions: `${SENDS},scope changes` })];
 
 export const FREEZE = [story("freeze"), scope("setLock", { lock: "frozen" })];
 
@@ -97,6 +103,7 @@ export function placementOf(
       const value = values[step.key];
       if (value === undefined) return [];
 
+      // A value that no choice holds, such as a group's name, stays as the bar reads it.
       const keyOf = (one: string) =>
         choicesFor(step, slot).find((choice) => choice.value === one)?.key ?? one;
       return [[step.key, value.split(",").map(keyOf).join(",")]];

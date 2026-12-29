@@ -8,6 +8,7 @@ import { formatAmount } from "@intents/command/model/holdings";
 
 import type { Catalog } from "@/model/publisher-catalog";
 import { classifyScopeText, type ScopeBefore } from "@/model/scope-outcome";
+import { unlimitedPayouts } from "@/model/scope-reach";
 import { applyText, type ScopeState } from "@/model/scope-state";
 
 export interface ScopeNotes {
@@ -37,6 +38,36 @@ function rentLine(before: ScopeState, after: ScopeState, entryRent: bigint | nul
     : `You get back ${solText(lamports)} of rent.`;
 }
 
+/// The state that `intents` leave once any delay passes.
+function finishedState(before: ScopeBefore, intents: readonly IntentRequest[]): ScopeState {
+  const undelayed = { ...before.state, loosenDelayHours: 0 };
+
+  return applyText(undelayed, before.contacts, intents, before.own).state;
+}
+
+const entriesOf = (state: ScopeState) =>
+  JSON.stringify([state.allows.map(({ rule }) => rule), state.restrictions]);
+
+/// Whether `intents` change the rules or restrictions of the bunker's own scope while it still
+/// follows another scope, which then decides what the bunker can do.
+export function changesFollowerEntries(
+  before: ScopeBefore,
+  intents: readonly IntentRequest[]
+): boolean {
+  const after = finishedState(before, intents);
+
+  return after.follows !== null && entriesOf(after) !== entriesOf(before.state);
+}
+
+/// The sends that a text which adds a restriction leaves without any limit, so the owner can block
+/// them.
+function unlimitedLine(finished: ScopeState, catalog: Catalog, restricts: boolean): string | null {
+  const open = unlimitedPayouts(finished, catalog);
+  if (!restricts || open.length === 0) return null;
+
+  return `These sends have no limit: ${open.map((action) => action.title).join(", ")}. Block each one to stop it.`;
+}
+
 /// The notes of `intents` for the bunker of `before`, or `null` when the text does not change its
 /// scope. `entryRent` is the rent of one scope entry in lamports, when the wallet read it.
 export function scopeNotes(
@@ -49,8 +80,8 @@ export function scopeNotes(
   if (outcome === null || outcome.kind === "stranding") return null;
 
   const applied = applyText(before.state, before.contacts, intents, before.own);
-  const undelayed = { ...before.state, loosenDelayHours: 0 };
-  const finished = applyText(undelayed, before.contacts, intents, before.own).state;
+  const finished = finishedState(before, intents);
+  const restricts = applied.tightenings.some(({ kind }) => kind === "restrictionAdded");
   const held = allowRules(before.state);
   const added = allowRules(finished).filter((rule) => !held.includes(rule));
   const timing = applied.waits
@@ -62,7 +93,10 @@ export function scopeNotes(
     lines: [
       ...still,
       timing,
-      ...[rentLine(before.state, finished, entryRent)].filter((line) => line !== null),
+      ...[
+        rentLine(before.state, finished, entryRent),
+        unlimitedLine(finished, catalog, restricts),
+      ].filter((line) => line !== null),
     ],
     waiting: applied.waits ? { added } : null,
   };

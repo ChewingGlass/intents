@@ -1,6 +1,6 @@
 import type { InterfaceDefinition } from "@intents/client/service";
 import { rank } from "@intents/command";
-import type { Scope } from "@intents/command/context";
+import type { CommandContext, Scope } from "@intents/command/context";
 import { fitPlacement, fitsOf, routeBase } from "@intents/command/fill/fit";
 import { withCommand } from "@intents/command/history";
 import { type Action, actionsIn } from "@intents/command/model/actions";
@@ -79,8 +79,13 @@ export interface Surface {
   label: string;
   placeholder: string;
   offers: (definition: InterfaceDefinition) => boolean;
-  /// What the page shows under an empty bar, in place of the featured actions.
-  ideas: (actions: Action[], start: (action: Action) => void) => ReactNode;
+  /// What the page shows under an empty bar, in place of the featured actions. `place` writes a
+  /// command in the bar.
+  ideas: (
+    actions: Action[],
+    place: (placement: Placement) => void,
+    context: CommandContext<WalletState>
+  ) => ReactNode;
   /// What the page says under a text that names no action.
   unmatched: (text: string) => ReactNode;
 }
@@ -467,7 +472,8 @@ export function IntentPanel(props: Props) {
           {props.surface.unmatched(command.text)}
           {props.surface.ideas(
             rank(actionsIn(context.offered, context.scope.kind), context),
-            (action) => command.place(commandAt(action))
+            command.place,
+            context
           )}
         </>
       )}

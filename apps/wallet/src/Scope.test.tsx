@@ -252,6 +252,16 @@ describe("the scope page's bar", () => {
     ]);
   });
 
+  it("starts only allow sends with the scope changes, so the bunker can still change its scope", async () => {
+    renderScopePage();
+    await settle();
+    const more = screen.queryByRole("button", { name: /^More/ });
+    if (more !== null) fireEvent.click(more);
+    fireEvent.click(screen.getByRole("button", { name: "Only allow …" }));
+
+    expect(barText()).toBe('only allow sends, "scope changes"');
+  });
+
   it("explains a goal that is not possible yet", async () => {
     renderScopePage();
     await settle();
@@ -269,10 +279,10 @@ describe("the buttons of the sections", () => {
     fireEvent.click(
       section("Who it can pay").getByRole("button", { name: "Only send to my contacts" })
     );
-    expect(barText()).toMatch(/^let only contacts receive \S+$/);
+    expect(barText()).toBe("let only contacts receive sends");
 
     fireEvent.click(section("How much can leave").getByRole("button", { name: "Limit each send" }));
-    expect(barText()).toMatch(/^limit each \S+ to $/);
+    expect(barText()).toBe("limit sends to ");
 
     const control = section("Who controls this");
     fireEvent.click(control.getByText("Control, following and the lock"));

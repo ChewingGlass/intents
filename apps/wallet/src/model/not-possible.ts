@@ -9,18 +9,6 @@ export interface NotPossible {
 
 export const NOT_POSSIBLE: readonly NotPossible[] = [
   {
-    title: "Only send to my contacts, with every send at once",
-    keywords: ["every send", "all sends", "only send to my contacts", "send to my contacts"],
-    reason:
-      "A restriction names one action, and the registry publishes no action that restricts every send at once. Restrict each send by itself: Who it can pay writes the next one in the bar.",
-  },
-  {
-    title: "Limit every send at once",
-    keywords: ["limit every send", "limit all sends", "limit each send"],
-    reason:
-      "A send limit names one action, and some sends take no amount, so they need a block instead. Limit each send by itself: How much can leave writes the next one in the bar.",
-  },
-  {
     title: "Limit all tokens together",
     keywords: ["total value", "all tokens together", "in dollars"],
     reason:

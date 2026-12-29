@@ -52,7 +52,9 @@ const SCOPE_SURFACE: Surface = {
   label: QUESTION,
   placeholder: "Such as: only allow sends",
   offers: changesOwnScope,
-  ideas: (actions, start) => <ScopeIdeas actions={actions} onStart={start} />,
+  ideas: (actions, place, context) => (
+    <ScopeIdeas actions={actions} onPlace={place} context={context} />
+  ),
   unmatched: (text) => <NotPossibleYet text={text} />,
 };
 

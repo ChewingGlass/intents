@@ -12,10 +12,10 @@ import { readBook } from "@/devnet/registry-labels";
 import { rentExemption } from "@/devnet/rpc";
 import { ENTRY_LENGTH, readScope, type ScopeView } from "@/devnet/scope";
 import type { Session } from "@/devnet/session";
-import { type ScopeNotes, scopeNotes } from "@/model/scope-notes";
+import { changesFollowerEntries, type ScopeNotes, scopeNotes } from "@/model/scope-notes";
 import { classifyScopeText, type OneWayOutcome, type ScopeBefore } from "@/model/scope-outcome";
 import { entryEffectOf, ruleOfEntry } from "@/model/scope-rule";
-import { changesScope, scopeStateOf } from "@/model/scope-state";
+import { changesScope, ITEM_WORDS, itemWords, scopeStateOf } from "@/model/scope-state";
 import type { HeldScope } from "@/model/send-limits";
 import { walletLabel } from "@/model/wallet-label";
 
@@ -45,6 +45,21 @@ export function narrowProblem(
   const missing = dropped.find((rule) => !held.includes(rule));
 
   return missing === undefined ? null : `The scope has no rule ${missing}.`;
+}
+
+/// The first action of a list story whose item does not name every input that its restriction
+/// limits, or `null`.
+function unnamedInput(intents: readonly IntentRequest[]): string | null {
+  const short = intents.flatMap((intent) => {
+    const name = intent.interface.split("/")[1]?.split("@")[0] ?? "";
+    const needed = ITEM_WORDS[name];
+
+    return needed === undefined
+      ? []
+      : itemWords(intent.inputs).filter((words) => words.length < needed);
+  });
+
+  return short[0]?.[0] ?? null;
 }
 
 /// The rent of one more scope entry. The scope account exists, so only its growth costs rent.
@@ -176,6 +191,19 @@ export async function checkScopeText(
     readCatalog(),
     oneEntryRent().catch(() => null),
   ]);
+  const unnamed = unnamedInput(ofOwn);
+  if (unnamed !== null)
+    fail({
+      kind: "wallet",
+      reason: `${unnamed} does not name the input that this restriction limits, such as a recipient, so it cannot take it. Leave it out of the list.`,
+    });
+
+  if (scope.follows !== null && changesFollowerEntries(before, intents))
+    fail({
+      kind: "wallet",
+      reason: `This bunker follows the scope at ${scope.follows}, which decides what it can do. A change of its own rules does nothing while it follows. Stop following first.`,
+    });
+
   const outcome = classifyScopeText(before, intents, catalog);
   if (outcome?.kind === "stranding") fail({ kind: "wallet", reason: outcome.reason });
 

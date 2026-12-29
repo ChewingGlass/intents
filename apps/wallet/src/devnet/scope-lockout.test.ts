@@ -126,6 +126,15 @@ describe("the check of a planned text", () => {
     await expect(checkScopeLockout([block], session)).resolves.toBeNull();
   });
 
+  it("refuses a change of the own rules while the bunker follows another scope", async () => {
+    calls.readScope.mockResolvedValue({ ...scope, follows: "Followed" });
+    const allow = intent("scope.story.allowPublisher", { scope: "Own", organization: "ore.com" });
+
+    await expect(checkScopeLockout([allow], session)).rejects.toMatchObject({
+      failure: { reason: expect.stringContaining("This bunker follows the scope at Followed") },
+    });
+  });
+
   it("leaves the scope of another bunker alone", async () => {
     const narrow = intent("scope.narrow", { scope: "Other", remove: ["org:solana.org"] });
 

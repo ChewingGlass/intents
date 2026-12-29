@@ -4,7 +4,7 @@
 
 import type { ReadLimit } from "@/devnet/scope-limits";
 import { type Payout, payoutOf } from "@/model/payouts";
-import type { Catalog, CatalogProvider } from "@/model/publisher-catalog";
+import type { Catalog, CatalogAction, CatalogProvider } from "@/model/publisher-catalog";
 import { parseRule, rulePermits } from "@/model/scope-rule";
 import type { ScopeState } from "@/model/scope-state";
 import { type HeldEntry, type HeldScope, type Reach, widest } from "@/model/send-limits";
@@ -75,6 +75,18 @@ export function payoutReach(held: HeldScope, catalog: Catalog, contactsUsable: b
         : action.providers.map((provider) => providerReach(held, provider, payout, contactsUsable));
     })
   );
+}
+
+/// The actions that pay out and that `held` lets some provider run with no limit and no restriction.
+export function unlimitedPayouts(held: HeldScope, catalog: Catalog): CatalogAction[] {
+  return catalog.actions.filter((action) => {
+    const payout = payoutOf(action.definition);
+
+    return (
+      payout !== null &&
+      action.providers.some((provider) => providerReach(held, provider, payout, true) === "anyone")
+    );
+  });
 }
 
 /// Whether `held` runs some intent of the action `id` without a limit: an allow entry without limits

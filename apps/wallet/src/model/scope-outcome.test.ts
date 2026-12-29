@@ -40,7 +40,7 @@ const classify = (scope: ScopeBefore, ...intents: IntentRequest[]) =>
   classifyScopeText(scope, intents, CATALOG);
 
 const freeze = intent("scope.setLock", { lock: "frozen" });
-const contactsOnly = intent("scope.story.sendToContacts", { action: `${TRANSFER}@^1` });
+const contactsOnly = intent("scope.story.sendToContacts", { actions: [`${TRANSFER}@^1 to`] });
 
 describe("a text that does not change the own scope", () => {
   it("is not classified", () => {

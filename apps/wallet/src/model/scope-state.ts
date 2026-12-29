@@ -158,17 +158,32 @@ const tighter = (lock: ScopeLock, than: ScopeLock): boolean =>
 const lockOf = (value: unknown): ScopeLock | null =>
   SCOPE_LOCKS.find((lock) => lock === value) ?? null;
 
+/// The words of each item of a list story: an action and the inputs that its restriction names.
+export const itemWords = (inputs: IntentRequest["inputs"]): string[][] =>
+  texts(inputs.actions).map((item) => item.split(" "));
+
 /// The entries that each published story adds, from its implementation's recipe.
-const STORY_ENTRIES: Readonly<Record<string, (inputs: IntentRequest["inputs"]) => string>> = {
-  "scope.story.allowPublisher": (inputs) => `org:${String(inputs.organization)}`,
-  "scope.story.allowAction": (inputs) => `interface:${String(inputs.action)}`,
-  "scope.story.allowProvider": (inputs) => `impl:${String(inputs.provider)}`,
-  "scope.story.blockAction": (inputs) => `deny:interface:${String(inputs.action)}`,
-  "scope.story.blockProvider": (inputs) => `deny:impl:${String(inputs.provider)}`,
+const STORY_ENTRIES: Readonly<Record<string, (inputs: IntentRequest["inputs"]) => string[]>> = {
+  "scope.story.allowPublisher": (inputs) => [`org:${String(inputs.organization)}`],
+  "scope.story.allowAction": (inputs) => [`interface:${String(inputs.action)}`],
+  "scope.story.allowProvider": (inputs) => [`impl:${String(inputs.provider)}`],
+  "scope.story.blockAction": (inputs) => [`deny:interface:${String(inputs.action)}`],
+  "scope.story.blockProvider": (inputs) => [`deny:impl:${String(inputs.provider)}`],
   "scope.story.sendToContacts": (inputs) =>
-    `limit:interface:${String(inputs.action)} where to in label book`,
+    itemWords(inputs).map(
+      ([action, recipient]) => `limit:interface:${action} where ${recipient ?? ""} in label book`
+    ),
   "scope.story.limitSend": (inputs) =>
-    `limit:interface:${String(inputs.action)} where amount <= ${String(inputs.amount)} and mint == ${String(inputs.mint)}`,
+    itemWords(inputs).map(
+      ([action, amount, mint]) =>
+        `limit:interface:${action} where ${amount ?? ""} <= ${String(inputs.amount)} and ${mint ?? ""} == ${String(inputs.mint)}`
+    ),
+};
+
+/// The number of words that each item of a list story names, by the story's interface.
+export const ITEM_WORDS: Readonly<Record<string, number>> = {
+  "scope.story.sendToContacts": 2,
+  "scope.story.limitSend": 3,
 };
 
 const keeps = (state: ScopeState, effect: Effect = "tightens"): Step => ({ state, effect });
@@ -250,7 +265,7 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
   ...Object.fromEntries(
     Object.entries(STORY_ENTRIES).map(([name, entry]): [string, Handler] => [
       name,
-      (state, inputs) => widened(state, [entry(inputs)]),
+      (state, inputs) => widened(state, entry(inputs)),
     ])
   ),
 };

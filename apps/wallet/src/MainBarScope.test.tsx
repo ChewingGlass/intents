@@ -15,11 +15,14 @@ import { shownOneWay } from "@/devnet/one-way-confirmation";
 import { checkScopeText } from "@/devnet/scope-lockout";
 import type { Session } from "@/devnet/session";
 import { IntentPanel } from "@/Intent";
+import { registryValues } from "@/model/registry-values";
 import { OneWayConfirmation } from "@/OneWayWarning";
-import { CATALOG } from "@/test/catalog";
+import { CATALOG, TRANSFER, TRANSFER_ALL } from "@/test/catalog";
 import { installDomStubs } from "@/test/dom";
 import { OWN_SCOPE } from "@/test/scope-view";
 import { testWallet } from "@/test/wallet";
+
+const planned = vi.hoisted((): IntentRequest[][] => []);
 
 const SESSION = vi.hoisted(() => ({
   owner: { address: "Owner" },
@@ -44,6 +47,7 @@ vi.mock("@/devnet/intent", async (original) => {
   return {
     ...actual,
     planIntents: async (intents: IntentRequest[], session: Session) => {
+      planned.push(intents);
       const { oneWay, notes } = await check(intents, session);
 
       return {
@@ -106,7 +110,10 @@ async function typed(text: string): Promise<HTMLElement> {
     <QueryClientProvider client={new QueryClient()}>
       <IntentPanel
         scope={{ kind: "wallet" }}
-        wallet={testWallet({ offered: OFFERED, ownScope: OWN_SCOPE.address })}
+        wallet={testWallet({
+          offered: { ...OFFERED, named: registryValues(CATALOG) },
+          ownScope: OWN_SCOPE.address,
+        })}
         onLanded={() => undefined}
       />
       <OneWayConfirmation />
@@ -159,6 +166,37 @@ describe("a scope action in the main bar", () => {
 
     await expect(checkScopeText(intents, SESSION as unknown as Session)).rejects.toMatchObject({
       failure: { reason: expect.stringContaining("The funds would stay in the vault for ever.") },
+    });
+  });
+
+  it("restricts every send to the contacts in one change, each with its recipient", async () => {
+    const preview = within(await typed("let only contacts receive sends"));
+
+    expect(preview.getByText("Can still send: only to its contacts.")).toBeTruthy();
+    expect(planned.at(-1)?.[0]?.inputs.actions).toEqual([
+      `${TRANSFER}@^1 to`,
+      `${TRANSFER_ALL}@^1 to`,
+    ]);
+  });
+
+  it("limits the sends that state an amount, and names the sends that stay unlimited", async () => {
+    const preview = within(await typed("limit sends to 1 sol"));
+
+    expect(planned.at(-1)?.[0]?.inputs.actions).toEqual([`${TRANSFER}@^1 amount mint`]);
+    expect(preview.getByText(/^These sends have no limit: Send all … to …\./)).toBeTruthy();
+  });
+
+  it("refuses an action that does not name the input that the restriction limits", async () => {
+    const intents: IntentRequest[] = [
+      {
+        interface: "solana.org/scope.story.sendToContacts@2.0.0",
+        implementation: "solana.org/intents.scope.story.sendToContacts@2.0.0",
+        inputs: { scope: OWN_SCOPE.address, actions: [`${TRANSFER}@^1`] },
+      },
+    ];
+
+    await expect(checkScopeText(intents, SESSION as unknown as Session)).rejects.toMatchObject({
+      failure: { reason: expect.stringContaining(`${TRANSFER}@^1 does not name the input`) },
     });
   });
 });

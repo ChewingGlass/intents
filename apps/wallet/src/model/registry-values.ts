@@ -1,16 +1,21 @@
 // The values that a text input of a registry label kind takes, from the registry's catalog: the
-// publishers, the actions and the providers, each as the published scope actions read it. Two
-// groups stand for several actions of a list: the sends, which pay out (`payouts.ts`), and the
-// scope changes, which change the bunker's own scope.
+// publishers, the actions and the providers, each as the published scope actions read it. A send
+// that a restriction limits goes with the inputs that the restriction names, from its payout
+// (`payouts.ts`): its recipient, or its amount and its mint. Groups stand for several actions of a
+// list: the sends, which pay out, and the scope changes, which change the bunker's own scope.
 
 import type { NamedValue } from "@intents/command/model/named-values";
 
-import { payoutOf } from "@/model/payouts";
+import { type Payout, payoutOf } from "@/model/payouts";
 import { type Catalog, type CatalogAction, familiesText } from "@/model/publisher-catalog";
 
 export const PUBLISHER_KIND = "registry.organization";
 export const ACTION_KIND = "registry.interface";
 export const PROVIDER_KIND = "registry.implementation";
+/// A send with the input that names its recipient, such as `solana.org/token.transfer@^1 to`.
+export const RECIPIENT_KIND = "registry.payout.recipient";
+/// A send with the inputs of its amount and its mint, such as `… amount mint`.
+export const AMOUNT_KIND = "registry.payout.amount";
 
 /// The themes of the actions that change a bunker's scope: the registry's rules and the scope guard.
 export const SCOPE_THEMES: readonly string[] = ["scope", "guard"];
@@ -41,10 +46,41 @@ function uniqueNames<T>(items: readonly T[], idOf: (item: T) => string): Map<T, 
 export const actionNames = (catalog: Catalog): Map<CatalogAction, string> =>
   uniqueNames(catalog.actions, (action) => action.id);
 
-function group(name: string, actions: readonly CatalogAction[], detail: string): NamedValue[] {
+function group(
+  name: string,
+  actions: readonly CatalogAction[],
+  detail: string,
+  valueOf: (action: CatalogAction) => string = actionValue
+): NamedValue[] {
   return actions.length === 0
     ? []
-    : [{ name, value: actions.map(actionValue).join(","), detail: `${detail}: ${actions.length}` }];
+    : [{ name, value: actions.map(valueOf).join(","), detail: `${detail}: ${actions.length}` }];
+}
+
+/// The sends, each with the words that `wordsOf` gives it, and the group of all of them.
+function payoutValues(
+  catalog: Catalog,
+  wordsOf: (payout: Payout) => string[] | null,
+  detail: string
+): NamedValue[] {
+  const names = actionNames(catalog);
+  const sends = catalog.actions.flatMap((action) => {
+    const payout = payoutOf(action.definition);
+    const words = payout === null ? null : wordsOf(payout);
+    return words === null ? [] : [{ action, value: [actionValue(action), ...words].join(" ") }];
+  });
+
+  return [
+    ...(sends.length === 0
+      ? []
+      : [{ name: "sends", value: sends.map(({ value }) => value).join(","), detail }]),
+    ...sends.map(({ action, value }) => ({
+      name: names.get(action) ?? action.id,
+      label: action.title,
+      value,
+      detail: `${action.publisher} · ${action.family}`,
+    })),
+  ];
 }
 
 function actionValues(catalog: Catalog): NamedValue[] {
@@ -82,6 +118,18 @@ export function registryValues(catalog: Catalog): Map<string, readonly NamedValu
       })),
     ],
     [ACTION_KIND, actionValues(catalog)],
+    [
+      RECIPIENT_KIND,
+      payoutValues(catalog, (payout) => [payout.recipient], "every action that pays out"),
+    ],
+    [
+      AMOUNT_KIND,
+      payoutValues(
+        catalog,
+        (payout) => (payout.amount === null ? null : [payout.amount, payout.mint]),
+        "every action that pays out a stated amount"
+      ),
+    ],
     [
       PROVIDER_KIND,
       providers.map((entry) => ({
