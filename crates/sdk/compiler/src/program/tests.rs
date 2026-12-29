@@ -44,9 +44,14 @@ fn today(path: &str) -> Vec<u8> {
         .clone()
 }
 
+/// The IDLs of a fixture program file, which names each fixture IDL by its file name.
+pub(super) fn fixture_idls(names: &[&str]) -> IdlTexts {
+    names.iter().map(|name| ((*name).to_owned(), read(&format!("fixtures/idl/{name}.json")))).collect()
+}
+
 fn resolved(program: &str, idl: Option<&str>) -> Vec<Vec<u8>> {
-    let idl = idl.map(|name| read(&format!("fixtures/idl/{name}.json")));
-    let compiled = catalog().compile_program(&read(&format!("fixtures/programs/{program}.json")), idl.as_deref());
+    let compiled =
+        catalog().compile_program(&read(&format!("fixtures/programs/{program}.json")), &fixture_idls(idl.as_slice()));
 
     compiled
         .unwrap_or_else(|report| {
@@ -90,10 +95,9 @@ fn shortcut(program: &str, edit: impl Fn(&mut Value)) -> Value {
 }
 
 fn findings(program: &Value, idl: &str) -> Vec<(Code, String)> {
-    let idl = read(&format!("fixtures/idl/{idl}.json"));
     let text = program.to_string();
     let report =
-        resolve_program(ProgramText { text: &text, path: None }, &IdlTexts::main(Some(&idl)), &catalog()).unwrap_err();
+        resolve_program(ProgramText { text: &text, path: None }, &fixture_idls(&[idl]), &catalog()).unwrap_err();
 
     report.diagnostics.into_iter().map(|diagnostic| (diagnostic.code, diagnostic.pointer)).collect()
 }
@@ -101,61 +105,94 @@ fn findings(program: &Value, idl: &str) -> Vec<(Code, String)> {
 #[test]
 fn a_key_that_names_nothing_in_the_idl_is_refused_at_that_key() {
     let program = shortcut("registry", |value| {
-        value["instructions"]["set_config"]["accounts"] = json!({ "configs": { "writable": false } });
+        value["implementations"]["set_config"]["accounts"] = json!({ "configs": { "writable": false } });
     });
 
     assert_eq!(
         findings(&program, "registry"),
-        [(Code::UnresolvedSlot, "/instructions/set_config/accounts/configs".into())]
+        [(Code::UnresolvedSlot, "/implementations/set_config/accounts/configs".into())]
+    );
+}
+
+#[test]
+fn a_reference_names_its_idl_and_a_finding_suggests_the_closest_name() {
+    let finding = |instruction: &str| {
+        let program = shortcut("system", |value| {
+            value["implementations"]["transferSol"]["instruction"] = json!(instruction);
+        });
+        let text = program.to_string();
+        let report = resolve_program(ProgramText { text: &text, path: None }, &fixture_idls(&["system"]), &catalog())
+            .unwrap_err();
+
+        report.diagnostics.into_iter().map(|diagnostic| (diagnostic.pointer, diagnostic.message)).collect::<Vec<_>>()
+    };
+    let pointer = "/implementations/transferSol/instruction".to_owned();
+
+    assert_eq!(
+        finding("transferSol"),
+        [(pointer.clone(), "`transferSol` names no IDL; write the instruction as `system.transferSol`".into())]
+    );
+    assert_eq!(
+        finding("sytem.transferSol"),
+        [(
+            pointer.clone(),
+            "the program file has no IDL `sytem` in `sytem.transferSol`; did you mean `system`?".into()
+        )]
+    );
+    assert_eq!(
+        finding("system.transferSoll"),
+        [(
+            pointer,
+            "the IDL `system` has no instruction `system.transferSoll`; did you mean `system.transferSol`?".into()
+        )]
     );
 }
 
 #[test]
 fn remaining_accounts_on_an_instruction_without_them_are_refused() {
     let program = shortcut("system", |value| {
-        value["instructions"]["transferSol"]["remainingAccounts"] = json!(["{inputs.from}"]);
+        value["implementations"]["transferSol"]["remainingAccounts"] = json!(["{inputs.from}"]);
     });
 
     assert_eq!(
         findings(&program, "system"),
-        [(Code::UnresolvedSlot, "/instructions/transferSol/remainingAccounts".into())]
+        [(Code::UnresolvedSlot, "/implementations/transferSol/remainingAccounts".into())]
     );
 }
 
 #[test]
 fn only_an_optional_account_can_be_absent() {
     let program = shortcut("system", |value| {
-        value["instructions"]["transferSol"]["inputs"].as_object_mut().unwrap().remove("to");
-        value["instructions"]["transferSol"]["accounts"] = json!({ "destination": null });
+        value["implementations"]["transferSol"]["inputs"].as_object_mut().unwrap().remove("to");
+        value["implementations"]["transferSol"]["accounts"] = json!({ "destination": null });
     });
 
     assert_eq!(
         findings(&program, "system"),
-        [(Code::InvalidValue, "/instructions/transferSol/accounts/destination".into())]
+        [(Code::InvalidValue, "/implementations/transferSol/accounts/destination".into())]
     );
 }
 
 #[test]
 fn an_account_with_no_default_and_no_input_is_refused() {
     let program = shortcut("system", |value| {
-        value["instructions"]["transferSol"]["inputs"].as_object_mut().unwrap().remove("to");
+        value["implementations"]["transferSol"]["inputs"].as_object_mut().unwrap().remove("to");
     });
 
     assert_eq!(
         findings(&program, "system"),
-        [(Code::UnresolvedSlot, "/instructions/transferSol/accounts/destination".into())]
+        [(Code::UnresolvedSlot, "/implementations/transferSol/accounts/destination".into())]
     );
 }
 
 #[test]
 fn the_default_message_is_the_display_text_with_the_bound_inputs() {
     let program = shortcut("system", |value| {
-        value["instructions"]["transferSol"].as_object_mut().unwrap().remove("message");
+        value["implementations"]["transferSol"].as_object_mut().unwrap().remove("message");
     });
-    let idl = read("fixtures/idl/system.json");
     let text = program.to_string();
     let documents =
-        resolve_program(ProgramText { text: &text, path: None }, &IdlTexts::main(Some(&idl)), &catalog()).unwrap();
+        resolve_program(ProgramText { text: &text, path: None }, &fixture_idls(&["system"]), &catalog()).unwrap();
 
     assert_eq!(documents[0].value["message"], "Transfer {inputs.amount} from {inputs.from} to {inputs.to}");
 }
@@ -163,13 +200,12 @@ fn the_default_message_is_the_display_text_with_the_bound_inputs() {
 #[test]
 fn an_explicit_field_overrides_the_idl() {
     let program = shortcut("registry", |value| {
-        value["instructions"]["set_definition_pause_authority"]["accounts"] =
+        value["implementations"]["set_definition_pause_authority"]["accounts"] =
             json!({ "config": { "writable": false } });
     });
-    let idl = read("fixtures/idl/registry.json");
     let text = program.to_string();
     let documents =
-        resolve_program(ProgramText { text: &text, path: None }, &IdlTexts::main(Some(&idl)), &catalog()).unwrap();
+        resolve_program(ProgramText { text: &text, path: None }, &fixture_idls(&["registry"]), &catalog()).unwrap();
     let account = &documents[0].value["recipe"]["accounts"][0];
 
     assert_eq!(account, &json!({ "name": "config", "address": account["address"] }));
@@ -218,7 +254,10 @@ fn an_include_that_leaves_the_program_directory_or_forms_a_cycle_is_refused() {
     let outside = file_findings("outside");
     let cycle = file_findings("cycle");
 
-    assert_eq!(outside, [(Code::InvalidValue, "/instructions/set_config/include".into(), Some("outside.json".into()))]);
+    assert_eq!(
+        outside,
+        [(Code::InvalidValue, "/implementations/set_config/include".into(), Some("outside.json".into()))]
+    );
     assert_eq!(cycle, [(Code::InvalidValue, "/include".into(), Some("cycle_b.json".into()))]);
 }
 
@@ -226,16 +265,16 @@ fn an_include_that_leaves_the_program_directory_or_forms_a_cycle_is_refused() {
 fn an_idl_path_that_leaves_the_definitions_root_is_refused() {
     let path = Path::new(ROOT).join("definitions/chewing.glass/programs/marinade/program.json");
     let idl_at = |relative: &str| {
-        let text = json!({ "idl": { "path": relative } }).to_string();
+        let text = json!({ "idls": { "oreStake": { "path": relative } } }).to_string();
         super::idl_texts(ProgramText { text: &text, path: Some(&path) }).map_err(|report| report.diagnostics)
     };
 
-    assert!(idl_at("../../../ore.com/programs/oreStake/tree.json").is_ok_and(|texts| texts.main.is_some()));
+    assert!(idl_at("../../../ore.com/programs/oreStake/tree.json").is_ok_and(|texts| texts.contains_key("oreStake")));
 
     let absolute = format!("{ROOT}/definitions/solana.org/programs/system/tree.json");
     for outside in ["../../../../Cargo.toml", &absolute] {
         let diagnostics = idl_at(outside).unwrap_err();
-        assert_eq!(diagnostics[0].pointer, "/idl/path");
+        assert_eq!(diagnostics[0].pointer, "/idls/oreStake/path");
         assert_eq!(diagnostics[0].message, format!("`{outside}` leaves the definitions root"));
     }
 }
@@ -243,28 +282,28 @@ fn an_idl_path_that_leaves_the_definitions_root_is_refused() {
 #[test]
 fn a_finding_of_the_compile_points_into_the_entry() {
     let program = shortcut("system", |value| {
-        value["instructions"]["transferSol"]["message"] = json!("Transfer {inputs.nope}");
+        value["implementations"]["transferSol"]["message"] = json!("Transfer {inputs.nope}");
     });
-    let report = catalog().compile_program(&program.to_string(), Some(&read("fixtures/idl/system.json"))).unwrap_err();
+    let report = catalog().compile_program(&program.to_string(), &fixture_idls(&["system"])).unwrap_err();
 
-    assert!(report.diagnostics.iter().all(|diagnostic| diagnostic.pointer.starts_with("/instructions/transferSol")));
+    assert!(report.diagnostics.iter().all(|diagnostic| diagnostic.pointer.starts_with("/implementations/transferSol")));
 }
 
 #[test]
 fn an_entry_without_implements_generates_its_interface() {
     let program = shortcut("registry", |value| {
-        value["instructions"] = json!({
+        value["implementations"] = json!({
             "set_definition_pause_authority": {
+                "instruction": "registry.set_definition_pause_authority",
                 "message": "set definition pause authority to {inputs.newPauseAuthority} as {inputs.pauseAdmin}",
                 "postConditions": [{ "noOtherOutflows": { "from": "{inputs.pauseAdmin}" } }]
             }
         });
     });
-    let idl = read("fixtures/idl/registry.json");
     let text = program.to_string();
     let documents =
-        resolve_program(ProgramText { text: &text, path: None }, &IdlTexts::main(Some(&idl)), &catalog()).unwrap();
-    let compiled = catalog().compile_program(&text, Some(&idl)).unwrap();
+        resolve_program(ProgramText { text: &text, path: None }, &fixture_idls(&["registry"]), &catalog()).unwrap();
+    let compiled = catalog().compile_program(&text, &fixture_idls(&["registry"])).unwrap();
 
     assert_eq!(documents[0].value["id"], "solana.org/intents.registry.generated.setDefinitionPauseAuthority");
     assert_eq!(
@@ -290,7 +329,7 @@ fn an_implementations_entry_with_a_recipe_compiles_to_todays_bytes() {
         "implementations": { "token.transfer": entry }
     });
 
-    let compiled = catalog().compile_program(&program.to_string(), None).unwrap();
+    let compiled = catalog().compile_program(&program.to_string(), &IdlTexts::new()).unwrap();
 
     assert_eq!(compiled.implementations[0].bytes, today("system/token/transfer.json"));
 }
@@ -303,9 +342,8 @@ fn resolved_entry(key: &str, entry: Value) -> Value {
         "implementations": { key: entry },
     });
     let text = program.to_string();
-    let idl = read("definitions/solana.org/programs/registry/idl.json");
-    let documents =
-        resolve_program(ProgramText { text: &text, path: None }, &IdlTexts::main(Some(&idl)), &Catalog::default());
+    let idls = IdlTexts::from([("registry".to_owned(), read("definitions/solana.org/programs/registry/idl.json"))]);
+    let documents = resolve_program(ProgramText { text: &text, path: None }, &idls, &Catalog::default());
 
     documents.unwrap().remove(0).value
 }
@@ -315,7 +353,7 @@ fn a_builder_entry_names_the_variant_and_takes_the_bumps() {
     let document = resolved_entry(
         "registry.deprecate",
         json!({
-            "builder": "build_admin_v1",
+            "builder": "registry.build_admin_v1",
             "inputs": {
                 "authority": "accounts.authority",
                 "document": "data.args.change.document",
@@ -340,7 +378,7 @@ fn an_instruction_entry_takes_its_key_as_name_and_invokes_only_its_program() {
     let document = resolved_entry(
         "registry.setAdmin",
         json!({
-            "instruction": "set_config",
+            "instruction": "registry.set_config",
             "implements": "solana.org/registry.setAdmin@^1",
             "inputs": { "admin": "accounts.admin", "newAdmin": "data.change.admin" },
             "data": { "change.organizations_gated": null },
@@ -360,7 +398,7 @@ fn an_instruction_entry_keeps_its_output_accounts() {
     let document = resolved_entry(
         "registry.setAdmin",
         json!({
-            "instruction": "set_config",
+            "instruction": "registry.set_config",
             "implements": "solana.org/registry.setAdmin@^1",
             "inputs": { "admin": "accounts.admin", "newAdmin": "data.change.admin" },
             "data": { "change.organizations_gated": null },
@@ -376,35 +414,37 @@ fn an_instruction_entry_keeps_its_output_accounts() {
 #[test]
 fn a_read_names_an_account_field_by_its_idl_path() {
     let idl = super::idl::Idl::parse(&read("definitions/chewing.glass/programs/pumpFun/upstream.json")).unwrap();
+    let name = "pumpFun";
     let field = |path: &str, key: &str| {
         let read = json!({ key: { "account": "{accounts.curve}", "field": path } });
         super::layout::resolve_fields(
             &read,
-            &[super::layout::ProgramLayouts { program: &idl.program, accounts: &idl.accounts }],
+            &[super::layout::ProgramLayouts { name, program: &idl.program, accounts: &idl.accounts }],
         )
     };
 
     assert_eq!(
-        field("BondingCurve.virtual_token_reserves", "read").unwrap(),
+        field("pumpFun.BondingCurve.virtual_token_reserves", "read").unwrap(),
         json!({ "read": { "account": "{accounts.curve}", "owner": idl.program, "offset": "8", "length": "8" } })
     );
-    assert_eq!(field("BondingCurve.virtual_token_reserves", "u64").unwrap()["u64"]["offset"], "8");
+    assert_eq!(field("pumpFun.BondingCurve.virtual_token_reserves", "u64").unwrap()["u64"]["offset"], "8");
     assert_eq!(
-        field("BondingCurve.virtual_token_reserves", "field").unwrap(),
+        field("pumpFun.BondingCurve.virtual_token_reserves", "field").unwrap(),
         json!({ "field": { "account": "{accounts.curve}", "owner": idl.program, "offset": "8" } })
     );
-    assert!(field("BondingCurve.nothing", "u64").is_err());
+    assert!(field("pumpFun.BondingCurve.nothing", "u64").is_err());
 }
 
 #[test]
 fn a_field_after_a_fixed_option_has_its_offset() {
     let idl = super::idl::Idl::parse(&read("definitions/solana.org/programs/splToken/tree.json")).unwrap();
-    let read = json!({ "read": { "account": "{accounts.mint}", "field": "mint.decimals" } });
+    let name = "token";
+    let read = json!({ "read": { "account": "{accounts.mint}", "field": "token.mint.decimals" } });
 
     assert_eq!(
         super::layout::resolve_fields(
             &read,
-            &[super::layout::ProgramLayouts { program: &idl.program, accounts: &idl.accounts }]
+            &[super::layout::ProgramLayouts { name, program: &idl.program, accounts: &idl.accounts }]
         )
         .unwrap(),
         json!({ "read": { "account": "{accounts.mint}", "owner": idl.program, "offset": "44", "length": "1" } })
@@ -414,15 +454,16 @@ fn a_field_after_a_fixed_option_has_its_offset() {
 #[test]
 fn an_address_read_names_an_account_field_without_a_length() {
     let idl = super::idl::Idl::parse(&read("definitions/chewing.glass/programs/marinade/idl.json")).unwrap();
+    let name = "marinade";
     let account = json!({
         "name": "mint",
-        "address": { "read": { "account": "{inputs.pool}", "field": "State.msol_mint" } }
+        "address": { "read": { "account": "{inputs.pool}", "field": "marinade.State.msol_mint" } }
     });
 
     assert_eq!(
         super::layout::resolve_fields(
             &account,
-            &[super::layout::ProgramLayouts { program: &idl.program, accounts: &idl.accounts }]
+            &[super::layout::ProgramLayouts { name, program: &idl.program, accounts: &idl.accounts }]
         )
         .unwrap(),
         json!({
@@ -435,15 +476,16 @@ fn an_address_read_names_an_account_field_without_a_length() {
 #[test]
 fn a_field_path_names_an_element_of_a_fixed_array() {
     let idl = super::idl::Idl::parse(&read("definitions/chewing.glass/programs/pumpFun/upstream.json")).unwrap();
+    let name = "pumpFun";
     let field = |path: &str| {
         let read = json!({ "address": { "read": { "account": "{accounts.global}", "field": path } } });
         super::layout::resolve_fields(
             &read,
-            &[super::layout::ProgramLayouts { program: &idl.program, accounts: &idl.accounts }],
+            &[super::layout::ProgramLayouts { name, program: &idl.program, accounts: &idl.accounts }],
         )
     };
 
-    assert_eq!(field("Global.buyback_fee_recipients.0").unwrap()["address"]["read"]["offset"], "741");
-    assert_eq!(field("Global.buyback_fee_recipients.1").unwrap()["address"]["read"]["offset"], "773");
-    assert!(field("Global.buyback_fee_recipients.8").is_err());
+    assert_eq!(field("pumpFun.Global.buyback_fee_recipients.0").unwrap()["address"]["read"]["offset"], "741");
+    assert_eq!(field("pumpFun.Global.buyback_fee_recipients.1").unwrap()["address"]["read"]["offset"], "773");
+    assert!(field("pumpFun.Global.buyback_fee_recipients.8").is_err());
 }

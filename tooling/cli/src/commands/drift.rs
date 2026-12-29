@@ -1,6 +1,6 @@
-//! `intents drift`: reads each program's current onchain IDL, lowers the program file against it,
-//! and names each document that would change. It only warns, because keeping a program file
-//! current is the author's job.
+//! `intents drift`: reads the current onchain IDL of each IDL that a program file names, lowers the
+//! program file against it, and names each document that would change. It only warns, because
+//! keeping a program file current is the author's job.
 //!
 //! The onchain IDL is the Program Metadata `idl` account of the program, or else its Anchor IDL
 //! account. An IDL with the SHA-256 of the vendored copy is current. A legacy Anchor or Shank IDL
@@ -63,21 +63,22 @@ pub fn run(args: &DriftArgs) -> Result<Outcome, CliError> {
         let text = std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
         let Some(file) = ProgramFile::read(&path, &text) else { continue };
 
-        if let IdlOrigin::Published(url) = &file.origin {
-            println!("{}: vendored from {url}; the IDL refresh follows its branch", path.display());
-            continue;
+        for idl in &file.idls {
+            if let IdlOrigin::Published(url) = &idl.origin {
+                println!("{} {}: vendored from {url}; the IDL refresh follows its branch", path.display(), idl.name);
+                continue;
+            }
+
+            let addresses = [metadata_address(&idl.program)?, anchor_idl_address(&idl.program)?];
+            let accounts = client.accounts(&addresses)?;
+            let [metadata, anchor] = [0, 1].map(|at| accounts.get(at).cloned().flatten().map(|account| account.data));
+            let drift = match onchain_idl(metadata.as_deref(), anchor.as_deref())? {
+                Some(bytes) => file.drift(idl, &bytes, &catalog, &snapshots),
+                None => Drift::NoOnchainIdl,
+            };
+
+            println!("{} {}: {}", path.display(), idl.name, describe(&drift));
         }
-
-        let addresses = [metadata_address(&file.program)?, anchor_idl_address(&file.program)?];
-        let accounts = client.accounts(&addresses)?;
-        let [metadata, anchor] = [0, 1].map(|at| accounts.get(at).cloned().flatten().map(|account| account.data));
-        let onchain = onchain_idl(metadata.as_deref(), anchor.as_deref())?;
-        let drift = match onchain {
-            Some(bytes) => file.drift(&bytes, &catalog, &snapshots),
-            None => Drift::NoOnchainIdl,
-        };
-
-        println!("{}: {}", path.display(), describe(&drift));
     }
 
     Ok(Outcome::Clean)
@@ -130,7 +131,7 @@ fn snapshot_values(tree: &Tree) -> HashMap<String, Value> {
         .collect()
 }
 
-/// Where `source.json` fetches the main IDL from.
+/// Where the `source.json` beside an IDL fetches it from.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum IdlOrigin {
     /// An onchain IDL account, or the IDL that our own program publishes.
@@ -139,32 +140,39 @@ pub(crate) enum IdlOrigin {
     Published(String),
 }
 
-/// A program file with a main IDL, and the origin and the SHA-256 that its `source.json` records.
+/// One IDL of a program file, with the origin and the SHA-256 that its `source.json` records.
+pub(crate) struct NamedIdl {
+    pub(crate) name: String,
+    program: Address,
+    pub(crate) origin: IdlOrigin,
+    vendored_sha256: Option<String>,
+}
+
+/// A program file and each IDL of its `idls`.
 pub(crate) struct ProgramFile<'t> {
     path: &'t Path,
     text: &'t str,
-    program: Address,
-    origin: IdlOrigin,
-    vendored_sha256: Option<String>,
+    pub(crate) idls: Vec<NamedIdl>,
 }
 
 impl<'t> ProgramFile<'t> {
     pub(crate) fn read(path: &'t Path, text: &'t str) -> Option<Self> {
         let value: Value = serde_json::from_str(text).ok()?;
-        let program = from_base58(value.pointer("/idl/program")?.as_str()?)?;
-        let idl_path = path.parent()?.join(value.pointer("/idl/path")?.as_str()?);
-        let source = std::fs::read_to_string(idl_path.parent()?.join("source.json")).ok();
-        let source: Option<Value> = source.and_then(|text| serde_json::from_str(&text).ok());
-        let url = source.as_ref().and_then(|source| Some(source.pointer("/fetch/url")?.as_str()?.to_owned()));
-        let origin = url.map_or(IdlOrigin::Onchain, IdlOrigin::Published);
-        let vendored_sha256 = source.and_then(|source| Some(source.get("sha256")?.as_str()?.to_owned()));
+        let named = value.get("idls")?.as_object()?;
+        let idls = named.iter().filter_map(|(name, idl)| NamedIdl::read(path, name, idl)).collect();
 
-        Some(Self { path, text, program, origin, vendored_sha256 })
+        Some(Self { path, text, idls })
     }
 
-    pub(crate) fn drift(&self, onchain: &[u8], catalog: &Catalog, snapshots: &HashMap<String, Value>) -> Drift {
+    pub(crate) fn drift(
+        &self,
+        idl: &NamedIdl,
+        onchain: &[u8],
+        catalog: &Catalog,
+        snapshots: &HashMap<String, Value>,
+    ) -> Drift {
         let digest = intents_client::json::hex(&Sha256::digest(onchain));
-        if self.vendored_sha256.as_deref() == Some(digest.as_str()) {
+        if idl.vendored_sha256.as_deref() == Some(digest.as_str()) {
             return Drift::Current;
         }
 
@@ -174,8 +182,10 @@ impl<'t> ProgramFile<'t> {
         }
 
         let program = ProgramText { text: self.text, path: Some(self.path) };
-        let texts =
-            idl_texts(program).map(|texts| intents_compiler::IdlTexts { main: Some(onchain.to_owned()), ..texts });
+        let texts = idl_texts(program).map(|mut texts| {
+            texts.insert(idl.name.clone(), onchain.to_owned());
+            texts
+        });
         let resolved = texts.and_then(|texts| resolve_program(program, &texts, catalog));
 
         match resolved {
@@ -191,6 +201,20 @@ impl<'t> ProgramFile<'t> {
                 report.diagnostics.first().map(|diagnostic| diagnostic.message.clone()).unwrap_or_default(),
             ),
         }
+    }
+}
+
+impl NamedIdl {
+    fn read(program_file: &Path, name: &str, idl: &Value) -> Option<Self> {
+        let program = from_base58(idl.get("program")?.as_str()?)?;
+        let idl_path = program_file.parent()?.join(idl.get("path")?.as_str()?);
+        let source = std::fs::read_to_string(idl_path.parent()?.join("source.json")).ok();
+        let source: Option<Value> = source.and_then(|text| serde_json::from_str(&text).ok());
+        let url = source.as_ref().and_then(|source| Some(source.pointer("/fetch/url")?.as_str()?.to_owned()));
+        let origin = url.map_or(IdlOrigin::Onchain, IdlOrigin::Published);
+        let vendored_sha256 = source.and_then(|source| Some(source.get("sha256")?.as_str()?.to_owned()));
+
+        Some(Self { name: name.to_owned(), program, origin, vendored_sha256 })
     }
 }
 

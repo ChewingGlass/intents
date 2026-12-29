@@ -1,15 +1,15 @@
 {
-  "idl": {
-    "path": "upstream.json",
-    "program": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
-    "format": "anchor"
-  },
   "idls": {
-    "liquidity": {
+    "jupiterLend": {
+      "path": "upstream.json",
+      "program": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
+      "format": "anchor"
+    },
+    "jupiterLiquidity": {
       "path": "../jupiterLiquidity/upstream.json",
       "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC"
     },
-    "rewards": {
+    "jupiterRewards": {
       "path": "../jupiterRewards/upstream.json",
       "program": "jup7TthsMgcR9Y3L277b8Eo9uboVSmu1utkuXHNUKar"
     },
@@ -71,8 +71,7 @@
       "applies": [
         {
           "account": "{inputs.vault}",
-          "owner": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
-          "accountType": "Lending",
+          "accountType": "jupiterLend.Lending",
           "message": "the vault is not a Jupiter Lend vault"
         },
         {
@@ -131,7 +130,7 @@
             "writable": true,
             "address": {
               "pda": {
-                "instruction": "init_lending",
+                "instruction": "jupiterLend.init_lending",
                 "account": "f_token_mint",
                 "seeds": {
                   "mint": "{inputs.asset}"
@@ -144,7 +143,7 @@
             "name": "lendingAdmin",
             "address": {
               "pda": {
-                "instruction": "init_lending_admin",
+                "instruction": "jupiterLend.init_lending_admin",
                 "account": "lending_admin",
                 "seeds": {},
                 "program": "{accounts.lendingProgram}"
@@ -156,8 +155,7 @@
             "writable": true,
             "address": {
               "pda": {
-                "idl": "liquidity",
-                "instruction": "init_token_reserve",
+                "instruction": "jupiterLiquidity.init_token_reserve",
                 "account": "token_reserve",
                 "seeds": {
                   "mint": "{inputs.asset}"
@@ -171,8 +169,7 @@
             "writable": true,
             "address": {
               "pda": {
-                "idl": "liquidity",
-                "instruction": "init_new_protocol",
+                "instruction": "jupiterLiquidity.init_new_protocol",
                 "account": "user_supply_position",
                 "seeds": {
                   "supply_mint": {
@@ -192,8 +189,7 @@
             "name": "rateModel",
             "address": {
               "pda": {
-                "idl": "liquidity",
-                "instruction": "init_token_reserve",
+                "instruction": "jupiterLiquidity.init_token_reserve",
                 "account": "rate_model",
                 "seeds": {
                   "mint": "{inputs.asset}"
@@ -207,8 +203,7 @@
             "writable": true,
             "address": {
               "pda": {
-                "idl": "liquidity",
-                "instruction": "init_liquidity",
+                "instruction": "jupiterLiquidity.init_liquidity",
                 "account": "liquidity",
                 "seeds": {},
                 "program": "{accounts.liquidityProgram}"
@@ -230,8 +225,7 @@
             "name": "rewardsRateModel",
             "address": {
               "pda": {
-                "idl": "rewards",
-                "instruction": "init_lending_rewards_rate_model",
+                "instruction": "jupiterRewards.init_lending_rewards_rate_model",
                 "account": "lending_rewards_rate_model",
                 "seeds": {
                   "mint": "{inputs.asset}"
@@ -360,8 +354,7 @@
       "applies": [
         {
           "account": "{inputs.vault}",
-          "owner": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
-          "accountType": "Lending",
+          "accountType": "jupiterLend.Lending",
           "message": "the vault is not a Jupiter Lend vault"
         },
         {
@@ -420,7 +413,7 @@
             "writable": true,
             "address": {
               "pda": {
-                "instruction": "init_lending",
+                "instruction": "jupiterLend.init_lending",
                 "account": "f_token_mint",
                 "seeds": {
                   "mint": "{inputs.asset}"
@@ -433,7 +426,7 @@
             "name": "lendingAdmin",
             "address": {
               "pda": {
-                "instruction": "init_lending_admin",
+                "instruction": "jupiterLend.init_lending_admin",
                 "account": "lending_admin",
                 "seeds": {},
                 "program": "{accounts.lendingProgram}"
@@ -445,8 +438,7 @@
             "writable": true,
             "address": {
               "pda": {
-                "idl": "liquidity",
-                "instruction": "init_token_reserve",
+                "instruction": "jupiterLiquidity.init_token_reserve",
                 "account": "token_reserve",
                 "seeds": {
                   "mint": "{inputs.asset}"
@@ -460,8 +452,7 @@
             "writable": true,
             "address": {
               "pda": {
-                "idl": "liquidity",
-                "instruction": "init_new_protocol",
+                "instruction": "jupiterLiquidity.init_new_protocol",
                 "account": "user_supply_position",
                 "seeds": {
                   "supply_mint": {
@@ -481,8 +472,7 @@
             "name": "rateModel",
             "address": {
               "pda": {
-                "idl": "liquidity",
-                "instruction": "init_token_reserve",
+                "instruction": "jupiterLiquidity.init_token_reserve",
                 "account": "rate_model",
                 "seeds": {
                   "mint": "{inputs.asset}"
@@ -496,8 +486,7 @@
             "writable": true,
             "address": {
               "pda": {
-                "idl": "liquidity",
-                "instruction": "init_liquidity",
+                "instruction": "jupiterLiquidity.init_liquidity",
                 "account": "liquidity",
                 "seeds": {},
                 "program": "{accounts.liquidityProgram}"
@@ -519,8 +508,7 @@
             "name": "rewardsRateModel",
             "address": {
               "pda": {
-                "idl": "rewards",
-                "instruction": "init_lending_rewards_rate_model",
+                "instruction": "jupiterRewards.init_lending_rewards_rate_model",
                 "account": "lending_rewards_rate_model",
                 "seeds": {
                   "mint": "{inputs.asset}"
@@ -555,8 +543,7 @@
             "writable": true,
             "address": {
               "pda": {
-                "idl": "liquidity",
-                "instruction": "init_claim_account",
+                "instruction": "jupiterLiquidity.init_claim_account",
                 "account": "claim_account",
                 "seeds": {
                   "user": {

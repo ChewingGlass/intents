@@ -1,6 +1,6 @@
 {
   "idls": {
-    "builder": {
+    "stakeBuilder": {
       "path": "builder.json",
       "program": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA"
     }
@@ -10,7 +10,7 @@
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implementations": {
     "liquid": {
-      "builder": "build_pool_deposit_v1",
+      "builder": "stakeBuilder.build_pool_deposit_v1",
       "inputs": {
         "owner": "accounts.owner",
         "pool": "accounts.pool",

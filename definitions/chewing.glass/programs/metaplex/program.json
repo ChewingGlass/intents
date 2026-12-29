@@ -1,11 +1,11 @@
 {
-  "idl": {
-    "path": "../metaplexCore/tree.json",
-    "program": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d",
-    "format": "codama"
-  },
   "idls": {
-    "builder": {
+    "metaplexCore": {
+      "path": "../metaplexCore/tree.json",
+      "program": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d",
+      "format": "codama"
+    },
+    "metaplexBuilder": {
       "path": "builder.json",
       "program": "MpxydA8J2zRA2LGEGZtXp3jYRnDRTfVXyYLFsY5ABhK"
     },
@@ -19,7 +19,7 @@
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implementations": {
     "core.metadata": {
-      "builder": "read_core_asset_v1",
+      "builder": "metaplexBuilder.read_core_asset_v1",
       "inputs": {
         "asset": "accounts.asset"
       },
@@ -38,7 +38,7 @@
       "message": "owner, name and metadata URI of Metaplex Core asset {inputs.asset}"
     },
     "core.mint": {
-      "instruction": "CreateV2",
+      "instruction": "metaplexCore.CreateV2",
       "inputs": {
         "asset": "accounts.asset",
         "owner": "accounts.payer"
@@ -112,7 +112,7 @@
       }
     },
     "tokenMetadata.metadata": {
-      "builder": "read_token_metadata_v1",
+      "builder": "metaplexBuilder.read_token_metadata_v1",
       "inputs": {
         "mint": "accounts.mint"
       },
@@ -182,8 +182,7 @@
       "instructions": [
         {
           "label": "Create",
-          "idl": "tokenMetadata",
-          "name": "Create",
+          "instruction": "tokenMetadata.Create",
           "accounts": {
             "metadata": {
               "pda": {
@@ -268,8 +267,7 @@
         },
         {
           "label": "Mint",
-          "idl": "tokenMetadata",
-          "name": "Mint",
+          "instruction": "tokenMetadata.Mint",
           "accounts": {
             "tokenRecord": null,
             "delegateRecord": null,

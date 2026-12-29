@@ -2,7 +2,7 @@
   "organization": "solana.org",
   "programName": "system",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "instructions": {
+  "implementations": {
     "transferSol": {
       "id": "solana.org/system.token.transfer",
       "version": "1.0.3",

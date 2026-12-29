@@ -1,8 +1,10 @@
 {
-  "idl": {
-    "path": "tree.json",
-    "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
-    "format": "codama"
+  "idls": {
+    "vector": {
+      "path": "tree.json",
+      "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
+      "format": "codama"
+    }
   },
   "organization": "solana.org",
   "programName": "vector",
@@ -10,7 +12,7 @@
   "implementations": {
     "account.close": {
       "runs": "direct",
-      "instruction": "close",
+      "instruction": "vector.close",
       "inputs": {
         "vector": "accounts.vector",
         "receiver": "accounts.receiver"
@@ -20,7 +22,7 @@
     },
     "account.closeNonce": {
       "runs": "direct",
-      "instruction": "closeNonce",
+      "instruction": "vector.closeNonce",
       "inputs": {
         "vector": "accounts.vector",
         "nonce": "accounts.nonceAccount",
@@ -31,7 +33,7 @@
     },
     "account.migrate": {
       "runs": "direct",
-      "instruction": "migrate",
+      "instruction": "vector.migrate",
       "inputs": {
         "vector": "accounts.vector",
         "verifier": "accounts.verifier"
@@ -82,7 +84,7 @@
     },
     "account.migrateOwn": {
       "runs": "direct",
-      "instruction": "migrate",
+      "instruction": "vector.migrate",
       "inputs": {
         "vector": "accounts.vector",
         "verifier": "accounts.verifier"
@@ -133,7 +135,7 @@
     },
     "account.withdraw": {
       "runs": "direct",
-      "instruction": "withdraw",
+      "instruction": "vector.withdraw",
       "inputs": {
         "from": "accounts.vector",
         "to": "accounts.receiver",

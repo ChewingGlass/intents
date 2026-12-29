@@ -1,15 +1,17 @@
 {
-  "idl": {
-    "path": "idl.json",
-    "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
-    "format": "anchor"
+  "idls": {
+    "scopeGuard": {
+      "path": "idl.json",
+      "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+      "format": "anchor"
+    }
   },
   "organization": "solana.org",
   "programName": "intents",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implementations": {
     "guard.schedule": {
-      "instruction": "schedule",
+      "instruction": "scopeGuard.schedule",
       "inputs": {
         "wallet": "accounts.wallet",
         "scope": "accounts.scope"
@@ -17,7 +19,7 @@
       "accounts": {
         "counter": {
           "pda": {
-            "instruction": "register",
+            "instruction": "scopeGuard.register",
             "account": "counter",
             "seeds": {
               "scope": "{inputs.scope}",
@@ -38,8 +40,7 @@
       "accountKinds": [
         {
           "name": "scope breaker",
-          "owner": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
-          "accountType": "CounterV2",
+          "accountType": "scopeGuard.CounterV2",
           "authorities": [
             {
               "offset": "63"
@@ -49,7 +50,7 @@
       ]
     },
     "guard.limitOutflow": {
-      "instruction": "set_mint_rule",
+      "instruction": "scopeGuard.set_mint_rule",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "accounts.scope",
@@ -72,7 +73,7 @@
       ]
     },
     "guard.removeOutflowLimit": {
-      "instruction": "remove_mint_rule",
+      "instruction": "scopeGuard.remove_mint_rule",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "accounts.scope",
@@ -90,7 +91,7 @@
       ]
     },
     "guard.blockUnlistedTokens": {
-      "instruction": "set_unlisted",
+      "instruction": "scopeGuard.set_unlisted",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "accounts.scope"
@@ -113,7 +114,7 @@
       ]
     },
     "guard.allowUnlistedTokens": {
-      "instruction": "set_unlisted",
+      "instruction": "scopeGuard.set_unlisted",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "accounts.scope"
@@ -136,7 +137,7 @@
       ]
     },
     "guard.delayAction": {
-      "instruction": "set_timing",
+      "instruction": "scopeGuard.set_timing",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "accounts.scope",
@@ -158,7 +159,7 @@
       ]
     },
     "guard.removeDelay": {
-      "instruction": "remove_timing",
+      "instruction": "scopeGuard.remove_timing",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "accounts.scope",
@@ -178,7 +179,7 @@
       ]
     },
     "guard.register": {
-      "instruction": "register",
+      "instruction": "scopeGuard.register",
       "inputs": {
         "payer": "accounts.payer",
         "scope": "accounts.scope",
@@ -187,7 +188,7 @@
       "accounts": {
         "config": {
           "pda": {
-            "instruction": "configure",
+            "instruction": "scopeGuard.configure",
             "account": "config",
             "seeds": {
               "scope": "{inputs.scope}"

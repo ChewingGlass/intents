@@ -1,11 +1,11 @@
 {
-  "idl": {
-    "path": "tree.json",
-    "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-    "format": "codama"
-  },
   "idls": {
-    "builder": {
+    "token2022": {
+      "path": "tree.json",
+      "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "format": "codama"
+    },
+    "token2022Builder": {
       "path": "builder.json",
       "program": "Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp"
     },
@@ -58,7 +58,7 @@
               {
                 "u64": {
                   "account": "{accounts.tokenAccount}",
-                  "field": "token.amount"
+                  "field": "token2022.token.amount"
                 }
               },
               "0"
@@ -68,7 +68,7 @@
       }
     },
     "burn": {
-      "instruction": "burnChecked",
+      "instruction": "token2022.burnChecked",
       "inputs": {
         "mint": "accounts.mint",
         "owner": "accounts.authority",
@@ -90,7 +90,7 @@
         "decimals": {
           "read": {
             "account": "{accounts.mint}",
-            "field": "mint.decimals"
+            "field": "token2022.mint.decimals"
           }
         }
       },
@@ -113,7 +113,7 @@
       "instructions": [
         {
           "label": "burnChecked",
-          "name": "burnChecked",
+          "instruction": "token2022.burnChecked",
           "accounts": {
             "account": {
               "ata": {
@@ -130,20 +130,20 @@
             "amount": {
               "read": {
                 "account": "{accounts.account}",
-                "field": "token.amount"
+                "field": "token2022.token.amount"
               }
             },
             "decimals": {
               "read": {
                 "account": "{accounts.mint}",
-                "field": "mint.decimals"
+                "field": "token2022.mint.decimals"
               }
             }
           }
         },
         {
           "label": "closeAccount",
-          "name": "closeAccount",
+          "instruction": "token2022.closeAccount",
           "accounts": {
             "account": {
               "ata": {
@@ -199,13 +199,11 @@
       "instructions": [
         {
           "label": "fundMint",
-          "idl": "system",
-          "name": "transferSol"
+          "instruction": "system.transferSol"
         },
         {
           "label": "allocateMint",
-          "idl": "system",
-          "name": "allocate",
+          "instruction": "system.allocate",
           "accounts": {
             "newAccount": "{inputs.mint}"
           },
@@ -215,8 +213,7 @@
         },
         {
           "label": "assignMint",
-          "idl": "system",
-          "name": "assign",
+          "instruction": "system.assign",
           "accounts": {
             "account": "{inputs.mint}"
           },
@@ -226,7 +223,7 @@
         },
         {
           "label": "initializeMetadataPointer",
-          "name": "initializeMetadataPointer",
+          "instruction": "token2022.initializeMetadataPointer",
           "accounts": {
             "mint": "{inputs.mint}"
           },
@@ -247,7 +244,7 @@
         },
         {
           "label": "initializeMint2",
-          "name": "initializeMint2",
+          "instruction": "token2022.initializeMint2",
           "accounts": {
             "mint": "{inputs.mint}"
           },
@@ -260,7 +257,7 @@
         },
         {
           "label": "initializeTokenMetadata",
-          "name": "initializeTokenMetadata",
+          "instruction": "token2022.initializeTokenMetadata",
           "accounts": {
             "mint": "{inputs.mint}",
             "mintAuthority": "{inputs.creator}",
@@ -270,8 +267,7 @@
         },
         {
           "label": "createIdempotent",
-          "idl": "associatedToken",
-          "name": "createIdempotent",
+          "instruction": "associatedToken.createIdempotent",
           "accounts": {
             "funder": "{payers.rent}",
             "associatedTokenAccount": {
@@ -288,7 +284,7 @@
         },
         {
           "label": "mintToChecked",
-          "name": "mintToChecked",
+          "instruction": "token2022.mintToChecked",
           "accounts": {
             "token": {
               "ata": {
@@ -312,7 +308,7 @@
         },
         {
           "label": "setAuthority",
-          "name": "setAuthority",
+          "instruction": "token2022.setAuthority",
           "accounts": {
             "owned": "{inputs.mint}",
             "owner": {
@@ -419,7 +415,7 @@
       }
     },
     "metadata": {
-      "builder": "read_metadata_v1",
+      "builder": "token2022Builder.read_metadata_v1",
       "inputs": {
         "mint": "accounts.mint"
       },
@@ -441,8 +437,7 @@
       "instructions": [
         {
           "label": "createIdempotent",
-          "idl": "associatedToken",
-          "name": "createIdempotent",
+          "instruction": "associatedToken.createIdempotent",
           "accounts": {
             "funder": "{payers.rent}",
             "associatedTokenAccount": {
@@ -457,7 +452,7 @@
         },
         {
           "label": "mintToChecked",
-          "name": "mintToChecked",
+          "instruction": "token2022.mintToChecked",
           "accounts": {
             "token": {
               "ata": {
@@ -475,7 +470,7 @@
             "decimals": {
               "read": {
                 "account": "{accounts.mint}",
-                "field": "mint.decimals"
+                "field": "token2022.mint.decimals"
               }
             }
           }
@@ -511,7 +506,7 @@
       ]
     },
     "netPayment": {
-      "builder": "build_transfer_v1",
+      "builder": "token2022Builder.build_transfer_v1",
       "inputs": {
         "mint": "accounts.mint",
         "from": "accounts.from",
@@ -569,8 +564,7 @@
       "instructions": [
         {
           "label": "createIdempotent",
-          "idl": "associatedToken",
-          "name": "createIdempotent",
+          "instruction": "associatedToken.createIdempotent",
           "accounts": {
             "funder": "{payers.rent}",
             "associatedTokenAccount": {
@@ -585,7 +579,7 @@
         },
         {
           "label": "transferChecked",
-          "name": "transferChecked",
+          "instruction": "token2022.transferChecked",
           "accounts": {
             "source": {
               "ata": {
@@ -610,20 +604,20 @@
             "amount": {
               "read": {
                 "account": "{accounts.source}",
-                "field": "token.amount"
+                "field": "token2022.token.amount"
               }
             },
             "decimals": {
               "read": {
                 "account": "{accounts.mint}",
-                "field": "mint.decimals"
+                "field": "token2022.mint.decimals"
               }
             }
           }
         },
         {
           "label": "closeAccount",
-          "name": "closeAccount",
+          "instruction": "token2022.closeAccount",
           "accounts": {
             "account": {
               "ata": {
@@ -680,7 +674,7 @@
       ]
     },
     "transfer": {
-      "builder": "build_transfer_v1",
+      "builder": "token2022Builder.build_transfer_v1",
       "inputs": {
         "mint": "accounts.mint",
         "from": "accounts.from",
@@ -739,7 +733,7 @@
       ]
     },
     "transfer.withTransferFee": {
-      "builder": "build_transfer_v1",
+      "builder": "token2022Builder.build_transfer_v1",
       "inputs": {
         "mint": "accounts.mint",
         "from": "accounts.from",
@@ -794,8 +788,7 @@
       "instructions": [
         {
           "label": "createIdempotent",
-          "idl": "associatedToken",
-          "name": "createIdempotent",
+          "instruction": "associatedToken.createIdempotent",
           "accounts": {
             "funder": "{payers.rent}",
             "associatedTokenAccount": {
@@ -810,7 +803,7 @@
         },
         {
           "label": "transferChecked",
-          "name": "transferChecked",
+          "instruction": "token2022.transferChecked",
           "accounts": {
             "source": {
               "ata": {
@@ -835,20 +828,20 @@
             "amount": {
               "read": {
                 "account": "{accounts.source}",
-                "field": "token.amount"
+                "field": "token2022.token.amount"
               }
             },
             "decimals": {
               "read": {
                 "account": "{accounts.mint}",
-                "field": "mint.decimals"
+                "field": "token2022.mint.decimals"
               }
             }
           }
         },
         {
           "label": "closeAccount",
-          "name": "closeAccount",
+          "instruction": "token2022.closeAccount",
           "accounts": {
             "account": {
               "ata": {
@@ -908,8 +901,7 @@
       "instructions": [
         {
           "label": "createIdempotent",
-          "idl": "associatedToken",
-          "name": "createIdempotent",
+          "instruction": "associatedToken.createIdempotent",
           "accounts": {
             "funder": "{payers.rent}",
             "associatedTokenAccount": {
@@ -924,7 +916,7 @@
         },
         {
           "label": "transferChecked",
-          "name": "transferChecked",
+          "instruction": "token2022.transferChecked",
           "accounts": {
             "source": {
               "ata": {
@@ -949,20 +941,20 @@
             "amount": {
               "read": {
                 "account": "{accounts.source}",
-                "field": "token.amount"
+                "field": "token2022.token.amount"
               }
             },
             "decimals": {
               "read": {
                 "account": "{accounts.mint}",
-                "field": "mint.decimals"
+                "field": "token2022.mint.decimals"
               }
             }
           }
         },
         {
           "label": "closeAccount",
-          "name": "closeAccount",
+          "instruction": "token2022.closeAccount",
           "accounts": {
             "account": {
               "ata": {

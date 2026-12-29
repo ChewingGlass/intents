@@ -1,8 +1,6 @@
 //! The names of IDL accounts that a document can hold in place of bytes: a PDA of an instruction
 //! account, an account type, an authority field, and a field read of another IDL of the file.
 
-use std::collections::BTreeMap;
-
 use serde_json::{json, Value};
 
 use super::layout::{resolve_fields, ProgramLayouts};
@@ -13,7 +11,7 @@ use crate::Catalog;
 const PUMP: &str = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P";
 const SQUADS: &str = "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf";
 
-/// The recipe accounts of an explicit entry, resolved with Pump as the main IDL and Squads as `squads`.
+/// The recipe accounts of an explicit entry, resolved with the IDLs `pumpFun` and `squads`.
 fn resolved_accounts(accounts: Value) -> Result<Value, String> {
     let program = json!({
         "organization": "solana.org",
@@ -22,10 +20,10 @@ fn resolved_accounts(accounts: Value) -> Result<Value, String> {
         "implementations": { "test": { "recipe": { "kind": "static", "accounts": accounts, "instructions": [] } } },
     });
     let text = program.to_string();
-    let idls = IdlTexts {
-        main: Some(read("definitions/chewing.glass/programs/pumpFun/upstream.json")),
-        named: BTreeMap::from([("squads".to_owned(), read("definitions/solana.org/programs/squads/idl.json"))]),
-    };
+    let idls = IdlTexts::from([
+        ("pumpFun".to_owned(), read("definitions/chewing.glass/programs/pumpFun/upstream.json")),
+        ("squads".to_owned(), read("definitions/solana.org/programs/squads/idl.json")),
+    ]);
     let documents = resolve_program(ProgramText { text: &text, path: None }, &idls, &Catalog::default());
 
     documents
@@ -35,7 +33,8 @@ fn resolved_accounts(accounts: Value) -> Result<Value, String> {
 
 #[test]
 fn a_pda_reference_takes_the_program_and_the_constant_seeds_from_the_idl() {
-    let reference = json!({ "instruction": "buy", "account": "bonding_curve", "seeds": { "mint": "{inputs.mint}" } });
+    let reference =
+        json!({ "instruction": "pumpFun.buy", "account": "bonding_curve", "seeds": { "mint": "{inputs.mint}" } });
     let accounts = resolved_accounts(json!([{ "name": "curve", "address": { "pda": reference } }])).unwrap();
 
     assert_eq!(
@@ -55,14 +54,14 @@ fn a_pda_reference_names_a_pda_of_a_codama_tree() {
         "cluster": "mainnet",
         "implementations": { "test": { "recipe": { "kind": "static", "instructions": [], "accounts": [{
             "name": "metadata",
-            "address": { "pda": { "name": "canonical", "seeds": {
+            "address": { "pda": { "name": "programMetadata.canonical", "seeds": {
                 "program": "{inputs.program}",
                 "seed": { "value": "69646c00000000000000000000000000", "encoding": "hex" }
             } } }
         }] } } },
     });
     let text = program.to_string();
-    let idls = IdlTexts::main(Some(&read("definitions/solana.org/programs/pmp/tree.json")));
+    let idls = IdlTexts::from([("programMetadata".to_owned(), read("definitions/solana.org/programs/pmp/tree.json"))]);
     let documents = resolve_program(ProgramText { text: &text, path: None }, &idls, &Catalog::default()).unwrap();
 
     assert_eq!(
@@ -78,7 +77,7 @@ fn a_pda_reference_names_a_pda_of_a_codama_tree() {
 fn a_pda_reference_names_each_seed_once() {
     let address = |seeds: Value| {
         json!([{ "name": "curve", "address": { "pda": {
-        "instruction": "buy", "account": "bonding_curve", "seeds": seeds
+        "instruction": "pumpFun.buy", "account": "bonding_curve", "seeds": seeds
     } } }])
     };
 
@@ -91,10 +90,11 @@ fn a_pda_reference_names_each_seed_once() {
 #[test]
 fn an_account_type_gives_the_owner_and_the_discriminator() {
     let squads = super::idl::Idl::parse(&read("definitions/solana.org/programs/squads/idl.json")).unwrap();
-    let layouts = [ProgramLayouts { program: &squads.program, accounts: &squads.accounts }];
-    let applies = json!({ "account": "{inputs.multisig}", "accountType": "Multisig", "message": "not a multisig" });
-    let kind = json!({ "name": "multisig", "owner": SQUADS, "accountType": "Multisig",
-                       "authorities": [{ "field": "Multisig.config_authority" }] });
+    let layouts = [ProgramLayouts { name: "squads", program: &squads.program, accounts: &squads.accounts }];
+    let applies =
+        json!({ "account": "{inputs.multisig}", "accountType": "squads.Multisig", "message": "not a multisig" });
+    let kind = json!({ "name": "multisig", "owner": SQUADS, "accountType": "squads.Multisig",
+                       "authorities": [{ "field": "squads.Multisig.config_authority" }] });
 
     assert_eq!(
         resolve_fields(&applies, &layouts).unwrap(),
@@ -109,29 +109,36 @@ fn an_account_type_gives_the_owner_and_the_discriminator() {
 }
 
 #[test]
-fn the_owner_of_a_field_read_picks_its_idl() {
+fn the_prefix_of_a_field_read_picks_its_idl() {
     let pump = super::idl::Idl::parse(&read("definitions/chewing.glass/programs/pumpFun/upstream.json")).unwrap();
     let squads = super::idl::Idl::parse(&read("definitions/solana.org/programs/squads/idl.json")).unwrap();
     let layouts = [
-        ProgramLayouts { program: &pump.program, accounts: &pump.accounts },
-        ProgramLayouts { program: &squads.program, accounts: &squads.accounts },
+        ProgramLayouts { name: "pumpFun", program: &pump.program, accounts: &pump.accounts },
+        ProgramLayouts { name: "squads", program: &squads.program, accounts: &squads.accounts },
     ];
-    let read =
-        json!({ "u64": { "account": "{inputs.multisig}", "owner": SQUADS, "field": "Multisig.transaction_index" } });
+    let field = |field: &str, owner: Option<&str>| {
+        let mut read = json!({ "account": "{inputs.multisig}", "field": field });
+        if let Some(owner) = owner {
+            read["owner"] = json!(owner);
+        }
 
-    assert_eq!(resolve_fields(&read, &layouts).unwrap()["u64"]["owner"], SQUADS);
-    assert!(resolve_fields(
-        &json!({ "u64": { "account": "{inputs.multisig}", "field": "Multisig.transaction_index" } }),
-        &layouts
-    )
-    .is_err());
+        resolve_fields(&json!({ "u64": read }), &layouts)
+    };
+
+    assert_eq!(field("squads.Multisig.transaction_index", None).unwrap()["u64"]["owner"], SQUADS);
+    assert_eq!(field("squads.Multisig.transaction_index", Some(SQUADS)).unwrap()["u64"]["owner"], SQUADS);
+    assert!(field("squads.Multisig.transaction_index", Some(PUMP)).unwrap_err().contains("is not the program"));
+    assert!(field("Multisig.transaction_index", None).unwrap_err().contains("names no IDL"));
+    assert!(field("pumpFun.Multisig.transaction_index", None).unwrap_err().contains("has no account"));
+    assert!(field("squad.Multisig.transaction_index", None).unwrap_err().contains("did you mean `squads`?"));
 }
 
 #[test]
 fn a_field_after_a_type_alias_has_its_offset() {
     let klend = super::idl::Idl::parse(&read("definitions/chewing.glass/programs/kamino/upstream.json")).unwrap();
-    let layouts = [ProgramLayouts { program: &klend.program, accounts: &klend.accounts }];
-    let read = json!({ "u64": { "account": "{accounts.reserve}", "field": "Reserve.collateral.mint_total_supply" } });
+    let layouts = [ProgramLayouts { name: "klend", program: &klend.program, accounts: &klend.accounts }];
+    let read =
+        json!({ "u64": { "account": "{accounts.reserve}", "field": "klend.Reserve.collateral.mint_total_supply" } });
 
     assert_eq!(resolve_fields(&read, &layouts).unwrap()["u64"]["offset"], "2592");
 }

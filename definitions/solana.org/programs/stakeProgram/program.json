@@ -1,11 +1,11 @@
 {
-  "idl": {
-    "path": "tree.json",
-    "program": "Stake11111111111111111111111111111111111111",
-    "format": "codama"
-  },
   "idls": {
-    "builder": {
+    "stake": {
+      "path": "tree.json",
+      "program": "Stake11111111111111111111111111111111111111",
+      "format": "codama"
+    },
+    "stakeBuilder": {
       "path": "builder.json",
       "program": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA"
     }
@@ -15,7 +15,7 @@
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implementations": {
     "deactivate": {
-      "instruction": "deactivate",
+      "instruction": "stake.deactivate",
       "inputs": {
         "stakeAccount": "accounts.stake",
         "owner": "accounts.stakeAuthority"
@@ -31,7 +31,7 @@
       "message": "deactivate stake in stake account {inputs.stakeAccount}, whose staker is {inputs.owner}"
     },
     "delegate": {
-      "builder": "build_delegate_v1",
+      "builder": "stakeBuilder.build_delegate_v1",
       "inputs": {
         "owner": "accounts.owner",
         "validator": "accounts.validator",
@@ -64,7 +64,7 @@
       ]
     },
     "list": {
-      "builder": "read_stakes_v1",
+      "builder": "stakeBuilder.read_stakes_v1",
       "inputs": {
         "owner": "accounts.owner"
       },
@@ -76,7 +76,7 @@
       "message": "delegated stake accounts at the stake seeds of {inputs.owner}"
     },
     "withdraw": {
-      "instruction": "withdraw",
+      "instruction": "stake.withdraw",
       "inputs": {
         "stakeAccount": "accounts.stake",
         "owner": "accounts.withdrawAuthority",

@@ -1,11 +1,11 @@
 {
-  "idl": {
-    "path": "tree.json",
-    "program": "oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv",
-    "format": "codama"
-  },
   "idls": {
-    "builder": {
+    "ore": {
+      "path": "tree.json",
+      "program": "oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv",
+      "format": "codama"
+    },
+    "oreBuilder": {
       "path": "builder.json",
       "program": "7FDpNbtErVsSsugrLBTuphDDU1WWeN2FeTZqVijr5yUR"
     },
@@ -426,7 +426,7 @@
       ]
     },
     "miner.deploy": {
-      "builder": "build_deploy_v1",
+      "builder": "oreBuilder.build_deploy_v1",
       "inputs": {
         "owner": "accounts.owner",
         "amount": "data.args.amount",
@@ -523,8 +523,7 @@
       "instructions": [
         {
           "label": "createIdempotent",
-          "idl": "associatedToken",
-          "name": "createIdempotent",
+          "instruction": "associatedToken.createIdempotent",
           "accounts": {
             "funder": "{payers.rent}",
             "associatedTokenAccount": {
@@ -540,8 +539,7 @@
         },
         {
           "label": "claim",
-          "idl": "oreStake",
-          "name": "claim",
+          "instruction": "oreStake.claim",
           "accounts": {
             "mint": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp",
             "recipient": {
@@ -622,7 +620,7 @@
       ]
     },
     "stake.deposit": {
-      "builder": "build_stake_deposit_v1",
+      "builder": "oreBuilder.build_stake_deposit_v1",
       "inputs": {
         "owner": "accounts.owner",
         "amount": "data.args.amount"
@@ -694,8 +692,7 @@
       "instructions": [
         {
           "label": "createIdempotent",
-          "idl": "associatedToken",
-          "name": "createIdempotent",
+          "instruction": "associatedToken.createIdempotent",
           "accounts": {
             "funder": "{payers.rent}",
             "associatedTokenAccount": {
@@ -711,8 +708,7 @@
         },
         {
           "label": "withdraw",
-          "idl": "oreStake",
-          "name": "withdraw",
+          "instruction": "oreStake.withdraw",
           "accounts": {
             "mint": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp",
             "recipient": {

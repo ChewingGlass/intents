@@ -1,38 +1,23 @@
-//! The IDLs that a program file names: the main `idl`, and each IDL of the `idls` map by name.
-//!
-//! An `idls` entry is `{"path": "<file>", "program": "<address>"}`, as `idl` is. The IDL named
-//! `builder` resolves the `builder` entries; without it they resolve against the main IDL.
+//! The IDLs of a program file. `idls` maps a name that the author picks to
+//! `{"path": "<file>", "program": "<address>"}`. Every reference to an IDL item is `<idl>.<item>`,
+//! such as `token.transferChecked` or `klend.Reserve`, so each lookup starts at one name.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::idl::Idl;
+use super::idl::{Idl, IdlInstruction};
 use super::ProgramText;
 use crate::diagnostic::{Code, Diagnostic, Remedy, Report};
 use crate::envelope::parse_json;
 use crate::reader::Sink;
+use crate::suggest::closest;
 
-/// The name of the IDL that resolves `builder` entries.
-pub(crate) const BUILDER_IDL: &str = "builder";
+/// The text of each IDL of a program file, by its name in `idls`.
+pub type IdlTexts = BTreeMap<String, String>;
 
-/// The texts of a program file's IDLs.
-#[derive(Clone, Debug, Default)]
-pub struct IdlTexts {
-    pub main: Option<String>,
-    pub named: BTreeMap<String, String>,
-}
-
-impl IdlTexts {
-    /// Only a main IDL, as a test or a tool that holds one text gives it.
-    pub fn main(text: Option<&str>) -> Self {
-        Self { main: text.map(str::to_owned), named: BTreeMap::new() }
-    }
-}
-
-/// The texts of the IDLs that `idl.path` and each `idls.<name>.path` name, relative to the program
-/// file.
+/// The texts of the IDLs that each `idls.<name>.path` names, relative to the program file.
 pub fn idl_texts(program: ProgramText<'_>) -> Result<IdlTexts, Report> {
     let value = parse_json(program.text)?;
     let read = |pointer: String, relative: &str| {
@@ -44,20 +29,14 @@ pub fn idl_texts(program: ProgramText<'_>) -> Result<IdlTexts, Report> {
             })
     };
 
-    let main = match value.pointer("/idl/path").and_then(Value::as_str) {
-        Some(relative) => Some(read("/idl/path".into(), relative)?),
-        None => None,
-    };
-    let named = value
+    value
         .get("idls")
         .and_then(Value::as_object)
         .into_iter()
         .flatten()
         .filter_map(|(name, idl)| Some((name, idl.get("path")?.as_str()?)))
         .map(|(name, relative)| Ok((name.clone(), read(format!("/idls/{name}/path"), relative)?)))
-        .collect::<Result<_, Report>>()?;
-
-    Ok(IdlTexts { main, named })
+        .collect()
 }
 
 /// The file that `relative` names. It stays inside the definitions root after symbolic links
@@ -77,40 +56,79 @@ fn idl_path(program: Option<&Path>, relative: &str) -> Result<PathBuf, String> {
     }
 }
 
-/// The parsed IDLs of a program file.
+/// An item that `<idl>.<item>` names: the IDL, and the name of the item in it.
+pub(crate) struct NamedItem<'i, 'r> {
+    pub idl: &'i Idl,
+    pub item: &'r str,
+}
+
+/// An instruction that `<idl>.<instruction>` names, and its IDL.
+pub(crate) struct NamedInstruction<'i> {
+    pub idl: &'i Idl,
+    pub instruction: &'i IdlInstruction,
+}
+
+/// The parsed IDLs of a program file, by name.
 pub(crate) struct Idls {
-    main: Option<Idl>,
     named: BTreeMap<String, Idl>,
 }
 
 impl Idls {
     /// Parses each IDL, and checks it against the `program` that the program file states for it.
     pub fn parse(texts: &IdlTexts, file: &Value, sink: &mut Sink) -> Self {
-        let main = texts.main.as_deref().and_then(|text| parse_one(text, "/idl", file, sink));
         let named = texts
-            .named
             .iter()
             .filter_map(|(name, text)| Some((name.clone(), parse_one(text, &format!("/idls/{name}"), file, sink)?)))
             .collect();
 
-        Self { main, named }
+        Self { named }
     }
 
-    pub fn main(&self) -> Option<&Idl> {
-        self.main.as_ref()
+    pub fn all(&self) -> impl Iterator<Item = (&str, &Idl)> {
+        self.named.iter().map(|(name, idl)| (name.as_str(), idl))
     }
 
-    pub fn named(&self, name: &str) -> Option<&Idl> {
-        self.named.get(name)
+    /// The IDL and the item that `<idl>.<item>` names. `what` names the kind of item in a finding.
+    pub fn split<'r>(&self, reference: &'r str, what: &str) -> Result<NamedItem<'_, 'r>, String> {
+        let Some((name, item)) = reference.split_once('.') else {
+            let holder = self.all().find(|(_, idl)| idl.instruction(reference).is_some());
+            let example =
+                holder.map_or_else(|| format!("<idl>.{reference}"), |(name, _)| format!("{name}.{reference}"));
+            return Err(format!("`{reference}` names no IDL; write the {what} as `{example}`"));
+        };
+
+        let idl = self.named.get(name).ok_or_else(|| {
+            let known: Vec<&str> = self.named.keys().map(String::as_str).collect();
+            match closest(name, known.iter().copied()) {
+                Some(near) => format!("the program file has no IDL `{name}` in `{reference}`; did you mean `{near}`?"),
+                None => {
+                    format!("the program file has no IDL `{name}` in `{reference}`; its IDLs are {}", known.join(", "))
+                }
+            }
+        })?;
+
+        Ok(NamedItem { idl, item })
     }
 
-    /// The main IDL first, then each named IDL.
-    pub fn all(&self) -> impl Iterator<Item = &Idl> {
-        self.main.iter().chain(self.named.values())
-    }
+    /// The instruction that `<idl>.<instruction>` names.
+    pub fn instruction(&self, reference: &str) -> Result<NamedInstruction<'_>, String> {
+        let NamedItem { idl, item } = self.split(reference, "instruction")?;
+        let instruction = idl.instruction(item).ok_or_else(|| {
+            let names = idl.instructions.iter().map(|instruction| instruction.name.as_str());
+            not_found(reference, "instruction", closest(item, names))
+        })?;
 
-    pub fn builder(&self) -> Option<&Idl> {
-        self.named(BUILDER_IDL).or(self.main())
+        Ok(NamedInstruction { idl, instruction })
+    }
+}
+
+/// A finding for a name that its IDL does not hold, with the nearest name when one is close.
+pub(crate) fn not_found(reference: &str, what: &str, near: Option<&str>) -> String {
+    let (idl, _) = reference.split_once('.').unwrap_or_default();
+
+    match near {
+        Some(near) => format!("the IDL `{idl}` has no {what} `{reference}`; did you mean `{idl}.{near}`?"),
+        None => format!("the IDL `{idl}` has no {what} `{reference}`"),
     }
 }
 

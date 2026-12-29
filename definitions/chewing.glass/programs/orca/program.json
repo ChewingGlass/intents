@@ -1,11 +1,11 @@
 {
-  "idl": {
-    "path": "upstream.json",
-    "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
-    "format": "anchor"
-  },
   "idls": {
-    "builder": {
+    "whirlpools": {
+      "path": "upstream.json",
+      "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+      "format": "anchor"
+    },
+    "orcaBuilder": {
       "path": "builder.json",
       "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U"
     }
@@ -15,7 +15,7 @@
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implementations": {
     "whirlpools.liquidity.add": {
-      "builder": "build_increase_liquidity_v1",
+      "builder": "orcaBuilder.build_increase_liquidity_v1",
       "inputs": {
         "owner": "accounts.owner",
         "position": "accounts.position",
@@ -29,7 +29,7 @@
         "position_account": {
           "address": {
             "pda": {
-              "instruction": "lock_position",
+              "instruction": "whirlpools.lock_position",
               "account": "position",
               "seeds": {
                 "position_mint": "{inputs.position}"
@@ -54,7 +54,7 @@
       ]
     },
     "whirlpools.liquidity.close": {
-      "builder": "build_close_position_v1",
+      "builder": "orcaBuilder.build_close_position_v1",
       "inputs": {
         "owner": "accounts.owner",
         "position": "accounts.position"
@@ -63,7 +63,7 @@
         "position_account": {
           "address": {
             "pda": {
-              "instruction": "lock_position",
+              "instruction": "whirlpools.lock_position",
               "account": "position",
               "seeds": {
                 "position_mint": "{inputs.position}"
@@ -86,7 +86,7 @@
       ]
     },
     "whirlpools.liquidity.collect": {
-      "builder": "build_collect_fees_v1",
+      "builder": "orcaBuilder.build_collect_fees_v1",
       "inputs": {
         "owner": "accounts.owner",
         "position": "accounts.position",
@@ -97,7 +97,7 @@
         "position_account": {
           "address": {
             "pda": {
-              "instruction": "lock_position",
+              "instruction": "whirlpools.lock_position",
               "account": "position",
               "seeds": {
                 "position_mint": "{inputs.position}"
@@ -141,7 +141,7 @@
       ]
     },
     "whirlpools.liquidity.collect.quote": {
-      "builder": "quote_collect_fees_v1",
+      "builder": "orcaBuilder.quote_collect_fees_v1",
       "inputs": {
         "position": "accounts.position"
       },
@@ -149,7 +149,7 @@
         "position_account": {
           "address": {
             "pda": {
-              "instruction": "lock_position",
+              "instruction": "whirlpools.lock_position",
               "account": "position",
               "seeds": {
                 "position_mint": "{inputs.position}"
@@ -165,7 +165,7 @@
       "message": "quote fees {outputs.minA} of {outputs.tokenA} and {outputs.minB} of {outputs.tokenB} owed by Orca Whirlpool position {inputs.position}"
     },
     "whirlpools.liquidity.open": {
-      "builder": "build_open_position_v1",
+      "builder": "orcaBuilder.build_open_position_v1",
       "inputs": {
         "owner": "accounts.owner",
         "position": "accounts.position",
@@ -252,7 +252,7 @@
                       {
                         "address": {
                           "account": "{accounts.pool}",
-                          "field": "Whirlpool.token_mint_a"
+                          "field": "whirlpools.Whirlpool.token_mint_a"
                         }
                       }
                     ]
@@ -274,7 +274,7 @@
                       {
                         "address": {
                           "account": "{accounts.pool}",
-                          "field": "Whirlpool.token_mint_b"
+                          "field": "whirlpools.Whirlpool.token_mint_b"
                         }
                       }
                     ]
@@ -288,7 +288,7 @@
       }
     },
     "whirlpools.liquidity.position": {
-      "builder": "read_position_v1",
+      "builder": "orcaBuilder.read_position_v1",
       "inputs": {
         "position": "accounts.position"
       },
@@ -296,7 +296,7 @@
         "position_account": {
           "address": {
             "pda": {
-              "instruction": "lock_position",
+              "instruction": "whirlpools.lock_position",
               "account": "position",
               "seeds": {
                 "position_mint": "{inputs.position}"
@@ -312,15 +312,14 @@
       "applies": [
         {
           "account": "{accounts.positionAccount}",
-          "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
-          "accountType": "Position",
+          "accountType": "whirlpools.Position",
           "message": "This is not an Orca Whirlpool position"
         }
       ],
       "message": "Orca Whirlpool position {inputs.position} holds about {outputs.amountA} of {outputs.tokenA} and {outputs.amountB} of {outputs.tokenB} in price range {outputs.lowerPrice} to {outputs.upperPrice}, in range {outputs.inRange}"
     },
     "whirlpools.liquidity.remove": {
-      "builder": "build_decrease_liquidity_v1",
+      "builder": "orcaBuilder.build_decrease_liquidity_v1",
       "inputs": {
         "owner": "accounts.owner",
         "position": "accounts.position",
@@ -334,7 +333,7 @@
         "position_account": {
           "address": {
             "pda": {
-              "instruction": "lock_position",
+              "instruction": "whirlpools.lock_position",
               "account": "position",
               "seeds": {
                 "position_mint": "{inputs.position}"
@@ -377,7 +376,7 @@
       ]
     },
     "whirlpools.liquidity.remove.quote": {
-      "builder": "quote_decrease_liquidity_v1",
+      "builder": "orcaBuilder.quote_decrease_liquidity_v1",
       "inputs": {
         "position": "accounts.position",
         "shareBps": "data.args.share_bps",
@@ -387,7 +386,7 @@
         "position_account": {
           "address": {
             "pda": {
-              "instruction": "lock_position",
+              "instruction": "whirlpools.lock_position",
               "account": "position",
               "seeds": {
                 "position_mint": "{inputs.position}"

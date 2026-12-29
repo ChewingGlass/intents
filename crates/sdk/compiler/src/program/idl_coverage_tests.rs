@@ -81,13 +81,11 @@ fn folder_name(folder: &Path) -> String {
     parts.into_iter().rev().collect::<Vec<_>>().join("/")
 }
 
-/// The IDLs of a program file, main first.
+/// The IDLs of a program file.
 fn file_idls(path: &Path, text: &str) -> Vec<Idl> {
     let texts = idl_texts(ProgramText { text, path: Some(path) }).unwrap();
-    let main = texts.main.as_deref().map(|text| Idl::parse(text).unwrap());
-    let named = texts.named.values().map(|text| Idl::parse(text).unwrap());
 
-    main.into_iter().chain(named).collect()
+    texts.values().map(|text| Idl::parse(text).unwrap()).collect()
 }
 
 #[test]
@@ -99,7 +97,7 @@ fn every_program_folder_reads_an_idl_or_states_why_not() {
                 .ok()
                 .map(|text| serde_json::from_str(&text).unwrap());
             let reads_an_idl = match &program {
-                Some(program) => program.get("idl").is_some() || program.get("idls").is_some(),
+                Some(program) => program.get("idls").is_some(),
                 None => folder.join("source.json").exists(),
             };
 
@@ -118,12 +116,14 @@ fn no_program_file_writes_a_recipe_that_its_idl_can_state() {
         .filter_map(|folder| std::fs::read_to_string(folder.join("program.json")).ok())
         .flat_map(|text| {
             let value: Value = serde_json::from_str(&text).unwrap();
-            let reads_an_idl = value.get("idl").is_some() || value.get("idls").is_some();
+            let reads_an_idl = value.get("idls").is_some();
             let organization = value["organization"].as_str().unwrap_or_default().to_owned();
             let program_name = value["programName"].as_str().unwrap_or_default().to_owned();
-            let entries = ["instructions", "implementations"]
-                .iter()
-                .filter_map(|map| value.get(*map)?.as_object().cloned())
+            let entries = value
+                .get("implementations")
+                .and_then(Value::as_object)
+                .cloned()
+                .into_iter()
                 .flatten()
                 .filter(|(_, entry)| {
                     matches!(entry.pointer("/recipe/kind").and_then(Value::as_str), Some("static" | "program"))

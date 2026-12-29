@@ -1,14 +1,17 @@
 {
-  "idl": {
-    "path": "../idl/vector.json",
-    "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
-    "format": "codama"
+  "idls": {
+    "vector": {
+      "path": "../idl/vector.json",
+      "program": "vectorcLBXJ2TuoKuUygkEi6FWqvBnbHDEDWoYamfjV",
+      "format": "codama"
+    }
   },
   "organization": "solana.org",
   "programName": "vector",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "instructions": {
+  "implementations": {
     "close": {
+      "instruction": "vector.close",
       "id": "solana.org/vector.account.close",
       "version": "1.1.0",
       "runs": "direct",
@@ -27,6 +30,7 @@
       }
     },
     "closeNonce": {
+      "instruction": "vector.closeNonce",
       "id": "solana.org/vector.account.closeNonce",
       "version": "1.0.2",
       "runs": "direct",

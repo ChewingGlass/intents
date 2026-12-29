@@ -1,10 +1,10 @@
 {
-  "idl": {
-    "path": "tree.json",
-    "program": "11111111111111111111111111111111",
-    "format": "codama"
-  },
   "idls": {
+    "system": {
+      "path": "tree.json",
+      "program": "11111111111111111111111111111111",
+      "format": "codama"
+    },
     "memo": {
       "path": "../memo/tree.json",
       "program": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
@@ -15,7 +15,7 @@
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implementations": {
     "token.payment": {
-      "instruction": "transferSol",
+      "instruction": "system.transferSol",
       "inputs": {
         "from": "accounts.source",
         "to": "accounts.destination",
@@ -38,7 +38,7 @@
       "postConditions": []
     },
     "token.transfer": {
-      "instruction": "transferSol",
+      "instruction": "system.transferSol",
       "inputs": {
         "from": "accounts.source",
         "to": "accounts.destination",
@@ -72,12 +72,11 @@
       "instructions": [
         {
           "label": "transferSol",
-          "name": "transferSol"
+          "instruction": "system.transferSol"
         },
         {
           "label": "addMemo",
-          "idl": "memo",
-          "name": "addMemo",
+          "instruction": "memo.addMemo",
           "remainingAccounts": [
             "{inputs.from}"
           ]

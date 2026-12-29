@@ -2,25 +2,26 @@
 //! on its own, so that an entry states only the values of its seeds:
 //!
 //! ```json
-//! { "pda": { "idl": "whirlpool", "instruction": "increase_liquidity", "account": "position",
+//! { "pda": { "instruction": "whirlpools.increase_liquidity", "account": "position",
 //!            "seeds": { "position_mint": "{inputs.position}" } } }
-//! { "pda": { "idl": "programMetadata", "name": "canonical", "seeds": { "program": "{inputs.program}" } } }
+//! { "pda": { "name": "programMetadata.canonical", "seeds": { "program": "{inputs.program}" } } }
 //! ```
 //!
 //! The resolver writes the `pda` that a hand-written recipe holds: the program, then each seed in the
 //! order of the IDL. A constant seed takes its bytes from the IDL. A seed that names an account or an
 //! argument of the instruction takes its value from `seeds`, as a text in the seed's encoding or as a
-//! segment object that replaces it. `idl` names an IDL of `idls`, or the main IDL when it is absent.
-//! `program` replaces the program that the IDL derives the address under.
+//! segment object that replaces it. `program` replaces the program that the IDL derives the address
+//! under.
 //!
 //! The expansion runs on the entry before it lowers, so every recipe form can name such a PDA.
 
 use serde_json::{json, Map, Value};
 
 use super::idl::{AccountDefault, FieldType, Idl, SeedValue};
-use super::idls::Idls;
+use super::idls::{not_found, Idls, NamedInstruction, NamedItem};
 use super::include::RawEntry;
 use super::lower::constant_segment;
+use crate::suggest::closest;
 
 /// The entry with each PDA reference written as the PDA that it names.
 pub(super) fn expand_entry(raw: &RawEntry, idls: &Idls) -> Result<RawEntry, String> {
@@ -48,9 +49,8 @@ fn expand(value: &Value, idls: &Idls) -> Result<Value, String> {
     }
 }
 
-/// A `pda` that names an IDL instruction account or a named PDA.
+/// A `pda` that names an IDL instruction account or a named PDA, each as `<idl>.<item>`.
 struct Reference<'v> {
-    idl: Option<&'v str>,
     source: Source<'v>,
     seeds: Map<String, Value>,
     program: Option<&'v Value>,
@@ -64,7 +64,7 @@ enum Source<'v> {
 impl<'v> Reference<'v> {
     fn read(value: &'v Value) -> Result<Self, String> {
         let text = |key: &str| value.get(key).and_then(Value::as_str);
-        let known = ["idl", "instruction", "account", "name", "seeds", "program"];
+        let known = ["instruction", "account", "name", "seeds", "program"];
 
         if let Some(key) =
             value.as_object().into_iter().flatten().map(|(key, _)| key).find(|key| !known.contains(&key.as_str()))
@@ -79,7 +79,6 @@ impl<'v> Reference<'v> {
         };
 
         Ok(Self {
-            idl: text("idl"),
             source,
             seeds: value.get("seeds").and_then(Value::as_object).cloned().unwrap_or_default(),
             program: value.get("program"),
@@ -87,11 +86,7 @@ impl<'v> Reference<'v> {
     }
 
     fn pda(&self, idls: &Idls) -> Result<Value, String> {
-        let idl = match self.idl {
-            Some(name) => idls.named(name).ok_or_else(|| format!("the program file has no IDL `{name}`"))?,
-            None => idls.main().ok_or("the program file has no main IDL")?,
-        };
-        let (named, default) = self.source.default(idl)?;
+        let PdaSource { idl, named, default } = self.source.default(idls)?;
         let Some(AccountDefault::Pda { program, seeds }) = default else {
             return Err(format!("the IDL gives {named} no PDA"));
         };
@@ -157,29 +152,35 @@ impl<'v> Reference<'v> {
     }
 }
 
+/// The IDL of a PDA reference, its name in a finding, and the default address that the IDL gives it.
+struct PdaSource<'i> {
+    idl: &'i Idl,
+    named: String,
+    default: Option<&'i AccountDefault>,
+}
+
 impl Source<'_> {
-    /// The name of the source in a finding, and the default address that the IDL gives it.
-    fn default<'i>(&self, idl: &'i Idl) -> Result<(String, Option<&'i AccountDefault>), String> {
+    fn default<'i>(&self, idls: &'i Idls) -> Result<PdaSource<'i>, String> {
         match self {
             Source::Account { instruction, account } => {
-                let named = format!("the account `{instruction}.{account}`");
-                let found = idl
-                    .instruction(instruction)
-                    .ok_or_else(|| format!("the IDL has no instruction `{instruction}`"))?
-                    .accounts
-                    .iter()
-                    .find(|candidate| candidate.name == *account)
-                    .ok_or_else(|| format!("the IDL has no {named}"))?;
+                let NamedInstruction { idl, instruction: found } = idls.instruction(instruction)?;
+                let named = format!("the account `{account}` of `{instruction}`");
+                let names = found.accounts.iter().map(|candidate| candidate.name.as_str());
+                let near = closest(account, names);
+                let found = found.accounts.iter().find(|candidate| candidate.name == *account).ok_or_else(|| {
+                    let hint = near.map(|near| format!("; did you mean `{near}`?")).unwrap_or_default();
+                    format!("`{instruction}` has no account `{account}`{hint}")
+                })?;
 
-                Ok((named, found.default.as_ref()))
+                Ok(PdaSource { idl, named, default: found.default.as_ref() })
             }
-            Source::Named(name) => {
-                let found = idl.pdas.iter().find(|(candidate, _)| candidate == name);
+            Source::Named(reference) => {
+                let NamedItem { idl, item } = idls.split(reference, "PDA")?;
+                let found = idl.pdas.iter().find(|(candidate, _)| candidate == item).ok_or_else(|| {
+                    not_found(reference, "PDA", closest(item, idl.pdas.iter().map(|(candidate, _)| candidate.as_str())))
+                })?;
 
-                Ok((
-                    format!("the PDA `{name}`"),
-                    Some(&found.ok_or_else(|| format!("the IDL names no PDA `{name}`"))?.1),
-                ))
+                Ok(PdaSource { idl, named: format!("the PDA `{reference}`"), default: Some(&found.1) })
             }
         }
     }

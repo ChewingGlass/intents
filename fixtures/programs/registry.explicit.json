@@ -2,7 +2,7 @@
   "organization": "solana.org",
   "programName": "intents.registry",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "instructions": {
+  "implementations": {
     "set_definition_pause_authority": {
       "id": "solana.org/intents.registry.setDefinitionPauseAuthority",
       "version": "2.0.0",

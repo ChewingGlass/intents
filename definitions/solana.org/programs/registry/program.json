@@ -1,15 +1,17 @@
 {
-  "idl": {
-    "path": "idl.json",
-    "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-    "format": "anchor"
+  "idls": {
+    "registry": {
+      "path": "idl.json",
+      "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+      "format": "anchor"
+    }
   },
   "organization": "solana.org",
   "programName": "intents",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implementations": {
     "registry.setAdmin": {
-      "instruction": "set_config",
+      "instruction": "registry.set_config",
       "inputs": {
         "admin": "accounts.admin",
         "newAdmin": "data.change.admin"
@@ -21,7 +23,7 @@
       "message": "move the registry admin from {inputs.admin} to {inputs.newAdmin}"
     },
     "registry.setOrganizationsGated": {
-      "instruction": "set_config",
+      "instruction": "registry.set_config",
       "inputs": {
         "admin": "accounts.admin",
         "gated": "data.change.organizations_gated"
@@ -33,7 +35,7 @@
       "message": "set whether only the registry admin {inputs.admin} creates organizations to {inputs.gated}"
     },
     "registry.setDefinitionPauseAuthority": {
-      "instruction": "set_definition_pause_authority",
+      "instruction": "registry.set_definition_pause_authority",
       "inputs": {
         "pauseAdmin": "accounts.pause_admin",
         "newPauseAuthority": "data.new_pause_authority"
@@ -42,7 +44,7 @@
       "message": "set definition pause authority to {inputs.newPauseAuthority} as definition pause admin {inputs.pauseAdmin}"
     },
     "bunker.open": {
-      "instruction": "add_labels",
+      "instruction": "registry.add_labels",
       "inputs": {
         "owner": "accounts.authority"
       },
@@ -105,7 +107,7 @@
       "message": "open bunker {inputs.owner} as {inputs.name}, where the name is public on-chain"
     },
     "labels.add": {
-      "instruction": "add_labels",
+      "instruction": "registry.add_labels",
       "inputs": {
         "owner": "accounts.authority"
       },
@@ -164,7 +166,7 @@
       "message": "label {inputs.addresses} as {inputs.labels} of kinds {inputs.kinds} in book of {inputs.owner}, where these names are public on-chain"
     },
     "labels.remove": {
-      "instruction": "remove_labels",
+      "instruction": "registry.remove_labels",
       "inputs": {
         "owner": "accounts.authority"
       },
@@ -212,7 +214,7 @@
       "message": "forget labels of {inputs.addresses} in book of {inputs.owner}"
     },
     "registry.addLabels": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "organization": "data.args.change.organization",
@@ -235,7 +237,7 @@
       ]
     },
     "registry.approve": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "interface": "data.args.change.interface",
@@ -255,7 +257,7 @@
       ]
     },
     "registry.createOrganization": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "creator": "accounts.authority",
         "name": "data.args.change.name",
@@ -275,7 +277,7 @@
       ]
     },
     "registry.deprecate": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "document": "data.args.change.document",
@@ -297,7 +299,7 @@
       ]
     },
     "registry.publish": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "buffer": "data.args.change.buffer"
@@ -316,7 +318,7 @@
       ]
     },
     "registry.remove": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "document": "data.args.change.document"
@@ -335,7 +337,7 @@
       ]
     },
     "registry.removeLabels": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "organization": "data.args.change.organization",
@@ -356,7 +358,7 @@
       ]
     },
     "registry.setApprovalPolicy": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "interface": "data.args.change.interface",
@@ -376,7 +378,7 @@
       ]
     },
     "registry.setAuthority": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "document": "data.args.change.document",
@@ -397,7 +399,7 @@
       ]
     },
     "registry.setDefinitionPaused": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "document": "data.args.change.document",
@@ -417,7 +419,7 @@
       ]
     },
     "registry.setHead": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "document": "data.args.change.document"
@@ -436,7 +438,7 @@
       ]
     },
     "registry.unapprove": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "interface": "data.args.change.interface",
@@ -456,7 +458,7 @@
       ]
     },
     "registry.undeprecate": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "document": "data.args.change.document"
@@ -478,7 +480,7 @@
       ]
     },
     "scope.cancelChange": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope"
@@ -497,7 +499,7 @@
       ]
     },
     "scope.create": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "creator": "accounts.authority",
         "index": "data.args.change.index",
@@ -520,7 +522,7 @@
       ]
     },
     "scope.narrow": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope",
@@ -541,7 +543,7 @@
       ]
     },
     "scope.setAuthority": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope",
@@ -561,7 +563,7 @@
       ]
     },
     "scope.addGuard": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope",
@@ -582,7 +584,7 @@
       ]
     },
     "scope.follow": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope",
@@ -602,7 +604,7 @@
       ]
     },
     "scope.removeGuard": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope",
@@ -622,7 +624,7 @@
       ]
     },
     "scope.setLock": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope",
@@ -642,7 +644,7 @@
       ]
     },
     "scope.setLoosenDelay": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope",
@@ -662,7 +664,7 @@
       ]
     },
     "scope.setMaxMessageAge": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope",
@@ -682,7 +684,7 @@
       ]
     },
     "scope.setMinimumVersionAge": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope",
@@ -703,7 +705,7 @@
       ]
     },
     "scope.widen": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope",
@@ -723,7 +725,7 @@
       ]
     },
     "scope.story.allowPublisher": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope",
@@ -762,7 +764,7 @@
       ]
     },
     "scope.story.allowAction": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope",
@@ -801,7 +803,7 @@
       ]
     },
     "scope.story.allowProvider": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope",
@@ -840,7 +842,7 @@
       ]
     },
     "scope.story.sendToLabeled": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.entry.scope",
@@ -879,7 +881,7 @@
       ]
     },
     "scope.story.limitSend": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.entry.scope",
@@ -924,7 +926,7 @@
       ]
     },
     "scope.story.blockAction": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope",
@@ -963,7 +965,7 @@
       ]
     },
     "scope.story.blockProvider": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope",
@@ -1002,7 +1004,7 @@
       ]
     },
     "scope.story.onlyPublisher": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope",
@@ -1026,7 +1028,7 @@
       ]
     },
     "scope.story.onlyActions": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope",
@@ -1050,7 +1052,7 @@
       ]
     },
     "scope.story.freeze": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope"
@@ -1073,7 +1075,7 @@
       ]
     },
     "scope.story.allowLessOnly": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope"
@@ -1096,7 +1098,7 @@
       ]
     },
     "scope.story.stopFollowing": {
-      "builder": "build_admin_v1",
+      "builder": "registry.build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "data.args.change.scope"

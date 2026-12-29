@@ -19,6 +19,11 @@ pub struct InitArgs {
     #[arg(long, default_value = "program.json")]
     program: PathBuf,
 
+    /// The name of the IDL in `idls`, which starts each reference to it. By default it is the name
+    /// of the IDL's folder, such as `orca` for `idls/fetched/orca/upstream.json`.
+    #[arg(long)]
+    name: Option<String>,
+
     /// The organization of a new program file.
     #[arg(long)]
     organization: Option<String>,
@@ -41,66 +46,91 @@ pub struct ExplainArgs {
 
 pub fn init(args: &InitArgs) -> Result<Outcome, CliError> {
     let idl = read(&args.idl)?;
-    let generated = stubs(&idl)?;
+    let name = match &args.name {
+        Some(name) => name.clone(),
+        None => folder_name(&args.idl).ok_or("name the IDL with --name")?,
+    };
+    let generated = stubs(&idl, &name)?;
+    let base = args.program.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let named = json!({ "path": relative(&args.idl, base), "program": generated.program });
 
     let Ok(existing) = std::fs::read_to_string(&args.program) else {
-        let text = new_program_file(args, &generated)?;
+        let text = new_program_file(args, &name, named, &generated)?;
         return write(&args.program, &text);
     };
 
     let value: Value = serde_json::from_str(&existing)?;
-    let instructions = value.get("instructions").cloned().unwrap_or_else(|| json!({}));
-    let directory = instructions.get("include").and_then(Value::as_str);
-    let base = args.program.parent().unwrap_or(Path::new("."));
-    let has_entry = |name: &str| {
-        instructions.get(name).is_some()
-            || directory.is_some_and(|folder| base.join(folder).join(format!("{name}.json")).exists())
+    let implementations = value.get("implementations").cloned().unwrap_or_else(|| json!({}));
+    let directory = implementations.get("include").and_then(Value::as_str);
+    let has_entry = |stub: &intents_compiler::Stub| {
+        let calls =
+            |entry: &Value| ["instruction", "builder"].iter().any(|key| entry[*key] == stub.instruction.as_str());
+        implementations.as_object().into_iter().flatten().any(|(key, entry)| key == &stub.key || calls(entry))
+            || directory.is_some_and(|folder| base.join(folder).join(format!("{}.json", stub.key)).exists())
     };
-    let added: Vec<_> = generated.stubs.into_iter().filter(|stub| !has_entry(&stub.instruction)).collect();
+    let added: Vec<_> = generated.stubs.iter().filter(|stub| !has_entry(stub)).collect();
+    let text = match value.pointer(&format!("/idls/{name}")) {
+        Some(_) => existing,
+        None => append_entries(&existing, "/idls", &[(name.clone(), named)])?,
+    };
 
     match directory {
-        Some(folder) => added.iter().try_for_each(|stub| {
-            write(&base.join(folder).join(format!("{}.json", stub.instruction)), &pretty(&stub.entry, ""))?;
-            Ok::<_, CliError>(())
-        })?,
-        None if !added.is_empty() => {
-            let entries: Vec<(String, Value)> =
-                added.iter().map(|stub| (stub.instruction.clone(), stub.entry.clone())).collect();
-            write(&args.program, &append_entries(&existing, &entries)?)?;
+        Some(folder) => {
+            write(&args.program, &text)?;
+            added.iter().try_for_each(|stub| {
+                write(&base.join(folder).join(format!("{}.json", stub.key)), &pretty(&stub.entry, ""))?;
+                Ok::<_, CliError>(())
+            })?;
         }
-        None => {}
+        None => {
+            let entries: Vec<(String, Value)> =
+                added.iter().map(|stub| (stub.key.clone(), stub.entry.clone())).collect();
+            let text = if entries.is_empty() { text } else { append_entries(&text, "/implementations", &entries)? };
+            write(&args.program, &text)?;
+        }
     }
 
     eprintln!("init added {} entries", added.len());
     Ok(Outcome::Clean)
 }
 
-fn new_program_file(args: &InitArgs, generated: &intents_compiler::Stubs) -> Result<String, CliError> {
+/// The name of the folder that holds `path`.
+fn folder_name(path: &Path) -> Option<String> {
+    let absolute = path.canonicalize().ok()?;
+
+    Some(absolute.parent()?.file_name()?.to_str()?.to_owned())
+}
+
+fn new_program_file(
+    args: &InitArgs,
+    name: &str,
+    named: Value,
+    generated: &intents_compiler::Stubs,
+) -> Result<String, CliError> {
     let (Some(organization), Some(program_name)) = (&args.organization, &args.program_name) else {
         return Err("a new program file needs --organization and --program-name".into());
     };
 
-    let base = args.program.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    let idl_path = relative(&args.idl, base);
-    let instructions: Map<String, Value> =
-        generated.stubs.iter().map(|stub| (stub.instruction.clone(), stub.entry.clone())).collect();
+    let implementations: Map<String, Value> =
+        generated.stubs.iter().map(|stub| (stub.key.clone(), stub.entry.clone())).collect();
     let program = json!({
-        "idl": { "path": idl_path, "program": generated.program },
+        "idls": { name: named },
         "organization": organization,
         "programName": program_name,
         "cluster": args.cluster,
-        "instructions": instructions,
+        "implementations": implementations,
     });
 
     Ok(pretty(&program, ""))
 }
 
-/// The text with each entry added at the end of the `instructions` map. The rest of the text keeps
+/// The text with each entry added at the end of the object at `pointer`. The rest of the text keeps
 /// its order, its indentation and its line breaks.
-fn append_entries(text: &str, entries: &[(String, Value)]) -> Result<String, CliError> {
-    let span = SpanIndex::build(text).value("/instructions").ok_or("the program file has no `instructions` object")?;
+fn append_entries(text: &str, pointer: &str, entries: &[(String, Value)]) -> Result<String, CliError> {
+    let span =
+        SpanIndex::build(text).value(pointer).ok_or_else(|| format!("the program file has no `{pointer}` object"))?;
     let body = text.get(span.start..span.end).unwrap_or_default();
-    let last = body.trim_end().strip_suffix('}').ok_or("`instructions` is not an object")?.trim_end();
+    let last = body.trim_end().strip_suffix('}').ok_or_else(|| format!("`{pointer}` is not an object"))?.trim_end();
     let indent = body.lines().nth(1).map(|line| line.len().saturating_sub(line.trim_start().len())).unwrap_or(4);
     let pad = " ".repeat(indent);
     let separator = if last.ends_with('{') { "" } else { "," };
@@ -160,7 +190,7 @@ fn origin(document: &intents_compiler::ResolvedDocument, key: &str, place: &str)
     match key {
         _ if document.written.iter().any(|written| written == key) => format!("json: {place}/{key}"),
         _ if generated_interface => "default: the generated interface of the entry".to_owned(),
-        "id" => "default: <organization>/<programName>.<instruction>".to_owned(),
+        "id" => "default: <organization>/<programName>.<entry key>".to_owned(),
         "spec" | "kind" | "cluster" | "version" => "default: the program file".to_owned(),
         "message" => "tree: the display text of the instruction".to_owned(),
         "implements" => "default: the generated interface".to_owned(),
@@ -216,14 +246,14 @@ mod tests {
 
     #[test]
     fn init_adds_entries_at_the_end_and_keeps_the_rest_of_the_text() {
-        let text = "{\n    \"organization\": \"acme.xyz\",\n    \"instructions\": {\n        \"deposit\": { \"message\": \"keep\" }\n    }\n}\n";
+        let text = "{\n    \"organization\": \"acme.xyz\",\n    \"implementations\": {\n        \"deposit\": { \"message\": \"keep\" }\n    }\n}\n";
         let entries = [("withdraw".to_owned(), json!({ "postConditions": [] }))];
 
-        let appended = append_entries(text, &entries).unwrap();
+        let appended = append_entries(text, "/implementations", &entries).unwrap();
 
         assert_eq!(
             appended,
-            "{\n    \"organization\": \"acme.xyz\",\n    \"instructions\": {\n        \"deposit\": { \"message\": \"keep\" },\n        \"withdraw\": {\n            \"postConditions\": []\n        }\n    }\n}\n"
+            "{\n    \"organization\": \"acme.xyz\",\n    \"implementations\": {\n        \"deposit\": { \"message\": \"keep\" },\n        \"withdraw\": {\n            \"postConditions\": []\n        }\n    }\n}\n"
         );
     }
 }

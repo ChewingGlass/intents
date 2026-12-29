@@ -55,10 +55,11 @@ fn an_onchain_idl_that_changes_an_account_role_changes_its_documents() {
     let path = root().join("definitions/solana.org/programs/registry/program.json");
     let text = std::fs::read_to_string(&path).unwrap();
     let file = ProgramFile::read(&path, &text).unwrap();
+    let idl = file.idls.iter().find(|idl| idl.name == "registry").unwrap();
     let vendored = std::fs::read(root().join("definitions/solana.org/programs/registry/idl.json")).unwrap();
 
     let same = onchain_idl(None, Some(&anchor_account(&vendored))).unwrap().unwrap();
-    assert_eq!(file.drift(&same, &catalog, &snapshots), Drift::Current);
+    assert_eq!(file.drift(idl, &same, &catalog, &snapshots), Drift::Current);
 
     let mut changed: Value = serde_json::from_slice(&vendored).unwrap();
     let set_config = changed["instructions"].as_array_mut().unwrap().iter_mut().find(|ix| ix["name"] == "set_config");
@@ -66,7 +67,7 @@ fn an_onchain_idl_that_changes_an_account_role_changes_its_documents() {
     let changed = serde_json::to_vec(&changed).unwrap();
 
     assert_eq!(
-        file.drift(&changed, &catalog, &snapshots),
+        file.drift(idl, &changed, &catalog, &snapshots),
         Drift::Changed(vec![
             "solana.org/intents.registry.setAdmin".into(),
             "solana.org/intents.registry.setOrganizationsGated".into()
@@ -81,15 +82,16 @@ fn a_legacy_idl_does_not_lower() {
 
 #[test]
 fn an_idl_from_a_published_file_has_no_onchain_origin() {
-    let origin = |program: &str| {
+    let origin = |program: &str, name: &str| {
         let path = root().join(format!("definitions/{program}/program.json"));
         let text = std::fs::read_to_string(&path).unwrap();
-        ProgramFile::read(&path, &text).unwrap().origin
+        let file = ProgramFile::read(&path, &text).unwrap();
+        file.idls.into_iter().find(|idl| idl.name == name).unwrap().origin
     };
 
     assert!(
-        matches!(origin("chewing.glass/programs/pumpFun"), IdlOrigin::Published(url) if url.contains("pump-fun/pump-public-docs"))
+        matches!(origin("chewing.glass/programs/pumpFun", "pumpFun"), IdlOrigin::Published(url) if url.contains("pump-fun/pump-public-docs"))
     );
-    assert_eq!(origin("solana.org/programs/squads"), IdlOrigin::Onchain);
-    assert_eq!(origin("solana.org/programs/registry"), IdlOrigin::Onchain);
+    assert_eq!(origin("solana.org/programs/squads", "squads"), IdlOrigin::Onchain);
+    assert_eq!(origin("solana.org/programs/registry", "registry"), IdlOrigin::Onchain);
 }

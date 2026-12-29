@@ -1,14 +1,17 @@
 {
-  "idl": {
-    "path": "../idl/registry.json",
-    "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-    "format": "anchor"
+  "idls": {
+    "registry": {
+      "path": "../idl/registry.json",
+      "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+      "format": "anchor"
+    }
   },
   "organization": "solana.org",
   "programName": "intents.registry",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "instructions": {
+  "implementations": {
     "set_definition_pause_authority": {
+      "instruction": "registry.set_definition_pause_authority",
       "id": "solana.org/intents.registry.setDefinitionPauseAuthority",
       "version": "2.0.0",
       "implements": "solana.org/registry.setDefinitionPauseAuthority@^2",
@@ -26,6 +29,7 @@
       }
     },
     "set_config": {
+      "instruction": "registry.set_config",
       "id": "solana.org/intents.registry.setAdmin",
       "version": "1.0.1",
       "implements": "solana.org/registry.setAdmin@^1",

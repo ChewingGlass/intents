@@ -1,19 +1,19 @@
 {
-  "idl": {
-    "path": "upstream.json",
-    "program": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-    "format": "anchor"
-  },
   "idls": {
-    "builder": {
+    "klend": {
+      "path": "upstream.json",
+      "program": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+      "format": "anchor"
+    },
+    "kaminoBuilder": {
       "path": "builder.json",
       "program": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu"
     },
-    "kaminoVault": {
+    "kvault": {
       "path": "../kaminoVault/idl.json",
       "program": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd"
     },
-    "splToken": {
+    "token": {
       "path": "../../../solana.org/programs/splToken/tree.json",
       "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
     }
@@ -66,7 +66,7 @@
   },
   "implementations": {
     "lend.vault.deposit": {
-      "builder": "build_lend_deposit_v1",
+      "builder": "kaminoBuilder.build_lend_deposit_v1",
       "inputs": {
         "vault": "accounts.reserve",
         "owner": "accounts.owner",
@@ -79,7 +79,7 @@
           "address": {
             "read": {
               "account": "{accounts.vault}",
-              "field": "Reserve.liquidity.token_program"
+              "field": "klend.Reserve.liquidity.token_program"
             }
           }
         },
@@ -87,7 +87,7 @@
           "address": {
             "read": {
               "account": "{accounts.vault}",
-              "field": "Reserve.collateral.mint_pubkey"
+              "field": "klend.Reserve.collateral.mint_pubkey"
             }
           }
         },
@@ -123,8 +123,7 @@
       "applies": [
         {
           "account": "{inputs.vault}",
-          "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "accountType": "Reserve",
+          "accountType": "klend.Reserve",
           "message": "the vault is not a Kamino Lend reserve"
         },
         {
@@ -161,7 +160,7 @@
         {
           "address": {
             "pda": {
-              "instruction": "init_reserve",
+              "instruction": "klend.init_reserve",
               "account": "reserve_collateral_mint",
               "seeds": {
                 "reserve": "{inputs.vault}"
@@ -174,11 +173,10 @@
       "accountKinds": [
         {
           "name": "Kamino obligation",
-          "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "accountType": "Obligation",
+          "accountType": "klend.Obligation",
           "authorities": [
             {
-              "field": "Obligation.owner"
+              "field": "klend.Obligation.owner"
             }
           ]
         }
@@ -193,8 +191,7 @@
       "applies": [
         {
           "account": "{inputs.vault}",
-          "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "accountType": "Reserve",
+          "accountType": "klend.Reserve",
           "message": "the vault is not a Kamino Lend reserve"
         }
       ],
@@ -231,7 +228,7 @@
                   {
                     "address": {
                       "account": "{accounts.reserve}",
-                      "field": "Reserve.liquidity.mint_pubkey"
+                      "field": "klend.Reserve.liquidity.mint_pubkey"
                     }
                   }
                 ]
@@ -244,7 +241,7 @@
                       {
                         "u64": {
                           "account": "{accounts.reserve}",
-                          "field": "Reserve.collateral.mint_total_supply"
+                          "field": "klend.Reserve.collateral.mint_total_supply"
                         }
                       },
                       {
@@ -258,7 +255,7 @@
                                       {
                                         "u64": {
                                           "account": "{accounts.reserve}",
-                                          "field": "Reserve.liquidity.total_available_amount"
+                                          "field": "klend.Reserve.liquidity.total_available_amount"
                                         }
                                       },
                                       "1152921504606846976",
@@ -268,7 +265,7 @@
                                   {
                                     "u128": {
                                       "account": "{accounts.reserve}",
-                                      "field": "Reserve.liquidity.borrowed_amount_sf"
+                                      "field": "klend.Reserve.liquidity.borrowed_amount_sf"
                                     }
                                   }
                                 ]
@@ -278,19 +275,19 @@
                                   {
                                     "u128": {
                                       "account": "{accounts.reserve}",
-                                      "field": "Reserve.liquidity.accumulated_protocol_fees_sf"
+                                      "field": "klend.Reserve.liquidity.accumulated_protocol_fees_sf"
                                     }
                                   },
                                   {
                                     "u128": {
                                       "account": "{accounts.reserve}",
-                                      "field": "Reserve.liquidity.accumulated_referrer_fees_sf"
+                                      "field": "klend.Reserve.liquidity.accumulated_referrer_fees_sf"
                                     }
                                   },
                                   {
                                     "u128": {
                                       "account": "{accounts.reserve}",
-                                      "field": "Reserve.liquidity.pending_referrer_fees_sf"
+                                      "field": "klend.Reserve.liquidity.pending_referrer_fees_sf"
                                     }
                                   }
                                 ]
@@ -317,14 +314,14 @@
           "shareMint": {
             "address": {
               "account": "{accounts.reserve}",
-              "field": "Reserve.collateral.mint_pubkey"
+              "field": "klend.Reserve.collateral.mint_pubkey"
             }
           }
         }
       }
     },
     "lend.vault.deposit.sol": {
-      "builder": "build_lend_deposit_v1",
+      "builder": "kaminoBuilder.build_lend_deposit_v1",
       "inputs": {
         "vault": "accounts.reserve",
         "owner": "accounts.owner",
@@ -337,7 +334,7 @@
           "address": {
             "read": {
               "account": "{accounts.vault}",
-              "field": "Reserve.liquidity.token_program"
+              "field": "klend.Reserve.liquidity.token_program"
             }
           }
         },
@@ -345,7 +342,7 @@
           "address": {
             "read": {
               "account": "{accounts.vault}",
-              "field": "Reserve.collateral.mint_pubkey"
+              "field": "klend.Reserve.collateral.mint_pubkey"
             }
           }
         },
@@ -381,8 +378,7 @@
       "applies": [
         {
           "account": "{inputs.vault}",
-          "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "accountType": "Reserve",
+          "accountType": "klend.Reserve",
           "message": "the vault is not a Kamino Lend reserve"
         },
         {
@@ -414,7 +410,7 @@
         {
           "address": {
             "pda": {
-              "instruction": "init_reserve",
+              "instruction": "klend.init_reserve",
               "account": "reserve_collateral_mint",
               "seeds": {
                 "reserve": "{inputs.vault}"
@@ -427,11 +423,10 @@
       "accountKinds": [
         {
           "name": "Kamino obligation",
-          "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "accountType": "Obligation",
+          "accountType": "klend.Obligation",
           "authorities": [
             {
-              "field": "Obligation.owner"
+              "field": "klend.Obligation.owner"
             }
           ]
         }
@@ -446,8 +441,7 @@
       "applies": [
         {
           "account": "{inputs.vault}",
-          "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "accountType": "Reserve",
+          "accountType": "klend.Reserve",
           "message": "the vault is not a Kamino Lend reserve"
         }
       ],
@@ -464,7 +458,7 @@
             "address": {
               "read": {
                 "account": "{accounts.reserve}",
-                "field": "Reserve.collateral.mint_pubkey"
+                "field": "klend.Reserve.collateral.mint_pubkey"
               }
             }
           },
@@ -496,8 +490,7 @@
                       {
                         "address": {
                           "account": "{accounts.ownerShareAccount}",
-                          "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-                          "field": "token.owner"
+                          "field": "token.token.owner"
                         }
                       },
                       "{inputs.owner}"
@@ -506,8 +499,7 @@
                   {
                     "u64": {
                       "account": "{accounts.ownerShareAccount}",
-                      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-                      "field": "token.amount"
+                      "field": "token.token.amount"
                     }
                   }
                 ]
@@ -522,7 +514,7 @@
                   {
                     "u64": {
                       "account": "{accounts.reserve}",
-                      "field": "Reserve.collateral.mint_total_supply"
+                      "field": "klend.Reserve.collateral.mint_total_supply"
                     }
                   },
                   "0"
@@ -543,8 +535,7 @@
                               {
                                 "address": {
                                   "account": "{accounts.ownerShareAccount}",
-                                  "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-                                  "field": "token.owner"
+                                  "field": "token.token.owner"
                                 }
                               },
                               "{inputs.owner}"
@@ -553,8 +544,7 @@
                           {
                             "u64": {
                               "account": "{accounts.ownerShareAccount}",
-                              "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-                              "field": "token.amount"
+                              "field": "token.token.amount"
                             }
                           }
                         ]
@@ -573,7 +563,7 @@
                                   {
                                     "u64": {
                                       "account": "{accounts.reserve}",
-                                      "field": "Reserve.liquidity.total_available_amount"
+                                      "field": "klend.Reserve.liquidity.total_available_amount"
                                     }
                                   },
                                   "1152921504606846976",
@@ -583,7 +573,7 @@
                               {
                                 "u128": {
                                   "account": "{accounts.reserve}",
-                                  "field": "Reserve.liquidity.borrowed_amount_sf"
+                                  "field": "klend.Reserve.liquidity.borrowed_amount_sf"
                                 }
                               }
                             ]
@@ -593,19 +583,19 @@
                               {
                                 "u128": {
                                   "account": "{accounts.reserve}",
-                                  "field": "Reserve.liquidity.accumulated_protocol_fees_sf"
+                                  "field": "klend.Reserve.liquidity.accumulated_protocol_fees_sf"
                                 }
                               },
                               {
                                 "u128": {
                                   "account": "{accounts.reserve}",
-                                  "field": "Reserve.liquidity.accumulated_referrer_fees_sf"
+                                  "field": "klend.Reserve.liquidity.accumulated_referrer_fees_sf"
                                 }
                               },
                               {
                                 "u128": {
                                   "account": "{accounts.reserve}",
-                                  "field": "Reserve.liquidity.pending_referrer_fees_sf"
+                                  "field": "klend.Reserve.liquidity.pending_referrer_fees_sf"
                                 }
                               }
                             ]
@@ -619,7 +609,7 @@
                   {
                     "u64": {
                       "account": "{accounts.reserve}",
-                      "field": "Reserve.collateral.mint_total_supply"
+                      "field": "klend.Reserve.collateral.mint_total_supply"
                     }
                   }
                 ]
@@ -634,7 +624,7 @@
                   {
                     "address": {
                       "account": "{accounts.reserve}",
-                      "field": "Reserve.liquidity.mint_pubkey"
+                      "field": "klend.Reserve.liquidity.mint_pubkey"
                     }
                   },
                   "So11111111111111111111111111111111111111112"
@@ -644,7 +634,7 @@
               {
                 "address": {
                   "account": "{accounts.reserve}",
-                  "field": "Reserve.liquidity.mint_pubkey"
+                  "field": "klend.Reserve.liquidity.mint_pubkey"
                 }
               }
             ]
@@ -653,7 +643,7 @@
       }
     },
     "lend.vault.withdraw": {
-      "builder": "build_lend_withdraw_v1",
+      "builder": "kaminoBuilder.build_lend_withdraw_v1",
       "inputs": {
         "vault": "accounts.reserve",
         "owner": "accounts.owner",
@@ -666,7 +656,7 @@
           "address": {
             "read": {
               "account": "{accounts.vault}",
-              "field": "Reserve.liquidity.token_program"
+              "field": "klend.Reserve.liquidity.token_program"
             }
           }
         },
@@ -674,7 +664,7 @@
           "address": {
             "read": {
               "account": "{accounts.vault}",
-              "field": "Reserve.collateral.mint_pubkey"
+              "field": "klend.Reserve.collateral.mint_pubkey"
             }
           }
         },
@@ -710,8 +700,7 @@
       "applies": [
         {
           "account": "{inputs.vault}",
-          "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "accountType": "Reserve",
+          "accountType": "klend.Reserve",
           "message": "the vault is not a Kamino Lend reserve"
         },
         {
@@ -748,7 +737,7 @@
         {
           "address": {
             "pda": {
-              "instruction": "init_reserve",
+              "instruction": "klend.init_reserve",
               "account": "reserve_collateral_mint",
               "seeds": {
                 "reserve": "{inputs.vault}"
@@ -761,11 +750,10 @@
       "accountKinds": [
         {
           "name": "Kamino obligation",
-          "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "accountType": "Obligation",
+          "accountType": "klend.Obligation",
           "authorities": [
             {
-              "field": "Obligation.owner"
+              "field": "klend.Obligation.owner"
             }
           ]
         }
@@ -780,8 +768,7 @@
       "applies": [
         {
           "account": "{inputs.vault}",
-          "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "accountType": "Reserve",
+          "accountType": "klend.Reserve",
           "message": "the vault is not a Kamino Lend reserve"
         }
       ],
@@ -818,7 +805,7 @@
                   {
                     "address": {
                       "account": "{accounts.reserve}",
-                      "field": "Reserve.liquidity.mint_pubkey"
+                      "field": "klend.Reserve.liquidity.mint_pubkey"
                     }
                   }
                 ]
@@ -839,7 +826,7 @@
                                       {
                                         "u64": {
                                           "account": "{accounts.reserve}",
-                                          "field": "Reserve.liquidity.total_available_amount"
+                                          "field": "klend.Reserve.liquidity.total_available_amount"
                                         }
                                       },
                                       "1152921504606846976",
@@ -849,7 +836,7 @@
                                   {
                                     "u128": {
                                       "account": "{accounts.reserve}",
-                                      "field": "Reserve.liquidity.borrowed_amount_sf"
+                                      "field": "klend.Reserve.liquidity.borrowed_amount_sf"
                                     }
                                   }
                                 ]
@@ -859,19 +846,19 @@
                                   {
                                     "u128": {
                                       "account": "{accounts.reserve}",
-                                      "field": "Reserve.liquidity.accumulated_protocol_fees_sf"
+                                      "field": "klend.Reserve.liquidity.accumulated_protocol_fees_sf"
                                     }
                                   },
                                   {
                                     "u128": {
                                       "account": "{accounts.reserve}",
-                                      "field": "Reserve.liquidity.accumulated_referrer_fees_sf"
+                                      "field": "klend.Reserve.liquidity.accumulated_referrer_fees_sf"
                                     }
                                   },
                                   {
                                     "u128": {
                                       "account": "{accounts.reserve}",
-                                      "field": "Reserve.liquidity.pending_referrer_fees_sf"
+                                      "field": "klend.Reserve.liquidity.pending_referrer_fees_sf"
                                     }
                                   }
                                 ]
@@ -885,7 +872,7 @@
                       {
                         "u64": {
                           "account": "{accounts.reserve}",
-                          "field": "Reserve.collateral.mint_total_supply"
+                          "field": "klend.Reserve.collateral.mint_total_supply"
                         }
                       }
                     ]
@@ -905,7 +892,7 @@
       }
     },
     "lend.vault.withdraw.sol": {
-      "builder": "build_lend_withdraw_v1",
+      "builder": "kaminoBuilder.build_lend_withdraw_v1",
       "inputs": {
         "vault": "accounts.reserve",
         "owner": "accounts.owner",
@@ -918,7 +905,7 @@
           "address": {
             "read": {
               "account": "{accounts.vault}",
-              "field": "Reserve.liquidity.token_program"
+              "field": "klend.Reserve.liquidity.token_program"
             }
           }
         },
@@ -926,7 +913,7 @@
           "address": {
             "read": {
               "account": "{accounts.vault}",
-              "field": "Reserve.collateral.mint_pubkey"
+              "field": "klend.Reserve.collateral.mint_pubkey"
             }
           }
         },
@@ -962,8 +949,7 @@
       "applies": [
         {
           "account": "{inputs.vault}",
-          "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "accountType": "Reserve",
+          "accountType": "klend.Reserve",
           "message": "the vault is not a Kamino Lend reserve"
         },
         {
@@ -1001,7 +987,7 @@
         {
           "address": {
             "pda": {
-              "instruction": "init_reserve",
+              "instruction": "klend.init_reserve",
               "account": "reserve_collateral_mint",
               "seeds": {
                 "reserve": "{inputs.vault}"
@@ -1014,18 +1000,17 @@
       "accountKinds": [
         {
           "name": "Kamino obligation",
-          "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "accountType": "Obligation",
+          "accountType": "klend.Obligation",
           "authorities": [
             {
-              "field": "Obligation.owner"
+              "field": "klend.Obligation.owner"
             }
           ]
         }
       ]
     },
     "vault.deposit": {
-      "builder": "build_deposit_v1",
+      "builder": "kaminoBuilder.build_deposit_v1",
       "inputs": {
         "vault": "accounts.vault",
         "owner": "accounts.owner",
@@ -1038,8 +1023,7 @@
           "address": {
             "read": {
               "account": "{accounts.vault}",
-              "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-              "field": "VaultState.token_program"
+              "field": "kvault.VaultState.token_program"
             }
           }
         },
@@ -1047,8 +1031,7 @@
           "address": {
             "read": {
               "account": "{accounts.vault}",
-              "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-              "field": "VaultState.shares_mint"
+              "field": "kvault.VaultState.shares_mint"
             }
           }
         },
@@ -1083,8 +1066,7 @@
       "applies": [
         {
           "account": "{inputs.vault}",
-          "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-          "accountType": "VaultState",
+          "accountType": "kvault.VaultState",
           "message": "the vault is not a Kamino vault"
         }
       ],
@@ -1126,7 +1108,7 @@
       }
     },
     "vault.position": {
-      "builder": "read_position_v1",
+      "builder": "kaminoBuilder.read_position_v1",
       "inputs": {
         "vault": "accounts.vault"
       },
@@ -1135,8 +1117,7 @@
           "address": {
             "read": {
               "account": "{accounts.vault}",
-              "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-              "field": "VaultState.shares_mint"
+              "field": "kvault.VaultState.shares_mint"
             }
           }
         },
@@ -1157,15 +1138,14 @@
       "applies": [
         {
           "account": "{inputs.vault}",
-          "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-          "accountType": "VaultState",
+          "accountType": "kvault.VaultState",
           "message": "the vault is not a Kamino vault"
         }
       ],
       "message": "{inputs.owner} holds {outputs.shares} shares of Kamino vault {inputs.vault}, worth about {outputs.assets} of {outputs.asset}"
     },
     "vault.withdraw": {
-      "builder": "build_withdraw_v1",
+      "builder": "kaminoBuilder.build_withdraw_v1",
       "inputs": {
         "vault": "accounts.vault",
         "owner": "accounts.owner",
@@ -1178,8 +1158,7 @@
           "address": {
             "read": {
               "account": "{accounts.vault}",
-              "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-              "field": "VaultState.token_program"
+              "field": "kvault.VaultState.token_program"
             }
           }
         },
@@ -1187,8 +1166,7 @@
           "address": {
             "read": {
               "account": "{accounts.vault}",
-              "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-              "field": "VaultState.shares_mint"
+              "field": "kvault.VaultState.shares_mint"
             }
           }
         },
@@ -1221,8 +1199,7 @@
       "applies": [
         {
           "account": "{inputs.vault}",
-          "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-          "accountType": "VaultState",
+          "accountType": "kvault.VaultState",
           "message": "the vault is not a Kamino vault"
         }
       ],

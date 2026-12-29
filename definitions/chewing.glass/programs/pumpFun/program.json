@@ -1,10 +1,10 @@
 {
-  "idl": {
-    "path": "upstream.json",
-    "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-    "format": "anchor"
-  },
   "idls": {
+    "pumpFun": {
+      "path": "upstream.json",
+      "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+      "format": "anchor"
+    },
     "associatedToken": {
       "path": "../../../solana.org/programs/associatedToken/tree.json",
       "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
@@ -19,7 +19,7 @@
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implementations": {
     "curve.swap.sell": {
-      "instruction": "sell_v3",
+      "instruction": "pumpFun.sell_v3",
       "inputs": {
         "sell": "accounts.base_mint",
         "owner": "accounts.user",
@@ -58,7 +58,7 @@
         "global": {
           "address": {
             "pda": {
-              "instruction": "sell_v3",
+              "instruction": "pumpFun.sell_v3",
               "account": "global",
               "seeds": {}
             }
@@ -84,7 +84,7 @@
         "bonding_curve": {
           "address": {
             "pda": {
-              "instruction": "sell_v3",
+              "instruction": "pumpFun.sell_v3",
               "account": "bonding_curve",
               "seeds": {
                 "base_mint": "{inputs.sell}"
@@ -141,7 +141,7 @@
         "user_volume_accumulator": {
           "address": {
             "pda": {
-              "instruction": "sell_v3",
+              "instruction": "pumpFun.sell_v3",
               "account": "user_volume_accumulator",
               "seeds": {
                 "user": "{inputs.owner}"
@@ -154,7 +154,7 @@
         "fee_config": {
           "address": {
             "pda": {
-              "instruction": "sell_v3",
+              "instruction": "pumpFun.sell_v3",
               "account": "fee_config",
               "seeds": {}
             }
@@ -166,7 +166,7 @@
           "address": {
             "read": {
               "account": "{accounts.global}",
-              "field": "Global.buyback_fee_recipients.0"
+              "field": "pumpFun.Global.buyback_fee_recipients.0"
             }
           },
           "writable": true,
@@ -180,7 +180,7 @@
         "event_authority": {
           "address": {
             "pda": {
-              "instruction": "sell_v3",
+              "instruction": "pumpFun.sell_v3",
               "account": "event_authority",
               "seeds": {}
             }
@@ -199,7 +199,7 @@
       "instructions": [
         {
           "label": "createV2",
-          "name": "create_v2",
+          "instruction": "pumpFun.create_v2",
           "accounts": {
             "mayhem_token_vault": {
               "ata": {
@@ -235,8 +235,7 @@
         },
         {
           "label": "createIdempotent",
-          "idl": "associatedToken",
-          "name": "createIdempotent",
+          "instruction": "associatedToken.createIdempotent",
           "accounts": {
             "associatedTokenAccount": {
               "ata": {
@@ -253,7 +252,7 @@
         },
         {
           "label": "buyExactQuoteInV3",
-          "name": "buy_exact_quote_in_v3",
+          "instruction": "pumpFun.buy_exact_quote_in_v3",
           "accounts": {
             "quote_mint": "So11111111111111111111111111111111111111112",
             "base_token_program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
@@ -275,7 +274,7 @@
             "buyback_fee_recipient": {
               "read": {
                 "account": "{accounts.global}",
-                "field": "Global.buyback_fee_recipients.0"
+                "field": "pumpFun.Global.buyback_fee_recipients.0"
               }
             },
             "base_mint": "{inputs.mint}",
@@ -350,7 +349,7 @@
                   {
                     "u64": {
                       "account": "{accounts.global}",
-                      "field": "Global.initial_virtual_token_reserves"
+                      "field": "pumpFun.Global.initial_virtual_token_reserves"
                     }
                   },
                   {
@@ -358,13 +357,13 @@
                       {
                         "u64": {
                           "account": "{accounts.global}",
-                          "field": "Global.initial_virtual_sol_reserves"
+                          "field": "pumpFun.Global.initial_virtual_sol_reserves"
                         }
                       },
                       {
                         "u64": {
                           "account": "{accounts.global}",
-                          "field": "Global.initial_virtual_token_reserves"
+                          "field": "pumpFun.Global.initial_virtual_token_reserves"
                         }
                       },
                       {
@@ -372,7 +371,7 @@
                           {
                             "u64": {
                               "account": "{accounts.global}",
-                              "field": "Global.initial_virtual_sol_reserves"
+                              "field": "pumpFun.Global.initial_virtual_sol_reserves"
                             }
                           },
                           {
@@ -386,13 +385,13 @@
                                       {
                                         "u64": {
                                           "account": "{accounts.global}",
-                                          "field": "Global.fee_basis_points"
+                                          "field": "pumpFun.Global.fee_basis_points"
                                         }
                                       },
                                       {
                                         "u64": {
                                           "account": "{accounts.global}",
-                                          "field": "Global.creator_fee_basis_points"
+                                          "field": "pumpFun.Global.creator_fee_basis_points"
                                         }
                                       }
                                     ]
@@ -424,8 +423,7 @@
       "instructions": [
         {
           "label": "createIdempotent",
-          "idl": "associatedToken",
-          "name": "createIdempotent",
+          "instruction": "associatedToken.createIdempotent",
           "accounts": {
             "associatedTokenAccount": {
               "ata": {
@@ -444,7 +442,7 @@
         },
         {
           "label": "buyExactQuoteInV3",
-          "name": "buy_exact_quote_in_v3",
+          "instruction": "pumpFun.buy_exact_quote_in_v3",
           "accounts": {
             "quote_mint": "So11111111111111111111111111111111111111112",
             "base_token_program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
@@ -466,7 +464,7 @@
             "buyback_fee_recipient": {
               "read": {
                 "account": "{accounts.global}",
-                "field": "Global.buyback_fee_recipients.0"
+                "field": "pumpFun.Global.buyback_fee_recipients.0"
               }
             },
             "base_mint": "{inputs.buy}",
@@ -549,7 +547,7 @@
             "name": "curve",
             "address": {
               "pda": {
-                "instruction": "buy",
+                "instruction": "pumpFun.buy",
                 "account": "bonding_curve",
                 "seeds": {
                   "mint": "{inputs.buy}"
@@ -566,7 +564,7 @@
                   {
                     "u64": {
                       "account": "{accounts.curve}",
-                      "field": "BondingCurve.virtual_token_reserves"
+                      "field": "pumpFun.BondingCurve.virtual_token_reserves"
                     }
                   },
                   {
@@ -574,13 +572,13 @@
                       {
                         "u64": {
                           "account": "{accounts.curve}",
-                          "field": "BondingCurve.virtual_quote_reserves"
+                          "field": "pumpFun.BondingCurve.virtual_quote_reserves"
                         }
                       },
                       {
                         "u64": {
                           "account": "{accounts.curve}",
-                          "field": "BondingCurve.virtual_token_reserves"
+                          "field": "pumpFun.BondingCurve.virtual_token_reserves"
                         }
                       },
                       {
@@ -588,7 +586,7 @@
                           {
                             "u64": {
                               "account": "{accounts.curve}",
-                              "field": "BondingCurve.virtual_quote_reserves"
+                              "field": "pumpFun.BondingCurve.virtual_quote_reserves"
                             }
                           },
                           {
@@ -602,13 +600,13 @@
                                       {
                                         "u64": {
                                           "account": "{accounts.global}",
-                                          "field": "Global.fee_basis_points"
+                                          "field": "pumpFun.Global.fee_basis_points"
                                         }
                                       },
                                       {
                                         "u64": {
                                           "account": "{accounts.global}",
-                                          "field": "Global.creator_fee_basis_points"
+                                          "field": "pumpFun.Global.creator_fee_basis_points"
                                         }
                                       }
                                     ]
@@ -665,7 +663,7 @@
             "name": "curve",
             "address": {
               "pda": {
-                "instruction": "buy",
+                "instruction": "pumpFun.buy",
                 "account": "bonding_curve",
                 "seeds": {
                   "mint": "{inputs.sell}"
@@ -684,7 +682,7 @@
                       {
                         "u64": {
                           "account": "{accounts.curve}",
-                          "field": "BondingCurve.virtual_quote_reserves"
+                          "field": "pumpFun.BondingCurve.virtual_quote_reserves"
                         }
                       },
                       {
@@ -692,13 +690,13 @@
                           {
                             "u64": {
                               "account": "{accounts.curve}",
-                              "field": "BondingCurve.virtual_token_reserves"
+                              "field": "pumpFun.BondingCurve.virtual_token_reserves"
                             }
                           },
                           {
                             "u64": {
                               "account": "{accounts.curve}",
-                              "field": "BondingCurve.virtual_quote_reserves"
+                              "field": "pumpFun.BondingCurve.virtual_quote_reserves"
                             }
                           },
                           {
@@ -706,7 +704,7 @@
                               {
                                 "u64": {
                                   "account": "{accounts.curve}",
-                                  "field": "BondingCurve.virtual_token_reserves"
+                                  "field": "pumpFun.BondingCurve.virtual_token_reserves"
                                 }
                               },
                               "{inputs.amount}"
@@ -724,13 +722,13 @@
                           {
                             "u64": {
                               "account": "{accounts.global}",
-                              "field": "Global.fee_basis_points"
+                              "field": "pumpFun.Global.fee_basis_points"
                             }
                           },
                           {
                             "u64": {
                               "account": "{accounts.global}",
-                              "field": "Global.creator_fee_basis_points"
+                              "field": "pumpFun.Global.creator_fee_basis_points"
                             }
                           }
                         ]

@@ -2,8 +2,8 @@
 
 use serde_json::json;
 
-use super::stubs;
 use super::tests::{catalog, read};
+use super::{stubs, IdlTexts};
 use crate::diagnostic::Code;
 
 /// Every instruction of each fixture IDL compiles with its stub, or gives a refusal with a remedy.
@@ -11,17 +11,18 @@ use crate::diagnostic::Code;
 fn each_stub_compiles_or_names_a_remedy() {
     for name in ["system", "vector", "registry", "pump"] {
         let idl = read(&format!("fixtures/idl/{name}.json"));
-        let generated = stubs(&idl).unwrap();
+        let generated = stubs(&idl, name).unwrap();
 
         for stub in generated.stubs {
             let program = json!({
                 "organization": "chewing.glass",
                 "programName": name,
                 "cluster": "mainnet",
-                "instructions": { &stub.instruction: stub.entry },
+                "implementations": { &stub.key: stub.entry },
             });
 
-            if let Err(report) = catalog().compile_program(&program.to_string(), Some(&idl)) {
+            let idls = IdlTexts::from([(name.to_owned(), idl.clone())]);
+            if let Err(report) = catalog().compile_program(&program.to_string(), &idls) {
                 let unexplained: Vec<_> = report
                     .diagnostics
                     .iter()

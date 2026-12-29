@@ -2,7 +2,7 @@
   "organization": "solana.org",
   "programName": "vector",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "instructions": {
+  "implementations": {
     "close": {
       "id": "solana.org/vector.account.close",
       "version": "1.1.0",

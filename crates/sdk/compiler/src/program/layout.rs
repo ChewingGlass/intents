@@ -1,12 +1,15 @@
 //! The byte layout of each IDL account, so that a read can name an account field by its IDL path
-//! instead of its offset: `{"account": "{accounts.state}", "field": "State.msol_price"}` becomes the
-//! `owner` and the `offset` of that field, and its `length` inside a `read` segment.
+//! instead of its offset: `{"account": "{accounts.state}", "field": "marinade.State.msol_price"}`
+//! becomes the `owner` and the `offset` of that field, and its `length` inside a `read` segment.
 //!
 //! A layout holds the fields up to the first field whose size varies, such as a vector or an option.
 //! It reads the IDL JSON directly: an Anchor IDL's `accounts` and `types`, or a Codama tree's
 //! `accountNode` data with its `definedTypeLinkNode` links.
 
 use serde_json::{Map, Value};
+
+use super::idls::not_found;
+use crate::suggest::closest;
 
 /// One account of the IDL, by its IDL name.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -257,9 +260,11 @@ fn text(value: &Value, key: &str) -> String {
     value.get(key).and_then(Value::as_str).unwrap_or_default().to_owned()
 }
 
-/// The account layouts of one IDL of a program file, under the program that owns those accounts.
+/// The account layouts of one IDL of a program file, by its name in `idls`, under the program that
+/// owns those accounts.
 #[derive(Clone, Copy)]
 pub(crate) struct ProgramLayouts<'i> {
+    pub name: &'i str,
     pub program: &'i str,
     pub accounts: &'i [AccountLayout],
 }
@@ -272,8 +277,8 @@ pub(crate) struct ProgramLayouts<'i> {
 /// - An `accountType` becomes the account type's `owner` and `discriminator`.
 /// - An authority of an account kind that names a `field` gets its `offset`.
 ///
-/// The `owner` of a read or of a kind picks the IDL whose program it is. Without one, the first IDL
-/// of `idls` holds the account. An unknown name is an error that names it.
+/// Each name is `<idl>.<Account>`, or `<idl>.<Account>.<field>`. A stated `owner` must be the
+/// program of that IDL. An unknown name is an error that names it.
 pub(crate) fn resolve_fields(value: &Value, idls: &[ProgramLayouts<'_>]) -> Result<Value, String> {
     resolve_at(value, Place::default(), idls)
 }
@@ -309,33 +314,57 @@ fn resolve_at(value: &Value, place: Place<'_>, idls: &[ProgramLayouts<'_>]) -> R
     }
 }
 
-/// The IDL of `owner`, or the first IDL when the owner is absent.
-fn owner_idl<'i>(owner: Option<&Value>, idls: &[ProgramLayouts<'i>]) -> Result<ProgramLayouts<'i>, String> {
-    let found = match owner.and_then(Value::as_str) {
-        Some(owner) => idls.iter().find(|idl| idl.program == owner),
-        None => idls.first(),
-    };
-
-    found.copied().ok_or_else(|| match owner {
-        Some(owner) => format!("the program file has no IDL of the owner {owner}"),
-        None => "the program file has no IDL".to_owned(),
-    })
+/// The account that `<idl>.<Account>` names: its IDL, its layout, and the field path after it.
+struct NamedAccount<'i, 'r> {
+    idl: ProgramLayouts<'i>,
+    layout: &'i AccountLayout,
+    field: Option<&'r str>,
 }
 
-fn account_layout<'i>(idl: ProgramLayouts<'i>, name: &str) -> Result<&'i AccountLayout, String> {
-    idl.accounts.iter().find(|layout| layout.name == name).ok_or_else(|| format!("the IDL has no account `{name}`"))
+/// The account that `reference` names. A stated `owner` must be the program of the IDL.
+fn named_account<'i, 'r>(
+    reference: &'r str,
+    owner: Option<&Value>,
+    idls: &[ProgramLayouts<'i>],
+) -> Result<NamedAccount<'i, 'r>, String> {
+    let (name, rest) = reference
+        .split_once('.')
+        .ok_or_else(|| format!("`{reference}` names no IDL; write it as `<idl>.{reference}`"))?;
+    let idl = idls.iter().find(|idl| idl.name == name).copied().ok_or_else(|| {
+        let holder = idls.iter().find(|idl| idl.accounts.iter().any(|layout| layout.name == name));
+        let known: Vec<&str> = idls.iter().map(|idl| idl.name).collect();
+        let near = closest(name, known.iter().copied()).map(|near| format!("; did you mean `{near}`?"));
+
+        match holder {
+            Some(holder) => format!("`{reference}` names no IDL; write it as `{}.{reference}`", holder.name),
+            None => format!("the program file has no IDL `{name}` in `{reference}`{}", near.unwrap_or_default()),
+        }
+    })?;
+    let (account, field) = match rest.split_once('.') {
+        Some((account, field)) => (account, Some(field)),
+        None => (rest, None),
+    };
+    let layout = idl.accounts.iter().find(|layout| layout.name == account).ok_or_else(|| {
+        let near = closest(account, idl.accounts.iter().map(|layout| layout.name.as_str()));
+        not_found(&format!("{name}.{account}"), "account", near)
+    })?;
+
+    match owner.and_then(Value::as_str) {
+        Some(owner) if owner != idl.program => {
+            Err(format!("the owner {owner} is not the program of the IDL `{name}`, {}", idl.program))
+        }
+        Some(_) | None => Ok(NamedAccount { idl, layout, field }),
+    }
 }
 
 /// The object with `accountType` in place of the `owner`, when the object states none, and the
 /// `discriminator` of that account type.
 fn account_type(object: &Map<String, Value>, idls: &[ProgramLayouts<'_>]) -> Result<Map<String, Value>, String> {
     let Some(name) = object.get("accountType") else { return Ok(object.clone()) };
-    let name = name.as_str().ok_or("`accountType` names an IDL account")?;
-    let idl = owner_idl(object.get("owner"), idls)?;
-    let discriminator = account_layout(idl, name)?
-        .discriminator
-        .as_deref()
-        .ok_or_else(|| format!("the IDL states no discriminator of `{name}`"))?;
+    let name = name.as_str().ok_or("`accountType` names an IDL account as `<idl>.<Account>`")?;
+    let NamedAccount { idl, layout, .. } = named_account(name, object.get("owner"), idls)?;
+    let discriminator =
+        layout.discriminator.as_deref().ok_or_else(|| format!("the IDL states no discriminator of `{name}`"))?;
     let owner = (!object.contains_key("owner")).then(|| ("owner".to_owned(), Value::from(idl.program)));
     let discriminator = ("discriminator".to_owned(), Value::from(crate::encoding::to_hex(discriminator)));
 
@@ -355,12 +384,11 @@ fn authorities(object: &Map<String, Value>, idls: &[ProgramLayouts<'_>]) -> Resu
         return Ok(object.clone());
     }
 
-    let idl = owner_idl(object.get("owner"), idls)?;
     let resolved = list
         .iter()
         .map(|authority| match authority.get("field").and_then(Value::as_str) {
             Some(path) => {
-                let found = field_at(idl, path)?;
+                let found = field_at(path, object.get("owner"), idls)?.field;
                 let kept = authority.as_object().into_iter().flatten().filter(|(key, _)| key.as_str() != "field");
                 let offset = ("offset".to_owned(), Value::from(found.offset.to_string()));
 
@@ -375,23 +403,29 @@ fn authorities(object: &Map<String, Value>, idls: &[ProgramLayouts<'_>]) -> Resu
     Ok(object)
 }
 
-/// The field at `<account>.<path>` of the IDL.
-fn field_at(idl: ProgramLayouts<'_>, path: &str) -> Result<FieldAt, String> {
-    let (account, field) = path.split_once('.').ok_or_else(|| format!("`{path}` is not <account>.<field>"))?;
-    let fields: Vec<&FieldAt> = account_layout(idl, account)?.fields.iter().collect();
+/// A field that `<idl>.<Account>.<path>` names, and its IDL.
+struct NamedField<'i> {
+    idl: ProgramLayouts<'i>,
+    field: FieldAt,
+}
 
-    fields
+fn field_at<'i>(reference: &str, owner: Option<&Value>, idls: &[ProgramLayouts<'i>]) -> Result<NamedField<'i>, String> {
+    let NamedAccount { idl, layout, field } = named_account(reference, owner, idls)?;
+    let field = field.ok_or_else(|| format!("`{reference}` is not <idl>.<account>.<field>"))?;
+    let fields: Vec<&FieldAt> = layout.fields.iter().collect();
+    let found = fields
         .iter()
         .find(|candidate| candidate.path == field)
         .map(|candidate| (*candidate).clone())
         .or_else(|| array_element(&fields, field))
-        .ok_or_else(|| format!("the IDL has no fixed-offset account field `{path}`"))
+        .ok_or_else(|| format!("the IDL has no fixed-offset account field `{reference}`"))?;
+
+    Ok(NamedField { idl, field: found })
 }
 
 fn field_read(object: &Map<String, Value>, with_length: bool, idls: &[ProgramLayouts<'_>]) -> Result<Value, String> {
     let path = object.get("field").and_then(Value::as_str).unwrap_or_default();
-    let idl = owner_idl(object.get("owner"), idls)?;
-    let found = field_at(idl, path)?;
+    let NamedField { idl, field: found } = field_at(path, object.get("owner"), idls)?;
 
     let length = with_length.then(|| ("length".to_owned(), Value::from(found.size.to_string())));
     let placed =

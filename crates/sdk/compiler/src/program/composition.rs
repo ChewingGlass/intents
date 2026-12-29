@@ -1,8 +1,7 @@
 //! A composition: an `implementations` entry whose `instructions` list calls several IDL
 //! instructions in one transaction (design section 5A.2).
 //!
-//! Each call names its IDL instruction by `name`, and by `idl` when it is not of the main IDL. An
-//! input binds `instructions.<label>.accounts.<name>` or `instructions.<label>.data.<path>`. An
+//! Each call names its instruction as `"instruction": "<idl>.<instruction>"`. An input binds `instructions.<label>.accounts.<name>` or `instructions.<label>.data.<path>`. An
 //! account override can name another call's account as `instructions.<label>.accounts.<name>`.
 //!
 //! Each call lowers on its own. The account table then holds each account once: two accounts with
@@ -11,7 +10,7 @@
 
 use serde_json::{json, Map, Value};
 
-use super::idls::Idls;
+use super::idls::{Idls, NamedInstruction};
 use super::lower::{account_entry, Flags, Lowering};
 use super::{Binding, Entry};
 use crate::diagnostic::{Code, Diagnostic, Remedy};
@@ -20,11 +19,9 @@ use crate::reader::Sink;
 /// The deepest chain of references that an address may hold.
 const MAX_DEPTH: u8 = 16;
 
-/// One call of a composition.
+/// One call of a composition. Its entry's `instruction` is the `<idl>.<instruction>` that it calls.
 pub(crate) struct Call {
     pub label: String,
-    /// The `idls` name of the IDL, or `None` for the main IDL.
-    pub idl: Option<String>,
     pub entry: Entry,
 }
 
@@ -57,8 +54,8 @@ fn read_call(
     sink: &mut Sink,
 ) -> Option<Call> {
     let text = |key: &str| call.get(key).and_then(Value::as_str);
-    let (Some(label), Some(name)) = (text("label"), text("name")) else {
-        sink.push(Diagnostic::new(Code::MissingKey, pointer, "a call needs a `label` and a `name`"));
+    let (Some(label), Some(instruction)) = (text("label"), text("instruction")) else {
+        sink.push(Diagnostic::new(Code::MissingKey, pointer, "a call needs a `label` and an `instruction`"));
         return None;
     };
 
@@ -72,10 +69,10 @@ fn read_call(
         remaining_accounts: call.get("remainingAccounts").and_then(Value::as_array).cloned().unwrap_or_default(),
         data: object("data"),
         data_segments: call.get("data").and_then(Value::as_array).cloned().unwrap_or_default(),
-        ..Entry::empty(name)
+        ..Entry::empty(instruction)
     };
 
-    Some(Call { label: label.to_owned(), idl: text("idl").map(str::to_owned), entry })
+    Some(Call { label: label.to_owned(), entry })
 }
 
 /// A call after its lowering, with each account's IDL name beside its lowered entry.
@@ -116,21 +113,14 @@ pub(super) fn recipe(calls: &[Call], idls: &Idls, sink: &mut Sink) -> Option<Val
 }
 
 fn lower_call(call: &Call, idls: &Idls, sink: &mut Sink) -> Option<LoweredCall> {
-    let idl = match &call.idl {
-        Some(name) => idls.named(name),
-        None => idls.main(),
-    };
-    let Some(idl) = idl else {
-        let diagnostic = Diagnostic::new(Code::UnresolvedSlot, &format!("{}/idl", call.entry.pointer), "no such IDL");
-        sink.push(diagnostic.remedy(Remedy::Json("name an IDL of \"idls\", or add the main \"idl\"")));
-        return None;
-    };
-
-    let Some(instruction) = idl.instruction(&call.entry.instruction) else {
-        let message = format!("the IDL has no instruction `{}`", call.entry.instruction);
-        let diagnostic = Diagnostic::new(Code::UnresolvedSlot, &format!("{}/name", call.entry.pointer), message);
-        sink.push(diagnostic.remedy(Remedy::Json("fix the name")));
-        return None;
+    let NamedInstruction { idl, instruction } = match idls.instruction(&call.entry.instruction) {
+        Ok(found) => found,
+        Err(message) => {
+            let diagnostic =
+                Diagnostic::new(Code::UnresolvedSlot, &format!("{}/instruction", call.entry.pointer), message);
+            sink.push(diagnostic.remedy(Remedy::Json("name an instruction of an IDL of \"idls\"")));
+            return None;
+        }
     };
 
     let lowered = Lowering { idl, instruction, entry: &call.entry, sink, current: 0 }.lower()?;

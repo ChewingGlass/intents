@@ -1,10 +1,10 @@
 {
-  "idl": {
-    "path": "idl.json",
-    "program": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD",
-    "format": "anchor"
-  },
   "idls": {
+    "marinade": {
+      "path": "idl.json",
+      "program": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD",
+      "format": "anchor"
+    },
     "associatedToken": {
       "path": "../../../solana.org/programs/associatedToken/tree.json",
       "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
@@ -18,8 +18,7 @@
       "instructions": [
         {
           "label": "createIdempotent",
-          "idl": "associatedToken",
-          "name": "createIdempotent",
+          "instruction": "associatedToken.createIdempotent",
           "accounts": {
             "funder": "{payers.rent}",
             "associatedTokenAccount": {
@@ -32,7 +31,7 @@
             "mint": {
               "read": {
                 "account": "{inputs.pool}",
-                "field": "State.msol_mint"
+                "field": "marinade.State.msol_mint"
               }
             },
             "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
@@ -40,12 +39,12 @@
         },
         {
           "label": "deposit",
-          "name": "deposit",
+          "instruction": "marinade.deposit",
           "accounts": {
             "msol_mint": {
               "read": {
                 "account": "{accounts.pool}",
-                "field": "State.msol_mint"
+                "field": "marinade.State.msol_mint"
               }
             },
             "liq_pool_sol_leg_pda": {
@@ -66,7 +65,7 @@
             "liq_pool_msol_leg": {
               "read": {
                 "account": "{accounts.pool}",
-                "field": "State.liq_pool.msol_leg"
+                "field": "marinade.State.liq_pool.msol_leg"
               }
             },
             "liq_pool_msol_leg_authority": {
@@ -198,7 +197,7 @@
                   {
                     "u64": {
                       "account": "{accounts.state}",
-                      "field": "State.msol_price"
+                      "field": "marinade.State.msol_price"
                     }
                   }
                 ]
@@ -215,7 +214,7 @@
           "liquidMint": {
             "address": {
               "account": "{accounts.state}",
-              "field": "State.msol_mint"
+              "field": "marinade.State.msol_mint"
             }
           }
         }
@@ -249,7 +248,7 @@
               {
                 "u64": {
                   "account": "{accounts.state}",
-                  "field": "State.msol_price"
+                  "field": "marinade.State.msol_price"
                 }
               },
               "4294967296"
@@ -258,7 +257,7 @@
           "liquidMint": {
             "address": {
               "account": "{accounts.state}",
-              "field": "State.msol_mint"
+              "field": "marinade.State.msol_mint"
             }
           }
         }

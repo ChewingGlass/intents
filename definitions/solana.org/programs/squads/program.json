@@ -1,11 +1,11 @@
 {
-  "idl": {
-    "path": "idl.json",
-    "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-    "format": "anchor"
-  },
   "idls": {
-    "builder": {
+    "squads": {
+      "path": "idl.json",
+      "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+      "format": "anchor"
+    },
+    "squadsBuilder": {
       "path": "builder.json",
       "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr"
     }
@@ -18,7 +18,7 @@
       "instructions": [
         {
           "label": "proposalActivate",
-          "name": "proposal_activate",
+          "instruction": "squads.proposal_activate",
           "accounts": {
             "proposal": {
               "pda": {
@@ -58,8 +58,7 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -74,18 +73,17 @@
       "accountKinds": [
         {
           "name": "Squads multisig",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "authorities": [
             {
-              "field": "Multisig.config_authority"
+              "field": "squads.Multisig.config_authority"
             }
           ]
         }
       ]
     },
     "v4.addToBatch": {
-      "builder": "build_add_to_batch_v1",
+      "builder": "squadsBuilder.build_add_to_batch_v1",
       "inputs": {
         "multisig": "accounts.multisig",
         "member": "accounts.member",
@@ -242,8 +240,7 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -286,11 +283,10 @@
       "accountKinds": [
         {
           "name": "Squads multisig",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "authorities": [
             {
-              "field": "Multisig.config_authority"
+              "field": "squads.Multisig.config_authority"
             }
           ]
         }
@@ -317,7 +313,7 @@
       }
     },
     "v4.approve": {
-      "builder": "build_approve_v1",
+      "builder": "squadsBuilder.build_approve_v1",
       "inputs": {
         "multisig": "accounts.multisig",
         "member": "accounts.member",
@@ -386,14 +382,12 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         },
         {
           "account": "{accounts.transaction}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "VaultTransaction",
+          "accountType": "squads.VaultTransaction",
           "message": "the transaction is not a Squads v4 vault transaction"
         }
       ],
@@ -435,7 +429,7 @@
       ]
     },
     "v4.approveBatch": {
-      "builder": "build_approve_batch_v1",
+      "builder": "squadsBuilder.build_approve_batch_v1",
       "inputs": {
         "multisig": "accounts.multisig",
         "member": "accounts.member",
@@ -507,14 +501,12 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         },
         {
           "account": "{accounts.transaction}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Batch",
+          "accountType": "squads.Batch",
           "message": "the transaction is not a Squads v4 batch"
         }
       ],
@@ -561,14 +553,12 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         },
         {
           "account": "{accounts.review}",
-          "owner": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
-          "accountType": "ReviewV1",
+          "accountType": "squadsBuilder.ReviewV1",
           "message": "the member has no open review of this batch"
         }
       ],
@@ -621,8 +611,7 @@
             "writable": true,
             "address": {
               "pda": {
-                "idl": "builder",
-                "instruction": "close_review",
+                "instruction": "squadsBuilder.close_review",
                 "account": "review",
                 "seeds": {
                   "proposal": "{accounts.proposal}",
@@ -659,7 +648,7 @@
       ]
     },
     "v4.approveConfig": {
-      "builder": "build_approve_config_v1",
+      "builder": "squadsBuilder.build_approve_config_v1",
       "inputs": {
         "multisig": "accounts.multisig",
         "member": "accounts.member",
@@ -725,14 +714,12 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         },
         {
           "account": "{accounts.transaction}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "ConfigTransaction",
+          "accountType": "squads.ConfigTransaction",
           "message": "the change is not a Squads v4 config change"
         }
       ],
@@ -746,7 +733,7 @@
       ]
     },
     "v4.batch": {
-      "builder": "read_batch_v1",
+      "builder": "squadsBuilder.read_batch_v1",
       "inputs": {
         "multisig": "accounts.multisig",
         "member": "accounts.member",
@@ -810,8 +797,7 @@
         "review": {
           "address": {
             "pda": {
-              "idl": "builder",
-              "instruction": "close_review",
+              "instruction": "squadsBuilder.close_review",
               "account": "review",
               "seeds": {
                 "proposal": "{accounts.proposal}",
@@ -830,21 +816,19 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         },
         {
           "account": "{accounts.batch}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Batch",
+          "accountType": "squads.Batch",
           "message": "the transaction is not a Squads v4 batch"
         }
       ],
       "message": "batch {inputs.transactionIndex} of {inputs.multisig} for {inputs.member}"
     },
     "v4.batch.part": {
-      "builder": "read_batch_part_v1",
+      "builder": "squadsBuilder.read_batch_part_v1",
       "inputs": {
         "multisig": "accounts.multisig",
         "transactionIndex": "data.args.transaction_index",
@@ -885,14 +869,12 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         },
         {
           "account": "{accounts.batch}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Batch",
+          "accountType": "squads.Batch",
           "message": "the transaction is not a Squads v4 batch"
         }
       ],
@@ -902,7 +884,7 @@
       "instructions": [
         {
           "label": "proposalCancel",
-          "name": "proposal_cancel",
+          "instruction": "squads.proposal_cancel",
           "accounts": {
             "proposal": {
               "pda": {
@@ -948,8 +930,7 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -963,7 +944,7 @@
       ]
     },
     "v4.create": {
-      "builder": "build_create_v1",
+      "builder": "squadsBuilder.build_create_v1",
       "inputs": {
         "creator": "accounts.creator",
         "createKey": "accounts.create_key",
@@ -1003,7 +984,7 @@
       "instructions": [
         {
           "label": "batchCreate",
-          "name": "batch_create",
+          "instruction": "squads.batch_create",
           "accounts": {
             "batch": {
               "pda": {
@@ -1040,7 +1021,7 @@
         },
         {
           "label": "proposalCreate",
-          "name": "proposal_create",
+          "instruction": "squads.proposal_create",
           "accounts": {
             "proposal": {
               "pda": {
@@ -1091,8 +1072,7 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -1107,11 +1087,10 @@
       "accountKinds": [
         {
           "name": "Squads multisig",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "authorities": [
             {
-              "field": "Multisig.config_authority"
+              "field": "squads.Multisig.config_authority"
             }
           ]
         }
@@ -1119,7 +1098,7 @@
     },
     "v4.execute": {
       "runs": "direct",
-      "builder": "build_execute_v1",
+      "builder": "squadsBuilder.build_execute_v1",
       "inputs": {
         "multisig": "accounts.multisig",
         "member": "accounts.member",
@@ -1188,14 +1167,12 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         },
         {
           "account": "{accounts.transaction}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "VaultTransaction",
+          "accountType": "squads.VaultTransaction",
           "message": "the transaction is not a Squads v4 vault transaction"
         }
       ],
@@ -1238,7 +1215,7 @@
     },
     "v4.executeBatch": {
       "runs": "direct",
-      "builder": "build_execute_batch_v1",
+      "builder": "squadsBuilder.build_execute_batch_v1",
       "inputs": {
         "multisig": "accounts.multisig",
         "member": "accounts.member",
@@ -1309,14 +1286,12 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         },
         {
           "account": "{accounts.transaction}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Batch",
+          "accountType": "squads.Batch",
           "message": "the transaction is not a Squads v4 batch"
         }
       ],
@@ -1358,7 +1333,7 @@
       ]
     },
     "v4.executeConfig": {
-      "builder": "build_execute_config_v1",
+      "builder": "squadsBuilder.build_execute_config_v1",
       "inputs": {
         "multisig": "accounts.multisig",
         "member": "accounts.member",
@@ -1424,14 +1399,12 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         },
         {
           "account": "{accounts.transaction}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "ConfigTransaction",
+          "accountType": "squads.ConfigTransaction",
           "message": "the change is not a Squads v4 config change"
         }
       ],
@@ -1446,18 +1419,17 @@
       "accountKinds": [
         {
           "name": "Squads multisig",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "authorities": [
             {
-              "field": "Multisig.config_authority"
+              "field": "squads.Multisig.config_authority"
             }
           ]
         }
       ]
     },
     "v4.proposals": {
-      "builder": "read_proposals_v2",
+      "builder": "squadsBuilder.read_proposals_v2",
       "inputs": {
         "multisig": "accounts.multisig"
       },
@@ -1471,15 +1443,14 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
       "message": "open proposals of multisig {inputs.multisig} from tx {outputs.firstIndex} on; earlier txs are not listed"
     },
     "v4.propose": {
-      "builder": "build_propose_v1",
+      "builder": "squadsBuilder.build_propose_v1",
       "inputs": {
         "multisig": "accounts.multisig",
         "member": "accounts.member",
@@ -1602,8 +1573,7 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -1646,11 +1616,10 @@
       "accountKinds": [
         {
           "name": "Squads multisig",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "authorities": [
             {
-              "field": "Multisig.config_authority"
+              "field": "squads.Multisig.config_authority"
             }
           ]
         }
@@ -1684,8 +1653,7 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -1704,7 +1672,7 @@
               {
                 "u64": {
                   "account": "{accounts.multisig}",
-                  "field": "Multisig.transaction_index"
+                  "field": "squads.Multisig.transaction_index"
                 }
               },
               "1"
@@ -1717,7 +1685,7 @@
       "instructions": [
         {
           "label": "configTransactionCreate",
-          "name": "config_transaction_create",
+          "instruction": "squads.config_transaction_create",
           "accounts": {
             "transaction": {
               "pda": {
@@ -1766,7 +1734,7 @@
         },
         {
           "label": "proposalCreate",
-          "name": "proposal_create",
+          "instruction": "squads.proposal_create",
           "accounts": {
             "proposal": {
               "pda": {
@@ -1817,8 +1785,7 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -1833,11 +1800,10 @@
       "accountKinds": [
         {
           "name": "Squads multisig",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "authorities": [
             {
-              "field": "Multisig.config_authority"
+              "field": "squads.Multisig.config_authority"
             }
           ]
         }
@@ -1847,7 +1813,7 @@
       "instructions": [
         {
           "label": "configTransactionCreate",
-          "name": "config_transaction_create",
+          "instruction": "squads.config_transaction_create",
           "accounts": {
             "transaction": {
               "pda": {
@@ -1892,7 +1858,7 @@
         },
         {
           "label": "proposalCreate",
-          "name": "proposal_create",
+          "instruction": "squads.proposal_create",
           "accounts": {
             "proposal": {
               "pda": {
@@ -1943,8 +1909,7 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -1959,11 +1924,10 @@
       "accountKinds": [
         {
           "name": "Squads multisig",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "authorities": [
             {
-              "field": "Multisig.config_authority"
+              "field": "squads.Multisig.config_authority"
             }
           ]
         }
@@ -1973,7 +1937,7 @@
       "instructions": [
         {
           "label": "configTransactionCreate",
-          "name": "config_transaction_create",
+          "instruction": "squads.config_transaction_create",
           "accounts": {
             "transaction": {
               "pda": {
@@ -2018,7 +1982,7 @@
         },
         {
           "label": "proposalCreate",
-          "name": "proposal_create",
+          "instruction": "squads.proposal_create",
           "accounts": {
             "proposal": {
               "pda": {
@@ -2069,8 +2033,7 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -2085,11 +2048,10 @@
       "accountKinds": [
         {
           "name": "Squads multisig",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "authorities": [
             {
-              "field": "Multisig.config_authority"
+              "field": "squads.Multisig.config_authority"
             }
           ]
         }
@@ -2099,7 +2061,7 @@
       "instructions": [
         {
           "label": "configTransactionCreate",
-          "name": "config_transaction_create",
+          "instruction": "squads.config_transaction_create",
           "accounts": {
             "transaction": {
               "pda": {
@@ -2144,7 +2106,7 @@
         },
         {
           "label": "proposalCreate",
-          "name": "proposal_create",
+          "instruction": "squads.proposal_create",
           "accounts": {
             "proposal": {
               "pda": {
@@ -2195,8 +2157,7 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -2211,11 +2172,10 @@
       "accountKinds": [
         {
           "name": "Squads multisig",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "authorities": [
             {
-              "field": "Multisig.config_authority"
+              "field": "squads.Multisig.config_authority"
             }
           ]
         }
@@ -2225,7 +2185,7 @@
       "instructions": [
         {
           "label": "proposalReject",
-          "name": "proposal_reject",
+          "instruction": "squads.proposal_reject",
           "accounts": {
             "proposal": {
               "pda": {
@@ -2271,8 +2231,7 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -2286,7 +2245,7 @@
       ]
     },
     "v4.state": {
-      "builder": "read_multisig_v1",
+      "builder": "squadsBuilder.read_multisig_v1",
       "inputs": {
         "multisig": "accounts.multisig"
       },
@@ -2298,15 +2257,14 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
       "message": "multisig {inputs.multisig} approves with {outputs.threshold} members, runs from vault {outputs.vault}, and stores its next tx at {outputs.nextTransactionIndex}; config authority {outputs.configAuthority} changes it with no vote (an address of all 1s is none)"
     },
     "v4.storedIntent": {
-      "builder": "read_stored_intent_v3",
+      "builder": "squadsBuilder.read_stored_intent_v3",
       "inputs": {
         "multisig": "accounts.multisig",
         "transactionIndex": "data.args.transaction_index"
@@ -2346,8 +2304,7 @@
       "applies": [
         {
           "account": "{inputs.multisig}",
-          "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "accountType": "Multisig",
+          "accountType": "squads.Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],

@@ -1,11 +1,11 @@
 {
-  "idl": {
-    "path": "tree.json",
-    "program": "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S",
-    "format": "codama"
-  },
   "idls": {
-    "builder": {
+    "programMetadata": {
+      "path": "tree.json",
+      "program": "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S",
+      "format": "codama"
+    },
+    "programBuilder": {
       "path": "builder.json",
       "program": "ProgsxUXqXPTULNTyRnRyNd9fiPGER3BsLjPH9MN1mc"
     }
@@ -15,7 +15,7 @@
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implementations": {
     "program.setIdl": {
-      "builder": "build_set_idl_v1",
+      "builder": "programBuilder.build_set_idl_v1",
       "inputs": {
         "authority": "accounts.authority",
         "program": "accounts.program",
@@ -25,7 +25,7 @@
         "metadata": {
           "address": {
             "pda": {
-              "name": "canonical",
+              "name": "programMetadata.canonical",
               "seeds": {
                 "program": "{inputs.program}",
                 "seed": {
