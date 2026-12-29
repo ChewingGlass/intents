@@ -1,12 +1,12 @@
 // The checks before a deploy: format, Clippy and tests of both Cargo workspaces, the definitions
-// lint, the tests of the IDL refresh and of the devnet stack, and each TypeScript package's typecheck, Biome and tests. `changed` runs only what the diff
+// lint, the check of the vendored IDLs, the tests of the IDL refresh and of the devnet stack, and each TypeScript package's typecheck, Biome and tests. `changed` runs only what the diff
 // against `origin/main` touches.
 //
 // Each workspace runs its Cargo tasks in a chain, because they share one build lock. The programs'
 // Clippy and tests load the built programs and the mainnet fixtures, so those come first.
 
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 import { cargoGraph, cargoTouched, changedFiles, pnpmGraph, pnpmTouched } from "./changed.mjs";
 
@@ -22,6 +22,9 @@ const REFRESH_TEST = {
     "devnet/stack.test.mjs",
   ],
 };
+
+/// The SHA-256 of each vendored IDL against its `source.json`, which fails on a hand edit.
+const IDL_CHECK = { name: "vendored IDLs", command: ["node", "scripts/refresh-idls.mjs", "--check"] };
 
 /// `-p` flags for `members`, or the whole workspace when `members` is `undefined`.
 const packageFlags = (members) =>
@@ -155,6 +158,7 @@ export function checkPlan({ repo, changed }) {
       tasks: [
         ...intentsTasks(repo, undefined),
         { ...REFRESH_TEST, cwd: repo },
+        { ...IDL_CHECK, cwd: repo },
         ...programTasks(repo, undefined, undefined, programsGraph),
         ...pnpmTasks(repo, npm, undefined),
       ],
@@ -166,6 +170,8 @@ export function checkPlan({ repo, changed }) {
   const programsTouched = cargoTouched(programsGraph, files);
   const npmTouched = pnpmTouched(npm, files, new Set(intentsTouched.members));
   const list = (names) => (names.length === 0 ? "nothing" : names.join(", "));
+  const touches = (...prefixes) =>
+    files.some((file) => prefixes.some((prefix) => relative(repo, file).startsWith(prefix)));
 
   return {
     scope: [
@@ -176,11 +182,8 @@ export function checkPlan({ repo, changed }) {
     ],
     tasks: [
       ...intentsTasks(repo, intentsTouched.members),
-      ...(files.some(
-        (file) => file.startsWith("scripts/refresh-idls") || file.startsWith("devnet/stack")
-      )
-        ? [{ ...REFRESH_TEST, cwd: repo }]
-        : []),
+      ...(touches("scripts/refresh-idls", "devnet/stack") ? [{ ...REFRESH_TEST, cwd: repo }] : []),
+      ...(touches("scripts/refresh-idls", "definitions/") ? [{ ...IDL_CHECK, cwd: repo }] : []),
       ...programTasks(repo, programsTouched.members, programsTouched.libraries, programsGraph),
       ...pnpmTasks(repo, npm, npmTouched),
     ],

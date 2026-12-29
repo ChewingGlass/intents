@@ -84,6 +84,10 @@ jobs:
       - name: IDL refresh tests
         run: node --test scripts/refresh-idls.test.mjs
 
+      # Fails when a file under `definitions/*/idls` does not have the SHA-256 of its source.json.
+      - name: Vendored IDLs
+        run: node scripts/refresh-idls.mjs --check
+
       - name: Format
         working-directory: programs
         run: cargo fmt --all -- --check

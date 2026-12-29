@@ -1,6 +1,7 @@
 // Fetches the IDL of each vendored program and updates it when its SHA-256 changed:
 //
 //     node scripts/refresh-idls.mjs [--root definitions] [--rpc <url>] [--compile]
+//     node scripts/refresh-idls.mjs --check [--root definitions]
 //
 // Each `definitions/<organization>/idls/fetched/<idl>/source.json` names the origin of an IDL
 // from outside this repository, and each `idls/built/<idl>/source.json` names a program of this
@@ -21,6 +22,10 @@
 // program. The script prints each file that it wrote. With `--compile`, it then runs
 // `intents compile` and `intents compile --check`, which fail with the resolver's refusal when a
 // program file no longer resolves. The fetched IDL is data: nothing runs it.
+//
+// `--check` reads nothing from the network and writes nothing. It fails when a file of an IDL
+// folder does not have the SHA-256 that its `source.json` records, which a hand edit causes, or
+// when a folder holds a file or an origin that does not belong there.
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -171,6 +176,42 @@ async function tree(source, bytes) {
 
 const vendoredName = (source) => (source.fetch.build ? "idl.json" : "upstream.json");
 
+/// Each file of an IDL folder, with the SHA-256 that its `source.json` records for it.
+const recordedFiles = (source) => [
+  { name: vendoredName(source), sha256: source.sha256 },
+  ...(source.tree ? [{ name: "tree.json", sha256: source.tree.sha256 }] : []),
+  ...(source.convert ? [{ name: "idl.json", sha256: source.convert.sha256 }] : []),
+];
+
+/// The problems of one IDL folder: a missing `source.json`, an origin of the other kind, a file
+/// with another SHA-256 than its record, or a file with no record.
+function folderProblems({ kind, path }) {
+  if (!existsSync(path)) return [`${path}: missing`];
+
+  const source = JSON.parse(readFileSync(path, "utf8"));
+  const folder = dirname(path);
+  const recorded = recordedFiles(source);
+  const known = new Set(["source.json", ...recorded.map(({ name }) => name)]);
+  const origin = FOLDERS[kind](source.fetch) ? [] : [`${path}: a ${kind} folder holds no such origin`];
+  const changed = recorded
+    .filter(({ name, sha256: recordedSha }) => {
+      const file = join(folder, name);
+      return !existsSync(file) || sha256(readFileSync(file)) !== recordedSha;
+    })
+    .map(({ name }) => `${join(folder, name)}: not the SHA-256 that source.json records; run the refresh`);
+  const unknown = readdirSync(folder)
+    .filter((name) => !known.has(name))
+    .map((name) => `${join(folder, name)}: source.json names no such file`);
+
+  return [...origin, ...changed, ...unknown];
+}
+
+/// The problems of every IDL folder under `root`, and the number of folders that it read.
+export function check(root) {
+  const found = sources(root);
+  return { checked: found.length, problems: found.flatMap(folderProblems) };
+}
+
 /// Writes a changed IDL, its tree and its source file, and returns the paths that it wrote.
 async function refreshSource(origins, path) {
   const source = JSON.parse(readFileSync(path, "utf8"));
@@ -215,8 +256,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       root: { type: "string", default: "definitions" },
       rpc: { type: "string", default: ORIGINS.rpc },
       compile: { type: "boolean", default: false },
+      check: { type: "boolean", default: false },
     },
   });
+
+  if (values.check) {
+    const { checked, problems } = check(values.root);
+    for (const problem of problems) console.error(problem);
+    console.log(`checked ${checked} IDL folders: ${problems.length} problems`);
+    process.exit(problems.length === 0 ? 0 : 1);
+  }
 
   const written = await refresh(values.root, { ...ORIGINS, rpc: values.rpc });
   for (const path of written) console.log(`changed: ${path}`);

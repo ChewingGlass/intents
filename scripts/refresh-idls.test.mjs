@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 
-import { githubFile, refresh } from "./refresh-idls.mjs";
+import { check, githubFile, refresh } from "./refresh-idls.mjs";
 
 const PROGRAM = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P";
 const PINNED = "a".repeat(40);
@@ -128,4 +128,26 @@ test("a url source without a branch or a pin is refused", async () => {
     refresh(vendoredTree({ url: rawUrl(PINNED) }).root, origins),
     /branch or pinned/
   );
+});
+
+test("the check passes a vendored IDL and refuses a hand edit", () => {
+  const tree = vendoredTree({ url: rawUrl(PINNED), branch: "main" });
+  assert.deepEqual(check(tree.root), { checked: 1, problems: [] });
+
+  writeFileSync(join(tree.folder, "upstream.json"), NEW_IDL);
+  writeFileSync(join(tree.folder, "notes.json"), "{}");
+  assert.deepEqual(check(tree.root).problems, [
+    `${join(tree.folder, "upstream.json")}: not the SHA-256 that source.json records; run the refresh`,
+    `${join(tree.folder, "notes.json")}: source.json names no such file`,
+  ]);
+});
+
+test("the check refuses an origin in the folder of the other kind", () => {
+  const built = vendoredTree({ url: rawUrl(PINNED), branch: "main" }, sha256(OLD_IDL), "built");
+  const fetched = vendoredTree({ build: "programs/pump" });
+
+  assert.deepEqual(check(built.root).problems, [
+    `${join(built.folder, "source.json")}: a built folder holds no such origin`,
+  ]);
+  assert.match(check(fetched.root).problems[0], /a fetched folder holds no such origin/);
 });
