@@ -2241,6 +2241,16 @@
                 }
               }
             ]
+          },
+          {
+            "name": "AddScopeEntries",
+            "fields": [
+              {
+                "defined": {
+                  "name": "ScopeEntriesV1"
+                }
+              }
+            ]
           }
         ]
       }
@@ -3535,6 +3545,33 @@
           {
             "name": "hours",
             "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ScopeEntriesV1",
+      "docs": [
+        "One entry for each of `items`, from the template `entry`. An item is words separated by one",
+        "space, such as an interface and the input that a limit names, and `{0}`, `{1}` and `{2}` in the",
+        "texts of the template stand for its words. The template's scope is the scope that widens."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "items",
+            "type": {
+              "vec": "string"
+            }
+          },
+          {
+            "name": "entry",
+            "type": {
+              "defined": {
+                "name": "ScopeEntryAdditionV1"
+              }
+            }
           }
         ]
       }

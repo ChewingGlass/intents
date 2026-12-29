@@ -211,6 +211,15 @@ pub struct ScopeAllowOnlyV1<'a> {
     pub values: Vec<String>,
 }
 
+/// One entry for each of `items`, from the template `entry`. An item is words separated by one
+/// space, such as an interface and the input that a limit names, and `{0}`, `{1}` and `{2}` in the
+/// texts of the template stand for its words. The template's scope is the scope that widens.
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct ScopeEntriesV1<'a> {
+    pub items: Vec<String>,
+    pub entry: ScopeEntryAdditionV1<'a>,
+}
+
 /// One administration change. Its borsh tag is the byte after the discriminator, and each
 /// implementation document states it as a literal, so a new variant goes at the end.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -241,6 +250,7 @@ pub enum AdminChangeV1<'a> {
     SetScopeMinimumVersionAge(ScopeVersionAgeChangeV1),
     AddScopeEntry(ScopeEntryAdditionV1<'a>),
     AllowOnlyScopeEntries(ScopeAllowOnlyV1<'a>),
+    AddScopeEntries(ScopeEntriesV1<'a>),
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -294,6 +304,9 @@ pub fn build_admin_v1(ctx: &mut Context<BuildAdminV1>, args: BuildAdminV1Args<'_
         }
         AdminChangeV1::AddScopeEntry(change) => builder::scope_entry_parts::add_entry(&mut build, authority, change),
         AdminChangeV1::AllowOnlyScopeEntries(change) => builder::allow_only::allow_only(&mut build, authority, change),
+        AdminChangeV1::AddScopeEntries(change) => {
+            builder::scope_entry_parts::add_entries(&mut build, authority, change)
+        }
     };
 
     finish(built, build)
