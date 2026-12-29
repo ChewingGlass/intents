@@ -8,6 +8,7 @@
 use alloc::string::ToString;
 use core::fmt;
 
+use crate::registry::scope::EntryEffect;
 use crate::wire::code::wire_code;
 use crate::wire::{DocumentIdV1, PodU16, SemverV1};
 use crate::{is_id_part, Address, NameHasher};
@@ -113,6 +114,40 @@ impl fmt::Display for ScopeRule<'_> {
             Self::Organization { organization } => write!(f, "org:{organization}"),
             Self::Interface { organization, name, major } => write!(f, "interface:{organization}/{name}@^{major}"),
             Self::Implementation { organization, name, version } => write!(f, "impl:{organization}/{name}@{version}"),
+        }
+    }
+}
+
+/// How the text of a scope entry starts. An allow entry has no prefix. A restriction starts with
+/// `limit:` when it has limits and with `deny:` when it has none. The rule follows the prefix.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EntryPrefix {
+    Allow,
+    Limit,
+    Deny,
+}
+
+impl EntryPrefix {
+    /// The prefix of `text`, and the text after it.
+    pub fn split(text: &str) -> (Self, &str) {
+        [Self::Limit, Self::Deny]
+            .into_iter()
+            .find_map(|prefix| text.strip_prefix(prefix.text()).map(|rest| (prefix, rest)))
+            .unwrap_or((Self::Allow, text))
+    }
+
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Allow => "",
+            Self::Limit => "limit:",
+            Self::Deny => "deny:",
+        }
+    }
+
+    pub fn effect(self) -> EntryEffect {
+        match self {
+            Self::Allow => EntryEffect::Allow,
+            Self::Limit | Self::Deny => EntryEffect::Restrict,
         }
     }
 }

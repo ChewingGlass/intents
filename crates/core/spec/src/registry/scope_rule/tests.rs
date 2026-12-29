@@ -124,3 +124,27 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn an_entry_prefix_names_its_effect_and_prints_back() {
+    let cases = [
+        ("interface:solana.org/token.transfer@^1", EntryPrefix::Allow, EntryEffect::Allow),
+        (
+            "limit:interface:solana.org/token.transfer@^1 where to in label book",
+            EntryPrefix::Limit,
+            EntryEffect::Restrict,
+        ),
+        ("deny:org:ore.com", EntryPrefix::Deny, EntryEffect::Restrict),
+    ];
+
+    for (text, prefix, effect) in cases {
+        let (found, rest) = EntryPrefix::split(text);
+        assert_eq!((found, found.effect()), (prefix, effect));
+        assert_eq!(format!("{}{rest}", found.text()), text);
+    }
+
+    let (prefix, rest) = EntryPrefix::split("deny:deny:org:ore.com");
+    assert_eq!(prefix, EntryPrefix::Deny);
+    assert!(ScopeRule::parse(rest).is_err());
+    assert!(ScopeRule::parse(EntryPrefix::split("Deny:org:ore.com").1).is_err());
+}

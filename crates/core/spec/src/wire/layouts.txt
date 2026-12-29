@@ -60,12 +60,14 @@ GuardTarget (98 bytes)
   96   1 executor_bump: u8
   97   1 reserved: Reserved<1>
 
-ScopeEntry (400 bytes)
+ScopeEntry (408 bytes)
    0  32 key: [u8; 32]
   32  94 rule: [u8; RULE_LEN]
  126   1 rule_len: u8
  127   1 limit_count: u8
  128 272 limits: [ScopeLimit; MAX_LIMITS]
+ 400   1 effect: Checked<EntryEffect, 1>
+ 401   7 reserved: Reserved<7>
 
 ScopeLimit (68 bytes)
    0  32 input: [u8; 32]

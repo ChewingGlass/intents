@@ -5,8 +5,8 @@
 
 use bytemuck::{bytes_of, Zeroable};
 use intents_spec::registry::scope::{
-    Enforcement, GuardTarget, Scope, ScopeEntry, ScopeGuardsV3, ScopeHeader, ScopeKind, ScopeLimit, ScopeLock, ScopeOp,
-    SCOPE_DISCRIMINATOR, SCOPE_GUARDS_VERSION, SCOPE_VERSION,
+    Enforcement, EntryEffect, GuardTarget, Scope, ScopeEntry, ScopeGuardsV3, ScopeHeader, ScopeKind, ScopeLimit,
+    ScopeLock, ScopeOp, SCOPE_DISCRIMINATOR, SCOPE_GUARDS_VERSION, SCOPE_VERSION,
 };
 use intents_spec::wire::{Checked, PodU16, PodU32, PodU64, Reserved};
 use intents_spec::{Address, BaseType, ValueType};
@@ -41,8 +41,8 @@ fn entry(rule: &str, limit: Option<ScopeLimit>) -> ScopeEntry {
 }
 
 /// An own scope, narrow-only, with a delay of 24 hours, a maximum age of 300 seconds, a followed scope, two
-/// guards, a minimum version age of one day, a minimum builder age of 216,000 slots and two rules. The
-/// second rule has one limit.
+/// guards, a minimum version age of one day, a minimum builder age of 216,000 slots and three entries. The
+/// second entry has one limit. The third entry is a restriction with the same limit.
 fn account() -> Vec<u8> {
     let mut guards = ScopeGuardsV3 { version: SCOPE_GUARDS_VERSION, count: 2, ..ScopeGuardsV3::zeroed() };
     guards.guards = [guard_target(3, 4), guard_target(5, 6), GuardTarget::zeroed(), GuardTarget::zeroed()];
@@ -68,9 +68,14 @@ fn account() -> Vec<u8> {
         value_type: Checked::new(ValueType { base: BaseType::U64, array: false }),
         reserved: Reserved::ZERO,
     };
-    let entries = [entry("org:solana.org", None), entry("interface:chewing.glass/token.transfer@^1", Some(limit))];
+    let restriction = ScopeEntry {
+        effect: Checked::new(EntryEffect::Restrict),
+        ..entry("interface:chewing.glass/token.transfer@^1", Some(limit))
+    };
+    let entries =
+        [entry("org:solana.org", None), entry("interface:chewing.glass/token.transfer@^1", Some(limit)), restriction];
 
-    [&SCOPE_DISCRIMINATOR[..], bytes_of(&header), &2u32.to_le_bytes(), bytes_of(&entries)].concat()
+    [&SCOPE_DISCRIMINATOR[..], bytes_of(&header), &3u32.to_le_bytes(), bytes_of(&entries)].concat()
 }
 
 #[test]

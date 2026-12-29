@@ -22,7 +22,7 @@ pub const SCOPE_DEFAULTS_VERSION: u8 = 1;
 /// Where the entries start, after the discriminator, the header and the `u32` entry count.
 pub const SCOPE_DEFAULTS_HEADER_LEN: usize = text_offset(8 + core::mem::size_of::<ScopeDefaultsHeader>() + 4);
 pub const SCOPE_DISCRIMINATOR: [u8; 8] = [212, 27, 141, 63, 221, 164, 102, 214];
-pub const SCOPE_VERSION: u8 = 5;
+pub const SCOPE_VERSION: u8 = 6;
 pub const MAX_LIMITS: usize = 4;
 pub const RULE_LEN: usize = 94;
 pub const GUARD_CONFIG_SEED: &[u8] = b"guard";
@@ -56,6 +56,27 @@ wire_code! {
         Indexed = 0,
         Own = 1,
     }
+}
+
+wire_code! {
+    /// What an entry does to a step that its rule names. An allow entry permits the step when its
+    /// limits hold. A restriction permits nothing, and every step that its rule names must hold its
+    /// limits. A restriction without limits refuses every such step.
+    #[derive(CheckedBitPattern, NoUninit)]
+    pub enum EntryEffect {
+        Allow = 0,
+        Restrict = 1,
+    }
+}
+
+/// An entry as the scope check reads it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EntryForm<'a> {
+    /// Permits a step when these limits hold. An empty list permits every step of the rule.
+    Allow(&'a [ScopeLimit]),
+    /// Every step of the rule must hold these limits. The list is not empty.
+    Limit(&'a [ScopeLimit]),
+    Deny,
 }
 
 wire_code! {
@@ -273,6 +294,8 @@ pub struct ScopeEntry {
     pub rule_len: u8,
     pub limit_count: u8,
     pub limits: [ScopeLimit; MAX_LIMITS],
+    pub effect: Checked<EntryEffect, 1>,
+    pub reserved: Reserved<7>,
 }
 
 impl ScopeEntry {
@@ -290,23 +313,46 @@ impl ScopeEntry {
         self.limits.get(..usize::from(self.limit_count)).ok_or(SpecError::BadCode)
     }
 
-    /// The entry is in its one encoding: a rule with a zero tail, limits with known codes, and zero in
-    /// each limit slot after the last limit.
+    pub fn effect(&self) -> Result<EntryEffect, SpecError> {
+        self.effect.get()
+    }
+
+    #[inline]
+    pub fn allows(&self) -> bool {
+        self.effect == Checked::new(EntryEffect::Allow)
+    }
+
+    pub fn form(&self) -> Result<EntryForm<'_>, SpecError> {
+        let limits = self.limits()?;
+
+        Ok(match (self.effect()?, limits.is_empty()) {
+            (EntryEffect::Allow, _) => EntryForm::Allow(limits),
+            (EntryEffect::Restrict, false) => EntryForm::Limit(limits),
+            (EntryEffect::Restrict, true) => EntryForm::Deny,
+        })
+    }
+
+    /// The entry is in its one encoding: a rule with a zero tail, limits with known codes, zero in
+    /// each limit slot after the last limit, a known effect, and zero reserved bytes.
     pub fn check(&self) -> Result<(), SpecError> {
         self.rule()?;
+        self.effect()?;
         let (used, unused) = self.limits.split_at_checked(usize::from(self.limit_count)).ok_or(SpecError::BadCode)?;
         used.iter().try_for_each(ScopeLimit::check)?;
 
-        match unused.iter().all(|limit| *limit == ScopeLimit::zeroed()) {
+        match unused.iter().all(|limit| *limit == ScopeLimit::zeroed()) && self.reserved.is_zero() {
             true => Ok(()),
             false => Err(SpecError::NotCanonical),
         }
     }
 
+    /// Every allow entry sorts before every restriction, so the scope check finds the restrictions
+    /// with one search. Inside each group, the entries sort by key.
     #[inline]
     pub fn compare(&self, other: &Self) -> core::cmp::Ordering {
-        self.key
-            .cmp(&other.key)
+        self.effect
+            .cmp(&other.effect)
+            .then_with(|| self.key.cmp(&other.key))
             .then_with(|| self.limits.cmp(&other.limits))
             .then(self.limit_count.cmp(&other.limit_count))
     }
@@ -314,7 +360,7 @@ impl ScopeEntry {
 
 /// Where the entries start, after the discriminator, the header and the `u32` entry count.
 pub const SCOPE_HEADER_LEN: usize = text_offset(8 + core::mem::size_of::<ScopeHeader>() + 4);
-pub const SCOPE_ENTRY_LEN: usize = 400;
+pub const SCOPE_ENTRY_LEN: usize = 408;
 
 const _: () = {
     assert!(SCOPE_HEADER_LEN == 536);
@@ -322,6 +368,13 @@ const _: () = {
     assert!(core::mem::offset_of!(ScopeHeader, minimum_version_age_seconds) == 508);
     assert!(core::mem::offset_of!(ScopeHeader, minimum_builder_age_slots) == 516);
     assert!(core::mem::size_of::<ScopeEntry>() == SCOPE_ENTRY_LEN);
+    assert!(core::mem::align_of::<ScopeEntry>() == 1);
+    assert!(core::mem::offset_of!(ScopeEntry, rule) == 32);
+    assert!(core::mem::offset_of!(ScopeEntry, rule_len) == 126);
+    assert!(core::mem::offset_of!(ScopeEntry, limit_count) == 127);
+    assert!(core::mem::offset_of!(ScopeEntry, limits) == 128);
+    assert!(core::mem::offset_of!(ScopeEntry, effect) == 400);
+    assert!(core::mem::offset_of!(ScopeEntry, reserved) == 401);
     assert!(core::mem::size_of::<ScopeLimit>() == 68);
 };
 
@@ -358,6 +411,9 @@ impl<'a> ScopeDefaults<'a> {
 
         let entries: &[ScopeEntry] = region.counted_tail(SCOPE_DEFAULTS_HEADER_LEN)?;
         entries.iter().try_for_each(ScopeEntry::check)?;
+        if !entries.iter().all(ScopeEntry::allows) {
+            return Err(SpecError::NotCanonical);
+        }
 
         Ok(Self { header, entries })
     }
@@ -507,6 +563,17 @@ mod tests {
         }
 
         #[test]
+        fn an_entry_of_each_effect_round_trips(restrict in any::<bool>(), key in any::<[u8; 32]>()) {
+            let effect = if restrict { EntryEffect::Restrict } else { EntryEffect::Allow };
+            let entry = ScopeEntry { key, effect: Checked::new(effect), ..organization_entry() };
+            let bytes = scope_of(&entry);
+            let scope = Scope::parse(&bytes).unwrap();
+
+            prop_assert_eq!(scope.entries, &[entry][..]);
+            prop_assert_eq!(scope.entries[0].effect(), Ok(effect));
+        }
+
+        #[test]
         fn adding_then_removing_a_guard_keeps_the_others_in_order(programs in proptest::collection::btree_set(1u8.., 1..=MAX_GUARDS), at in any::<prop::sample::Index>()) {
             let targets: Vec<GuardTarget> =
                 programs.iter().map(|program| guard_target(*program, 1)).collect();
@@ -632,6 +699,9 @@ mod tests {
         };
 
         assert!(Scope::parse(&bytes).is_ok());
+        // The offsets count from `limits` at 128, so the effect byte is at 272.
+        assert_eq!(edit(272, 2), Some(SpecError::BadCode));
+        assert_eq!(edit(273, 1), Some(SpecError::NotCanonical));
         assert_eq!(edit(67, 1), Some(SpecError::NotCanonical));
         assert_eq!(edit(65, 0x7f), Some(SpecError::BadCode));
         assert_eq!(edit(66, 2), Some(SpecError::BadCode));
@@ -640,6 +710,50 @@ mod tests {
             Scope::parse(&scope_of(&ScopeEntry { rule_len: 0, ..organization_entry() })).err(),
             Some(SpecError::BadCode)
         );
+    }
+
+    #[test]
+    fn an_entry_reads_as_an_allow_a_limit_or_a_deny() {
+        let limit = ScopeLimit {
+            value_type: Checked::new(ValueType { base: crate::BaseType::U64, array: false }),
+            ..ScopeLimit::zeroed()
+        };
+        let mut limited = ScopeEntry { limit_count: 1, ..organization_entry() };
+        limited.limits[0] = limit;
+        let restrict = Checked::new(EntryEffect::Restrict);
+
+        assert_eq!(organization_entry().form(), Ok(EntryForm::Allow(&[])));
+        assert_eq!(limited.form(), Ok(EntryForm::Allow(&[limit])));
+        assert_eq!(ScopeEntry { effect: restrict, ..limited }.form(), Ok(EntryForm::Limit(&[limit])));
+        assert_eq!(ScopeEntry { effect: restrict, ..organization_entry() }.form(), Ok(EntryForm::Deny));
+        assert_eq!([EntryEffect::Allow.code(), EntryEffect::Restrict.code()], [0, 1]);
+        assert!(EntryEffect::try_from(2).is_err());
+    }
+
+    /// The scope check finds the restrictions after the last allow entry, whatever their keys.
+    #[test]
+    fn every_allow_entry_sorts_before_every_restriction() {
+        let low = ScopeEntry { key: [0; 32], effect: Checked::new(EntryEffect::Restrict), ..organization_entry() };
+        let high = ScopeEntry { key: [0xff; 32], ..organization_entry() };
+
+        assert!(high.compare(&low).is_lt());
+        assert!(low.compare(&ScopeEntry { key: [1; 32], ..low }).is_lt());
+    }
+
+    #[test]
+    fn the_scope_defaults_refuse_a_restriction() {
+        let header = ScopeDefaultsHeader {
+            version: SCOPE_DEFAULTS_VERSION,
+            maximum_age: PodU32::new(300),
+            ..Zeroable::zeroed()
+        };
+        let defaults = |entry: &ScopeEntry| {
+            [SCOPE_DEFAULTS_DISCRIMINATOR.as_slice(), bytes_of(&header), &1u32.to_le_bytes(), bytes_of(entry)].concat()
+        };
+        let deny = ScopeEntry { effect: Checked::new(EntryEffect::Restrict), ..organization_entry() };
+
+        assert!(ScopeDefaults::parse(&defaults(&organization_entry())).is_ok());
+        assert_eq!(ScopeDefaults::parse(&defaults(&deny)).err(), Some(SpecError::NotCanonical));
     }
 
     #[test]
