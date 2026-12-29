@@ -151,7 +151,7 @@ describe("the readable state of the scope page", () => {
     expect(section("Who it can pay").getByText(/^Only your contacts \(1\)/)).toBeTruthy();
   });
 
-  it("says that the bunker can do nothing under an empty list", async () => {
+  it("says that the bunker can do nothing under an empty scope", async () => {
     state.governing = own({ rules: [] });
     renderScopePage();
     await settle();
@@ -159,7 +159,7 @@ describe("the readable state of the scope page", () => {
     expect(screen.getByText(/This bunker can do nothing/)).toBeTruthy();
   });
 
-  it("shows a followed list read only, with who can change it", async () => {
+  it("shows a followed scope read only, with who can change it", async () => {
     const followed: ScopeView = {
       ...OWN_SCOPE,
       address: "Followed",
@@ -175,12 +175,12 @@ describe("the readable state of the scope page", () => {
     await settle();
 
     expect(screen.getByText("Stake … SOL with …, from any provider")).toBeTruthy();
-    expect(screen.getByText(/follows the list at/)).toBeTruthy();
-    expect(screen.getByText(/can change that list/)).toBeTruthy();
+    expect(screen.getByText(/follows the scope at/)).toBeTruthy();
+    expect(screen.getByText(/can change that scope/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Remove / })).toBeNull();
   });
 
-  it("names the key that controls the list and disables every change", async () => {
+  it("names the key that controls the scope and disables every change", async () => {
     state.governing = own({ authority: OTHER });
     renderScopePage();
     await settle();
@@ -191,7 +191,7 @@ describe("the readable state of the scope page", () => {
     expect(screen.queryByRole("button", { name: "Allow…" })).toBeNull();
   });
 
-  it("shows the caps of a guarded list", async () => {
+  it("shows the caps of a guarded scope", async () => {
     state.governing = own({ guards: [{ program: "Guard", config: "Config" }] });
     renderScopePage();
     await settle();
@@ -199,7 +199,7 @@ describe("the readable state of the scope page", () => {
     expect(await screen.findByText("At most 5 SOL leaves in 60 seconds.")).toBeTruthy();
   });
 
-  it("offers a retry when the list does not load", () => {
+  it("offers a retry when the scope does not load", () => {
     state.governing = { kind: "failed", error: new Error("devnet is down"), retry: state.retry };
     renderScopePage();
 
@@ -302,7 +302,7 @@ describe("the safety settings", () => {
     fireEvent.click(control.getByRole("button", { name: "Freeze this bunker" }));
 
     expect(screen.getByText(/This cannot be undone/)).toBeTruthy();
-    expect(screen.getByText(/A frozen list never changes again/)).toBeTruthy();
+    expect(screen.getByText(/A frozen scope never changes again/)).toBeTruthy();
   });
 
   it("refuses a removal after which the bunker could never move its funds", async () => {

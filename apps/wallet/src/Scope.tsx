@@ -1,6 +1,6 @@
 // The scope page: what this bunker can do, and who can change it. A person states a goal in the
 // story box, or uses the section that names the goal. Every change is one message that the owner
-// reviews and signs. The bunker controls its own list until it hands control to another key.
+// reviews and signs. The bunker controls its own scope until it hands control to another key.
 
 import { Button } from "@solana/ui/button";
 import { useMemo, useRef, useState } from "react";
@@ -35,7 +35,7 @@ import { Page } from "./Shell";
 const TITLE = "Scope";
 const SUBTITLE = "What this bunker can do, and who can change it.";
 
-/// The stories that change the bunker's own list of actions, which a followed list overrides.
+/// The stories that change the bunker's own scope, which a followed scope overrides.
 const LIST_STORIES: ReadonlySet<StoryId> = new Set([
   "allowPublisher",
   "onlyPublisher",
@@ -62,14 +62,14 @@ export function ScopePage(props: PageProps) {
   switch (scope.kind) {
     case "loading":
       return (
-        <Page title={TITLE} description="Reading this bunker's list…">
+        <Page title={TITLE} description="Reading this bunker's scope…">
           {null}
         </Page>
       );
     case "failed":
       return (
         <Page title={TITLE} description={SUBTITLE}>
-          <Warning>This bunker's list did not load: {describeUnknown(scope.error)}</Warning>
+          <Warning>This bunker's scope did not load: {describeUnknown(scope.error)}</Warning>
           <Button className="self-start" variant="secondary" onClick={scope.retry}>
             Try again
           </Button>
@@ -123,7 +123,7 @@ function ScopeContent(props: PageProps & { own: ScopeView; governing: ScopeView 
     readOnly:
       own.authority === wallet.vault
         ? null
-        : "Another key controls this list, so this bunker cannot change it.",
+        : "Another key controls this scope, so this bunker cannot change it.",
     wallet,
     onLanded: props.onLanded,
     startStory: (text) => {

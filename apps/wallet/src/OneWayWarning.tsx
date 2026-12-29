@@ -17,8 +17,8 @@ import type { Handover } from "@/model/scope-outcome";
 export const ONE_WAY_TITLE = "This cannot be undone";
 
 const HANDOVER_LEAD: Record<Handover["kind"], string> = {
-  authority: "Control of its list moves to this address:",
-  follow: "It then follows the list at this address:",
+  authority: "Control of its scope moves to this address:",
+  follow: "It then follows the scope at this address:",
 };
 
 function Handovers(props: { handovers: readonly Handover[] }) {

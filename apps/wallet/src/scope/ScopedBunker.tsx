@@ -1,6 +1,6 @@
-// "Open a bunker with its own limits": the owner's wallet creates a shared list and a new bunker,
-// and the bunker's first message follows that list. A cap limits the SOL that it sends each minute.
-// The list starts from this bunker's rules.
+// "Open a bunker with its own limits": the owner's wallet creates a shared scope and a new bunker,
+// and the bunker's first message follows that scope. A cap limits the SOL that it sends each minute.
+// The scope starts from this bunker's rules.
 
 import { GUARD_WINDOW_SECONDS } from "@intents/client/vector-setup-review";
 import { OWNER_ML_DSA_44 } from "@intents/owner-keys/signers/ml-dsa-44";
@@ -79,11 +79,11 @@ function ScopedBunkerForm(props: { onOpened: (session: Session) => void }) {
   return (
     <>
       <Card.Description>
-        Your wallet creates a new list and a new bunker that follows it. The new bunker can do only
-        what the list allows.
+        Your wallet creates a new scope and a new bunker that follows it. The new bunker can do only
+        what the scope allows.
       </Card.Description>
       <Field.Root>
-        <Field.Label>Rules of the new list</Field.Label>
+        <Field.Label>Rules of the new scope</Field.Label>
         <Input id="scope-rules" value={rules} onChange={(event) => setRules(event.target.value)} />
         <Field.Description>
           It starts from this bunker's rules. Each rule starts with org:, interface: or impl:.
@@ -128,10 +128,10 @@ function JoinNewList(props: {
 }) {
   return (
     <>
-      <Card.Title>Join the new list</Card.Title>
+      <Card.Title>Join the new scope</Card.Title>
       <ScopeReview
         action={{ edits: [{ kind: "follow", follows: props.opened.follows }] }}
-        landed="Joined the new list"
+        landed="Joined the new scope"
         session={props.opened.session}
         onLanded={props.onLanded}
         onCancel={props.reset}

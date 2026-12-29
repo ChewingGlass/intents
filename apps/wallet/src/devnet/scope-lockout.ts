@@ -123,7 +123,7 @@ export async function checkScopeLockout(
     fail({
       kind: "wallet",
       reason:
-        "Your bunker follows this scope, so it cannot add a guard to it. The owner of the shared list adds its guards.",
+        "Your bunker follows this scope, so it cannot add a guard to it. The owner of the shared scope adds its guards.",
     });
 
   if (touchesOwnGuard(intents, own)) {

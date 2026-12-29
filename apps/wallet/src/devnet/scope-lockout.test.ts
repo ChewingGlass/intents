@@ -113,7 +113,7 @@ describe("the check of a planned text", () => {
 
     await expect(checkScopeLockout([freeze], session)).resolves.toMatchObject({
       bunker: "Savings",
-      outcome: { kind: "oneWay", lost: ["Change its list in any way."] },
+      outcome: { kind: "oneWay", lost: ["Change its scope in any way."] },
     });
   });
 

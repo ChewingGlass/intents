@@ -179,7 +179,7 @@ const EDIT_ROWS: { [K in EditKind]: EditRow<K> } = {
     warning: (edit) =>
       edit.follows === null
         ? null
-        : "Your bunker can then do only what that list allows, withdrawals included. It can stop following only if that list allows it to (solana.org/scope.follow).",
+        : "Your bunker can then do only what that scope allows, withdrawals included. It can stop following only if that scope allows it to (solana.org/scope.follow).",
     compose: lastOnly,
   },
   setLoosenDelay: {
@@ -248,16 +248,16 @@ const EDIT_ROWS: { [K in EditKind]: EditRow<K> } = {
     inputs: (edit) => ({ lock: edit.lock }),
     describe: (edit) =>
       edit.lock === "frozen"
-        ? "Freeze this bunker's list."
+        ? "Freeze this bunker's scope."
         : edit.lock === "narrowOnly"
-          ? "Let this bunker's list only allow less from now on."
-          : "Let this bunker's list change.",
+          ? "Let this bunker's scope only allow less from now on."
+          : "Let this bunker's scope change.",
     loosestLock: "narrowOnly",
     delayed: () => null,
     warning: (edit) =>
       edit.lock === "frozen"
-        ? "A frozen list never changes again. Only control of it can still move to another key."
-        : "A lock only gets tighter. Nobody can let this list allow more again.",
+        ? "A frozen scope never changes again. Only control of it can still move to another key."
+        : "A lock only gets tighter. Nobody can let this scope allow more again.",
     compose: lastOnly,
   },
   setAuthority: {
@@ -266,7 +266,7 @@ const EDIT_ROWS: { [K in EditKind]: EditRow<K> } = {
     loosestLock: "frozen",
     delayed: (edit) => edit,
     warning: () =>
-      "This bunker cannot change its list again. Only the key that you give control to can.",
+      "This bunker cannot change its scope again. Only the key that you give control to can.",
     compose: lastOnly,
   },
 };
@@ -465,8 +465,8 @@ export function editsProblem(edits: readonly ScopeEdit[], current: CurrentScope)
   );
   if (forbidden !== undefined)
     return current.lock === "frozen"
-      ? `This bunker's list is frozen, so it refuses this: ${describeEdit(forbidden)}`
-      : `This bunker's list can only allow less, so it refuses this: ${describeEdit(forbidden)}`;
+      ? `This bunker's scope is frozen, so it refuses this: ${describeEdit(forbidden)}`
+      : `This bunker's scope can only allow less, so it refuses this: ${describeEdit(forbidden)}`;
 
   if (edits.filter((edit) => delayedEdit(edit, current) !== null).length > 1)
     return "The scope has a delay, and one change can wait at a time. Make these changes one by one.";

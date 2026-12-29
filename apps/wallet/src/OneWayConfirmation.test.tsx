@@ -14,10 +14,10 @@ const GIVE_CONTROL: OneWayChange = {
   bunker: "Savings",
   outcome: {
     kind: "oneWay",
-    lost: ["Change its own list. Only the address that gets control can."],
+    lost: ["Change its own scope. Only the address that gets control can."],
     still: [
       { label: "Can still send", answer: "yes, to anyone" },
-      { label: "Can still change its list", answer: "no" },
+      { label: "Can still change its scope", answer: "no" },
     ],
     handovers: [{ kind: "authority", address: CONTROLLER }],
   },

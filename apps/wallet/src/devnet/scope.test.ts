@@ -47,7 +47,7 @@ describe("a frozen scope", () => {
     expect(lockPermits(scope.lock, "widen")).toBe(false);
   });
 
-  it("reads every guard of the list and the scope that it follows", () => {
+  it("reads every guard of its own scope and the scope that it follows", () => {
     const bytes = frozenScopeAccount([]);
     bytes[8 + 109] = 2;
     bytes.fill(3, 8 + 116, 8 + 148);

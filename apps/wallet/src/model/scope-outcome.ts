@@ -40,11 +40,11 @@ export type ScopeOutcome =
 export type OneWayOutcome = Extract<ScopeOutcome, { kind: "oneWay" }>;
 
 const LOST = {
-  allowMore: "Allow more than its list allows now, or remove a limit.",
-  anyChange: "Change its list in any way.",
-  authority: "Change its own list. Only the address that gets control can.",
-  followed: "Do anything that the followed list does not allow, withdrawals included.",
-  unfollow: "Stop following that list, unless that list allows it.",
+  allowMore: "Allow more than its scope allows now, or remove a limit.",
+  anyChange: "Change its scope in any way.",
+  authority: "Change its own scope. Only the address that gets control can.",
+  followed: "Do anything that the followed scope does not allow, withdrawals included.",
+  unfollow: "Stop following that scope, unless that scope allows it.",
 } as const;
 
 function tighteningLost(tightening: Tightening): string {
@@ -80,7 +80,7 @@ const CHANGE_WORDS: Record<ListChange, string> = {
 const CHANGE_RANK: Record<ListChange, number> = { none: 0, lessOnly: 1, any: 2 };
 
 /// The stranding definition: no action that the bunker's own scope permits can pay out of its vault,
-/// and the bunker can no longer loosen its list. A followed scope or another controller decides the
+/// and the bunker can no longer loosen its scope. A followed scope or another controller decides the
 /// future instead, so neither strands.
 function strandingReason(
   before: ScopeBefore,
@@ -96,8 +96,8 @@ function strandingReason(
   if (payoutReach(after, catalog, usable) !== "none") return null;
 
   return payoutReach(after, catalog, true) === "none"
-    ? "After this change no action that this bunker's list allows could move its funds out, and the list could never change to allow one. The funds would stay in the vault for ever."
-    : "After this change every send must go to a contact, this bunker has no contacts, and it could never add one or change its list. The funds would stay in the vault for ever.";
+    ? "After this change no action that this bunker's scope allows could move its funds out, and the scope could never change to allow one. The funds would stay in the vault for ever."
+    : "After this change every send must go to a contact, this bunker has no contacts, and it could never add one or change its scope. The funds would stay in the vault for ever.";
 }
 
 /// The scope whose entries check what the bunker does under `state`, or `null` when the wallet could
@@ -116,18 +116,18 @@ function stillLines(
   const usable = governing !== null && (contacts.length > 0 || addsContacts(governing, catalog));
   const send =
     governing === null
-      ? "as the followed list allows"
+      ? "as the followed scope allows"
       : REACH_WORDS[payoutReach(governing, catalog, usable)];
   const change =
     after.authority !== vault
       ? "no"
       : after.follows !== null || governing === null
-        ? "only as the followed list allows"
+        ? "only as the followed scope allows"
         : CHANGE_WORDS[listChange(after, governing, catalog, vault)];
 
   return [
     { label: "Can still send", answer: send },
-    { label: "Can still change its list", answer: change },
+    { label: "Can still change its scope", answer: change },
   ];
 }
 
@@ -148,7 +148,7 @@ export function classifyScopeText(
   if (unknown !== undefined)
     return {
       kind: "stranding",
-      reason: `The wallet does not know what ${unknown} does to this bunker's list, so it does not sign it.`,
+      reason: `The wallet does not know what ${unknown} does to this bunker's scope, so it does not sign it.`,
     };
 
   const after = applied.state;

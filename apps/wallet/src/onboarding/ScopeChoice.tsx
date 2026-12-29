@@ -1,5 +1,5 @@
 // What a new bunker can do from the start: the publishers that every new bunker allows, a checkbox
-// for each other publisher with what it adds, and an advanced choice of custom rules or a list that
+// for each other publisher with what it adds, and an advanced choice of custom rules or a scope that
 // someone else controls. One signed message opens the bunker with what the person picked.
 
 import { Button } from "@solana/ui/button";
@@ -225,7 +225,7 @@ function AdvancedChoice(props: {
           >
             <AdvancedOption value="publishers" label="The publishers above" />
             <AdvancedOption value="custom" label="Write the rules" />
-            <AdvancedOption value="existing" label="Join a list that someone else controls" />
+            <AdvancedOption value="existing" label="Join a scope that someone else controls" />
           </RadioGroup>
           {value.kind === "custom" && kind === "custom" && (
             <CustomEntries
@@ -269,14 +269,14 @@ function ExistingList(props: {
     <>
       <Input
         id="existing-scope"
-        aria-label="Address of the list"
+        aria-label="Address of the scope"
         value={props.address}
         disabled={props.disabled}
-        placeholder="Address of the list"
+        placeholder="Address of the scope"
         onChange={(event) => props.onChange({ kind: "existing", address: event.target.value })}
       />
       <Warning>
-        Whoever controls this list can change it unless it is frozen. A change can block every
+        Whoever controls this scope can change it unless it is frozen. A change can block every
         action of your bunker, withdrawals included, and leave you no way to move funds out.
       </Warning>
     </>

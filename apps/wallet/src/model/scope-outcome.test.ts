@@ -52,12 +52,12 @@ describe("a text that does not change the own scope", () => {
 });
 
 describe("a reversible change", () => {
-  it("adds a rule while the list can change", () => {
+  it("adds a rule while the scope can change", () => {
     expect(classify(bunker(), intent("scope.widen", { entries: ["org:chewing.glass"] }))).toEqual({
       kind: "reversible",
       still: [
         { label: "Can still send", answer: "yes, to anyone" },
-        { label: "Can still change its list", answer: "yes" },
+        { label: "Can still change its scope", answer: "yes" },
       ],
     });
   });
@@ -71,7 +71,7 @@ describe("a reversible change", () => {
     expect(blocked?.kind).toBe("reversible");
   });
 
-  it("adds a guard to a list that can still remove it", () => {
+  it("adds a guard to a scope that can still remove it", () => {
     expect(classify(bunker(), intent("scope.addGuard", { program: "Guard" }))?.kind).toBe(
       "reversible"
     );
@@ -79,25 +79,25 @@ describe("a reversible change", () => {
 });
 
 describe("a one-way change", () => {
-  it("locks the list to allow less only", () => {
+  it("locks the scope to allow less only", () => {
     expect(classify(bunker(), intent("scope.setLock", { lock: "narrowOnly" }))).toMatchObject({
       kind: "oneWay",
-      lost: ["Allow more than its list allows now, or remove a limit."],
+      lost: ["Allow more than its scope allows now, or remove a limit."],
       still: [
         { label: "Can still send", answer: "yes, to anyone" },
-        { label: "Can still change its list", answer: "only to allow less" },
+        { label: "Can still change its scope", answer: "only to allow less" },
       ],
       handovers: [],
     });
   });
 
-  it("freezes the list", () => {
+  it("freezes the scope", () => {
     expect(classify(bunker(), freeze)).toMatchObject({
       kind: "oneWay",
-      lost: ["Change its list in any way."],
+      lost: ["Change its scope in any way."],
       still: [
         { label: "Can still send", answer: "yes, to anyone" },
-        { label: "Can still change its list", answer: "no" },
+        { label: "Can still change its scope", answer: "no" },
       ],
     });
   });
@@ -106,7 +106,7 @@ describe("a one-way change", () => {
     const giveControl = intent("scope.setAuthority", { newAuthority: CONTROLLER });
     const expected = {
       kind: "oneWay",
-      lost: ["Change its own list. Only the address that gets control can."],
+      lost: ["Change its own scope. Only the address that gets control can."],
       handovers: [{ kind: "authority", address: CONTROLLER }],
     };
 
@@ -123,35 +123,35 @@ describe("a one-way change", () => {
     expect(classify(bunker(stateOf(), [], followed), follow)).toMatchObject({
       kind: "oneWay",
       lost: [
-        "Do anything that the followed list does not allow, withdrawals included.",
-        "Stop following that list, unless that list allows it.",
+        "Do anything that the followed scope does not allow, withdrawals included.",
+        "Stop following that scope, unless that scope allows it.",
       ],
       still: [
         { label: "Can still send", answer: "yes, to anyone" },
-        { label: "Can still change its list", answer: "only as the followed list allows" },
+        { label: "Can still change its scope", answer: "only as the followed scope allows" },
       ],
       handovers: [{ kind: "follow", address: FOLLOWED }],
     });
     expect(classify(bunker(), follow)).toMatchObject({
       still: [
-        { answer: "as the followed list allows" },
-        { answer: "only as the followed list allows" },
+        { answer: "as the followed scope allows" },
+        { answer: "only as the followed scope allows" },
       ],
     });
   });
 
-  it("removes the rule that lets the list change and keeps the sends", () => {
+  it("removes the rule that lets the scope change and keeps the sends", () => {
     const narrow = intent("scope.narrow", { remove: ["org:solana.org"] });
     const widen = intent("scope.widen", { entries: [`interface:${TRANSFER}@^1`] });
 
     expect(classify(bunker(), widen, narrow)).toMatchObject({
       kind: "oneWay",
-      lost: ["Change its list in any way.", "Allow org:solana.org again."],
+      lost: ["Change its scope in any way.", "Allow org:solana.org again."],
       still: [{ answer: "yes, to anyone" }, { answer: "no" }],
     });
   });
 
-  it("narrows a list that can only allow less", () => {
+  it("narrows a scope that can only allow less", () => {
     const locked = bunker(stateOf({ lock: "narrowOnly", allows: [PUBLISHER, SENDS] }));
 
     expect(classify(locked, intent("scope.narrow", { remove: [SENDS.rule] }))).toMatchObject({
@@ -160,7 +160,7 @@ describe("a one-way change", () => {
     });
   });
 
-  it("changes the guard of a list that can only allow less", () => {
+  it("changes the guard of a scope that can only allow less", () => {
     const locked = bunker(stateOf({ lock: "narrowOnly", guards: ["Guard"] }));
 
     expect(classify(locked, intent("guard.limitOutflow", { amount: "1" }))).toMatchObject({
@@ -169,12 +169,12 @@ describe("a one-way change", () => {
     });
   });
 
-  it("adds a guard and freezes the list in one text", () => {
+  it("adds a guard and freezes the scope in one text", () => {
     expect(
       classify(bunker(), intent("scope.addGuard", { program: "Guard" }), freeze)
     ).toMatchObject({
       kind: "oneWay",
-      lost: ["Change its list in any way.", "Remove the spending cap."],
+      lost: ["Change its scope in any way.", "Remove the spending cap."],
     });
   });
 
@@ -217,7 +217,7 @@ describe("a stranding change", () => {
     strands(classify(bunker(frozen, [CONTACT]), forget), /no contacts/);
   });
 
-  it("blocks every send and freezes the list", () => {
+  it("blocks every send and freezes the scope", () => {
     const block = intent("scope.story.blockAction", { action: `${TRANSFER}@^1` });
     const sends = bunker(
       stateOf({ allows: [SENDS, { rule: `interface:${SWAP}@^1`, limits: [] }] })
@@ -226,14 +226,14 @@ describe("a stranding change", () => {
     strands(classify(sends, block, freeze), /no action/);
   });
 
-  it("denies the publisher of every send and of every change of the list", () => {
+  it("denies the publisher of every send and of every change of the scope", () => {
     strands(
       classify(bunker(), intent("scope.widen", { entries: ["deny:org:solana.org"] })),
       /no action/
     );
   });
 
-  it("bounds every send to zero and locks the list to allow less", () => {
+  it("bounds every send to zero and locks the scope to allow less", () => {
     const zero = intent("scope.widen", {
       entries: [`limit:interface:${TRANSFER}@^1 where amount <= 0`],
     });

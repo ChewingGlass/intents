@@ -156,7 +156,7 @@ describe("a form of scope edits", () => {
     ).toContain("follow");
   });
 
-  it("drafts a removal of the last rule that changes the list, which the signed text's check classifies", () => {
+  it("drafts a removal of the last rule that changes the scope, which the signed text's check classifies", () => {
     const { edits, problem } = draftEdits({ ...EMPTY_DRAFT, remove: ["org:solana.org"] }, current);
 
     expect(edits).toEqual([{ kind: "narrow", remove: ["org:solana.org"] }]);
@@ -282,7 +282,7 @@ describe("a lock", () => {
     ).toContain("frozen");
   });
 
-  it("drafts a restriction of the actions that change the list, which the signed text's check classifies", () => {
+  it("drafts a restriction of the actions that change the scope, which the signed text's check classifies", () => {
     for (const entry of [
       "deny:org:solana.org",
       "limit:interface:solana.org/scope.narrow@^1 where scope == x",
@@ -339,7 +339,7 @@ describe("each kind of edit", () => {
     {
       edit: { kind: "setLock", lock: "frozen" },
       inputs: { lock: "frozen" },
-      text: "Freeze this bunker's list.",
+      text: "Freeze this bunker's scope.",
       warns: true,
     },
     {

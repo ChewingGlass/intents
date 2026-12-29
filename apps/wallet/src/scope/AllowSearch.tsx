@@ -46,7 +46,7 @@ export function AllowSearch(props: { scope: ScopeRules }) {
           onChange={(event) => setQuery(event.target.value)}
         />
         {refused && (
-          <Field.Description>This bunker's list can only allow less now.</Field.Description>
+          <Field.Description>This bunker's scope can only allow less now.</Field.Description>
         )}
       </Field.Root>
       {query.trim() !== "" && options.length === 0 && (

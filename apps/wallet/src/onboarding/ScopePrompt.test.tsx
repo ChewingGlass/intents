@@ -53,7 +53,7 @@ describe("the scope prompt of a connected wallet", () => {
     });
   });
 
-  it("writes custom rules and refuses a list that strands the bunker", async () => {
+  it("writes custom rules and refuses a scope that strands the bunker", async () => {
     const onChoose = renderPrompt();
     await openAdvanced();
     pick("Write the rules");
@@ -79,17 +79,17 @@ describe("the scope prompt of a connected wallet", () => {
     });
   });
 
-  it("joins a list that someone else controls, with its warning", async () => {
+  it("joins a scope that someone else controls, with its warning", async () => {
     const onChoose = renderPrompt();
     expect(screen.queryByText(/can block every action/)).toBeNull();
     await openAdvanced();
-    pick("Join a list that someone else controls");
+    pick("Join a scope that someone else controls");
 
     expect(screen.getByText(/can block every action/)).toBeTruthy();
     expect(
       (screen.getByRole("button", { name: "Open bunker" }) as HTMLButtonElement).disabled
     ).toBe(true);
-    fireEvent.change(screen.getByLabelText("Address of the list"), {
+    fireEvent.change(screen.getByLabelText("Address of the scope"), {
       target: { value: "ScopeAddress" },
     });
     click("Open bunker");

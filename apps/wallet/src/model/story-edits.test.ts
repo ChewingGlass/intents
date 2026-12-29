@@ -115,7 +115,7 @@ describe("the stories of the scope box", () => {
     ]);
   });
 
-  it("keeps only a publisher that cannot change the list, and leaves the warning to the signed text", () => {
+  it("keeps only a publisher that cannot change the scope, and leaves the warning to the signed text", () => {
     const scope = { ...DEFAULT, rules: [...DEFAULT.rules, { rule: "org:ore.com", limits: [] }] };
 
     expect(editsOf("only allow actions from ore.com", worldOf(scope))).toEqual([
@@ -123,7 +123,7 @@ describe("the stories of the scope box", () => {
     ]);
   });
 
-  it("keeps only sends, and the actions that change the list", () => {
+  it("keeps only sends, and the actions that change the scope", () => {
     expect(editsOf("only allow sends")).toEqual([
       {
         kind: "widen",
@@ -239,7 +239,7 @@ describe("the stories of the scope box", () => {
     expect(changeOf("block stake.delegate", denied)).toMatchObject({ kind: "refused" });
   });
 
-  it("blocks an action that changes the list, and leaves the warning to the signed text", () => {
+  it("blocks an action that changes the scope, and leaves the warning to the signed text", () => {
     expect(changeOf(`block ${WIDEN.split("/")[1]}`).kind).toBe("ready");
   });
 
@@ -267,7 +267,7 @@ describe("the stories of the scope box", () => {
       { kind: "setLock", lock: "narrowOnly" },
     ]);
     expect(editsOf("give control to bob")).toEqual([{ kind: "setAuthority", authority: BOB }]);
-    expect(editsOf(`follow shared list ${BOB}`)).toEqual([{ kind: "follow", follows: BOB }]);
+    expect(editsOf(`follow shared scope ${BOB}`)).toEqual([{ kind: "follow", follows: BOB }]);
     expect(changeOf("stop following")).toMatchObject({ kind: "refused" });
     expect(editsOf("stop following", worldOf({ ...DEFAULT, follows: BOB }))).toEqual([
       { kind: "follow", follows: null },

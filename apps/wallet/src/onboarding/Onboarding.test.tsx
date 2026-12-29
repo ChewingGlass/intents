@@ -280,7 +280,7 @@ describe("the create flow", () => {
     expect(chain.choices).toEqual([{ kind: "default" }]);
   });
 
-  it("starts custom entries from the defaults and refuses a list that strands the bunker", async () => {
+  it("starts custom entries from the defaults and refuses a scope that strands the bunker", async () => {
     await reachTheOpenStep();
     pickScope("Write the rules");
     expect(screen.getByText("org:solana.org")).toBeTruthy();
@@ -306,12 +306,12 @@ describe("the create flow", () => {
   it("opens under a pasted scope address and shows the refusal of a missing scope", async () => {
     chain.refusal = "The scope account does not exist.";
     await reachTheOpenStep();
-    pickScope("Join a list that someone else controls");
+    pickScope("Join a scope that someone else controls");
     expect(
       (screen.getByRole("button", { name: "Open bunker" }) as HTMLButtonElement).disabled
     ).toBe(true);
 
-    fireEvent.change(screen.getByLabelText("Address of the list"), {
+    fireEvent.change(screen.getByLabelText("Address of the scope"), {
       target: { value: "ScopeAddress" },
     });
     click("Open bunker");

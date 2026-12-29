@@ -444,13 +444,13 @@ function controlEdits(story: StoryId, values: StoryValues, world: StoryWorld): S
     case "freeze":
       return settingStory(
         world.scope.lock === "frozen" ? null : { kind: "setLock", lock: "frozen" },
-        "This bunker's list is frozen already.",
+        "This bunker's scope is frozen already.",
         "After this, nothing about what this bunker can do changes again. Only control can still move to another key."
       );
     case "allowLessOnly":
       return settingStory(
         world.scope.lock === "editable" ? { kind: "setLock", lock: "narrowOnly" } : null,
-        "This bunker's list allows less only already.",
+        "This bunker's scope allows less only already.",
         "After this, nobody can allow more for this bunker, not even you."
       );
     case "giveControl":
@@ -463,15 +463,15 @@ function controlEdits(story: StoryId, values: StoryValues, world: StoryWorld): S
       );
     case "follow":
       return settingStory(
-        isAddress(values.list) ? { kind: "follow", follows: values.list } : null,
-        "Paste the address of the list to follow.",
-        "Your bunker can then do only what that list allows, withdrawals included. Whoever controls it can change it unless it is frozen."
+        isAddress(values.scope) ? { kind: "follow", follows: values.scope } : null,
+        "Paste the address of the scope to follow.",
+        "Your bunker can then do only what that scope allows, withdrawals included. Whoever controls it can change it unless it is frozen."
       );
     case "stopFollowing":
       return settingStory(
         world.scope.follows === null ? null : { kind: "follow", follows: null },
-        "This bunker follows no other list.",
-        "Your bunker then uses its own list again."
+        "This bunker follows no other scope.",
+        "Your bunker then uses its own scope again."
       );
     default:
       return refused("Pick a story from the list.");

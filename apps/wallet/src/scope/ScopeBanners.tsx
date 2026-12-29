@@ -1,5 +1,5 @@
 // The states at the top of the scope page: a change that waits, another key that controls the
-// list, a followed list, and a frozen list.
+// scope, a followed scope, and a frozen scope.
 
 import { Address } from "@solana/ui/address";
 import { useState } from "react";
@@ -53,20 +53,22 @@ export function ScopeBanners() {
       {own.follows !== null && (
         <Warning>
           <span className="wrap-anywhere">
-            This bunker follows the list at <Address value={own.follows} />. That list decides what
-            it can do, withdrawals included.
+            This bunker follows the scope at <Address value={own.follows} />. That scope decides
+            what it can do, withdrawals included.
             {governing.lock !== "frozen" && (
               <>
                 {" "}
-                <Address value={governing.authority} /> can change that list, and a change can block
-                every action of this bunker.
+                <Address value={governing.authority} /> can change that scope, and a change can
+                block every action of this bunker.
               </>
             )}
           </span>
         </Warning>
       )}
       {own.lock === "frozen" && (
-        <Warning>This bunker's list is frozen. Nothing about what it can do changes again.</Warning>
+        <Warning>
+          This bunker's scope is frozen. Nothing about what it can do changes again.
+        </Warning>
       )}
     </>
   );

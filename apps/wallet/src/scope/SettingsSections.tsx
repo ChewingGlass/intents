@@ -1,5 +1,5 @@
 // "When changes take effect" and "Who controls this": the bunker-wide settings of the bunker's own
-// list, one row each. The rare settings, which can lock a person out, sit behind a disclosure.
+// scope, one row each. The rare settings, which can lock a person out, sit behind a disclosure.
 
 import { Address } from "@solana/ui/address";
 import { Collapsible } from "@solana/ui/collapsible";
@@ -28,11 +28,11 @@ function lifetimeText(seconds: number): string {
   return minutes === 1 ? "1 minute" : `${minutes} minutes`;
 }
 
-/// The lock refuses a change of the setting, or another key controls the list.
+/// The lock refuses a change of the setting, or another key controls the scope.
 function lockedReason(scope: ScopeView, readOnly: string | null): string | null {
   if (readOnly !== null) return readOnly;
 
-  return scope.lock === "frozen" ? "This bunker's list is frozen." : null;
+  return scope.lock === "frozen" ? "This bunker's scope is frozen." : null;
 }
 
 /// The allowed actions that take a publisher's new versions without a new review.
@@ -129,10 +129,10 @@ export function ControlSection() {
       title="Who controls this"
       state={
         own.authority === wallet.vault ? (
-          "This bunker controls its own list."
+          "This bunker controls its own scope."
         ) : (
           <>
-            <Address value={own.authority} /> controls this bunker's list.
+            <Address value={own.authority} /> controls this bunker's scope.
           </>
         )
       }
@@ -142,11 +142,11 @@ export function ControlSection() {
         <Collapsible.Panel>
           <List.Root aria-label="Who controls this" className="pt-xs">
             <SettingRow
-              title="Who controls this list"
+              title="Who controls this scope"
               value={
                 own.authority === wallet.vault ? "This bunker" : <Address value={own.authority} />
               }
-              protects={`Only this key can change what the bunker can do. The list's address is ${own.address}.`}
+              protects={`Only this key can change what the bunker can do. The scope's address is ${own.address}.`}
               locked={readOnly}
               editors={[
                 {
@@ -188,15 +188,15 @@ function FollowRow(props: { locked: string | null }) {
 
   return (
     <SettingRow
-      title="Follow another list"
+      title="Follow another scope"
       value={own.follows === null ? "No" : <Address value={own.follows} />}
-      protects="A company or a family can keep one list for several bunkers. Whoever controls that list then decides what this bunker can do, withdrawals included."
+      protects="A company or a family can keep one scope for several bunkers. Whoever controls that scope then decides what this bunker can do, withdrawals included."
       locked={props.locked}
       editors={[
         {
           story: "follow",
-          blank: { name: "list", label: "Address of the list", placeholder: "Address" },
-          title: () => "Follow this list",
+          blank: { name: "scope", label: "Address of the scope", placeholder: "Address" },
+          title: () => "Follow this scope",
         },
         ...(own.follows === null
           ? []

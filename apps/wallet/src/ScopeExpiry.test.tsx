@@ -142,7 +142,7 @@ describe("the scope review when the preview expires", () => {
       bunker: "Bunker 0",
       outcome: {
         kind: "oneWay",
-        lost: ["Change its list in any way."],
+        lost: ["Change its scope in any way."],
         still: [{ label: "Can still send", answer: "yes, to anyone" }],
         handovers: [],
       },
@@ -155,6 +155,6 @@ describe("the scope review when the preview expires", () => {
     const text = screen.getByText(/Valid: soon/);
 
     expect(warning.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByText("Change its list in any way.")).toBeTruthy();
+    expect(screen.getByText("Change its scope in any way.")).toBeTruthy();
   });
 });

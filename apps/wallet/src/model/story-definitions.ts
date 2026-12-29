@@ -146,14 +146,14 @@ const STORIES: Record<StoryId, StorySpec> = {
     keywords: ["authority", "transfer control", "hand over", "owner"],
   },
   follow: {
-    display: "Follow shared list {inputs.list}",
-    inputs: [{ name: "list", type: "address" }],
+    display: "Follow shared scope {inputs.scope}",
+    inputs: [{ name: "scope", type: "address" }],
     keywords: ["company", "family", "shared", "follow"],
   },
   stopFollowing: {
     display: "Stop following",
     inputs: [],
-    keywords: ["own list", "unfollow", "leave"],
+    keywords: ["own scope", "unfollow", "leave"],
   },
 };
 
@@ -210,12 +210,12 @@ export const UNAVAILABLE_STORIES: readonly UnavailableStory[] = [
     title: "Block one action of a publisher that you allow",
     keywords: ["block", "forbid", "deny", "no lending", "except"],
     reason:
-      "A list says only what it allows. Remove the publisher and allow the actions that you keep, one by one.",
+      "A scope says only what it allows. Remove the publisher and allow the actions that you keep, one by one.",
   },
   {
     title: "Require a second key",
     keywords: ["second key", "second device", "two keys", "co-sign", "2fa"],
-    reason: "A bunker's list cannot ask for a second signature.",
+    reason: "A bunker's scope cannot ask for a second signature.",
   },
   {
     title: "Wait before sending to a new address",
