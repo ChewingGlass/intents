@@ -3,24 +3,11 @@
 
 import { Button } from "@solana/ui/button";
 
-import { payReach, type ReachRow, sendLimits } from "@/model/send-limits";
+import { reachSentence } from "@/model/reach-sentence";
+import { payReach, sendLimits } from "@/model/send-limits";
 import { ScopeGuards } from "@/ScopeSettings";
 import { Section } from "./Section";
 import { useScopePage } from "./scope-page-context";
-
-const titles = (rows: readonly ReachRow[]) => rows.map((row) => row.action.title).join(", ");
-
-function reachSentence(rows: readonly ReachRow[], contacts: number): string {
-  const anyone = rows.filter((row) => row.reach === "anyone");
-  const limited = rows.filter((row) => row.reach === "limited");
-  const toContacts = rows.filter((row) => row.reach === "contacts");
-  if (anyone.length > 0) return `Anyone, with ${titles(anyone)}.`;
-  if (limited.length > 0) return `Some addresses, as the limits of ${titles(limited)} say.`;
-  if (toContacts.length > 0)
-    return `Only your contacts (${contacts}). ${contacts === 0 ? "You have none yet, so this bunker cannot send." : ""}`.trim();
-
-  return "Nobody. This bunker cannot send.";
-}
 
 export function PaySections() {
   const page = useScopePage();

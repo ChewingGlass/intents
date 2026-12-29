@@ -104,7 +104,7 @@ describe("the readable state of the scope page", () => {
     const allowed = section("What this bunker can do");
     expect(allowed.getByText("Everything from solana.org")).toBeTruthy();
     expect(allowed.getByText(/5 actions today/)).toBeTruthy();
-    expect(section("Who it can pay").getByText(/^Anyone, with/)).toBeTruthy();
+    expect(section("Who it can pay").getByText("Anyone.")).toBeTruthy();
     expect(section("How much can leave").getByText("No limit on each send.")).toBeTruthy();
   });
 
@@ -313,7 +313,7 @@ describe("the publishers", () => {
     const publishers = section("Publishers");
 
     expect(publishers.getAllByText("Not allowed")).toHaveLength(2);
-    expect(publishers.getByText(/not available in US/)).toBeTruthy();
+    expect(publishers.getByText(/not available in United States/)).toBeTruthy();
     fireEvent.click(publishers.getAllByRole("button", { name: "Allow…" })[1] as HTMLElement);
     expect(screen.getByText(/any action that ore.com publishes, now or later/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Review and sign" }));
