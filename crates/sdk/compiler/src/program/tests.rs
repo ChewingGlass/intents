@@ -149,6 +149,30 @@ fn a_reference_names_its_idl_and_a_finding_suggests_the_closest_name() {
 }
 
 #[test]
+fn an_input_object_declares_an_implementation_input_and_binds_its_slot() {
+    let program = shortcut("system", |value| {
+        let inputs = &mut value["implementations"]["transferSol"]["inputs"];
+        inputs["amount"] = json!({ "slot": "data.amount", "type": "u64", "from": "{reads.quote.outputs.amount}" });
+        inputs["note"] = json!({ "type": "string", "optional": true });
+    });
+    let text = program.to_string();
+    let documents =
+        resolve_program(ProgramText { text: &text, path: None }, &fixture_idls(&["system"]), &catalog()).unwrap();
+
+    assert_eq!(
+        documents[0].value["inputs"],
+        json!([
+            { "name": "amount", "type": "u64", "from": "{reads.quote.outputs.amount}" },
+            { "name": "note", "type": "string", "optional": true }
+        ])
+    );
+    assert_eq!(
+        documents[0].value["recipe"]["instructions"][0]["data"][1],
+        json!({ "value": "{inputs.amount}", "encoding": "u64le" })
+    );
+}
+
+#[test]
 fn remaining_accounts_on_an_instruction_without_them_are_refused() {
     let program = shortcut("system", |value| {
         value["implementations"]["transferSol"]["remainingAccounts"] = json!(["{inputs.from}"]);

@@ -23,7 +23,7 @@ const NO_IDL: [(&str, &str); 4] = [
 ];
 
 /// Explicit static or program recipes in a program file that reads an IDL.
-const EXPLICIT: [(&str, &str); 8] = [
+const EXPLICIT: [(&str, &str); 5] = [
     (
         "chewing.glass/jupiter.lend.vault.deposit",
         "A composition orders the account table by first use, so the ATA create would move every account.",
@@ -37,18 +37,6 @@ const EXPLICIT: [(&str, &str); 8] = [
     (
         "solana.org/squads.v4.closeReview",
         "The account table holds the multisig, which no instruction names. A short entry drops it.",
-    ),
-    (
-        "chewing.glass/orca.whirlpools.swap",
-        "The recipe declares implementation inputs. In a short entry, `inputs` is the map of bindings.",
-    ),
-    (
-        "chewing.glass/orca.whirlpools.swap.fromSol",
-        "The recipe declares implementation inputs. In a short entry, `inputs` is the map of bindings.",
-    ),
-    (
-        "chewing.glass/orca.whirlpools.swap.toSol",
-        "The recipe declares implementation inputs. In a short entry, `inputs` is the map of bindings.",
     ),
 ];
 

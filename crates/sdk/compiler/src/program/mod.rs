@@ -13,7 +13,8 @@
 //!
 //! The resolver fills the account list, the flags, the PDA seeds, the ATAs, the discriminator and the
 //! argument layout from the IDL, and the message from its display text. A key that the entry writes
-//! overrides the IDL for that field. An input binds `accounts.<name>` or `data.<path>`.
+//! overrides the IDL for that field. An input binds `accounts.<name>` or `data.<path>`. An input
+//! whose value is an object declares an input of the implementation, with its `slot` as the binding.
 //!
 //! An `instruction` entry that writes no `postConditions` gets `invokesOnly` of the program of its
 //! IDL. A builder entry gets none, because a read has none. An entry that writes
@@ -141,7 +142,9 @@ pub(crate) struct Entry {
     /// The calls of a composition, or none.
     pub calls: Vec<Call>,
     pub bindings: Vec<Binding>,
-    /// The interface inputs that may be absent, which an option field takes in borsh.
+    /// The inputs of the implementation that the entry declares, in the document's form.
+    pub declared_inputs: Vec<Value>,
+    /// The inputs that may be absent, which an option field takes in borsh.
     pub optional_inputs: Vec<String>,
     pub accounts: Map<String, Value>,
     /// The accounts after the IDL's named accounts, as account overrides.
@@ -171,6 +174,7 @@ impl Entry {
             outputs: None,
             calls: Vec::new(),
             bindings: Vec::new(),
+            declared_inputs: Vec::new(),
             optional_inputs: Vec::new(),
             accounts: Map::new(),
             remaining_accounts: Vec::new(),
@@ -383,23 +387,9 @@ fn read_entry(entry: &RawEntry, catalog: &Catalog, sink: &mut Sink) -> Option<En
         return None;
     }
 
-    let bindings: Vec<Binding> = raw
-        .get("inputs")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-        .filter_map(|(input, slot)| {
-            let bound = slot.as_str().and_then(|text| binding(input, text));
-            if bound.is_none() {
-                let message = format!("the slot of `{input}` is not `accounts.<name>` or `data.<path>`");
-                sink.push(Diagnostic::new(Code::InvalidValue, &format!("{pointer}/inputs/{input}"), message));
-            }
-
-            bound
-        })
-        .collect();
-    let optional_inputs = optional_inputs(raw, catalog);
-    let calls = composition::calls(raw, pointer, &bindings, &optional_inputs, sink)?;
+    let inputs = Inputs::read(raw.get("inputs"), pointer, sink);
+    let optional_inputs = optional_inputs(raw, catalog).into_iter().chain(inputs.optional()).collect::<Vec<_>>();
+    let calls = composition::calls(raw, pointer, &inputs.bindings, &optional_inputs, sink)?;
     let object = |key: &str| raw.get(key).and_then(Value::as_object).cloned().unwrap_or_default();
 
     Some(Entry {
@@ -410,7 +400,8 @@ fn read_entry(entry: &RawEntry, catalog: &Catalog, sink: &mut Sink) -> Option<En
         builder: builder.is_some(),
         outputs: raw.get("outputs").cloned(),
         optional_inputs,
-        bindings: bindings.into_iter().filter(|binding| binding.label.is_none()).collect(),
+        bindings: inputs.bindings.into_iter().filter(|binding| binding.label.is_none()).collect(),
+        declared_inputs: inputs.declared,
         calls,
         accounts: object("accounts"),
         remaining_accounts: raw.get("remainingAccounts").and_then(Value::as_array).cloned().unwrap_or_default(),
@@ -422,6 +413,52 @@ fn read_entry(entry: &RawEntry, catalog: &Catalog, sink: &mut Sink) -> Option<En
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect(),
     })
+}
+
+/// The `inputs` of an entry: each text binds a slot, and each object declares an input of the
+/// implementation, which binds its `slot` when it states one.
+struct Inputs {
+    bindings: Vec<Binding>,
+    declared: Vec<Value>,
+}
+
+impl Inputs {
+    fn read(inputs: Option<&Value>, pointer: &str, sink: &mut Sink) -> Self {
+        let mut read = Self { bindings: Vec::new(), declared: Vec::new() };
+
+        for (input, value) in inputs.and_then(Value::as_object).into_iter().flatten() {
+            let slot = match value {
+                Value::Object(declaration) => {
+                    let fields = declaration.iter().filter(|(key, _)| key.as_str() != "slot");
+                    let named = [("name".to_owned(), Value::from(input.clone()))].into_iter();
+                    read.declared.push(Value::Object(
+                        named.chain(fields.map(|(field, inner)| (field.clone(), inner.clone()))).collect(),
+                    ));
+                    declaration.get("slot")
+                }
+                Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => Some(value),
+            };
+            let Some(slot) = slot else { continue };
+
+            match slot.as_str().and_then(|text| binding(input, text)) {
+                Some(bound) => read.bindings.push(bound),
+                None => {
+                    let message = format!("the slot of `{input}` is not `accounts.<name>` or `data.<path>`");
+                    sink.push(Diagnostic::new(Code::InvalidValue, &format!("{pointer}/inputs/{input}"), message));
+                }
+            }
+        }
+
+        read
+    }
+
+    /// The declared inputs that state `"optional": true`.
+    fn optional(&self) -> impl Iterator<Item = String> + '_ {
+        self.declared
+            .iter()
+            .filter(|input| input.get("optional") == Some(&Value::Bool(true)))
+            .filter_map(|input| Some(input.get("name")?.as_str()?.to_owned()))
+    }
 }
 
 /// The inputs of the implemented interface that may be absent.
@@ -508,6 +545,10 @@ fn implementation(file: &ProgramFile<'_>, entry: &Entry, idls: &Idls, sink: &mut
     let restrictions = file.restriction_sets.resolve(entry.passed.get("restrictions"), &entry.pointer, sink)?;
     document.insert("restrictions".into(), restrictions);
     document.extend(message.map(|text| ("message".to_owned(), Value::from(text))));
+    if !entry.declared_inputs.is_empty() {
+        document.insert("inputs".into(), Value::Array(entry.declared_inputs.clone()));
+    }
+
     let single = lowered.is_some() && !entry.builder && entry.calls.is_empty();
     let program = idls.instruction(&entry.instruction).ok().filter(|_| single).map(|found| &found.idl.program);
     if let (Some(program), None) = (program, document.get("postConditions")) {
