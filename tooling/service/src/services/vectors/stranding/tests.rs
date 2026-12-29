@@ -118,7 +118,7 @@ fn a_deny_of_the_publisher_of_every_send_and_every_change_strands_the_bunker() {
 
 #[test]
 fn a_contacts_limit_and_a_freeze_strand_a_bunker_with_no_contacts_that_cannot_add_one() {
-    let contacts = intent("scope.story.sendToContacts", json!({ "action": "solana.org/token.transfer@^1" }));
+    let contacts = intent("scope.story.sendToContacts", json!({ "actions": ["solana.org/token.transfer@^1 to"] }));
     let text = [contacts, freeze()];
 
     assert_eq!(strands(&scope(&[TRANSFER]), &text, 0), Some(Stranding::NoContacts));

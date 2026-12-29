@@ -175,13 +175,17 @@ impl ScopeModel {
             "scope.story.allowProvider" => story(format!("impl:{}", text("provider"))),
             "scope.story.blockAction" => story(format!("deny:interface:{}", text("action"))),
             "scope.story.blockProvider" => story(format!("deny:impl:{}", text("provider"))),
-            "scope.story.sendToContacts" => story(format!("limit:interface:{} where to in label book", text("action"))),
-            "scope.story.limitSend" => story(format!(
-                "limit:interface:{} where amount <= {} and mint == {}",
-                text("action"),
-                inputs.get("amount").map(Value::to_string).unwrap_or_default().trim_matches('"'),
-                text("mint")
-            )),
+            "scope.story.sendToContacts" => self.widened(&items(inputs, |[action, recipient, _]| {
+                format!("limit:interface:{action} where {recipient} in label book")
+            })),
+            "scope.story.limitSend" => {
+                let amount = inputs.get("amount").map(Value::to_string).unwrap_or_default();
+                let (amount, mint) = (amount.trim_matches('"'), text("mint"));
+
+                self.widened(&items(inputs, |[action, input, mint_input]| {
+                    format!("limit:interface:{action} where {input} <= {amount} and {mint_input} == {mint}")
+                }))
+            }
             "scope.story.onlyPublisher" => self.allowed_only(&prefixed("org:", &texts(inputs, "organizations"))),
             "scope.story.onlyActions" => self.allowed_only(&prefixed("interface:", &texts(inputs, "actions"))),
             "scope.story.freeze" => (Effect::Tightens, self.locked(Some("frozen"))),
@@ -253,6 +257,19 @@ impl ScopeModel {
 
         Self { lock: if lock.code() > self.lock.code() { lock } else { self.lock }, ..self.clone() }
     }
+}
+
+/// The entry of each item of `actions`, from its words: the action and the inputs that its limit
+/// names, as `AddScopeEntries` builds them. A missing word is empty, which no input is named.
+fn items(inputs: &Map<String, Value>, entry: impl Fn([&str; 3]) -> String) -> Vec<String> {
+    texts(inputs, "actions")
+        .iter()
+        .map(|item| {
+            let mut words = item.split(' ');
+            let mut next = || words.next().unwrap_or_default();
+            entry([next(), next(), next()])
+        })
+        .collect()
 }
 
 fn prefixed(prefix: &str, values: &[String]) -> Vec<String> {
