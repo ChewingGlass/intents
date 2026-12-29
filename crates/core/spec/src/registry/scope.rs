@@ -18,7 +18,7 @@ pub fn own_scope_seeds(owner: &Address) -> [&[u8]; 2] {
 }
 pub const SCOPE_DEFAULTS_SEED: &[u8] = b"scope defaults";
 pub const SCOPE_DEFAULTS_DISCRIMINATOR: [u8; 8] = [188, 13, 147, 34, 65, 207, 102, 206];
-pub const SCOPE_DEFAULTS_VERSION: u8 = 1;
+pub const SCOPE_DEFAULTS_VERSION: u8 = 2;
 /// Where the entries start, after the discriminator, the header and the `u32` entry count.
 pub const SCOPE_DEFAULTS_HEADER_LEN: usize = text_offset(8 + core::mem::size_of::<ScopeDefaultsHeader>() + 4);
 pub const SCOPE_DISCRIMINATOR: [u8; 8] = [212, 27, 141, 63, 221, 164, 102, 214];
@@ -738,6 +738,18 @@ mod tests {
 
         assert!(high.compare(&low).is_lt());
         assert!(low.compare(&ScopeEntry { key: [1; 32], ..low }).is_lt());
+    }
+
+    /// Version 1 of each account holds 400-byte entries. An old account fails on its version
+    /// before its length is read.
+    #[test]
+    fn an_account_of_the_400_byte_entries_fails_on_its_version() {
+        assert_eq!((SCOPE_VERSION, SCOPE_DEFAULTS_VERSION, SCOPE_ENTRY_LEN), (6, 2, 408));
+
+        let header = ScopeDefaultsHeader { version: 1, maximum_age: PodU32::new(300), ..Zeroable::zeroed() };
+        let old = [SCOPE_DEFAULTS_DISCRIMINATOR.as_slice(), bytes_of(&header), &1u32.to_le_bytes(), &[0; 400]].concat();
+
+        assert_eq!(ScopeDefaults::parse(&old).err(), Some(SpecError::UnsupportedVersion));
     }
 
     #[test]

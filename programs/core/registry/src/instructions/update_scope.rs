@@ -2,7 +2,8 @@
 //! nonzero, the first run of a loosening records it as pending, and only a second run of the same
 //! update between one and two delays later applies it. The scope authority cancels a pending update.
 //! Each update is checked before the delay, so an invalid one never waits. An added allow entry
-//! loosens and an added restriction tightens. A removed allow entry tightens and a removed
+//! loosens and an added restriction tightens. A widening with no entry loosens, so a narrow-only
+//! scope refuses every widening that adds no restriction. A removed allow entry tightens and a removed
 //! restriction loosens. A replacement takes the place of an allow entry only.
 //! The pending account exists while the scope has a delay, so a loosening moves no lamports. A
 //! definition that loosens a scope then needs no rent allowance.
@@ -164,7 +165,7 @@ impl ScopeUpdate {
         Ok(match self {
             Self::Widen(added) => {
                 let added = compile_entries(added, remaining)?;
-                let effect = Effect::loosens_if(added.iter().any(ScopeEntry::allows));
+                let effect = Effect::loosens_if(added.is_empty() || added.iter().any(ScopeEntry::allows));
                 let mut entries = [scope.as_slice(), &added].concat();
                 sort_unique(&mut entries)?;
 
