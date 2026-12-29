@@ -234,3 +234,29 @@ test("a send offers every label except those of multisig accounts, which the con
     await expect(options.filter({ hasText: name.replace(/Multisig$/, "").trim() })).toHaveCount(0);
   }
 });
+
+test("the scope page's bar previews a published allow action for a publisher", async ({
+  wallet,
+}) => {
+  const { page } = wallet;
+  await wallet.open("#wallet");
+  await page.goto(page.url().replace(/#.*/, "#scope"));
+  await expect(page.getByText("Publishers").first()).toBeVisible();
+  const bar = page.getByRole("combobox", { name: "What do you want this bunker to do or not do?" });
+
+  await bar.click();
+  await bar.pressSequentially("allow everything from chewing.glass", { delay: 20 });
+  const preview = await wallet.ready();
+
+  await expect(preview.getByRole("button", { name: "Sign" })).toBeVisible();
+  await expect(preview).toContainText("It applies as soon as you sign.");
+});
+
+test("the main bar previews a scope action on the bunker's own scope", async ({ wallet }) => {
+  await wallet.open("#wallet");
+  await wallet.type("wait before allowing more for 1 hour");
+  const preview = await wallet.ready();
+
+  await expect(preview.getByRole("button", { name: "Sign" })).toBeVisible();
+  await expect(preview).toContainText("Can still change its scope");
+});
