@@ -26,6 +26,8 @@ mod composition;
 mod generated;
 mod group;
 mod idl;
+#[cfg(test)]
+mod idl_coverage_tests;
 mod idl_pda;
 #[cfg(test)]
 mod idl_reference_tests;
