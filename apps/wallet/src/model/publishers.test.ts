@@ -1,3 +1,4 @@
+import type { Restrictions } from "@intents/client/service";
 import { describe, expect, it } from "vitest";
 
 import type { CurrentScope } from "@/devnet/scope-edit";
@@ -40,10 +41,35 @@ describe("a publisher's status", () => {
   });
 
   it("sums up only the restrictions that its providers state", () => {
-    expect(restrictionsSummary(publisher("ore.com").providers)).toBe(
-      "Some actions are not available in US. Some need an identity check."
-    );
+    expect(restrictionsSummary(publisher("ore.com").providers)).toEqual([
+      { text: "Some actions are not available in United States.", countedCountries: [] },
+      { text: "Some need an identity check.", countedCountries: [] },
+    ]);
     expect(restrictionsSummary(publisher("chewing.glass").providers)).toBeNull();
+  });
+
+  it("counts a long list of countries and keeps their names for the disclosure", () => {
+    const [provider] = publisher("ore.com").providers;
+    if (provider === undefined) throw new Error("no provider");
+    const restrictions: Restrictions = {
+      prohibited: ["BY", "CU", "KP", "IR"],
+      qualifiedOnly: ["GB", "XX"],
+      requiresKyc: false,
+      requiresKyb: false,
+      geographicallyRestricted: true,
+      protocolScreens: null,
+    };
+
+    expect(restrictionsSummary([{ ...provider, restrictions }])).toEqual([
+      {
+        text: "Some actions are not available in 4 countries.",
+        countedCountries: ["Belarus", "Cuba", "Iran", "North Korea"],
+      },
+      {
+        text: "Some are only for qualified investors in United Kingdom and XX.",
+        countedCountries: [],
+      },
+    ]);
   });
 });
 

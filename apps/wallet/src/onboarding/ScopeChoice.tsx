@@ -16,7 +16,7 @@ import { useCatalog } from "@/devnet/catalog";
 import type { NewWalletScope } from "@/devnet/scope-choice";
 import { DEFAULT_ENTRIES, entryRefusal } from "@/devnet/scope-entries";
 import { type CatalogPublisher, familiesText } from "@/model/publisher-catalog";
-import { restrictionsSummary } from "@/model/restrictions-summary";
+import { RestrictionsNote } from "@/RestrictionsNote";
 import { Warning } from "@/ScopeSettings";
 
 const orgRule = (name: string) => `org:${name}`;
@@ -154,7 +154,6 @@ function PublisherCheckbox(props: {
 }) {
   const { publisher } = props;
   const { data } = useCatalog();
-  const restrictions = restrictionsSummary(publisher.providers);
 
   return (
     <List.Item>
@@ -174,7 +173,7 @@ function PublisherCheckbox(props: {
           Adds {familiesText(publisher.providers, data?.actions ?? []) || "its actions"}, now or
           later.
         </List.Description>
-        {restrictions !== null && <List.Description>{restrictions}</List.Description>}
+        <RestrictionsNote providers={publisher.providers} />
       </List.Content>
     </List.Item>
   );

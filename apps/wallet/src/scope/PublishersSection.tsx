@@ -10,7 +10,7 @@ import { useState } from "react";
 import { changeWindow, delayedEditOf, usePendingChange } from "@/devnet/scope-change";
 import { type CatalogPublisher, familiesText } from "@/model/publisher-catalog";
 import { publisherStatus, statusText } from "@/model/publisher-status";
-import { restrictionsSummary } from "@/model/restrictions-summary";
+import { RestrictionsNote } from "@/RestrictionsNote";
 import { ChangeConfirm, type ProposedChange } from "./ChangeConfirm";
 import { Section } from "./Section";
 import { useScopePage } from "./scope-page-context";
@@ -86,7 +86,6 @@ function PublisherRow(props: {
   const { publisher, status } = props;
   const page = useScopePage();
   const editable = page.readOnly === null && page.governing === page.own;
-  const restrictions = restrictionsSummary(publisher.providers);
   const families = familiesText(publisher.providers, page.catalog?.actions ?? []);
   const shownStatus =
     status.kind === "waiting" && props.readyAt !== null
@@ -110,7 +109,7 @@ function PublisherRow(props: {
         <List.Description className="wrap-anywhere">
           Controlled by <Address value={publisher.controller} />.
         </List.Description>
-        {restrictions !== null && <List.Description>{restrictions}</List.Description>}
+        <RestrictionsNote providers={publisher.providers} />
         {page.readOnly !== null && <List.Description>{page.readOnly}</List.Description>}
       </List.Content>
       {editable && status.kind !== "waiting" && (

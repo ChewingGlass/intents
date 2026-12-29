@@ -42,7 +42,7 @@ describe("the scope prompt of a connected wallet", () => {
 
   it("opens with a publisher that the defaults lack, as one list of entries", () => {
     const onChoose = renderPrompt();
-    expect(screen.getByText(/not available in US/)).toBeTruthy();
+    expect(screen.getByText(/not available in United States/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Also allow ore.com" }));
     click("Open bunker");
