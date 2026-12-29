@@ -20,10 +20,6 @@ const CAPPED: &str =
 const WAITS_FOR_A_SECOND_SIGNATURE: &str = "under a loosening delay, this change replaces any waiting one and needs a \
      second signature after the delay";
 
-const AN_ALLOW_RULE_WAITS: &str =
-    "under a loosening delay, an added allow rule replaces any waiting change and needs a \
-     second signature after the delay";
-
 macro_rules! scope_definitions {
     ($name:literal) => {
         (
@@ -195,11 +191,10 @@ fn widen_adds_an_amount_limit_in_its_mints_decimals_and_refuses_another_spelling
         .run("widen", &format!(r#"{{"authority":"{vault}","scope":"{scope}","entries":["{CAPPED}"]}}"#))
         .unwrap();
     assert!(
-        text.contains(&format!(r#"add entries to scope {scope} as {vault}: "{CAPPED}"; a limit: or deny: entry"#)),
+        text.contains(&format!(r#"add entries to scope {scope} as {vault}: "{CAPPED}"; pay at most"#)),
         "{text}"
     );
     assert!(text.contains("pay at most 0.05 SOL of rent"), "{text}");
-    assert!(text.contains(AN_ALLOW_RULE_WAITS), "{text}");
     let stored = changes.stored(&scope).unwrap();
     assert_eq!(stored.rules.len(), 2);
     assert_eq!(stored.limit_values, vec![amount(1_500_000_000), [0; 32]]);
@@ -232,8 +227,6 @@ fn narrow_removes_every_entry_of_a_rule_and_tightens_a_limit() {
     let text = changes.run("narrow", &remove).unwrap();
 
     assert!(text.contains(r#"remove "org:solana.org"; replace the limits of none"#), "{text}");
-    assert!(text.contains("a removed limit: or deny: entry allows more, so it waits like a widening"), "{text}");
-    assert!(text.contains("a scope with no allow rule allows no intent"), "{text}");
     assert!(changes.stored(&scope).unwrap().rules.is_empty());
     let missing = changes.run("narrow", &remove).unwrap_err();
     assert!(missing.to_string().contains("noScopeEntry"), "{missing}");

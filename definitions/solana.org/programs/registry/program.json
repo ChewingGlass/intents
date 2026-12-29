@@ -531,7 +531,7 @@
         "args.change": "NarrowScope"
       },
       "implements": "solana.org/scope.narrow@^1",
-      "message": "change scope {inputs.scope} as {inputs.authority}: remove {inputs.remove}; replace the limits of {inputs.replace}; a rule removes its allow entries; a removed limit: or deny: entry allows more, so it waits like a widening; a scope with no allow rule allows no intent",
+      "message": "change scope {inputs.scope} as {inputs.authority}: remove {inputs.remove}; replace the limits of {inputs.replace}",
       "postConditions": [
         {
           "invokesOnly": [
@@ -713,7 +713,7 @@
         "args.change": "WidenScope"
       },
       "implements": "solana.org/scope.widen@^1",
-      "message": "add entries to scope {inputs.scope} as {inputs.authority}: {inputs.entries}; a limit: or deny: entry restricts all steps of its rule; pay at most {inputs.maxRent} SOL of rent; under a loosening delay, an added allow rule replaces any waiting change and needs a second signature after the delay",
+      "message": "add entries to scope {inputs.scope} as {inputs.authority}: {inputs.entries}; pay at most {inputs.maxRent} SOL of rent",
       "postConditions": [
         {
           "invokesOnly": [

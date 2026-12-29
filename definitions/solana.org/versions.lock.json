@@ -252,10 +252,10 @@
     "facets": "845089ebf757e2257bd2dc584dfd8887a160d19b351ab22cd17e44760cdcab55"
   },
   "solana.org/intents.scope.narrow": {
-    "version": "1.2.0",
-    "sha256": "3b5064306198199069be535832dee8fb784c0964ee5a01648315fc4e02fb5989",
+    "version": "1.3.0",
+    "sha256": "79780fbaa83804e2476b47b71e5b935537fd722b37d1fcc4765898cc302f7561",
     "implements": "solana.org/scope.narrow@^1",
-    "facets": "deabbcd6b959e68b6d51b72afec8ff558611bb27c8a1d7c8c5105785c067d200"
+    "facets": "c8912f390b5db90b74c8de7aeafc920c3d130b6810fe6da8187e6835b8d13397"
   },
   "solana.org/intents.scope.removeGuard": {
     "version": "1.3.0",
@@ -336,10 +336,10 @@
     "facets": "150ac538b724ba5e25fb6eaf1f2eab8fd840c85a177fa5a7bf45e1006aee35bd"
   },
   "solana.org/intents.scope.widen": {
-    "version": "1.3.0",
-    "sha256": "ef99cdb70c7cdc3e31111df67b49d3e384284372d44e80eb4768ee44f54ae85d",
+    "version": "1.4.0",
+    "sha256": "1bb8c0a3f0b12b4ddb7be9363c950605c41ea2cdf3bd36656f227d7a5a78c554",
     "implements": "solana.org/scope.widen@^1",
-    "facets": "fcd4958e6ae42a6301b034fc759f3c92e2bf0bd8f8f97a004366e68076d4d7be"
+    "facets": "4fa260a56daaa2461dde030a6819bbbdf49c4a80adcd878b2b6644a0d20d1508"
   },
   "solana.org/labels.add": {
     "version": "1.2.0",
