@@ -37,7 +37,11 @@ heldBack: Array<HeldBackVersion>,
  * The implementation of each intent, such as `solana.org/system.token.transfer@1.0.0`, as
  * the text names it.
  */
-implementations: Array<string>, display: string, 
+implementations: Array<string>, 
+/**
+ * The builder program of each intent that has one, once for each implementation.
+ */
+builders: Array<StepBuilder>, display: string, 
 /**
  * The guarantees of each intent, in the order of the intents.
  */
@@ -52,6 +56,24 @@ document: string,
  * The version that the plan uses, or `None` when no version is old enough.
  */
 used: string | null, newer: string, secondsLeft: number, minimumSeconds: number, };
+
+export type StepBuilder = { implementation: string, builder: BuilderProgram, };
+
+export type BuilderProgram = { program: string, 
+/**
+ * `None` when the program has no program data of the upgradeable loader, or it did not load.
+ */
+deployment: Deployment | null, verifiedBuild: VerifiedBuild, };
+
+export type Deployment = { programData: string, deploySlot: number, upgrade: Upgrade, 
+/**
+ * The lowercase hex SHA-256 of the executable, as `solana-verify get-program-hash` prints it.
+ */
+executableHash: string, };
+
+export type Upgrade = { "kind": "upgradeable", authority: string, } | { "kind": "immutable" };
+
+export type VerifiedBuild = { "status": "verified", repository: string, commit: string | null, verifiedHash: string, } | { "status": "unverified" } | { "status": "notChecked", reason: string, };
 
 export type SubmittedMessageBytes = { messageBytes: string, lastValidBlockHeight: number, 
 /**

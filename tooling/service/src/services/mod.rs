@@ -1,6 +1,7 @@
 //! Application operations over the registry, planner, wallets, and chain.
 
 pub(crate) mod amounts;
+pub mod builder_program;
 pub(crate) mod describe;
 pub(crate) mod destinations;
 pub mod history;
@@ -26,4 +27,5 @@ pub(crate) mod stated_intents;
 pub(crate) mod stored_executes;
 pub(crate) mod unmet;
 pub mod vectors;
+pub mod verified_builds;
 pub mod warm;

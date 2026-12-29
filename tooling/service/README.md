@@ -46,6 +46,56 @@ the fee inside the signed transaction.
 The relay starts only on loopback by default. `--kora-unsafe-public` permits a public listener.
 Kora still listens on loopback.
 
+## Builder programs and verified builds
+
+An implementation version and a Vector preview state the facts of each builder program. The
+service reads them from the program data on the chain: the last deploy slot, the upgrade
+authority, and the executable hash. The hash is the SHA-256 of the program data after its 45-byte
+header, without its trailing zero bytes. `solana-verify get-program-hash` computes the same hash
+([`get_binary_hash`](https://github.com/solana-foundation/solana-verifiable-build/blob/master/src/main.rs)).
+
+The verified-build status comes from the OtterSec API, `GET <base>/status/<program>`
+([source](https://github.com/otter-sec/solana-verified-programs-api)). It is a hint for the owner.
+No plan, refusal or scope decision reads it.
+
+- A build is verified when a build of a repository gives the deployed executable. A builder
+  writes the repository, the commit and the build arguments into a PDA of the otter-verify program
+  `verifycLy8mB96wd9wqq3WDXQwM4oU6r42Th37Db9fC`. Its seeds are `"otter_verify"`, the signer and
+  the program ([source](https://github.com/otter-sec/otter-verify)). Any key can write a PDA. The
+  API uses the PDA of the program's upgrade authority or of a key that OtterSec trusts. Then it
+  builds the repository and compares the hashes.
+- Each cluster has its own server. `https://verify.osec.io` serves mainnet, and
+  `https://verify-devnet.osec.io` serves devnet since 2026-11-20
+  ([CLI change](https://github.com/solana-foundation/solana-verifiable-build/blob/master/src/api/client.rs)).
+  The [Solana docs](https://solana.com/docs/programs/verified-builds) still say that remote
+  verification works only on mainnet. That statement is out of date. Localnet has no server.
+- `--verified-builds-api <https://host>` sets the server, and `off` turns the check off. The
+  default is the server of `--cluster`, and none on localnet.
+
+The service trusts the API for no decision, and states the status as one of three values:
+
+- `verified`: the API says that the build is verified, and its `on_chain_hash` and
+  `executable_hash` both equal the hash that the service computed from the chain.
+- `unverified`: the API answered, and the build is not verified or a hash is different.
+- `notChecked`: the cluster has no server, or the API did not answer in 2 seconds, answered with
+  an error, or answered in an unknown form.
+
+What happens when the API changes:
+
+- It fails or is slow: the status is `notChecked`, and the wallet shows nothing. The service asks
+  again after 30 seconds, so a request does not wait for each timeout.
+- It lies: it can call an unverified build verified only with the deployed hash, so the lie is
+  about the repository. It can call a verified build unverified. The wallet then shows a notice
+  that is wrong, and the owner can check the repository with `solana-verify`.
+- It is stale: the service keys its cache by the deploy slot and the executable hash, and the API
+  caches its answer for about 5 minutes. A redeploy therefore gets a new answer. A verification
+  that is new to the API can show as `unverified` for up to 10 minutes.
+- It disappears: every status is `notChecked`, as if the cluster had no server.
+
+The fetch goes only to the configured host over HTTPS. It follows no redirect, reads at most
+8 KiB, and builds the URL from the base58 program address. A client links a repository only
+when it is an `https://` URL.
+
 Run checks from the repository root:
 
 ```sh

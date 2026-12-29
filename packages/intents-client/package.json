@@ -9,6 +9,8 @@
   "exports": {
     "./service": "./src/service.ts",
     "./service-types": "./src/service-types.ts",
+    "./builder-program": "./src/builder-program.ts",
+    "./registry-links": "./src/registry-links.ts",
     "./vector-routes": "./src/vector-routes.ts",
     "./browser-wallet": "./src/browser-wallet.ts",
     "./transaction-layout": "./src/transaction-layout.ts",

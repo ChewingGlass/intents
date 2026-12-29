@@ -25,6 +25,8 @@ pub struct Service {
     pub cluster: Cluster,
     /// The organizations' profiles, from the config or from their domains.
     pub profiles: crate::profiles::OrganizationProfiles,
+    /// The verified-build status of builder programs, a hint that no decision reads.
+    pub verified_builds: crate::verified_builds::VerifiedBuilds,
 }
 
 impl Service {

@@ -76,4 +76,4 @@ use services::{
     amounts, describe, destinations, implementations, intents, labels, landed, nested, orca_route, organizations,
     planning, read, read_batch, registry, resources, shielded, stated_intents, stored_executes, unmet,
 };
-pub use services::{history, kora, listing, profiles, prover, vectors, warm};
+pub use services::{builder_program, history, kora, listing, profiles, prover, vectors, verified_builds, warm};

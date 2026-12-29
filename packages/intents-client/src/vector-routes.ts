@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 
+import { StepBuilderSchema } from "#/builder-program";
 import { post } from "#/service";
 import type {
   Created,
@@ -168,6 +169,7 @@ const PreparedSchema = z.object({
   alsoRuns: z.array(z.string()),
   heldBack: z.array(HeldBackSchema),
   implementations: z.array(z.string()),
+  builders: z.array(StepBuilderSchema),
 }) satisfies z.ZodType<Prepared>;
 
 const SubmittedSchema = z.discriminatedUnion("kind", [

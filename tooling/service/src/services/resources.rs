@@ -25,7 +25,10 @@ use intents_spec::registry::scope::{ScopeDefaults, ScopeEntry};
 
 use crate::listing::RegistryListing;
 use intents_spec::wire::{DocumentKind, SemverV1};
-use intents_spec::{Address, Circuit, Implementation, Interface};
+use intents_spec::{Address, Circuit, Implementation, Interface, RecipeKind};
+
+use crate::builder_program::BuilderFacts;
+use crate::verified_builds::VerifiedBuilds;
 
 use crate::error::ServiceError;
 use crate::registry::{released, IndexKey, Registry, VersionChoice};
@@ -161,8 +164,14 @@ async fn interface_of(
     Ok(id.map(|id| NamedInterface { id, approves: view.approves(implementation_address) }))
 }
 
-/// One published version, with its document as JSON and as the registry's bytes.
-pub async fn version(chain: &CachedRpc, key: IndexKey, version: SemverV1) -> Result<Value, ServiceError> {
+/// One published version, with its document as JSON and as the registry's bytes. An
+/// implementation's version also has its builder program's facts and the pin of its index.
+pub async fn version(
+    chain: &CachedRpc,
+    builds: &VerifiedBuilds,
+    key: IndexKey,
+    version: SemverV1,
+) -> Result<Value, ServiceError> {
     let id = key.id.clone();
     let kind = key.kind;
     let index = Registry { chain }.indexes(vec![key]).await?.pop().ok_or_else(|| unknown(kind, &id))?;
@@ -188,7 +197,7 @@ pub async fn version(chain: &CachedRpc, key: IndexKey, version: SemverV1) -> Res
         | DocumentKind::GuardCounter => implementation_document(chain, &bytes, &id, &view).await?,
     };
 
-    Ok(json!({
+    let mut answer = json!({
         "id": id.to_string(),
         "version": version.to_string(),
         "address": base58(&address),
@@ -200,7 +209,28 @@ pub async fn version(chain: &CachedRpc, key: IndexKey, version: SemverV1) -> Res
         "paused": view.paused(),
         "document": document,
         "bytes": base64(&bytes),
-    }))
+    });
+    if let (Some(fields), DocumentKind::Implementation) = (answer.as_object_mut(), kind) {
+        let builder = match builder_of(&bytes) {
+            Some(program) => Some(BuilderFacts { chain, builds }.read(&program).await),
+            None => None,
+        };
+        let pin = view.builder_pin(&version).map(|pin| {
+            json!({ "program": base58(&pin.program), "deploymentSlot": pin.deployment_slot })
+        });
+
+        fields.insert("builder".to_owned(), json!(builder));
+        fields.insert("builderPin".to_owned(), json!(pin));
+    }
+
+    Ok(answer)
+}
+
+/// The builder program of a program recipe.
+fn builder_of(document: &[u8]) -> Option<Address> {
+    let implementation = Implementation::parse(document).ok()?;
+
+    (implementation.recipe().ok()? == RecipeKind::Program).then(|| implementation.builder().ok().copied()).flatten()
 }
 
 fn circuit_document(bytes: &[u8], id: &Id, view: &IndexView<'_>) -> Result<Value, ServiceError> {

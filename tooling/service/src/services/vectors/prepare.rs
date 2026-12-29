@@ -13,6 +13,7 @@ use intents_client::message::{MessageVersion, WireMessage};
 use intents_planner::{Instruction, Plan};
 use intents_spec::Address;
 
+use crate::builder_program::{BuilderFacts, BuilderProgram};
 use crate::kora::SignaturePrice;
 use crate::planning::{planned_until, rent_cap, PlanTerms, Planned, Planning};
 use crate::registry::HeldBackVersion;
@@ -82,6 +83,34 @@ pub(crate) struct Prepared {
     /// The implementation of each intent, such as `solana.org/system.token.transfer@1.0.0`, as
     /// the text names it.
     implementations: Vec<String>,
+    /// The builder program of each intent that has one, once for each implementation.
+    builders: Vec<StepBuilder>,
+}
+
+/// An implementation of the plan and the facts of its builder program.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct StepBuilder {
+    implementation: String,
+    builder: BuilderProgram,
+}
+
+/// The builder of each intent of `plan` that has one, read once for each implementation.
+async fn step_builders(service: &Service, plan: &Plan) -> Vec<StepBuilder> {
+    let facts = BuilderFacts { chain: &service.chain, builds: &service.verified_builds };
+    let mut builders = Vec::new();
+    for intent in &plan.intents {
+        let Some(program) = intent.builder else { continue };
+        let implementation = &intent.part.implementation;
+        if builders.iter().any(|known: &StepBuilder| known.implementation == *implementation) {
+            continue;
+        }
+
+        builders.push(StepBuilder { implementation: implementation.clone(), builder: facts.read(&program).await });
+    }
+
+    builders
 }
 
 /// The fields of the intents of the plan that a wallet shows beside the text.
@@ -178,6 +207,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Prepa
     }
 
     let preview = base58(&intents_client::fresh_address());
+    let builders = step_builders(service, &planned).await;
 
     // The unsigned transaction that a wallet reviews the text against. A zero blockhash cannot land.
     let unsigned =
@@ -197,6 +227,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Prepa
             .collect(),
         held_back,
         implementations: planned.intents.iter().map(|intent| intent.part.implementation.clone()).collect(),
+        builders,
     };
     let verifier = wallet.verifier;
     let saved = Instant::now();

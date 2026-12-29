@@ -53,6 +53,7 @@ pub(crate) fn service_over(chain: CachedRpc) -> Service {
         remote: RemoteTransport::new(EndpointPolicy::Public).unwrap(),
         cluster: Cluster::Mainnet,
         profiles: crate::profiles::OrganizationProfiles::new(Default::default(), false).unwrap(),
+        verified_builds: crate::verified_builds::VerifiedBuilds::off(),
     }
 }
 

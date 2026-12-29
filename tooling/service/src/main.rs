@@ -12,6 +12,7 @@ use clap::{CommandFactory, FromArgMatches, Parser};
 
 use intents_chain::{CacheLimits, CachedRpc, ChainConfig, SimulateIn};
 use intents_client::remote::{EndpointPolicy, RemoteTransport};
+use intents_service::verified_builds::VerifiedBuilds;
 use intents_service::{router, Metrics, RegistryListing, Service};
 use intents_spec::chain::cluster::Cluster;
 
@@ -86,6 +87,11 @@ struct Args {
     /// service states in place of fetching each organization's own file.
     #[arg(long)]
     organization_profiles: Option<std::path::PathBuf>,
+
+    /// The verified-builds API that reports whether a builder program has a verified build, or
+    /// `off`. The default is OtterSec's service of the cluster, and none on localnet.
+    #[arg(long)]
+    verified_builds_api: Option<String>,
 }
 
 fn keyed_rpc(text: &str) -> Result<String, String> {
@@ -167,6 +173,13 @@ fn profiles(path: Option<&std::path::Path>) -> Result<intents_service::profiles:
     intents_service::profiles::OrganizationProfiles::new(stated, true)
 }
 
+fn verified_builds(api: Option<&str>, cluster: Cluster) -> Result<VerifiedBuilds, String> {
+    match api.or(intents_service::verified_builds::default_base(cluster)) {
+        None | Some("off") => Ok(VerifiedBuilds::off()),
+        Some(base) => VerifiedBuilds::at(base),
+    }
+}
+
 async fn run(args: Args) -> Result<(), String> {
     let ws = args.ws.clone().map_or_else(|| websocket_url(&args.rpc), Ok)?;
     let simulate_in = if args.simulate_on_rpc { SimulateIn::Rpc } else { SimulateIn::Process };
@@ -188,6 +201,7 @@ async fn run(args: Args) -> Result<(), String> {
         remote: RemoteTransport::new(endpoints).map_err(|error| error.to_string())?,
         cluster: args.cluster,
         profiles: profiles(args.organization_profiles.as_deref())?,
+        verified_builds: verified_builds(args.verified_builds_api.as_deref(), args.cluster)?,
     };
 
     let service = Arc::new(service);
