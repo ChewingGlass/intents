@@ -1,0 +1,70 @@
+// What a scope restricts, in plain words: one row for each deny, and one row for each set of limits
+// that restrictions share, such as the contacts limit of every send. Each row names the texts that
+// remove it, or none when a limit has no text that the page can write back.
+
+import { allowedRows } from "@/model/allowed-rows";
+import { limitsSentence } from "@/model/limit-words";
+import type { Catalog } from "@/model/publisher-catalog";
+import { type HeldEntry, heldRestrictionText } from "@/model/send-limits";
+
+export interface RestrictionRow {
+  title: string;
+  detail: string;
+  /// The entry texts that a narrowing removes, or `null` when the page cannot write one of them.
+  remove: readonly string[] | null;
+}
+
+const IN_LABEL_BOOK = 5;
+const RECIPIENT = "to";
+
+const onlyContacts = (restriction: HeldEntry) =>
+  restriction.limits.every((limit) => limit.name === RECIPIENT && limit.operator === IN_LABEL_BOOK);
+
+const ruleTitle = (rule: string, catalog: Catalog) =>
+  allowedRows([rule], catalog)[0]?.title ?? rule;
+
+const removalOf = (restrictions: readonly HeldEntry[]): readonly string[] | null => {
+  const texts = restrictions.map(heldRestrictionText);
+
+  return texts.every((text) => text !== null) ? texts : null;
+};
+
+function denyRow(deny: HeldEntry, catalog: Catalog): RestrictionRow {
+  return {
+    title: `Blocked: ${ruleTitle(deny.rule, catalog)}`,
+    detail: "Refused whichever rule allows it.",
+    remove: removalOf([deny]),
+  };
+}
+
+function limitRow(group: readonly HeldEntry[], catalog: Catalog): RestrictionRow {
+  const [first] = group;
+  const titles = group.map((restriction) => ruleTitle(restriction.rule, catalog));
+
+  return {
+    title:
+      first === undefined || onlyContacts(first)
+        ? "Sends go only to your contacts"
+        : limitsSentence(first.limits),
+    detail: `For ${titles.join(", ")}, whichever rule allows it.`,
+    remove: removalOf(group),
+  };
+}
+
+/// The rows of `restrictions`. Restrictions with the same limits share a row.
+export function restrictionRows(
+  restrictions: readonly HeldEntry[],
+  catalog: Catalog
+): RestrictionRow[] {
+  const denies = restrictions.filter(({ limits }) => limits.length === 0);
+  const limited = restrictions.filter(({ limits }) => limits.length > 0);
+  const sentences = [...new Set(limited.map(({ limits }) => limitsSentence(limits)))];
+  const groups = sentences.map((sentence) =>
+    limited.filter(({ limits }) => limitsSentence(limits) === sentence)
+  );
+
+  return [
+    ...denies.map((deny) => denyRow(deny, catalog)),
+    ...groups.map((group) => limitRow(group, catalog)),
+  ];
+}

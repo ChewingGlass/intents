@@ -149,6 +149,8 @@ export interface WalletState {
   ownScope?: string;
   /// The rules of `ownScope`, once the page reads them.
   ownScopeRules?: readonly string[];
+  /// The rules of the denies of the governing scope. The command bar names an action that one blocks.
+  scopeDenies?: readonly string[];
   /// The owner's other wallets, which a slot for one address of any kind offers.
   siblings?: Sibling[];
   /// This wallet as the page's wallet list names it.

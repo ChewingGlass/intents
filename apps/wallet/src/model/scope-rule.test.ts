@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  deniedBy,
+  entryEffectOf,
   entryText,
   limitsOfEntry,
   parseRule,
+  restrictionText,
   ruleOfEntry,
   rulesPermit,
   ruleText,
+  scopePermits,
+  scopeRulesOf,
 } from "./scope-rule";
 
 const SWAP = {
@@ -53,5 +58,51 @@ describe("a scope rule", () => {
     expect(entry).toBe("interface:a.b/c@^1 where to in label book and amount <= 5");
     expect(ruleOfEntry(entry)).toBe("interface:a.b/c@^1");
     expect(limitsOfEntry(entry)).toEqual(["to in label book", "amount <= 5"]);
+  });
+});
+
+describe("a restriction", () => {
+  it("prints and reads back in its one form", () => {
+    const limit = restrictionText("interface:a.b/c@^1", ["to in label book"]);
+    const deny = restrictionText("org:ore.com", []);
+
+    expect(limit).toBe("limit:interface:a.b/c@^1 where to in label book");
+    expect(deny).toBe("deny:org:ore.com");
+    expect(entryEffectOf(limit)).toEqual({
+      effect: "limit",
+      body: "interface:a.b/c@^1 where to in label book",
+    });
+    expect(entryEffectOf(deny)).toEqual({ effect: "deny", body: "org:ore.com" });
+    expect(entryEffectOf("org:ore.com").effect).toBe("allow");
+    expect(ruleOfEntry(limit)).toBe("interface:a.b/c@^1");
+    expect(limitsOfEntry(limit)).toEqual(["to in label book"]);
+  });
+
+  it("permits nothing, and a deny refuses what an allow rule permits", () => {
+    expect(
+      rulesPermit(["deny:org:chewing.glass", "limit:org:chewing.glass where x == 1"], SWAP)
+    ).toBe(false);
+    expect(deniedBy([`impl:${SWAP.id}@1.2.0`], SWAP)).toBe(true);
+    expect(
+      scopePermits(
+        { allows: ["org:chewing.glass"], denies: ["interface:solana.org/token.swap@^1"] },
+        SWAP
+      )
+    ).toBe(false);
+    expect(scopePermits({ allows: ["org:chewing.glass"], denies: ["org:ore.com"] }, SWAP)).toBe(
+      true
+    );
+  });
+
+  it("is a deny only without limits", () => {
+    const scope = {
+      rules: [{ rule: "org:solana.org" }],
+      restrictions: [
+        { rule: "org:ore.com", limits: [] },
+        { rule: "org:chewing.glass", limits: [{}] },
+      ],
+    };
+
+    expect(scopeRulesOf(scope)).toEqual({ allows: ["org:solana.org"], denies: ["org:ore.com"] });
   });
 });

@@ -40,7 +40,7 @@ import { SessionContext } from "@/devnet/session-context";
 import { isTemporaryTestKeyWallet } from "@/devnet/test-key";
 import type { VectorWallet } from "@/devnet/vector";
 import { walletClient } from "@/devnet/wallets";
-import { organizationOf } from "@/model/scope-rule";
+import { organizationOf, scopeRulesOf } from "@/model/scope-rule";
 import { ActivityList } from "./Activity";
 import { BatchPage } from "./Batch";
 import { BunkerSwitcher } from "./BunkerSwitcher";
@@ -170,6 +170,7 @@ function useSessionWallet(session: Session, onCreated: (multisig: string) => voi
     ownerWallet: session.owner.wallet.name,
     ownScope: session.wallet.scope.address,
     ownScopeRules: ownRules(governing),
+    scopeDenies: governingDenies(governing),
     siblings: siblingsOf(session.wallets, books, session.wallet.vault),
     self: { name: walletLabel(session.wallet, book.data).name, address: session.wallet.vault },
   };
@@ -211,7 +212,12 @@ function useSessionWallet(session: Session, onCreated: (multisig: string) => voi
 /// when two of them offered the same words. A scope that fails to read offers nothing.
 function useOfferedUnder(governing: GoverningScope, vault: string): Offered | null {
   const view = governingView(governing);
-  const rules = governing.kind === "failed" ? [] : view?.rules.map(({ rule }) => rule);
+  const rules =
+    governing.kind === "failed"
+      ? { allows: [], denies: [] }
+      : view === undefined
+        ? undefined
+        : scopeRulesOf(view);
   const offered = useOffered(rules, vault).data;
   const picks = usePicks(vault);
 
@@ -225,6 +231,12 @@ function useOfferedUnder(governing: GoverningScope, vault: string): Offered | nu
     return { ...offered, chosen: rankedPublishers(picks, [...new Set(publishers)]) };
   }, [offered, picks]);
 }
+
+const governingDenies = (governing: GoverningScope): readonly string[] => {
+  const view = governingView(governing);
+
+  return view === undefined ? [] : scopeRulesOf(view).denies;
+};
 
 const ownRules = (governing: GoverningScope): readonly string[] | undefined =>
   governing.kind === "own" || governing.kind === "followed"

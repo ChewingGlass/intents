@@ -24,6 +24,12 @@ const SECONDS_PER_HOUR = 3600;
 /// The edits that a delay holds back. The registry keeps one of them pending at a time.
 const DelayedEdit = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("widen"), add: z.array(z.string()).readonly() }),
+  /** `replace` holds entries whose stricter limits take the place of the held entries of their rules. */
+  z.object({
+    kind: z.literal("narrow"),
+    remove: z.array(z.string()).readonly(),
+    replace: z.array(z.string()).readonly().optional(),
+  }),
   z.object({ kind: z.literal("setMaxMessageAge"), seconds: z.number() }),
   z.object({ kind: z.literal("removeGuard"), program: z.string() }),
   z.object({ kind: z.literal("follow"), follows: z.string().nullable() }),

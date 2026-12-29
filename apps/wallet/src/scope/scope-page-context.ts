@@ -8,7 +8,7 @@ import type { Landed, WalletState } from "@/data";
 import type { ScopeView } from "@/devnet/scope";
 import { readEntryLimits } from "@/devnet/scope-limits";
 import type { Catalog } from "@/model/publisher-catalog";
-import type { HeldEntry } from "@/model/send-limits";
+import type { HeldScope } from "@/model/send-limits";
 import type { StoryWorld } from "@/model/story-edits";
 
 export interface ScopePageState {
@@ -17,7 +17,7 @@ export interface ScopePageState {
   governing: ScopeView;
   catalog: Catalog | undefined;
   /// The governing scope's entries with their limits read, `undefined` while they load.
-  entries: readonly HeldEntry[] | undefined;
+  held: HeldScope | undefined;
   /// Why this bunker cannot change its own list, or `null` when it can.
   readOnly: string | null;
   wallet: WalletState;
@@ -37,17 +37,19 @@ export function useScopePage(): ScopePageState {
   return state;
 }
 
+const readEntries = (entries: ScopeView["rules"]) =>
+  Promise.all(
+    entries.map(async ({ rule, limits }) => ({ rule, limits: await readEntryLimits(rule, limits) }))
+  );
+
 /// The entries of `scope` with their limits read from their interfaces.
-export function useHeldEntries(scope: ScopeView): readonly HeldEntry[] | undefined {
+export function useHeldEntries(scope: ScopeView): HeldScope | undefined {
   return useQuery({
-    queryKey: ["scope-entries", scope.address, scope.rules],
-    queryFn: () =>
-      Promise.all(
-        scope.rules.map(async ({ rule, limits }) => ({
-          rule,
-          limits: await readEntryLimits(rule, limits),
-        }))
-      ),
+    queryKey: ["scope-entries", scope.address, scope.rules, scope.restrictions],
+    queryFn: async () => ({
+      allows: await readEntries(scope.rules),
+      restrictions: await readEntries(scope.restrictions),
+    }),
     retry: false,
   }).data;
 }

@@ -23,6 +23,7 @@ import { AllowedSection } from "@/scope/AllowedSection";
 import { ChangeConfirm, type ProposedChange } from "@/scope/ChangeConfirm";
 import { PaySections } from "@/scope/PaySections";
 import { allowPublisher, PublishersSection } from "@/scope/PublishersSection";
+import { RestrictionsSection } from "@/scope/RestrictionsSection";
 import { ScopeBanners } from "@/scope/ScopeBanners";
 import { ScopedBunker } from "@/scope/ScopedBunker";
 import { ControlSection, TimingSection } from "@/scope/SettingsSections";
@@ -97,7 +98,7 @@ function useRequestedChange(): [ProposedChange | null, () => void] {
 function ScopeContent(props: PageProps & { own: ScopeView; governing: ScopeView }) {
   const { own, governing, wallet } = props;
   const catalog = useCatalog().data;
-  const entries = useHeldEntries(governing);
+  const held = useHeldEntries(governing);
   const slotTime = useSlotTime();
   const guard = useOwnGuard(own.address, wallet.vault).data;
   const [storyText, setStoryText] = useState("");
@@ -118,7 +119,7 @@ function ScopeContent(props: PageProps & { own: ScopeView; governing: ScopeView 
     own,
     governing,
     catalog,
-    entries,
+    held,
     readOnly:
       own.authority === wallet.vault
         ? null
@@ -130,11 +131,11 @@ function ScopeContent(props: PageProps & { own: ScopeView; governing: ScopeView 
       storyInput.current?.focus();
     },
     world:
-      catalog === undefined || entries === undefined
+      catalog === undefined || held === undefined
         ? undefined
         : {
             scope: own,
-            entries,
+            held,
             catalog,
             contacts: wallet.book.length,
             slotTime,
@@ -159,6 +160,7 @@ function ScopeContent(props: PageProps & { own: ScopeView; governing: ScopeView 
         <StoryBox context={context} text={storyText} onText={setStoryText} inputRef={storyInput} />
         {state.readOnly === null && <StoryIdeas context={context} onStart={state.startStory} />}
         <AllowedSection />
+        <RestrictionsSection />
         <PaySections />
         <TimingSection />
         <ControlSection />

@@ -9,7 +9,13 @@ import type { Offered, OfferedImplementation } from "@intents/command/model/offe
 import { implementationDocument, interfaceDocuments, registryListing } from "@/devnet/documents";
 import { readLabelList } from "@/devnet/registry-labels";
 import { signableOffer } from "@/devnet/registry-roles";
-import { majorOf, rulesPermit, type ScopeCandidate } from "@/model/scope-rule";
+import {
+  deniedBy,
+  majorOf,
+  type ScopeCandidate,
+  type ScopeRules,
+  scopePermits,
+} from "@/model/scope-rule";
 
 function grouped(entries: { interface: string; implementation: OfferedImplementation }[]) {
   const groups = new Map<string, OfferedImplementation[]>();
@@ -94,17 +100,17 @@ async function offerOf(
   };
 }
 
-/// What the scope's `rules` let `vault` run. `chosen` ranks the publishers whose readings win when
-/// two of them fill a command equally. `vault` acts, so a registry admin action that it holds no
-/// authority for is left out.
+/// What the scope's `rules` let `vault` run: an allow entry permits it and no deny names it.
+/// `chosen` ranks the publishers whose readings win when two of them fill a command equally. `vault`
+/// acts, so a registry admin action that it holds no authority for is left out.
 export async function discover(
-  rules: readonly string[],
+  rules: ScopeRules,
   vault: string,
   chosen: readonly string[]
 ): Promise<Offered> {
   const registry = await registryListing();
   const approved = await approvedOf(registry);
-  const permitted = approved.filter(({ candidate }) => rulesPermit(rules, candidate));
+  const permitted = approved.filter(({ candidate }) => scopePermits(rules, candidate));
 
   return signableOffer(await offerOf(registry, permitted, chosen), registry, vault);
 }
@@ -114,11 +120,15 @@ export async function discover(
 export interface BlockedOffer {
   offered: Offered;
   publishers: ReadonlyMap<string, readonly string[]>;
+  /// The actions that a deny of the scope names, by interface id.
+  denied: ReadonlySet<string>;
 }
 
-/// The actions outside `allowed`, the ids of the interfaces that the scope offers.
+/// The actions outside `allowed`, the ids of the interfaces that the scope offers. `denies` are the
+/// rules of the scope's denies.
 export async function blockedOffer(
   allowed: ReadonlySet<string>,
+  denies: readonly string[],
   vault: string
 ): Promise<BlockedOffer> {
   const registry = await registryListing();
@@ -134,5 +144,10 @@ export async function blockedOffer(
   return {
     offered: signableOffer(await offerOf(registry, blocked, []), registry, vault),
     publishers,
+    denied: new Set(
+      blocked
+        .filter(({ candidate }) => deniedBy(denies, candidate))
+        .map(({ candidate }) => candidate.interfaceId)
+    ),
   };
 }

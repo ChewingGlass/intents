@@ -21,9 +21,10 @@ const SCOPE_HASH = "#scope";
 /// publishers that offer it.
 function useBlockedAction(text: string, context: CommandContext<WalletState>, enabled: boolean) {
   const allowed = new Set(context.offered.implementations.keys());
+  const denies = context.wallet.scopeDenies ?? [];
   const read = useQuery({
-    queryKey: ["blocked-offer", context.wallet.vault, [...allowed].sort()],
-    queryFn: () => blockedOffer(allowed, context.wallet.vault),
+    queryKey: ["blocked-offer", context.wallet.vault, [...allowed].sort(), denies],
+    queryFn: () => blockedOffer(allowed, denies, context.wallet.vault),
     enabled,
     staleTime: 60_000,
   });
@@ -34,7 +35,9 @@ function useBlockedAction(text: string, context: CommandContext<WalletState>, en
   const action = parse(wordsOf(text), blocked).action;
   const publishers = action === null ? [] : (read.data.publishers.get(action.id) ?? []);
 
-  return { reading: false, found: action === null ? null : { action, publishers } };
+  const denied = action !== null && read.data.denied.has(action.id);
+
+  return { reading: false, found: action === null ? null : { action, publishers, denied } };
 }
 
 const allow = (publisher: string) => {
@@ -60,6 +63,12 @@ export function NotAllowedHint(props: { text: string; context: CommandContext<Wa
 
   const [publisher] = found.publishers;
   const title = found.action.phrase.verb;
+  if (found.denied)
+    return (
+      <p role="status" className="type-body-xs text-subtle wrap-anywhere">
+        Your bunker blocks “{title}”. Remove the block on the scope page to use it.
+      </p>
+    );
 
   return (
     <div role="status" className="flex flex-wrap items-center gap-xs type-body-xs text-subtle">

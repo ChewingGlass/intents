@@ -108,6 +108,28 @@ describe("the readable state of the scope page", () => {
     expect(section("How much can leave").getByText("No limit on each send.")).toBeTruthy();
   });
 
+  it("lists a restriction in plain words, and its removal waits for the delay", async () => {
+    const rule = `interface:${TRANSFER}@^1`;
+    const raw = {
+      input: new Uint8Array(32),
+      value: new Uint8Array(32),
+      op: 5,
+      baseType: 12,
+      array: false,
+    };
+    state.governing = own({ loosenDelayHours: 24, restrictions: [{ rule, limits: [raw] }] });
+    state.limits = new Map([[rule, [{ name: "to", operator: 5, value: null }]]]);
+    renderScopePage();
+    await settle();
+
+    const refused = section("What this bunker refuses");
+    expect(refused.getByText("Sends go only to your contacts")).toBeTruthy();
+    expect(section("Who it can pay").getByText(/it pays only your contacts/)).toBeTruthy();
+
+    fireEvent.click(refused.getByRole("button", { name: "Remove Sends go only to your contacts" }));
+    expect(screen.getByText(/It waits 24 hours/)).toBeTruthy();
+  });
+
   it("reads a custom scope with its limits in plain words", async () => {
     const rule = `interface:${TRANSFER}@^1`;
     state.governing = own({
@@ -206,7 +228,7 @@ describe("the stories of the scope page", () => {
     ]);
   });
 
-  it("limits sends to the contacts from the pay section, and says what it stops", async () => {
+  it("limits sends to the contacts from the pay section, and keeps every other action", async () => {
     renderScopePage();
     await settle();
 
@@ -215,7 +237,8 @@ describe("the stories of the scope page", () => {
     );
 
     expect(screen.getByText(/send only to your 1 contact/)).toBeTruthy();
-    expect(screen.getByText(/It stops everything from solana.org/)).toBeTruthy();
+    expect(screen.getByText(/Every other action stays allowed/)).toBeTruthy();
+    expect(screen.queryByText(/It stops/)).toBeNull();
   });
 
   it("warns that a bunker without contacts cannot send", async () => {

@@ -4,6 +4,7 @@ import {
   checkOwnScopeEntries,
   ownScopeEditPlan,
   permitsScopeWiden,
+  restrictsScopeChange,
   scopeEntryChanges,
 } from "./own-scope";
 
@@ -52,6 +53,26 @@ describe("permitsScopeWiden", () => {
   });
 });
 
+describe("restrictsScopeChange", () => {
+  it("names a deny or a limit of the widen or the narrow, and of their publisher", () => {
+    for (const entry of [
+      "deny:org:solana.org",
+      "deny:interface:solana.org/scope.widen@^1",
+      "limit:interface:solana.org/scope.narrow@^1 where scope == x",
+      "deny:impl:solana.org/intents.scope.narrow@1.2.0",
+    ])
+      expect(restrictsScopeChange(entry), entry).toBe(true);
+
+    for (const entry of [
+      "org:solana.org",
+      "deny:org:ore.com",
+      "deny:interface:solana.org/token.transfer@^1",
+      "interface:solana.org/scope.widen@^1",
+    ])
+      expect(restrictsScopeChange(entry), entry).toBe(false);
+  });
+});
+
 describe("checkOwnScopeEntries", () => {
   it("refuses a set that strands the wallet", () => {
     expect(() => checkOwnScopeEntries(["org:chewing.glass", "org:ore.com"])).toThrow(
@@ -62,6 +83,13 @@ describe("checkOwnScopeEntries", () => {
 
   it("accepts a set that keeps a widening entry", () => {
     expect(() => checkOwnScopeEntries(["interface:solana.org/scope.widen@^1"])).not.toThrow();
+  });
+
+  it("refuses a restriction of the actions that change the scope", () => {
+    expect(() =>
+      checkOwnScopeEntries(["org:solana.org", "deny:interface:solana.org/scope.narrow@^1"])
+    ).toThrow(/never change/);
+    expect(() => checkOwnScopeEntries(["org:solana.org", "deny:org:ore.com"])).not.toThrow();
   });
 
   it("refuses malformed entries", () => {

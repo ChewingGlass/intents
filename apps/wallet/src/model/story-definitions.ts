@@ -15,6 +15,8 @@ export type StoryId =
   | "onlyPublisher"
   | "allowAction"
   | "allowProvider"
+  | "blockAction"
+  | "blockProvider"
   | "onlySends"
   | "sendToContactsOnly"
   | "limitSend"
@@ -65,6 +67,16 @@ const STORIES: Record<StoryId, StorySpec> = {
     display: "Allow just {inputs.provider}",
     inputs: [text("provider", PROVIDER_KIND)],
     keywords: ["provider", "one provider", "only"],
+  },
+  blockAction: {
+    display: "Block {inputs.action}",
+    inputs: [text("action", ACTION_KIND)],
+    keywords: ["deny", "forbid", "stop", "never"],
+  },
+  blockProvider: {
+    display: "Block provider {inputs.provider}",
+    inputs: [text("provider", PROVIDER_KIND)],
+    keywords: ["deny provider", "forbid", "never use"],
   },
   onlySends: {
     display: "Only allow sends",

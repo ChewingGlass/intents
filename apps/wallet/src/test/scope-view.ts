@@ -15,4 +15,5 @@ export const OWN_SCOPE: ScopeView = {
   follows: null,
   guards: [],
   rules: [{ rule: "org:solana.org", limits: [] }],
+  restrictions: [],
 };

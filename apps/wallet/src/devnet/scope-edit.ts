@@ -7,15 +7,24 @@ import { fail } from "@/devnet/errors";
 import { type Planned, planIntents, run, signPlanned } from "@/devnet/intent";
 import { SCOPE_LOCKS, type ScopeLock, type ScopeView } from "@/devnet/scope";
 import type { DelayedEdit } from "@/devnet/scope-change";
-import { narrowProblem } from "@/devnet/scope-lockout";
+import { narrowProblem, restrictionProblem } from "@/devnet/scope-lockout";
 import type { Session } from "@/devnet/session";
 import { durationText, type SlotTime, secondsOf, slotsOf } from "@/devnet/version-age";
+import { entryEffectOf } from "@/model/scope-rule";
+
+/// An added allow entry lets the bunker do more. An added restriction lets it do less.
+const addsAllow = (entries: readonly string[]): boolean =>
+  entries.some((entry) => entryEffectOf(entry).effect === "allow");
+
+/// A removed restriction lets the bunker do more. A removed allow rule lets it do less.
+const removesRestriction = (removed: readonly string[]): boolean =>
+  removed.some((entry) => entryEffectOf(entry).effect !== "allow");
 
 /// A change of the scope, each one a registry intent that the scope's authority signs.
 /// A published `solana.org/scope.story.<story>` action. It adds `entry`, as a widen of that entry does.
 export type StoryEdit = {
   kind: "story";
-  story: "allowPublisher" | "allowAction" | "allowProvider";
+  story: "allowPublisher" | "allowAction" | "allowProvider" | "blockAction" | "blockProvider";
   /// The organization, interface or implementation that the story names, without the rule's prefix.
   value: string;
   entry: string;
@@ -38,6 +47,8 @@ const STORY_INPUT: Record<StoryEdit["story"], string> = {
   allowPublisher: "organization",
   allowAction: "action",
   allowProvider: "provider",
+  blockAction: "action",
+  blockProvider: "provider",
 };
 
 export type ScopeEdit =
@@ -45,8 +56,6 @@ export type ScopeEdit =
   | StoryEdit
   | GuardEdit
   | { kind: "addGuard"; program: string; config: string }
-  /** `replace` holds entries whose stricter limits take the place of the held entries of their rules. */
-  | { kind: "narrow"; remove: readonly string[]; replace?: readonly string[] }
   | { kind: "setLock"; lock: ScopeLock }
   /** Clears the loosening that waits for the scope's delay. */
   | { kind: "cancelChange" };
@@ -97,16 +106,16 @@ const EDIT_ROWS: { [K in EditKind]: EditRow<K> } = {
   widen: {
     inputs: (edit) => ({ entries: edit.add }),
     describe: (edit) => `Add ${edit.add.join(", ")}.`,
-    loosestLock: "editable",
-    delayed: (edit) => edit,
+    loosestLock: "narrowOnly",
+    delayed: (edit) => (addsAllow(edit.add) ? edit : null),
     warning: () => null,
     compose: (edits) => [{ kind: "widen", add: edits.flatMap((edit) => edit.add) }],
   },
   story: {
     inputs: (edit) => ({ [STORY_INPUT[edit.story]]: edit.value }),
     describe: (edit) => `Add ${edit.entry}.`,
-    loosestLock: "editable",
-    delayed: (edit) => ({ kind: "widen", add: [edit.entry] }),
+    loosestLock: "narrowOnly",
+    delayed: (edit) => (addsAllow([edit.entry]) ? { kind: "widen", add: [edit.entry] } : null),
     warning: () => null,
     compose: lastOnly,
   },
@@ -192,7 +201,7 @@ const EDIT_ROWS: { [K in EditKind]: EditRow<K> } = {
           : [`Limit ${edit.replace.join(", ")}.`]),
       ].join(" "),
     loosestLock: "narrowOnly",
-    delayed: () => null,
+    delayed: (edit) => (removesRestriction(edit.remove) ? edit : null),
     warning: () => null,
     compose: (edits) => {
       const replace = edits.flatMap((edit) => edit.replace ?? []);
@@ -286,9 +295,9 @@ export const describeEdit = (edit: ScopeEdit): string => rowOf(edit).describe(ed
 /// What the owner must know before `edit`, because no later text can undo it, or `null`.
 export const editWarning = (edit: ScopeEdit): string | null => rowOf(edit).warning(edit);
 
-/// Whether the lock lets the authority run an edit of `kind`. `narrowOnly` refuses a widening, a
-/// removed guard and a change of the followed scope, and `frozen` refuses every change but a new
-/// authority.
+/// Whether the lock lets the authority run an edit of `kind`. `narrowOnly` refuses a removed guard
+/// and a change of the followed scope, and `frozen` refuses every change but a new authority.
+/// `editsProblem` refuses the widenings and narrowings that loosen a `narrowOnly` scope.
 export const lockPermits = (lock: ScopeLock, kind: EditKind): boolean =>
   SCOPE_LOCKS.indexOf(lock) <= SCOPE_LOCKS.indexOf(EDIT_ROWS[kind].loosestLock);
 
@@ -414,6 +423,9 @@ export function rulesProblem(rules: readonly string[]): string | null {
 /// Why the registry would refuse `edits`, or why the owner would lose the bunker, or `null`.
 export function editsProblem(edits: readonly ScopeEdit[], current: CurrentScope): string | null {
   const loosens = (edit: ScopeEdit) =>
+    (edit.kind === "widen" && addsAllow(edit.add)) ||
+    (edit.kind === "story" && addsAllow([edit.entry])) ||
+    (edit.kind === "narrow" && removesRestriction(edit.remove)) ||
     (edit.kind === "setMaxMessageAge" && edit.seconds > current.maximumAge) ||
     (edit.kind === "setLoosenDelay" && edit.hours < current.loosenDelayHours) ||
     (edit.kind === "setMinimumVersionAge" && shortensMinimum(edit, current));
@@ -430,6 +442,8 @@ export function editsProblem(edits: readonly ScopeEdit[], current: CurrentScope)
     return "The scope has a delay, and one change can wait at a time. Make these changes one by one.";
 
   const added = entriesAdded(edits);
+  const restricted = restrictionProblem(added);
+  if (restricted !== null) return restricted;
 
   return (
     edits

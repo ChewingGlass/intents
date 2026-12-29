@@ -5,16 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import type { OwnGuardState } from "@/devnet/guard-lockout";
 import type { CurrentScope } from "@/devnet/scope-edit";
-import {
-  CATALOG,
-  LABELS_ADD,
-  NARROW,
-  STAKE,
-  SWAP,
-  TRANSFER,
-  TRANSFER_ALL,
-  WIDEN,
-} from "@/test/catalog";
+import { CATALOG, NARROW, STAKE, SWAP, TRANSFER, TRANSFER_ALL, WIDEN } from "@/test/catalog";
 import type { HeldEntry } from "./send-limits";
 import { type StoryWorld, storyChange } from "./story-edits";
 import { parsedStory, storyContext } from "./story-parse";
@@ -40,9 +31,13 @@ const NO_GUARD: OwnGuardState = {
   counterExists: false,
 };
 
-const worldOf = (scope: CurrentScope, entries?: HeldEntry[], guard = NO_GUARD): StoryWorld => ({
+const worldOf = (
+  scope: CurrentScope,
+  restrictions: HeldEntry[] = [],
+  guard = NO_GUARD
+): StoryWorld => ({
   scope,
-  entries: entries ?? scope.rules.map(({ rule }) => ({ rule, limits: [] })),
+  held: { allows: scope.rules.map(({ rule }) => ({ rule, limits: [] })), restrictions },
   catalog: CATALOG,
   contacts: 1,
   slotTime: { secondsPerSlot: 0.4 },
@@ -138,28 +133,22 @@ describe("the stories of the scope box", () => {
     ]);
   });
 
-  it("keeps every send to the contacts, and says what it stops", () => {
+  it("restricts every send to the contacts, and keeps every other entry", () => {
     const change = changeOf("only send to my contacts");
 
     expect(change.kind === "ready" && change.edits).toEqual([
       {
         kind: "widen",
         add: [
-          `interface:${TRANSFER}@^1 where to in label book`,
-          `interface:${TRANSFER_ALL}@^1 where to in label book`,
-          `interface:${WIDEN}@^1`,
-          `interface:${NARROW}@^1`,
-          `interface:${LABELS_ADD}@^1`,
+          `limit:interface:${TRANSFER}@^1 where to in label book`,
+          `limit:interface:${TRANSFER_ALL}@^1 where to in label book`,
         ],
       },
-      { kind: "narrow", remove: ["org:solana.org"], replace: [] },
     ]);
-    expect(change.kind === "ready" && change.effect.join(" ")).toContain(
-      "send only to your 1 contact"
-    );
-    expect(change.kind === "ready" && change.effect.join(" ")).toContain(
-      "everything from solana.org"
-    );
+    const effect = change.kind === "ready" ? change.effect.join(" ") : "";
+    expect(effect).toContain("send only to your 1 contact");
+    expect(effect).toContain("Every other action stays allowed");
+    expect(effect).not.toContain("stops");
   });
 
   it("warns that a bunker without contacts cannot send", () => {
@@ -168,57 +157,72 @@ describe("the stories of the scope box", () => {
     expect(change.kind === "ready" && change.effect[0]).toContain("no contacts yet");
   });
 
-  it("tightens a held send entry in place, so the narrow does not remove the new entry", () => {
-    const rule = `interface:${TRANSFER}@^1`;
-    const scope = {
-      ...DEFAULT,
-      rules: [
-        { rule, limits: [] },
-        { rule: `interface:${WIDEN}@^1`, limits: [] },
-      ],
-    };
+  it("applies at once under a wait and a narrow-only lock, because a restriction tightens", () => {
+    for (const scope of [
+      { ...DEFAULT, loosenDelayHours: 24 },
+      { ...DEFAULT, lock: "narrowOnly" as const },
+    ])
+      expect(changeOf("only send to my contacts", worldOf(scope))).toMatchObject({
+        kind: "ready",
+      });
 
-    expect(editsOf("only send to my contacts", worldOf(scope))).toEqual([
-      { kind: "narrow", remove: [], replace: [`${rule} where to in label book`] },
-    ]);
+    const frozen = changeOf("only send to my contacts", worldOf({ ...DEFAULT, lock: "frozen" }));
+    expect(frozen).toMatchObject({ kind: "refused" });
   });
 
-  it("limits each send to one token and an amount, and drops a send that has no amount", () => {
-    const change = changeOf("limit each send to 500 usdc");
-
-    expect(change.kind === "ready" && change.edits[0]).toEqual({
-      kind: "widen",
-      add: [
-        `interface:${TRANSFER}@^1 where amount <= 500 and mint == ${USDC_MINT}`,
-        `interface:${WIDEN}@^1`,
-        `interface:${NARROW}@^1`,
-        `interface:${LABELS_ADD}@^1`,
-      ],
-    });
-    expect(change.kind === "ready" && change.effect.join(" ")).toContain("Send all … to …");
-  });
-
-  it("keeps the contacts limit when it adds an amount limit", () => {
-    const rule = `interface:${TRANSFER}@^1`;
-    const scope = {
-      ...DEFAULT,
-      rules: [
-        { rule, limits: [] },
-        { rule: `interface:${WIDEN}@^1`, limits: [] },
-      ],
-    };
-    const entries: HeldEntry[] = [
-      { rule, limits: [{ name: "to", operator: 5, value: null }] },
-      { rule: `interface:${WIDEN}@^1`, limits: [] },
+  it("leaves out a send that holds the restriction already", () => {
+    const held = [
+      { rule: `interface:${TRANSFER}@^1`, limits: [{ name: "to", operator: 5, value: null }] },
     ];
 
-    expect(editsOf("limit each send to 2.50 usdc", worldOf(scope, entries))).toEqual([
+    expect(editsOf("only send to my contacts", worldOf(DEFAULT, held))).toEqual([
+      { kind: "widen", add: [`limit:interface:${TRANSFER_ALL}@^1 where to in label book`] },
+    ]);
+  });
+
+  it("limits each send to one token and an amount, and blocks a send that has no amount", () => {
+    const change = changeOf("limit each send to 500 usdc");
+
+    expect(change.kind === "ready" && change.edits).toEqual([
       {
-        kind: "narrow",
-        remove: [],
-        replace: [`${rule} where to in label book and amount <= 2.5 and mint == ${USDC_MINT}`],
+        kind: "widen",
+        add: [
+          `limit:interface:${TRANSFER}@^1 where amount <= 500 and mint == ${USDC_MINT}`,
+          `deny:interface:${TRANSFER_ALL}@^1`,
+        ],
       },
     ]);
+    expect(change.kind === "ready" && change.effect.join(" ")).toContain(
+      "It blocks these, which cannot take the limit: Send all … to …"
+    );
+  });
+
+  it("blocks an action and a provider with a deny, and refuses a second deny", () => {
+    expect(editsOf("block stake.delegate")).toEqual([
+      {
+        kind: "story",
+        story: "blockAction",
+        value: `${STAKE}@^1`,
+        entry: `deny:interface:${STAKE}@^1`,
+      },
+    ]);
+    expect(editsOf("block provider stakeProgram.delegate")).toEqual([
+      {
+        kind: "story",
+        story: "blockProvider",
+        value: "ore.com/stakeProgram.delegate@1.2.0",
+        entry: "deny:impl:ore.com/stakeProgram.delegate@1.2.0",
+      },
+    ]);
+
+    const denied = worldOf(DEFAULT, [{ rule: `interface:${STAKE}@^1`, limits: [] }]);
+    expect(changeOf("block stake.delegate", denied)).toMatchObject({ kind: "refused" });
+  });
+
+  it("refuses to block the actions that change the list", () => {
+    const change = changeOf(`block ${WIDEN.split("/")[1]}`);
+
+    expect(change.kind === "refused" && change.reason).toContain("ever changing");
   });
 
   it("sets the waits and the lifetime of a signed message", () => {
@@ -272,7 +276,7 @@ describe("the stories of the scope box", () => {
       { kind: "addGuard", program: SCOPE_GUARD_PROGRAM, config: "Config" },
     ]);
 
-    const running = worldOf(DEFAULT, undefined, {
+    const running = worldOf(DEFAULT, [], {
       ...NO_GUARD,
       stored: { caps: [], unlisted: "unlimited", timingCount: 0 },
       counterExists: true,
@@ -296,7 +300,7 @@ describe("the stories of the scope box", () => {
     const noSol = changeOf("block every token that has no spending cap");
     expect(noSol.kind === "refused" && noSol.reason).toContain("SOL first");
 
-    const capped = worldOf(DEFAULT, undefined, {
+    const capped = worldOf(DEFAULT, [], {
       ...NO_GUARD,
       stored: {
         caps: [{ mint: SOL, windowSeconds: 3600, mode: "amount", limit: 1_000_000_000n }],
@@ -310,13 +314,7 @@ describe("the stories of the scope box", () => {
     ]);
   });
 
-  it("needs two steps for a send limit under a wait", () => {
-    const change = changeOf(
-      "only send to my contacts",
-      worldOf({ ...DEFAULT, loosenDelayHours: 24 })
-    );
-
-    expect(change.kind === "refused" && change.reason).toContain("two steps");
+  it("names the swap action of the catalog", () => {
     expect(SWAP).toBe("chewing.glass/token.swap");
   });
 });

@@ -90,8 +90,8 @@ export function AllowedSection() {
 }
 
 function RowLimits(props: { index: number }) {
-  const { entries, wallet } = useScopePage();
-  const limits = entries?.[props.index]?.limits ?? [];
+  const { held, wallet } = useScopePage();
+  const limits = held?.allows[props.index]?.limits ?? [];
   if (limits.length === 0) return null;
 
   return (

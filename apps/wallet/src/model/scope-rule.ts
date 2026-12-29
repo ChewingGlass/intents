@@ -1,6 +1,7 @@
 // A scope rule as the registry reads it (`crates/core/spec/src/registry/scope_rule.rs`), and the
-// check that decides whether a rule permits an implementation. An entry is a rule, optionally with
-// ` where <limit> and <limit>` after it.
+// check that decides whether a rule permits an implementation. An allow entry is a rule, optionally
+// with ` where <limit> and <limit>` after it. A restriction is `limit:<rule> where <limits>`, and a
+// deny is `deny:<rule>`. A restriction permits nothing.
 
 export type ParsedRule =
   | { kind: "org"; organization: string }
@@ -79,19 +80,41 @@ export function ruleText(rule: ParsedRule): string {
   }
 }
 
-/// The rule of an entry, without its limits.
-export const ruleOfEntry = (entry: string): string => entry.split(LIMITS_START)[0] ?? entry;
+export type EntryEffect = "allow" | "limit" | "deny";
+
+const PREFIXES: Record<Exclude<EntryEffect, "allow">, string> = { limit: "limit:", deny: "deny:" };
+
+/// The effect that the text of an entry states, and the text after its prefix.
+export function entryEffectOf(entry: string): { effect: EntryEffect; body: string } {
+  if (entry.startsWith(PREFIXES.limit))
+    return { effect: "limit", body: entry.slice(PREFIXES.limit.length) };
+  if (entry.startsWith(PREFIXES.deny))
+    return { effect: "deny", body: entry.slice(PREFIXES.deny.length) };
+
+  return { effect: "allow", body: entry };
+}
+
+/// The rule of an entry, without its prefix and its limits.
+export const ruleOfEntry = (entry: string): string => {
+  const { body } = entryEffectOf(entry);
+
+  return body.split(LIMITS_START)[0] ?? body;
+};
 
 /// The limits of an entry as their texts, such as `to in label book`.
 export function limitsOfEntry(entry: string): string[] {
-  const [, limits] = entry.split(LIMITS_START, 2);
+  const [, limits] = entryEffectOf(entry).body.split(LIMITS_START, 2);
 
   return limits === undefined ? [] : limits.split(" and ");
 }
 
-/// The entry of `rule` with `limits`, as the registry's builder reads it.
+/// The allow entry of `rule` with `limits`, as the registry's builder reads it.
 export const entryText = (rule: string, limits: readonly string[]): string =>
   limits.length === 0 ? rule : `${rule}${LIMITS_START}${limits.join(" and ")}`;
+
+/// The restriction of `rule`: a deny without limits, and a limit with them.
+export const restrictionText = (rule: string, limits: readonly string[]): string =>
+  limits.length === 0 ? `${PREFIXES.deny}${rule}` : `${PREFIXES.limit}${entryText(rule, limits)}`;
 
 /// The organization that publishes a document, from its id such as `solana.org/token.transfer`.
 export const organizationOf = (id: string): string => id.split("/")[0] ?? "";
@@ -111,15 +134,41 @@ export function rulePermits(rule: ParsedRule, candidate: ScopeCandidate): boolea
   }
 }
 
-/// Whether any of `rules` permits `candidate`. A rule with limits permits some of its intents, so
-/// it counts.
-export function rulesPermit(rules: readonly string[], candidate: ScopeCandidate): boolean {
-  return rules.some((text) => {
-    const rule = parseRule(ruleOfEntry(text));
+const namesCandidate = (text: string, candidate: ScopeCandidate): boolean => {
+  const rule = parseRule(ruleOfEntry(text));
 
-    return rule !== null && rulePermits(rule, candidate);
-  });
+  return rule !== null && rulePermits(rule, candidate);
+};
+
+/// Whether any allow entry of `entries` permits `candidate`. An entry with limits permits some of
+/// its intents, so it counts. A restriction permits nothing.
+export const rulesPermit = (entries: readonly string[], candidate: ScopeCandidate): boolean =>
+  entries.some((text) => entryEffectOf(text).effect === "allow" && namesCandidate(text, candidate));
+
+/// What decides whether a scope runs an implementation: the texts of its allow entries, and the
+/// rules of its denies. A limit restriction lets some intents through, so it does not take part.
+export interface ScopeRules {
+  allows: readonly string[];
+  denies: readonly string[];
 }
+
+/// The scope rules of a scope view, whose entries are stored apart by their effect.
+export const scopeRulesOf = (scope: {
+  rules: readonly { rule: string }[];
+  restrictions: readonly { rule: string; limits: readonly unknown[] }[];
+}): ScopeRules => ({
+  allows: scope.rules.map(({ rule }) => rule),
+  denies: scope.restrictions.filter(({ limits }) => limits.length === 0).map(({ rule }) => rule),
+});
+
+/// Whether a deny of `denies` names `candidate`.
+export const deniedBy = (denies: readonly string[], candidate: ScopeCandidate): boolean =>
+  denies.some((rule) => namesCandidate(rule, candidate));
+
+/// Whether the scope can run some intent of `candidate`: an allow entry permits it, and no deny
+/// names it.
+export const scopePermits = (scope: ScopeRules, candidate: ScopeCandidate): boolean =>
+  rulesPermit(scope.allows, candidate) && !deniedBy(scope.denies, candidate);
 
 /// The major version of `version`, such as 1 for `1.2.0`.
 export const majorOf = (version: string): number => Number(version.split(".")[0] ?? "0");

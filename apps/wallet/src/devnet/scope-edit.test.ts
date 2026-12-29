@@ -9,6 +9,7 @@ import {
   describeEdit,
   draftEdits,
   EMPTY_DRAFT,
+  editsProblem,
   editWarning,
   intentOf,
   lockPermits,
@@ -200,18 +201,66 @@ describe("the delay of a scope", () => {
     expect(delayedEdit({ kind: "setMaxMessageAge", seconds: 400 }, delayed)).not.toBeNull();
     expect(delayedEdit({ kind: "narrow", remove: ["org:x"] }, delayed)).toBeNull();
   });
+
+  it("holds back a removed restriction, and lets an added one through at once", () => {
+    const delayed = {
+      maximumAge: 300,
+      minimumVersionAgeSeconds: 0n,
+      minimumBuilderAgeSlots: 0n,
+      loosenDelayHours: 1,
+    };
+    const removal: ScopeEdit = { kind: "narrow", remove: ["deny:org:x"] };
+    const story: ScopeEdit = {
+      kind: "story",
+      story: "blockAction",
+      value: "a.b/c@^1",
+      entry: "deny:interface:a.b/c@^1",
+    };
+
+    expect(delayedEdit(removal, delayed)).toEqual(removal);
+    expect(
+      delayedEdit({ kind: "widen", add: ["limit:org:x where to in label book"] }, delayed)
+    ).toBeNull();
+    expect(delayedEdit({ kind: "widen", add: ["deny:org:x", "org:y"] }, delayed)).not.toBeNull();
+    expect(delayedEdit(story, delayed)).toBeNull();
+  });
 });
 
 describe("a lock", () => {
   it("permits what the registry permits", () => {
     expect(lockPermits("editable", "widen")).toBe(true);
-    expect(lockPermits("narrowOnly", "widen")).toBe(false);
+    expect(lockPermits("narrowOnly", "widen")).toBe(true);
     expect(lockPermits("frozen", "widen")).toBe(false);
     expect(lockPermits("frozen", "setAuthority")).toBe(true);
     expect(lockPermits("narrowOnly", "follow")).toBe(false);
     expect(lockPermits("narrowOnly", "narrow")).toBe(true);
     expect(lockPermits("frozen", "setLock")).toBe(false);
     expect(lockPermits("frozen", "cancelChange")).toBe(true);
+  });
+
+  it("lets a narrow-only scope take a restriction, and refuses an allow rule or a removed restriction", () => {
+    const narrowOnly: CurrentScope = { ...current, lock: "narrowOnly" };
+
+    expect(editsProblem([{ kind: "widen", add: ["deny:org:x"] }], narrowOnly)).toBeNull();
+    expect(editsProblem([{ kind: "widen", add: ["org:x"] }], narrowOnly)).toContain(
+      "only allow less"
+    );
+    expect(editsProblem([{ kind: "narrow", remove: ["deny:org:x"] }], narrowOnly)).toContain(
+      "only allow less"
+    );
+    expect(
+      editsProblem([{ kind: "widen", add: ["deny:org:x"] }], { ...current, lock: "frozen" })
+    ).toContain("frozen");
+  });
+
+  it("refuses a restriction of the actions that change the list", () => {
+    for (const entry of [
+      "deny:org:solana.org",
+      "limit:interface:solana.org/scope.narrow@^1 where scope == x",
+    ])
+      expect(editsProblem([{ kind: "widen", add: [entry] }], current)).toContain("ever changing");
+
+    expect(editsProblem([{ kind: "widen", add: ["deny:org:ore.com"] }], current)).toBeNull();
   });
 });
 

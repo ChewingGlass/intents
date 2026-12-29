@@ -15,7 +15,7 @@ import type { Session } from "@/devnet/session";
 
 const DISCRIMINATOR = [212, 27, 141, 63, 221, 164, 102, 214];
 /// `SCOPE_VERSION` of the registry.
-const SCOPE_VERSION = 5;
+const SCOPE_VERSION = 6;
 const ACCOUNT_PREFIX = 8;
 const HEADER_LENGTH = 536;
 const ENTRY_COUNT_OFFSET = 532;
@@ -27,7 +27,7 @@ const MINIMUM_VERSION_AGE_OFFSET = ACCOUNT_PREFIX + 508;
 const MINIMUM_BUILDER_AGE_OFFSET = ACCOUNT_PREFIX + 516;
 const GUARD_LENGTH = 98;
 const MAX_GUARDS = 4;
-export const ENTRY_LENGTH = 400;
+export const ENTRY_LENGTH = 408;
 const RULE_OFFSET = 32;
 const RULE_LENGTH_OFFSET = 126;
 const LIMIT_COUNT_OFFSET = 127;
@@ -37,6 +37,10 @@ const LIMIT_VALUE_OFFSET = 32;
 const LIMIT_OP_OFFSET = 64;
 const LIMIT_BASE_TYPE_OFFSET = 65;
 const LIMIT_ARRAY_OFFSET = 66;
+/// `EntryEffect` of the registry: 0 allows, 1 restricts.
+const EFFECT_OFFSET = 400;
+const ALLOW = 0;
+const RESTRICT = 1;
 const WORD = 32;
 
 export type ScopeLock = "editable" | "narrowOnly" | "frozen";
@@ -66,6 +70,10 @@ export interface ScopeRule {
   limits: RawLimit[];
 }
 
+/// A restriction permits nothing. Every step of its rule must hold its limits, whichever rule allows
+/// the step. A restriction without limits refuses every step of its rule.
+export type ScopeRestriction = ScopeRule;
+
 export interface ScopeView {
   address: string;
   lock: ScopeLock;
@@ -81,7 +89,9 @@ export interface ScopeView {
   minimumVersionAgeSeconds: bigint;
   /// The slots that a builder deploy waits before a step calls the builder. `0n` is no wait.
   minimumBuilderAgeSlots: bigint;
+  /// The allow entries. One of them must permit a step.
   rules: ScopeRule[];
+  restrictions: ScopeRestriction[];
 }
 
 function malformed(): never {
@@ -89,7 +99,7 @@ function malformed(): never {
 }
 
 /// The scope account at `address`, as the registry lays it out: an 8-byte discriminator, a 524-byte
-/// header, a u32 count, then 400-byte entries. An account that another program owns is refused.
+/// header, a u32 count, then 408-byte entries. An account that another program owns is refused.
 export function parseScope(address: string, { owner, data: bytes }: PageAccount): ScopeView {
   const view = dataView(bytes);
   const entryCount = bytes.length < HEADER_LENGTH ? 0 : view.getUint32(ENTRY_COUNT_OFFSET, true);
@@ -124,26 +134,45 @@ export function parseScope(address: string, { owner, data: bytes }: PageAccount)
     }),
     minimumVersionAgeSeconds: view.getBigUint64(MINIMUM_VERSION_AGE_OFFSET, true),
     minimumBuilderAgeSlots: view.getBigUint64(MINIMUM_BUILDER_AGE_OFFSET, true),
-    rules: Array.from({ length: entryCount }, (_, index) => {
-      const start = HEADER_LENGTH + index * ENTRY_LENGTH;
-      const length = bytes[start + RULE_LENGTH_OFFSET];
-      const rule = bytes.subarray(start + RULE_OFFSET, start + RULE_OFFSET + (length ?? 0));
+    ...entriesOf(bytes, entryCount),
+  };
+}
 
-      return {
-        rule: new TextDecoder("utf-8", { fatal: true }).decode(rule),
-        limits: Array.from({ length: bytes[start + LIMIT_COUNT_OFFSET] ?? 0 }, (_, slot) => {
-          const at = start + LIMITS_OFFSET + slot * LIMIT_LENGTH;
+interface StoredEntries {
+  rules: ScopeRule[];
+  restrictions: ScopeRestriction[];
+}
 
-          return {
-            input: bytes.slice(at, at + WORD),
-            value: bytes.slice(at + LIMIT_VALUE_OFFSET, at + LIMIT_VALUE_OFFSET + WORD),
-            op: bytes[at + LIMIT_OP_OFFSET] ?? 0,
-            baseType: bytes[at + LIMIT_BASE_TYPE_OFFSET] ?? 0,
-            array: bytes[at + LIMIT_ARRAY_OFFSET] === 1,
-          };
-        }),
-      };
-    }),
+/// The entries after the header, split by their effect. An unknown effect is refused.
+function entriesOf(bytes: Uint8Array, entryCount: number): StoredEntries {
+  const entries = Array.from({ length: entryCount }, (_, index) => {
+    const start = HEADER_LENGTH + index * ENTRY_LENGTH;
+    const length = bytes[start + RULE_LENGTH_OFFSET];
+    const rule = bytes.subarray(start + RULE_OFFSET, start + RULE_OFFSET + (length ?? 0));
+    const effect = bytes[start + EFFECT_OFFSET];
+    if (effect !== ALLOW && effect !== RESTRICT) return malformed();
+
+    const entry: ScopeRule = {
+      rule: new TextDecoder("utf-8", { fatal: true }).decode(rule),
+      limits: Array.from({ length: bytes[start + LIMIT_COUNT_OFFSET] ?? 0 }, (_, slot) => {
+        const at = start + LIMITS_OFFSET + slot * LIMIT_LENGTH;
+
+        return {
+          input: bytes.slice(at, at + WORD),
+          value: bytes.slice(at + LIMIT_VALUE_OFFSET, at + LIMIT_VALUE_OFFSET + WORD),
+          op: bytes[at + LIMIT_OP_OFFSET] ?? 0,
+          baseType: bytes[at + LIMIT_BASE_TYPE_OFFSET] ?? 0,
+          array: bytes[at + LIMIT_ARRAY_OFFSET] === 1,
+        };
+      }),
+    };
+
+    return { entry, restricts: effect === RESTRICT };
+  });
+
+  return {
+    rules: entries.filter(({ restricts }) => !restricts).map(({ entry }) => entry),
+    restrictions: entries.filter(({ restricts }) => restricts).map(({ entry }) => entry),
   };
 }
 

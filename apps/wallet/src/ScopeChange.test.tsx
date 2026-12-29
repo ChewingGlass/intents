@@ -35,6 +35,7 @@ const SCOPE: ScopeView = {
   follows: null,
   guards: [],
   rules: [],
+  restrictions: [],
 };
 
 beforeEach(() => {

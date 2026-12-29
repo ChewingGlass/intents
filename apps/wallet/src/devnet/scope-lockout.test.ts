@@ -59,6 +59,11 @@ describe("a narrowing", () => {
     expect(narrowProblem(scope, [], { remove: [], replace })).toContain("ever changing");
   });
 
+  it("removes a restriction without counting it as a rule that permits a widening", () => {
+    expect(narrowProblem(scope, [], removing("deny:interface:a.b/c@^1"))).toBeNull();
+    expect(narrowProblem(scope, ["deny:org:ore.com"], removing("org:chewing.glass"))).toBeNull();
+  });
+
   it("is refused without a rule and with a rule that the scope lacks", () => {
     expect(narrowProblem(scope, [], removing())).toContain("Name the rules");
     expect(narrowProblem(scope, [], removing("org:other"))).toContain("no rule org:other");
@@ -83,6 +88,25 @@ describe("the check of a planned text", () => {
       checkScopeLockout([intent("scope.addGuard", { scope: "Own" })], session)
     ).rejects.toMatchObject({ failure: { reason: expect.stringContaining("guard") } });
     expect(calls.readOwnGuardState).toHaveBeenCalledWith("Own", "Vault");
+  });
+
+  it("refuses a restriction of the actions that change the list, from a widen or a block story", async () => {
+    const widen = intent("scope.widen", { scope: "Own", entries: ["deny:org:solana.org"] });
+    const block = intent("scope.story.blockAction", {
+      scope: "Own",
+      action: "solana.org/scope.narrow@^1",
+    });
+
+    for (const refused of [widen, block])
+      await expect(checkScopeLockout([refused], session)).rejects.toMatchObject({
+        failure: { reason: expect.stringContaining("ever changing") },
+      });
+
+    const other = intent("scope.story.blockAction", {
+      scope: "Own",
+      action: "ore.com/stake.delegate@^1",
+    });
+    await expect(checkScopeLockout([other], session)).resolves.toBeUndefined();
   });
 
   it("refuses the lockout and leaves the scope of another bunker alone", async () => {

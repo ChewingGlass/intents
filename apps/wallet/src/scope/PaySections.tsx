@@ -11,10 +11,10 @@ import { useScopePage } from "./scope-page-context";
 
 export function PaySections() {
   const page = useScopePage();
-  if (page.catalog === undefined || page.entries === undefined) return null;
+  if (page.catalog === undefined || page.held === undefined) return null;
 
-  const rows = payReach(page.entries, page.catalog);
-  const limits = sendLimits(page.entries, page.catalog);
+  const rows = payReach(page.held, page.catalog);
+  const limits = sendLimits(page.held, page.catalog);
   const anyone = rows.some((row) => row.reach === "anyone");
   const editable = page.readOnly === null && page.governing === page.own;
   const contacts = page.wallet.book.length;

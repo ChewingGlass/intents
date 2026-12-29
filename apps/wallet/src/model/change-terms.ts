@@ -13,7 +13,7 @@ import {
   entriesAdded,
   type ScopeEdit,
 } from "@/devnet/scope-edit";
-import { ruleOfEntry } from "@/model/scope-rule";
+import { entryEffectOf, ruleOfEntry } from "@/model/scope-rule";
 
 export interface ChangeTerms {
   /// The edit that waits for the scope's delay, or `null` when everything applies at once.
@@ -53,7 +53,7 @@ function costOf(
   const added = entriesAdded(edits);
   const removed = edits
     .flatMap((edit) => (edit.kind === "narrow" ? edit.remove : []))
-    .reduce((count, rule) => count + (held.get(ruleOfEntry(rule)) ?? 0), 0);
+    .reduce((count, text) => count + removedCount(text, held), 0);
   const parts = [
     ...(added.length === 0
       ? []
@@ -65,6 +65,10 @@ function costOf(
 
   return parts.length === 0 ? null : parts.join(" ");
 }
+
+/// A rule removes each allow entry of it. A restriction text removes that one restriction.
+const removedCount = (text: string, held: ReadonlyMap<string, number>): number =>
+  entryEffectOf(text).effect === "allow" ? (held.get(ruleOfEntry(text)) ?? 0) : 1;
 
 export function changeTerms(
   edits: readonly ScopeEdit[],

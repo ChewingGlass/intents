@@ -16,13 +16,12 @@ import {
   type StoryEdit,
 } from "@/devnet/scope-edit";
 import { durationText, type SlotTime, secondsOf, slotsOf } from "@/devnet/version-age";
-import { allowedRows } from "@/model/allowed-rows";
 import type { Catalog } from "@/model/publisher-catalog";
-import { parseRule, ruleOfEntry } from "@/model/scope-rule";
+import { parseRule, restrictionText, ruleOfEntry } from "@/model/scope-rule";
 import {
   amountLimit,
   contactsLimit,
-  type HeldEntry,
+  type HeldScope,
   limitSends,
   type SendChange,
 } from "@/model/send-limits";
@@ -31,7 +30,7 @@ import { SOL_MINT } from "@/tokens";
 
 export interface StoryWorld {
   scope: CurrentScope;
-  entries: readonly HeldEntry[];
+  held: HeldScope;
   catalog: Catalog;
   contacts: number;
   slotTime: SlotTime | undefined;
@@ -95,6 +94,26 @@ function allowRule(
   return { kind: "ready", edits: [{ kind: "story", story, value, entry: rule }], effect: [effect] };
 }
 
+/// The published story action that adds the deny of `rule`. A deny tightens, so it applies at once.
+function blockRule(
+  story: StoryEdit["story"],
+  rule: string | null,
+  world: StoryWorld,
+  effect: string
+): StoryChange {
+  if (rule === null) return refused("Pick one from the list.");
+
+  const entry = restrictionText(rule, []);
+  const denied = world.held.restrictions.some(
+    (held) => held.rule === rule && held.limits.length === 0
+  );
+  if (denied) return refused("This bunker blocks it already.");
+
+  const value = rule.slice(rule.indexOf(":") + 1);
+
+  return { kind: "ready", edits: [{ kind: "story", story, value, entry }], effect: [effect] };
+}
+
 /// Every rule but `kept` goes, and `kept` is added when the scope lacks it.
 function onlyRules(kept: readonly string[], world: StoryWorld, effect: string): StoryChange {
   const held = heldRules(world);
@@ -112,58 +131,34 @@ function onlyRules(kept: readonly string[], world: StoryWorld, effect: string): 
   };
 }
 
-const TWO_STEPS =
-  "Your bunker waits before it allows more, so this change needs two steps. Allow the new rules first, and remove the wider ones after the wait, in Advanced.";
-
-function sendChange(change: SendChange, world: StoryWorld, effect: string[]): StoryChange {
+/// A restriction tightens, so the change applies at once, even under a delay, and every other entry
+/// stays.
+function sendChange(change: SendChange, effect: string[]): StoryChange {
   if (change.problem !== null) return refused(change.problem);
-  if (change.add.length + change.replace.length + change.remove.length === 0)
-    return refused("This bunker cannot send now. Allow sending first.");
-  if (world.scope.loosenDelayHours > 0 && change.add.length > 0 && change.remove.length > 0)
-    return refused(TWO_STEPS);
 
-  const narrows = change.remove.length + change.replace.length > 0;
-  const stopped = change.remove.map((rule) => ruleWords(rule, world.catalog));
-  const dropped = change.dropped.map((action) => action.title);
+  const blocked = change.blocked.map((action) => action.title);
 
   return {
     kind: "ready",
-    edits: [
-      ...(change.add.length === 0 ? [] : [{ kind: "widen", add: change.add } satisfies ScopeEdit]),
-      ...(narrows
-        ? [{ kind: "narrow", remove: change.remove, replace: change.replace } satisfies ScopeEdit]
-        : []),
-    ],
+    edits: [{ kind: "widen", add: change.add }],
     effect: [
       ...effect,
-      ...(stopped.length === 0
+      "Every other action stays allowed. Removing this limit later waits for your delay.",
+      ...(blocked.length === 0
         ? []
-        : [
-            `It stops ${stopped.join(", ")}. Allow the other actions that you need again afterwards.`,
-          ]),
-      ...(dropped.length === 0
-        ? []
-        : [`It also stops these, which cannot take the limit: ${dropped.join(", ")}.`]),
+        : [`It blocks these, which cannot take the limit: ${blocked.join(", ")}.`]),
     ],
   };
 }
 
-/// A rule in the words of its row, such as "Everything from solana.org".
-const ruleWords = (rule: string, catalog: Catalog): string =>
-  allowedRows([rule], catalog)[0]?.title.replace(/^E/, "e") ?? rule;
-
 function contactsStory(world: StoryWorld): StoryChange {
-  const plan = limitSends({
-    entries: world.entries,
-    catalog: world.catalog,
-    limitsFor: contactsLimit,
-  });
+  const plan = limitSends({ held: world.held, catalog: world.catalog, limitsFor: contactsLimit });
   const reach =
     world.contacts === 0
       ? "You have no contacts yet. Until you add one, this bunker cannot send at all."
       : `This bunker can then send only to your ${world.contacts === 1 ? "1 contact" : `${world.contacts} contacts`}.`;
 
-  return sendChange(plan, world, [reach]);
+  return sendChange(plan, [reach]);
 }
 
 function limitStory(values: StoryValues, world: StoryWorld): StoryChange {
@@ -174,12 +169,12 @@ function limitStory(values: StoryValues, world: StoryWorld): StoryChange {
 
   const canonical = amount.includes(".") ? amount.replace(/\.?0+$/, "") : amount;
   const plan = limitSends({
-    entries: world.entries,
+    held: world.held,
     catalog: world.catalog,
     limitsFor: amountLimit(mint, canonical),
   });
 
-  return sendChange(plan, world, [
+  return sendChange(plan, [
     `This bunker can then send only this token, at most ${canonical} each time. No other token can be sent.`,
   ]);
 }
@@ -366,6 +361,20 @@ function storyEdits(story: StoryId, values: StoryValues, world: StoryWorld): Sto
         ruleValue(values.provider, "impl"),
         world,
         "Your bunker can then use this version only. When it is updated, allow the new version."
+      );
+    case "blockAction":
+      return blockRule(
+        "blockAction",
+        ruleValue(values.action, "interface"),
+        world,
+        "Your bunker then refuses this action with every provider, whichever rule allows it."
+      );
+    case "blockProvider":
+      return blockRule(
+        "blockProvider",
+        ruleValue(values.provider, "impl"),
+        world,
+        "Your bunker then refuses this provider at this version, whichever rule allows it."
       );
     case "onlySends":
       return onlySends(world);

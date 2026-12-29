@@ -43,6 +43,7 @@ vi.mock("@/devnet/offered", () => ({
       organizations: ["ore.com"],
     },
     publishers: new Map([[STAKE.id, ["ore.com"]]]),
+    denied: new Set<string>(),
   }),
 }));
 

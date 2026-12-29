@@ -48,6 +48,23 @@ const WIDEN_RULES: readonly RegExp[] = [
 export const permitsScopeWiden = (entry: string): boolean =>
   WIDEN_RULES.some((rule) => rule.test(entry));
 
+/// Rules that name `solana.org/scope.widen` or `solana.org/scope.narrow`, which a bunker needs to
+/// change its scope again.
+const SCOPE_CHANGE_RULES: readonly RegExp[] = [
+  /^org:solana\.org$/,
+  /^interface:solana\.org\/scope\.(widen|narrow)@\^\d+$/,
+  /^impl:solana\.org\/intents\.scope\.(widen|narrow)@\d+\.\d+\.\d+$/,
+];
+const RESTRICTION = /^(limit|deny):(\S+)/;
+
+/// Whether `entry` is a restriction of the actions that change the scope. A deny of them stops the
+/// bunker for ever, and a limit of them can, so both are refused.
+export function restrictsScopeChange(entry: string): boolean {
+  const rule = RESTRICTION.exec(entry)?.[2];
+
+  return rule !== undefined && SCOPE_CHANGE_RULES.some((pattern) => pattern.test(rule));
+}
+
 /// The entries to add and the default entries to remove, in the order of their lists.
 export function scopeEntryChanges(
   defaults: readonly string[],
@@ -74,6 +91,12 @@ export function checkOwnScopeEntries(entries: readonly string[]): void {
 
   if (new Set(entries).size !== entries.length) {
     throw new Error("The list has the same entry twice.");
+  }
+
+  if (entries.some(restrictsScopeChange)) {
+    throw new Error(
+      "An entry restricts solana.org/scope.widen or solana.org/scope.narrow. Then the bunker could never change its scope again."
+    );
   }
 
   if (!entries.some(permitsScopeWiden)) {

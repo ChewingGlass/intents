@@ -60,11 +60,22 @@ describe("the registry scope account", () => {
         array: false,
       },
     ]);
+    expect(scope.restrictions.map(({ rule }) => rule)).toEqual([
+      "interface:chewing.glass/token.transfer@^1",
+    ]);
+    expect(scope.restrictions[0]?.limits).toEqual(scope.rules[1]?.limits);
+  });
+
+  it("refuses an entry of an unknown effect", () => {
+    const next = Uint8Array.from(bytes);
+    next[536 + 400] = 2;
+
+    expect(() => parseScope("scope", { owner: REGISTRY, data: next })).toThrow(/scope account/);
   });
 
   it("refuses a layout of another version", () => {
     const next = Uint8Array.from(bytes);
-    next[8] = 6;
+    next[8] = 7;
 
     expect(() => parseScope("scope", { owner: REGISTRY, data: next })).toThrow(/scope account/);
   });

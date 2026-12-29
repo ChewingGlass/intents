@@ -12,6 +12,7 @@ import { lamports, rentExemption } from "@/devnet/rpc";
 import { serviceCall } from "@/devnet/service-call";
 import { loadValidators } from "@/devnet/stakes";
 import { readVault } from "@/devnet/vault";
+import type { ScopeRules } from "@/model/scope-rule";
 
 /// Only the owner's actions, which refresh the reads when they land, and incoming transfers change
 /// the vault. So the page reads it again each minute, and when the person comes back to the tab.
@@ -38,10 +39,10 @@ export const OFFERED_KEY = ["offered"] as const;
 /// What the registry offers under the governing scope's `rules`, once they are read. A new approval
 /// shows within a minute. The ranking of publishers stays outside the query, so a pick does not read
 /// the registry again.
-export function useOffered(rules: readonly string[] | undefined, vault: string) {
+export function useOffered(rules: ScopeRules | undefined, vault: string) {
   return useQuery({
     queryKey: [...OFFERED_KEY, vault, rules],
-    queryFn: () => discover(rules ?? [], vault, []),
+    queryFn: () => discover(rules ?? { allows: [], denies: [] }, vault, []),
     enabled: rules !== undefined,
     staleTime: 60_000,
   });
