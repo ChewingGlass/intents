@@ -142,6 +142,12 @@ implementation of an existing primitive with typed inputs, not as a new program:
   recipe. Copy the shape of a neighbour of the same kind, such as
   `solana.org/programs/system/program.json` for a short entry and the `implementations` map of
   `chewing.glass/programs/kamino/program.json` for a builder.
+- Vendor the IDL of each other program that the actions touch, such as the protocol program of a
+  builder, and add it to `idls`. Then name its facts instead of writing bytes: a PDA as
+  `{"pda": {"idl": "<name>", "instruction": "<ix>", "account": "<account>", "seeds": {...}}}` or
+  `{"pda": {"name": "<pdaNode>", ...}}`, a discriminator as `"accountType": "<Account>"`, and an
+  offset as `"field": "<Account>.<field>"` in a read or an authority. The owner of a read picks its
+  IDL. `idl_coverage_tests.rs` in the compiler refuses bytes that an IDL of the file names.
 - Run `intents compile` after each edit. It writes the snapshot of each document at the folders of
   its dotted name, such as `implementations/kamino/vault/withdraw.json`, and the computed versions
   in `versions.lock.json`. Never edit a snapshot.
