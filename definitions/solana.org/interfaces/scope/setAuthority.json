@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/scope.setAuthority",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -32,8 +32,9 @@
       "type": "string"
     }
   ],
-  "display": "Set the authority of scope {inputs.scope} to {inputs.newAuthority}",
+  "display": "Give control of scope {inputs.scope} to {inputs.newAuthority}",
   "keywords": [
+    "scope",
     "owner",
     "transfer control"
   ],
@@ -50,7 +51,7 @@
         "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
         "newAuthority": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
       },
-      "sentence": "Set the authority of scope 9WzD…AWWM to EPjF…Dt1v"
+      "sentence": "Give control of scope 9WzD…AWWM to EPjF…Dt1v"
     }
   ]
 }

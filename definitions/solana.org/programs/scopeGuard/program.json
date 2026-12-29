@@ -4,7 +4,7 @@
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implementations": {
     "guard.schedule": {
-      "implements": "solana.org/guard.schedule@^1",
+      "implements": "solana.org/guard.schedule@^1.1",
       "message": "schedule intent digest {inputs.digest} for scope {inputs.scope} of {inputs.wallet}",
       "recipe": {
         "kind": "static",
@@ -88,7 +88,7 @@
       ]
     },
     "guard.limitOutflow": {
-      "implements": "solana.org/guard.limitOutflow@^1",
+      "implements": "solana.org/guard.limitOutflow@^1.1",
       "message": "cap {inputs.mint} in scope {inputs.scope}: {inputs.amount} may leave at once, refilling evenly over {inputs.windowSeconds} s, so under twice that in any such span; uncapped tokens stay as they were, unlimited in a new guard; rent up to {inputs.maxRent} SOL",
       "recipe": {
         "kind": "static",
@@ -171,7 +171,7 @@
       ]
     },
     "guard.removeOutflowLimit": {
-      "implements": "solana.org/guard.removeOutflowLimit@^1",
+      "implements": "solana.org/guard.removeOutflowLimit@^1.1",
       "message": "remove the guard limit of {inputs.mint} from scope {inputs.scope} as {inputs.authority}; the guard then applies its rule for unlisted tokens to {inputs.mint}",
       "recipe": {
         "kind": "static",
@@ -242,7 +242,7 @@
       ]
     },
     "guard.blockUnlistedTokens": {
-      "implements": "solana.org/guard.blockUnlistedTokens@^1",
+      "implements": "solana.org/guard.blockUnlistedTokens@^1.1",
       "message": "make the guard of scope {inputs.scope} refuse each loss of a token that it has no limit for, as {inputs.authority}; it needs a limit for SOL; pay at most {inputs.maxRent} SOL of rent",
       "recipe": {
         "kind": "static",
@@ -313,7 +313,7 @@
       ]
     },
     "guard.allowUnlistedTokens": {
-      "implements": "solana.org/guard.allowUnlistedTokens@^1",
+      "implements": "solana.org/guard.allowUnlistedTokens@^1.1",
       "message": "let any amount of a token without a guard limit leave under scope {inputs.scope}, as {inputs.authority}; pay at most {inputs.maxRent} SOL of rent",
       "recipe": {
         "kind": "static",
@@ -384,7 +384,7 @@
       ]
     },
     "guard.delayAction": {
-      "implements": "solana.org/guard.delayAction@^1",
+      "implements": "solana.org/guard.delayAction@^1.1",
       "message": "under scope {inputs.scope}, as {inputs.authority}: each {inputs.action} major {inputs.major} of {inputs.organization} runs only {inputs.delaySeconds} seconds after its schedule, and {inputs.cooldownSeconds} seconds after the last; pay at most {inputs.maxRent} SOL of rent",
       "recipe": {
         "kind": "static",
@@ -471,7 +471,7 @@
       ]
     },
     "guard.removeDelay": {
-      "implements": "solana.org/guard.removeDelay@^1",
+      "implements": "solana.org/guard.removeDelay@^1.1",
       "message": "remove the delay and the cooldown of {inputs.action} major {inputs.major} of {inputs.organization} from scope {inputs.scope} as {inputs.authority}",
       "recipe": {
         "kind": "static",
@@ -550,7 +550,7 @@
       ]
     },
     "guard.register": {
-      "implements": "solana.org/guard.register@^1",
+      "implements": "solana.org/guard.register@^1.1",
       "message": "create the guard counter of {inputs.wallet} under scope {inputs.scope}, paid by {inputs.payer}; pay at most {inputs.maxRent} SOL of rent",
       "recipe": {
         "kind": "static",

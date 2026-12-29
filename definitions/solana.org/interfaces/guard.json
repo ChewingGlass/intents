@@ -2,7 +2,7 @@
   "organization": "solana.org",
   "interfaces": {
     "guard.schedule": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -43,10 +43,14 @@
           },
           "sentence": "Schedule guard intent 9WzD…AWWM for scope EPjF…Dt1v"
         }
+      ],
+      "keywords": [
+        "guard",
+        "spending cap"
       ]
     },
     "guard.limitOutflow": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -97,6 +101,8 @@
       "outputs": [],
       "display": "Let at most {inputs.amount} {inputs.mint} leave every {inputs.windowSeconds} seconds under scope {inputs.scope}",
       "keywords": [
+        "guard",
+        "spending cap",
         "spending limit",
         "outflow",
         "per day",
@@ -124,7 +130,7 @@
       ]
     },
     "guard.removeOutflowLimit": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -150,8 +156,10 @@
         }
       ],
       "outputs": [],
-      "display": "Remove the guard limit of {inputs.mint} under scope {inputs.scope}",
+      "display": "Remove the spending cap of {inputs.mint} under scope {inputs.scope}",
       "keywords": [
+        "guard",
+        "spending cap",
         "spending limit",
         "outflow"
       ],
@@ -168,12 +176,12 @@
             "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
             "mint": "USDC"
           },
-          "sentence": "Remove the guard limit of USDC under scope 9WzD…AWWM"
+          "sentence": "Remove the spending cap of USDC under scope 9WzD…AWWM"
         }
       ]
     },
     "guard.blockUnlistedTokens": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -204,8 +212,10 @@
         }
       ],
       "outputs": [],
-      "display": "Block every token without a guard limit under scope {inputs.scope}",
+      "display": "Block every token without a spending cap under scope {inputs.scope}",
       "keywords": [
+        "guard",
+        "spending cap",
         "spending limit",
         "unlisted"
       ],
@@ -223,12 +233,12 @@
           "inputs": {
             "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
           },
-          "sentence": "Block every token without a guard limit under scope 9WzD…AWWM"
+          "sentence": "Block every token without a spending cap under scope 9WzD…AWWM"
         }
       ]
     },
     "guard.allowUnlistedTokens": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -259,8 +269,10 @@
         }
       ],
       "outputs": [],
-      "display": "Let every token without a guard limit leave under scope {inputs.scope}",
+      "display": "Let every token without a spending cap leave under scope {inputs.scope}",
       "keywords": [
+        "guard",
+        "spending cap",
         "spending limit",
         "unlisted"
       ],
@@ -278,12 +290,12 @@
           "inputs": {
             "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
           },
-          "sentence": "Let every token without a guard limit leave under scope 9WzD…AWWM"
+          "sentence": "Let every token without a spending cap leave under scope 9WzD…AWWM"
         }
       ]
     },
     "guard.delayAction": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -338,6 +350,8 @@
       "outputs": [],
       "display": "Wait {inputs.delaySeconds} seconds before each {inputs.action} major {inputs.major} of {inputs.organization} under scope {inputs.scope}",
       "keywords": [
+        "guard",
+        "spending cap",
         "delay",
         "cooldown",
         "timelock"
@@ -365,7 +379,7 @@
       ]
     },
     "guard.removeDelay": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -401,6 +415,8 @@
       "outputs": [],
       "display": "Remove the delay of {inputs.action} major {inputs.major} of {inputs.organization} under scope {inputs.scope}",
       "keywords": [
+        "guard",
+        "spending cap",
         "delay",
         "wait",
         "cooldown"
@@ -425,7 +441,7 @@
       ]
     },
     "guard.register": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -463,6 +479,7 @@
       "display": "Start the guard counter of {inputs.wallet} under scope {inputs.scope}",
       "keywords": [
         "guard",
+        "spending cap",
         "register",
         "counter"
       ],

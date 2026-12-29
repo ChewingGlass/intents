@@ -2,9 +2,9 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "solana.org/intents.scope.narrow",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/scope.narrow@^1",
+  "implements": "solana.org/scope.narrow@^1.1",
   "restrictions": "notStated",
   "message": "change scope {inputs.scope} as {inputs.authority}: remove {inputs.remove}; replace the limits of {inputs.replace}",
   "recipe": {

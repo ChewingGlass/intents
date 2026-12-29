@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/scope.story.blockProvider",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -45,6 +45,7 @@
   ],
   "display": "Block provider {inputs.provider} in scope {inputs.scope}",
   "keywords": [
+    "scope",
     "deny provider",
     "forbid provider"
   ],

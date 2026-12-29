@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/scope.story.allowProvider",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -43,8 +43,9 @@
       "type": "string"
     }
   ],
-  "display": "Allow only provider {inputs.provider} in scope {inputs.scope}",
+  "display": "Allow just {inputs.provider} in scope {inputs.scope}",
   "keywords": [
+    "scope",
     "allow provider",
     "pin version"
   ],
@@ -63,7 +64,7 @@
         "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
         "provider": "chewing.glass/orca.whirlpools.token.swap@1.0.0"
       },
-      "sentence": "Allow only provider chewing.glass/orca.whirlpools.token.swap@1.0.0 in scope 9WzD…AWWM"
+      "sentence": "Allow just chewing.glass/orca.whirlpools.token.swap@1.0.0 in scope 9WzD…AWWM"
     }
   ]
 }

@@ -2,9 +2,9 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "solana.org/intents.scope.widen",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/scope.widen@^1",
+  "implements": "solana.org/scope.widen@^1.1",
   "restrictions": "notStated",
   "message": "add entries to scope {inputs.scope} as {inputs.authority}: {inputs.entries}; pay at most {inputs.maxRent} SOL of rent",
   "recipe": {

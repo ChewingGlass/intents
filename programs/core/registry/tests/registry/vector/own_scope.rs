@@ -31,7 +31,7 @@ const MIGRATE_OWN_RECIPE: &str =
     include_str!("../../../../../../definitions/solana.org/implementations/vector/account/migrateOwn.json");
 
 /// The scope defaults that allow only the `scope.widen` implementation.
-const WIDEN_ONLY: [&str; 1] = ["impl:solana.org/intents.scope.widen@1.4.0"];
+const WIDEN_ONLY: [&str; 1] = ["impl:solana.org/intents.scope.widen@1.5.0"];
 
 pub(crate) fn address(system: &Address) -> Address {
     Address::find_program_address(&[SCOPE_SEED, system.as_ref()], &registry::ID).0
@@ -334,8 +334,8 @@ fn a_wallet_widens_its_own_scope_without_a_migrate() {
 #[test]
 fn an_own_wallet_adds_and_removes_entries_with_one_signed_text() {
     let defaults = [
-        "impl:solana.org/intents.scope.widen@1.4.0",
-        "impl:solana.org/intents.scope.narrow@1.3.0",
+        "impl:solana.org/intents.scope.widen@1.5.0",
+        "impl:solana.org/intents.scope.narrow@1.4.0",
         "org:chewing.glass",
     ];
     let mut acting = Acting::new(&defaults, WIDEN, WIDEN_RECIPE).unwrap();
@@ -369,7 +369,7 @@ fn an_own_wallet_adds_and_removes_entries_with_one_signed_text() {
 
     assert_eq!(
         rules_of(&acting.setup.svm.get_account(&scope).unwrap().data),
-        ["impl:solana.org/intents.scope.narrow@1.3.0", "impl:solana.org/intents.scope.widen@1.4.0", "org:solana.org",]
+        ["impl:solana.org/intents.scope.narrow@1.4.0", "impl:solana.org/intents.scope.widen@1.5.0", "org:solana.org",]
     );
     sol_send(&mut acting.setup).unwrap();
 }

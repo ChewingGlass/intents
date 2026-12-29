@@ -2,7 +2,7 @@
   "organization": "solana.org",
   "interfaces": {
     "scope.story.allowPublisher": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -43,8 +43,9 @@
           "type": "string"
         }
       ],
-      "display": "Allow every action of {inputs.organization} in scope {inputs.scope}",
+      "display": "Allow everything from {inputs.organization} in scope {inputs.scope}",
       "keywords": [
+        "scope",
         "allow publisher",
         "allow organization",
         "trust"
@@ -64,12 +65,12 @@
             "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
             "organization": "chewing.glass"
           },
-          "sentence": "Allow every action of chewing.glass in scope 9WzD…AWWM"
+          "sentence": "Allow everything from chewing.glass in scope 9WzD…AWWM"
         }
       ]
     },
     "scope.story.allowAction": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -112,6 +113,7 @@
       ],
       "display": "Allow any provider of {inputs.action} in scope {inputs.scope}",
       "keywords": [
+        "scope",
         "allow action",
         "permit"
       ],
@@ -135,7 +137,7 @@
       ]
     },
     "scope.story.allowProvider": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -176,8 +178,9 @@
           "type": "string"
         }
       ],
-      "display": "Allow only provider {inputs.provider} in scope {inputs.scope}",
+      "display": "Allow just {inputs.provider} in scope {inputs.scope}",
       "keywords": [
+        "scope",
         "allow provider",
         "pin version"
       ],
@@ -196,12 +199,12 @@
             "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
             "provider": "chewing.glass/orca.whirlpools.token.swap@1.0.0"
           },
-          "sentence": "Allow only provider chewing.glass/orca.whirlpools.token.swap@1.0.0 in scope 9WzD…AWWM"
+          "sentence": "Allow just chewing.glass/orca.whirlpools.token.swap@1.0.0 in scope 9WzD…AWWM"
         }
       ]
     },
     "scope.story.sendToContacts": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -242,8 +245,9 @@
           "type": "string"
         }
       ],
-      "display": "Restrict {inputs.action} to contacts in scope {inputs.scope}",
+      "display": "Let only contacts receive {inputs.action} in scope {inputs.scope}",
       "keywords": [
+        "scope",
         "known recipients",
         "labeled addresses",
         "contacts only"
@@ -263,12 +267,12 @@
             "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
             "action": "solana.org/token.transfer@^1"
           },
-          "sentence": "Restrict solana.org/token.transfer@^1 to contacts in scope 9WzD…AWWM"
+          "sentence": "Let only contacts receive solana.org/token.transfer@^1 in scope 9WzD…AWWM"
         }
       ]
     },
     "scope.story.limitSend": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -325,6 +329,7 @@
       ],
       "display": "Limit each {inputs.action} to {inputs.amount} {inputs.mint} in scope {inputs.scope}",
       "keywords": [
+        "scope",
         "spending limit",
         "cap",
         "at most"
@@ -351,7 +356,7 @@
       ]
     },
     "scope.story.blockAction": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -394,6 +399,7 @@
       ],
       "display": "Block {inputs.action} in scope {inputs.scope}",
       "keywords": [
+        "scope",
         "deny action",
         "forbid"
       ],
@@ -417,7 +423,7 @@
       ]
     },
     "scope.story.blockProvider": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -460,6 +466,7 @@
       ],
       "display": "Block provider {inputs.provider} in scope {inputs.scope}",
       "keywords": [
+        "scope",
         "deny provider",
         "forbid provider"
       ],
@@ -479,6 +486,295 @@
             "provider": "chewing.glass/orca.whirlpools.token.swap@1.0.0"
           },
           "sentence": "Block provider chewing.glass/orca.whirlpools.token.swap@1.0.0 in scope 9WzD…AWWM"
+        }
+      ]
+    },
+    "scope.story.onlyPublisher": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "solana.org/intents.scope.story.onlyPublisher": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "organizations",
+          "type": {
+            "array": "string"
+          },
+          "labelKind": "registry.organization"
+        },
+        {
+          "name": "maxRent",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "11111111111111111111111111111111"
+            }
+          },
+          "default": "5000000"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "removed",
+          "type": "string"
+        }
+      ],
+      "display": "Only allow actions from {inputs.organizations} in scope {inputs.scope}",
+      "keywords": [
+        "scope",
+        "only publisher",
+        "restrict to publisher"
+      ],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.authority}",
+            "mint": "11111111111111111111111111111111",
+            "max": "{inputs.maxRent}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "organizations": [
+              "chewing.glass"
+            ]
+          },
+          "sentence": "Only allow actions from chewing.glass in scope 9WzD…AWWM"
+        }
+      ]
+    },
+    "scope.story.onlyActions": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "solana.org/intents.scope.story.onlyActions": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "actions",
+          "type": {
+            "array": "string"
+          },
+          "labelKind": "registry.interface"
+        },
+        {
+          "name": "maxRent",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "11111111111111111111111111111111"
+            }
+          },
+          "default": "5000000"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "removed",
+          "type": "string"
+        }
+      ],
+      "display": "Only allow {inputs.actions} in scope {inputs.scope}",
+      "keywords": [
+        "scope",
+        "only these actions",
+        "nothing else"
+      ],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.authority}",
+            "mint": "11111111111111111111111111111111",
+            "max": "{inputs.maxRent}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "actions": [
+              "solana.org/token.transfer@^1"
+            ]
+          },
+          "sentence": "Only allow solana.org/token.transfer@^1 in scope 9WzD…AWWM"
+        }
+      ]
+    },
+    "scope.story.freeze": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "solana.org/intents.scope.story.freeze": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "previous",
+          "type": "string"
+        }
+      ],
+      "display": "Freeze this bunker in scope {inputs.scope}",
+      "keywords": [
+        "scope",
+        "lock",
+        "frozen"
+      ],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+          },
+          "sentence": "Freeze this bunker in scope 9WzD…AWWM"
+        }
+      ]
+    },
+    "scope.story.allowLessOnly": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "solana.org/intents.scope.story.allowLessOnly": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "previous",
+          "type": "string"
+        }
+      ],
+      "display": "Only allow less from now on in scope {inputs.scope}",
+      "keywords": [
+        "scope",
+        "lock",
+        "narrow only"
+      ],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+          },
+          "sentence": "Only allow less from now on in scope 9WzD…AWWM"
+        }
+      ]
+    },
+    "scope.story.stopFollowing": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "solana.org/intents.scope.story.stopFollowing": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "previous",
+          "type": "string"
+        }
+      ],
+      "display": "Stop following in scope {inputs.scope}",
+      "keywords": [
+        "scope",
+        "unfollow",
+        "own scope"
+      ],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+          },
+          "sentence": "Stop following in scope 9WzD…AWWM"
         }
       ]
     }

@@ -2,9 +2,9 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "solana.org/intents.scope.story.blockAction",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/scope.story.blockAction@^1",
+  "implements": "solana.org/scope.story.blockAction@^1.1",
   "restrictions": "notStated",
   "message": "refuse every provider of action {inputs.action} in scope {inputs.scope}, whichever rule allows it, as {inputs.authority}: add restriction {outputs.entry}; it applies at once and keeps every other rule; pay at most {inputs.maxRent} SOL of rent; a later removal of it waits for the loosening delay",
   "recipe": {

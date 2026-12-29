@@ -2,9 +2,9 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "solana.org/intents.guard.schedule",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/guard.schedule@^1",
+  "implements": "solana.org/guard.schedule@^1.1",
   "restrictions": "notStated",
   "message": "schedule intent digest {inputs.digest} for scope {inputs.scope} of {inputs.wallet}",
   "recipe": {

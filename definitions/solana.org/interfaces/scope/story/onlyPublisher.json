@@ -1,0 +1,74 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/scope.story.onlyPublisher",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.scope.story.onlyPublisher": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "organizations",
+      "type": {
+        "array": "string"
+      },
+      "labelKind": "registry.organization"
+    },
+    {
+      "name": "maxRent",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "11111111111111111111111111111111"
+        }
+      },
+      "default": "5000000"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "removed",
+      "type": "string"
+    }
+  ],
+  "display": "Only allow actions from {inputs.organizations} in scope {inputs.scope}",
+  "keywords": [
+    "scope",
+    "only publisher",
+    "restrict to publisher"
+  ],
+  "postConditions": [
+    {
+      "outflow": {
+        "from": "{inputs.authority}",
+        "mint": "11111111111111111111111111111111",
+        "max": "{inputs.maxRent}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "organizations": [
+          "chewing.glass"
+        ]
+      },
+      "sentence": "Only allow actions from chewing.glass in scope 9WzD…AWWM"
+    }
+  ]
+}

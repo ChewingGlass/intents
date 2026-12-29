@@ -2,7 +2,7 @@
   "organization": "solana.org",
   "interfaces": {
     "scope.cancelChange": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -25,6 +25,7 @@
       "outputs": [],
       "display": "Cancel the pending loosening of scope {inputs.scope}",
       "keywords": [
+        "scope",
         "timelock",
         "cancel"
       ],
@@ -45,7 +46,7 @@
       ]
     },
     "scope.create": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -99,6 +100,7 @@
       "outputs": [],
       "display": "Create scope {inputs.index} with rules {inputs.entries}",
       "keywords": [
+        "scope",
         "limit",
         "restrict"
       ],
@@ -124,7 +126,7 @@
       ]
     },
     "scope.narrow": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -161,6 +163,7 @@
       "outputs": [],
       "display": "Narrow scope {inputs.scope}",
       "keywords": [
+        "scope",
         "restrict",
         "revoke"
       ],
@@ -184,7 +187,7 @@
       ]
     },
     "scope.setAuthority": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -214,8 +217,9 @@
           "type": "string"
         }
       ],
-      "display": "Set the authority of scope {inputs.scope} to {inputs.newAuthority}",
+      "display": "Give control of scope {inputs.scope} to {inputs.newAuthority}",
       "keywords": [
+        "scope",
         "owner",
         "transfer control"
       ],
@@ -232,12 +236,12 @@
             "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
             "newAuthority": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
           },
-          "sentence": "Set the authority of scope 9WzD…AWWM to EPjF…Dt1v"
+          "sentence": "Give control of scope 9WzD…AWWM to EPjF…Dt1v"
         }
       ]
     },
     "scope.addGuard": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -273,6 +277,7 @@
       ],
       "display": "Add guard {inputs.program} with config {inputs.config} to scope {inputs.scope}",
       "keywords": [
+        "scope",
         "spending limit",
         "guard"
       ],
@@ -295,7 +300,7 @@
       ]
     },
     "scope.follow": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -326,10 +331,10 @@
           "type": "string"
         }
       ],
-      "display": "Make scope {inputs.scope} follow another scope",
+      "display": "Follow {inputs.follows} in scope {inputs.scope}",
       "keywords": [
-        "shared scope",
-        "follow"
+        "scope",
+        "shared scope"
       ],
       "postConditions": [
         {
@@ -344,12 +349,12 @@
             "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
             "follows": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
           },
-          "sentence": "Make scope 9WzD…AWWM follow another scope"
+          "sentence": "Follow EPjF…Dt1v in scope 9WzD…AWWM"
         }
       ]
     },
     "scope.removeGuard": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -381,6 +386,7 @@
       ],
       "display": "Remove guard {inputs.program} from scope {inputs.scope}",
       "keywords": [
+        "scope",
         "spending limit",
         "guard"
       ],
@@ -402,7 +408,7 @@
       ]
     },
     "scope.setLock": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -434,6 +440,7 @@
       ],
       "display": "Set the lock of scope {inputs.scope} to {inputs.lock}",
       "keywords": [
+        "scope",
         "freeze",
         "lock"
       ],
@@ -455,7 +462,7 @@
       ]
     },
     "scope.setLoosenDelay": {
-      "version": "1.1.0",
+      "version": "1.2.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -495,8 +502,9 @@
           "type": "string"
         }
       ],
-      "display": "Set the loosening delay of scope {inputs.scope} to {inputs.hours} hours",
+      "display": "Wait before allowing more for {inputs.hours} hours in scope {inputs.scope}",
       "keywords": [
+        "scope",
         "timelock",
         "set delay",
         "delay"
@@ -516,12 +524,12 @@
             "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
             "hours": "24"
           },
-          "sentence": "Set the loosening delay of scope 9WzD…AWWM to 24 hours"
+          "sentence": "Wait before allowing more for 24 hours in scope 9WzD…AWWM"
         }
       ]
     },
     "scope.setMaxMessageAge": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -551,8 +559,9 @@
           "type": "string"
         }
       ],
-      "display": "Set the maximum message age of scope {inputs.scope} to {inputs.seconds} seconds",
+      "display": "Let signed messages last {inputs.seconds} seconds in scope {inputs.scope}",
       "keywords": [
+        "scope",
         "expiry",
         "validity"
       ],
@@ -569,12 +578,12 @@
             "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
             "seconds": "120"
           },
-          "sentence": "Set the maximum message age of scope 9WzD…AWWM to 120 seconds"
+          "sentence": "Let signed messages last 120 seconds in scope 9WzD…AWWM"
         }
       ]
     },
     "scope.setMinimumVersionAge": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -608,8 +617,9 @@
           "type": "string"
         }
       ],
-      "display": "Set the minimum age of scope {inputs.scope} to {inputs.seconds} seconds for a version and {inputs.builderSlots} slots for a builder deploy",
+      "display": "Use new versions only after {inputs.seconds} seconds and builder updates after {inputs.builderSlots} slots in scope {inputs.scope}",
       "keywords": [
+        "scope",
         "release age",
         "cooldown"
       ],
@@ -627,12 +637,12 @@
             "seconds": "86400",
             "builderSlots": "216000"
           },
-          "sentence": "Set the minimum age of scope 9WzD…AWWM to 86400 seconds for a version and 216000 slots for a builder deploy"
+          "sentence": "Use new versions only after 86400 seconds and builder updates after 216000 slots in scope 9WzD…AWWM"
         }
       ]
     },
     "scope.widen": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -671,6 +681,7 @@
       "outputs": [],
       "display": "Add {inputs.entries} to scope {inputs.scope}",
       "keywords": [
+        "scope",
         "allow",
         "permit"
       ],

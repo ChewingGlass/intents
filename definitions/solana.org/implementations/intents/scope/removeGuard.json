@@ -2,9 +2,9 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "solana.org/intents.scope.removeGuard",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/scope.removeGuard@^1",
+  "implements": "solana.org/scope.removeGuard@^1.1",
   "restrictions": "notStated",
   "message": "remove guard {inputs.program} from scope {inputs.scope} as {inputs.authority}; before the change, the scope has {outputs.previous}; under a loosening delay, this change replaces any waiting one and needs a second signature after the delay",
   "recipe": {

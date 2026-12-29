@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/guard.allowUnlistedTokens",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -33,8 +33,10 @@
     }
   ],
   "outputs": [],
-  "display": "Let every token without a guard limit leave under scope {inputs.scope}",
+  "display": "Let every token without a spending cap leave under scope {inputs.scope}",
   "keywords": [
+    "guard",
+    "spending cap",
     "spending limit",
     "unlisted"
   ],
@@ -52,7 +54,7 @@
       "inputs": {
         "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
       },
-      "sentence": "Let every token without a guard limit leave under scope 9WzD…AWWM"
+      "sentence": "Let every token without a spending cap leave under scope 9WzD…AWWM"
     }
   ]
 }

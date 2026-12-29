@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/scope.follow",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -33,10 +33,10 @@
       "type": "string"
     }
   ],
-  "display": "Make scope {inputs.scope} follow another scope",
+  "display": "Follow {inputs.follows} in scope {inputs.scope}",
   "keywords": [
-    "shared scope",
-    "follow"
+    "scope",
+    "shared scope"
   ],
   "postConditions": [
     {
@@ -51,7 +51,7 @@
         "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
         "follows": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
       },
-      "sentence": "Make scope 9WzD…AWWM follow another scope"
+      "sentence": "Follow EPjF…Dt1v in scope 9WzD…AWWM"
     }
   ]
 }

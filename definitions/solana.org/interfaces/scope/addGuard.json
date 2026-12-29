@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/scope.addGuard",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -38,6 +38,7 @@
   ],
   "display": "Add guard {inputs.program} with config {inputs.config} to scope {inputs.scope}",
   "keywords": [
+    "scope",
     "spending limit",
     "guard"
   ],

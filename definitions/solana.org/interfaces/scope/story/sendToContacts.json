@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/scope.story.sendToContacts",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -43,8 +43,9 @@
       "type": "string"
     }
   ],
-  "display": "Restrict {inputs.action} to contacts in scope {inputs.scope}",
+  "display": "Let only contacts receive {inputs.action} in scope {inputs.scope}",
   "keywords": [
+    "scope",
     "known recipients",
     "labeled addresses",
     "contacts only"
@@ -64,7 +65,7 @@
         "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
         "action": "solana.org/token.transfer@^1"
       },
-      "sentence": "Restrict solana.org/token.transfer@^1 to contacts in scope 9WzD…AWWM"
+      "sentence": "Let only contacts receive solana.org/token.transfer@^1 in scope 9WzD…AWWM"
     }
   ]
 }

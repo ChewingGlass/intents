@@ -1,0 +1,74 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/scope.story.onlyActions",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.scope.story.onlyActions": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "actions",
+      "type": {
+        "array": "string"
+      },
+      "labelKind": "registry.interface"
+    },
+    {
+      "name": "maxRent",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "11111111111111111111111111111111"
+        }
+      },
+      "default": "5000000"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "removed",
+      "type": "string"
+    }
+  ],
+  "display": "Only allow {inputs.actions} in scope {inputs.scope}",
+  "keywords": [
+    "scope",
+    "only these actions",
+    "nothing else"
+  ],
+  "postConditions": [
+    {
+      "outflow": {
+        "from": "{inputs.authority}",
+        "mint": "11111111111111111111111111111111",
+        "max": "{inputs.maxRent}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "actions": [
+          "solana.org/token.transfer@^1"
+        ]
+      },
+      "sentence": "Only allow solana.org/token.transfer@^1 in scope 9WzD…AWWM"
+    }
+  ]
+}

@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/scope.widen",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -41,6 +41,7 @@
   "outputs": [],
   "display": "Add {inputs.entries} to scope {inputs.scope}",
   "keywords": [
+    "scope",
     "allow",
     "permit"
   ],

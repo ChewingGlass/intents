@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/scope.story.allowAction",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -45,6 +45,7 @@
   ],
   "display": "Allow any provider of {inputs.action} in scope {inputs.scope}",
   "keywords": [
+    "scope",
     "allow action",
     "permit"
   ],

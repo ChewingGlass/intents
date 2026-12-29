@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/scope.create",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -56,6 +56,7 @@
   "outputs": [],
   "display": "Create scope {inputs.index} with rules {inputs.entries}",
   "keywords": [
+    "scope",
     "limit",
     "restrict"
   ],

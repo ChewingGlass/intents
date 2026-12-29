@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/scope.story.limitSend",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -59,6 +59,7 @@
   ],
   "display": "Limit each {inputs.action} to {inputs.amount} {inputs.mint} in scope {inputs.scope}",
   "keywords": [
+    "scope",
     "spending limit",
     "cap",
     "at most"

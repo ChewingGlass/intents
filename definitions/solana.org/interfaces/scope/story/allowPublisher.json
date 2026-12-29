@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/scope.story.allowPublisher",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -43,8 +43,9 @@
       "type": "string"
     }
   ],
-  "display": "Allow every action of {inputs.organization} in scope {inputs.scope}",
+  "display": "Allow everything from {inputs.organization} in scope {inputs.scope}",
   "keywords": [
+    "scope",
     "allow publisher",
     "allow organization",
     "trust"
@@ -64,7 +65,7 @@
         "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
         "organization": "chewing.glass"
       },
-      "sentence": "Allow every action of chewing.glass in scope 9WzD…AWWM"
+      "sentence": "Allow everything from chewing.glass in scope 9WzD…AWWM"
     }
   ]
 }

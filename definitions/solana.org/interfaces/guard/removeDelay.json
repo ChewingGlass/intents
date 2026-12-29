@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/guard.removeDelay",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -38,6 +38,8 @@
   "outputs": [],
   "display": "Remove the delay of {inputs.action} major {inputs.major} of {inputs.organization} under scope {inputs.scope}",
   "keywords": [
+    "guard",
+    "spending cap",
     "delay",
     "wait",
     "cooldown"

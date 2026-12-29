@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/guard.removeOutflowLimit",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -28,8 +28,10 @@
     }
   ],
   "outputs": [],
-  "display": "Remove the guard limit of {inputs.mint} under scope {inputs.scope}",
+  "display": "Remove the spending cap of {inputs.mint} under scope {inputs.scope}",
   "keywords": [
+    "guard",
+    "spending cap",
     "spending limit",
     "outflow"
   ],
@@ -46,7 +48,7 @@
         "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
         "mint": "USDC"
       },
-      "sentence": "Remove the guard limit of USDC under scope 9WzD…AWWM"
+      "sentence": "Remove the spending cap of USDC under scope 9WzD…AWWM"
     }
   ]
 }

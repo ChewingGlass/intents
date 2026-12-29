@@ -2,19 +2,39 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/guard.schedule",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
-    "approvals": { "solana.org/intents.guard.schedule": ["1.0.0"] }
+    "approvals": {
+      "solana.org/intents.guard.schedule": [
+        "1.0.0"
+      ]
+    }
   },
   "inputs": [
-    { "name": "wallet", "type": "address", "signer": true },
-    { "name": "scope", "type": "address" },
-    { "name": "digest", "type": "address" }
+    {
+      "name": "wallet",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "digest",
+      "type": "address"
+    }
   ],
   "outputs": [],
   "display": "Schedule guard intent {inputs.digest} for scope {inputs.scope}",
-  "postConditions": [{ "noOtherOutflows": { "from": "{inputs.wallet}" } }],
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.wallet}"
+      }
+    }
+  ],
   "examples": [
     {
       "inputs": {
@@ -23,5 +43,9 @@
       },
       "sentence": "Schedule guard intent 9WzD…AWWM for scope EPjF…Dt1v"
     }
+  ],
+  "keywords": [
+    "guard",
+    "spending cap"
   ]
 }

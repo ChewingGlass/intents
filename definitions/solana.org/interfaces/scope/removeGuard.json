@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/scope.removeGuard",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -34,6 +34,7 @@
   ],
   "display": "Remove guard {inputs.program} from scope {inputs.scope}",
   "keywords": [
+    "scope",
     "spending limit",
     "guard"
   ],
