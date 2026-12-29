@@ -7,6 +7,7 @@
 //! The static `registry.setDefinitionPauseAuthority` recipe takes the pause admin as its signer.
 
 pub mod accounts;
+pub mod allow_only;
 pub mod approve;
 pub mod change_labels;
 pub mod create_organization;

@@ -257,6 +257,24 @@ impl StoredScope {
         ScopeAccount::load(*view).map(Self).map_err(|_| Refusal::NoScope.into())
     }
 
+    /// Whether a change that allows more waits for the scope's loosening delay.
+    pub(crate) fn delays_loosening(&self) -> bool {
+        self.0.loosen_delay_hours.get() > 0
+    }
+
+    /// The rule of each allow entry, once each.
+    pub(crate) fn allow_rules(&self) -> core::result::Result<Vec<String>, Refusal> {
+        let mut rules: Vec<String> = Vec::new();
+        for entry in self.0.as_slice().iter().filter(|entry| entry.allows()) {
+            let rule = entry.rule().map_err(|_| Refusal::NoScope)?;
+            if !rules.iter().any(|held| held == rule) {
+                rules.push(rule.into());
+            }
+        }
+
+        Ok(rules)
+    }
+
     /// The SHA-256 of each allow entry of `rule`, which a narrowing names. A rule with no allow
     /// entry refuses.
     fn hashes_of(&self, rule: &str) -> core::result::Result<Vec<[u8; 32]>, Refusal> {

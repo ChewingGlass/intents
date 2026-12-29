@@ -2231,6 +2231,16 @@
                 }
               }
             ]
+          },
+          {
+            "name": "AllowOnlyScopeEntries",
+            "fields": [
+              {
+                "defined": {
+                  "name": "ScopeAllowOnlyV1"
+                }
+              }
+            ]
           }
         ]
       }
@@ -3376,6 +3386,32 @@
           {
             "name": "seconds",
             "type": "u32"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ScopeAllowOnlyV1",
+      "docs": [
+        "The allow rules that a scope keeps: `start` followed by each value, such as `org:` and an",
+        "organization. Each value holds no space."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "scope",
+            "type": "pubkey"
+          },
+          {
+            "name": "start",
+            "type": "bytes"
+          },
+          {
+            "name": "values",
+            "type": {
+              "vec": "string"
+            }
           }
         ]
       }

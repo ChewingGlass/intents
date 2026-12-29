@@ -30,6 +30,8 @@ pub enum Refusal {
     NoMint,
     BadEntryValue,
     AmountUnit,
+    AllowsOnlyThese,
+    DelayedAllowOnly,
 }
 
 impl intents_builder::refusal::Refuses for Refusal {
@@ -59,6 +61,8 @@ impl intents_builder::refusal::Refuses for Refusal {
             Self::NoMint => refused("noMint", "an amount limit names an account that is not a mint"),
             Self::BadEntryValue => refused("badEntryValue", "a value of a scope entry is one word, an address, or an amount"),
             Self::AmountUnit => refused("amountUnit", "an amount of a scope entry is in the mint that the entry's amount limit is in"),
+            Self::AllowsOnlyThese => refused("allowsOnlyThese", "the scope allows these rules and no other already"),
+            Self::DelayedAllowOnly => refused("delayedAllowOnly", "the loosening delay holds back a rule that the scope lacks, so allow it first, then run this again"),
         }
     }
 }

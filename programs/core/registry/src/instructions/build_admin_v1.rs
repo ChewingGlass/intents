@@ -202,6 +202,15 @@ pub struct ScopeEntryAdditionV1<'a> {
     pub end: &'a [u8],
 }
 
+/// The allow rules that a scope keeps: `start` followed by each value, such as `org:` and an
+/// organization. Each value holds no space.
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct ScopeAllowOnlyV1<'a> {
+    pub scope: Address,
+    pub start: &'a [u8],
+    pub values: Vec<String>,
+}
+
 /// One administration change. Its borsh tag is the byte after the discriminator, and each
 /// implementation document states it as a literal, so a new variant goes at the end.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -231,6 +240,7 @@ pub enum AdminChangeV1<'a> {
     SetScopeFollows(ScopeFollowsChangeV1),
     SetScopeMinimumVersionAge(ScopeVersionAgeChangeV1),
     AddScopeEntry(ScopeEntryAdditionV1<'a>),
+    AllowOnlyScopeEntries(ScopeAllowOnlyV1<'a>),
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -283,6 +293,7 @@ pub fn build_admin_v1(ctx: &mut Context<BuildAdminV1>, args: BuildAdminV1Args<'_
             builder::update_scope::set_minimum_version_age(&mut build, authority, change)
         }
         AdminChangeV1::AddScopeEntry(change) => builder::scope_entry_parts::add_entry(&mut build, authority, change),
+        AdminChangeV1::AllowOnlyScopeEntries(change) => builder::allow_only::allow_only(&mut build, authority, change),
     };
 
     finish(built, build)
