@@ -79,6 +79,9 @@ pub enum ErrorCode {
     RpcBudget,
     SignatureMismatch,
     SignatureNeeded,
+    /// The text would leave the bunker with no action that can move value out of its vault, and no
+    /// way to change that.
+    StrandsBunker,
     Timeout,
     Transaction,
     UnknownCircuit,

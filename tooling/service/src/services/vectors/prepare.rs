@@ -29,6 +29,7 @@ use super::scheme::Scheme;
 use super::scope_policy::scope_policy;
 use super::slot::holds_inline_signature;
 use super::state::{MigrationTarget, Pending};
+use super::stranding::refuse_stranding;
 use super::submit::submitted_transaction;
 
 const MIGRATE_INTERFACE: &str = "solana.org/vector.migrate";
@@ -133,6 +134,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Prepa
         Scheme::of_verifier(&programs, &wallet.verifier).ok_or_else(|| refused("unsupported Vector verifier"))?;
     let scope = own_scope(&wallet.addresses.system)?;
     let settings = scope_policy(service, scope, wallet.addresses.system).await?;
+    refuse_stranding(service, &request.plan, scope, wallet.addresses.system).await?;
     let migration = migration_target(&request.plan)?;
     let tables = request.tables()?;
     let signature_writer = request.signature_writer(scheme)?;

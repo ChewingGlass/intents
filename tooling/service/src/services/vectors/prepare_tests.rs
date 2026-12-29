@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use axum::http::StatusCode;
+use bytemuck::Zeroable;
 use futures_util::future::BoxFuture;
 use serde_json::{json, Value};
 use solana_rpc_client::nonblocking::rpc_client::RpcClient;
@@ -25,13 +26,16 @@ use intents_registry_client::{
 };
 use intents_spec::chain::cluster::Cluster;
 use intents_spec::registry::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR};
-use intents_spec::registry::scope::{SCOPE_DISCRIMINATOR, SCOPE_GUARDS_VERSION, SCOPE_HEADER_LEN, SCOPE_VERSION};
+use intents_spec::registry::scope::{
+    ScopeEntry, SCOPE_DISCRIMINATOR, SCOPE_GUARDS_VERSION, SCOPE_HEADER_LEN, SCOPE_VERSION,
+};
 use intents_spec::wire::{DocumentIdV1, DocumentKind};
 use intents_spec::{Address, REGISTRY_PROGRAM};
 use intents_vector_text::identity::{VectorIdentityTail, VectorScope};
 use intents_vector_text::vector::IDENTITY_OFFSET;
 
 use crate::kora::KoraRelay;
+use crate::listing::Listed;
 use crate::tests::{post_json, service_over};
 use crate::Service;
 
@@ -337,4 +341,146 @@ async fn an_op_that_the_vector_account_signs_prints_no_label_of_the_system_walle
 
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(text.contains(&base58(&RECEIVER)) && !text.contains("savings"), "{text}");
+}
+
+/// An editable own scope of `authority` with one allow entry for each of `allows`.
+fn editable_scope(authority: Address, allows: &[&str]) -> Account {
+    let mut data = own_scope(false).data;
+    data[9] = 0;
+    data[46..78].copy_from_slice(&authority.0);
+    data[532..536].copy_from_slice(&u32::try_from(allows.len()).unwrap().to_le_bytes());
+    let entries = allows.iter().flat_map(|rule| {
+        let mut entry = ScopeEntry { rule_len: u8::try_from(rule.len()).unwrap(), ..ScopeEntry::zeroed() };
+        entry.rule[..rule.len()].copy_from_slice(rule.as_bytes());
+
+        bytemuck::bytes_of(&entry).to_vec()
+    });
+    data.extend(entries);
+
+    account(REGISTRY_PROGRAM, data)
+}
+
+/// The send interface, and its system implementation, which the registry approves.
+fn transfer_documents() -> (Vec<(Address, Account)>, Vec<Address>) {
+    let definitions = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org"));
+    let read = |path: &str| std::fs::read_to_string(definitions.join(path)).unwrap();
+    let mut catalog = Catalog::default().with_publisher(ORGANIZATION, organization_address(ORGANIZATION).unwrap());
+    catalog.compile_interface(&read("interfaces/token/transfer.json")).unwrap();
+    catalog.compile_implementation(&read("implementations/system/token/transfer.json")).unwrap();
+    let compiled = (catalog.interfaces().next().unwrap(), catalog.implementations().next().unwrap());
+    let mut interface = Published {
+        kind: DocumentKind::Interface,
+        discriminator: INTERFACE_DISCRIMINATOR,
+        id: compiled.0.document_id,
+        bytes: &compiled.0.bytes,
+        interface: SYSTEM_PROGRAM,
+        approved: Vec::new(),
+    };
+    let implementation = Published {
+        kind: DocumentKind::Implementation,
+        discriminator: IMPLEMENTATION_DISCRIMINATOR,
+        id: compiled.1.document_id,
+        bytes: &compiled.1.bytes,
+        interface: interface.index(),
+        approved: Vec::new(),
+    };
+    interface.approved.push(implementation.index());
+
+    ([interface.accounts(), implementation.accounts()].concat(), vec![interface.index(), implementation.index()])
+}
+
+/// A wallet whose own scope allows `allows`. Its book labels a contact when `contact`, and it has no
+/// book otherwise.
+fn stranding_service(wallet: &Wallet, allows: &[&str], contact: bool) -> Arc<Service> {
+    let (documents, indexes) = transfer_documents();
+    let state = [
+        (wallet.vector, wallet.account.clone()),
+        (wallet.system, account(SYSTEM_PROGRAM, Vec::new())),
+        organization(),
+        (own_scope_address(&wallet.system).unwrap(), editable_scope(wallet.system, allows)),
+    ];
+    let book = contact.then(|| label_book(wallet.system));
+    let accounts = state.into_iter().chain(book).chain(sysvars()).chain(documents).collect();
+    let rpc = RpcClient::new_sender(StatedChain(accounts), RpcClientConfig::default());
+    let chain = CachedRpc::with_client(rpc, "ws://unused", DEFAULT_MAX_AGE, SimulateIn::Rpc);
+    let service = service_over(chain);
+    service.registry.set(Listed { organizations: vec![organization().0], indexes });
+
+    Arc::new(service)
+}
+
+/// A text of the scope's own changes, each one `(interface, inputs)`.
+fn scope_text(wallet: &Wallet, changes: &[(&str, Value)]) -> Value {
+    let scope = base58(&own_scope_address(&wallet.system).unwrap());
+    let intents: Vec<Value> = changes
+        .iter()
+        .map(|(name, inputs)| {
+            let mut inputs = inputs.clone();
+            inputs["scope"] = json!(scope);
+            inputs["authority"] = json!(base58(&wallet.system));
+
+            json!({
+                "interface": format!("solana.org/{name}@^1"),
+                "implementation": format!("solana.org/intents.{name}@^1"),
+                "inputs": inputs,
+            })
+        })
+        .collect();
+
+    json!({
+        "wallet": base58(&wallet.vector),
+        "plan": { "spec": "intents@1", "kind": "plan", "payers": { "fee": base58(&Address([11; 32])) }, "intents": intents },
+    })
+}
+
+async fn prepare_scope_text(allows: &[&str], contact: bool, changes: &[(&str, Value)]) -> (StatusCode, Value) {
+    let wallet = wallet();
+
+    post_json(&stranding_service(&wallet, allows, contact), "/v1/vector-wallets/prepare", scope_text(&wallet, changes))
+        .await
+}
+
+const SENDS: &str = "interface:solana.org/token.transfer@^1";
+
+#[tokio::test]
+async fn a_text_that_denies_every_send_and_every_change_is_refused_in_plain_words() {
+    let deny = ("scope.widen", json!({ "entries": ["deny:org:solana.org"] }));
+    let (status, body) = prepare_scope_text(&["org:solana.org"], true, &[deny]).await;
+
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["error"]["code"], "strandsBunker", "{body}");
+    assert!(
+        body["error"]["message"].as_str().unwrap().contains("The funds would stay in the vault for ever"),
+        "{body}"
+    );
+}
+
+#[tokio::test]
+async fn sends_to_contacts_and_a_freeze_are_refused_for_a_bunker_with_no_contacts() {
+    let contacts = ("scope.story.sendToContacts", json!({ "action": "solana.org/token.transfer@^1" }));
+    let freeze = ("scope.setLock", json!({ "lock": "frozen" }));
+    let (status, body) = prepare_scope_text(&[SENDS], false, &[contacts.clone(), freeze.clone()]).await;
+
+    assert_eq!(body["error"]["code"], "strandsBunker", "{status} {body}");
+    assert!(body["error"]["message"].as_str().unwrap().contains("no contacts"), "{body}");
+
+    let (_, kept) = prepare_scope_text(&[SENDS], true, &[contacts, freeze]).await;
+    assert_ne!(kept["error"]["code"], "strandsBunker", "{kept}");
+}
+
+/// The freeze passes the check and reaches the planner, which this chain cannot serve.
+#[tokio::test]
+async fn a_freeze_of_a_bunker_that_can_still_send_passes_the_check() {
+    let freeze = ("scope.setLock", json!({ "lock": "frozen" }));
+    let (_, body) = prepare_scope_text(&["org:solana.org"], false, &[freeze]).await;
+
+    assert_ne!(body["error"]["code"], "strandsBunker", "{body}");
+}
+
+#[tokio::test]
+async fn a_change_of_the_scope_that_the_service_does_not_know_is_refused() {
+    let unknown = ("scope.setSomethingNew", json!({}));
+    let (_, body) = prepare_scope_text(&["org:solana.org"], true, &[unknown]).await;
+
+    assert_eq!(body["error"]["code"], "strandsBunker", "{body}");
 }

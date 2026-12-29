@@ -17,6 +17,7 @@ mod scope_policy;
 mod setup;
 mod slot;
 mod state;
+mod stranding;
 mod submit;
 
 pub(crate) use cancel::{cancel, Cancel, PreparedCancel};

@@ -1,0 +1,194 @@
+use std::path::Path;
+
+use serde_json::{json, Value};
+
+use intents_client::json::base58;
+use intents_compiler::{parse_version, Catalog, Id};
+use intents_registry_client::organization_address;
+use intents_spec::registry::scope::ScopeLock;
+use intents_spec::Address;
+
+use super::catalog::{payout_of, Action, Payout, Provider};
+use super::model::{sha256, HeldEntry, ScopeModel, UnknownChange};
+use super::{contacts_after, stranding_of, Stranding};
+use crate::requests::plan::IntentRequest;
+
+const SCOPE: Address = Address([3; 32]);
+const SYSTEM: Address = Address([4; 32]);
+const CONTACT: Address = Address([5; 32]);
+const TRANSFER: &str = "interface:solana.org/token.transfer@^1";
+
+/// The compiled interface at `path`, after the read interfaces that it names.
+fn compiled(path: &str) -> Vec<u8> {
+    let definitions = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org/interfaces"));
+    let read = |path: &str| std::fs::read_to_string(definitions.join(path)).unwrap();
+    let mut catalog = Catalog::default().with_publisher("solana.org", organization_address("solana.org").unwrap());
+    for reads in ["token/swap/quote.json", "token/swap/route.json"] {
+        catalog.compile_interface(&read(reads)).unwrap();
+    }
+
+    catalog.compile_interface(&read(path)).unwrap().bytes.clone()
+}
+
+fn provider(implementation: &str, interface: &str) -> Provider {
+    Provider {
+        id: Id::parse(implementation).unwrap(),
+        version: parse_version("1.0.0").unwrap(),
+        interface: Id::parse(interface).unwrap(),
+        interface_major: 1,
+    }
+}
+
+fn action(interface: &str, implementation: &str, payout: Option<Payout>) -> Action {
+    Action { id: Id::parse(interface).unwrap(), payout, providers: vec![provider(implementation, interface)] }
+}
+
+/// A send that pays out, the scope's own changes, and the action that adds a contact.
+fn actions() -> Vec<Action> {
+    let sends = Some(Payout { amount: Some(sha256(b"amount")) });
+    let change = |name: &str| action(&format!("solana.org/{name}"), &format!("solana.org/intents.{name}"), None);
+
+    vec![
+        action("solana.org/token.transfer", "solana.org/system.token.transfer", sends),
+        change("scope.widen"),
+        change("scope.narrow"),
+        change("scope.setLock"),
+        change("labels.add"),
+    ]
+}
+
+fn entry(rule: &str) -> HeldEntry {
+    HeldEntry { rule: rule.to_owned(), limits: Vec::new(), hash: None }
+}
+
+fn scope(allows: &[&str]) -> ScopeModel {
+    ScopeModel {
+        lock: ScopeLock::Editable,
+        authority: SYSTEM,
+        follows: None,
+        loosen_delay_hours: 0,
+        allows: allows.iter().map(|rule| entry(rule)).collect(),
+        restrictions: Vec::new(),
+    }
+}
+
+fn intent(name: &str, inputs: Value) -> IntentRequest {
+    let mut inputs = inputs.as_object().cloned().unwrap();
+    inputs.insert("scope".to_owned(), json!(base58(&SCOPE)));
+
+    IntentRequest { interface: format!("solana.org/{name}@^1"), inputs, ..IntentRequest::default() }
+}
+
+fn freeze() -> IntentRequest {
+    intent("scope.setLock", json!({ "lock": "frozen" }))
+}
+
+/// Whether the text strands the bunker, as the service decides it, with `contacts` in its book.
+fn strands(before: &ScopeModel, text: &[IntentRequest], contacts: usize) -> Option<Stranding> {
+    match before.apply(text, &SCOPE) {
+        Ok(after) => stranding_of(&after, &actions(), contacts, &SYSTEM),
+        Err(UnknownChange(name)) => Some(Stranding::Unknown(name)),
+    }
+}
+
+#[test]
+fn a_payout_is_read_from_the_compiled_postconditions() {
+    let transfer = payout_of(&compiled("token/transfer.json")).map(|payout| payout.amount);
+    let transfer_all = payout_of(&compiled("token/transferAll.json")).map(|payout| payout.amount);
+
+    assert_eq!(transfer, Some(Some(sha256(b"amount"))));
+    assert_eq!(transfer_all, Some(None));
+    for unpaid in ["token/swap.json", "token/burn.json", "scope/widen.json", "vector/close.json"] {
+        assert!(payout_of(&compiled(unpaid)).is_none(), "{unpaid}");
+    }
+}
+
+#[test]
+fn a_freeze_of_a_bunker_that_can_send_does_not_strand_it() {
+    assert_eq!(strands(&scope(&["org:solana.org"]), &[freeze()], 0), None);
+    assert_eq!(strands(&scope(&[TRANSFER]), &[freeze()], 0), None);
+}
+
+#[test]
+fn a_deny_of_the_publisher_of_every_send_and_every_change_strands_the_bunker() {
+    let deny = intent("scope.widen", json!({ "entries": ["deny:org:solana.org"] }));
+
+    assert_eq!(strands(&scope(&["org:solana.org"]), &[deny], 0), Some(Stranding::NoPayout));
+}
+
+#[test]
+fn a_contacts_limit_and_a_freeze_strand_a_bunker_with_no_contacts_that_cannot_add_one() {
+    let contacts = intent("scope.story.sendToContacts", json!({ "action": "solana.org/token.transfer@^1" }));
+    let text = [contacts, freeze()];
+
+    assert_eq!(strands(&scope(&[TRANSFER]), &text, 0), Some(Stranding::NoContacts));
+    assert_eq!(strands(&scope(&[TRANSFER]), &text, 1), None);
+    assert_eq!(strands(&scope(&[TRANSFER, "org:solana.org"]), &text, 0), None);
+}
+
+#[test]
+fn a_rule_that_the_delay_holds_back_does_not_count() {
+    let delayed = ScopeModel { loosen_delay_hours: 24, ..scope(&["org:solana.org"]) };
+    let widen = intent("scope.widen", json!({ "entries": [TRANSFER] }));
+    let narrow = intent("scope.narrow", json!({ "remove": ["org:solana.org"] }));
+
+    assert_eq!(strands(&delayed, &[widen.clone(), narrow.clone()], 0), Some(Stranding::NoPayout));
+    assert_eq!(strands(&scope(&["org:solana.org"]), &[widen, narrow], 0), None);
+}
+
+#[test]
+fn a_follow_or_a_handover_does_not_strand_the_bunker() {
+    let deny = intent("scope.widen", json!({ "entries": ["deny:org:solana.org"] }));
+    let follow = intent("scope.follow", json!({ "follows": base58(&Address([9; 32])) }));
+    let handover = intent("scope.setAuthority", json!({ "newAuthority": base58(&Address([8; 32])) }));
+
+    assert_eq!(strands(&scope(&["org:solana.org"]), &[follow, deny.clone()], 0), None);
+    assert_eq!(strands(&scope(&["org:solana.org"]), &[deny, handover], 0), None);
+}
+
+#[test]
+fn a_zero_bound_on_every_send_of_a_list_that_allows_less_only_strands_the_bunker() {
+    let zero = intent("scope.widen", json!({ "entries": [format!("limit:{TRANSFER} where amount <= 0")] }));
+    let narrow_only = intent("scope.setLock", json!({ "lock": "narrowOnly" }));
+    let remove = intent("scope.narrow", json!({ "remove": ["org:solana.org"] }));
+    let before = scope(&[TRANSFER, "org:solana.org"]);
+
+    assert_eq!(strands(&before, &[zero, remove, narrow_only], 0), Some(Stranding::NoPayout));
+}
+
+#[test]
+fn a_removed_restriction_counts_by_its_text_and_by_its_hash() {
+    let held = HeldEntry { hash: Some([7; 32]), ..entry(TRANSFER) };
+    let held_by_hash = ScopeModel { restrictions: vec![held], ..scope(&[TRANSFER]) };
+    let by_hash =
+        intent("scope.narrow", json!({ "remove": [format!("limit:{TRANSFER} entry {}", base58(&Address([7; 32])))] }));
+    let by_text = intent("scope.narrow", json!({ "remove": [format!("deny:{TRANSFER}")] }));
+    let held_deny = ScopeModel { restrictions: vec![entry(TRANSFER)], ..scope(&[TRANSFER]) };
+
+    assert_eq!(strands(&held_by_hash, &[by_hash, freeze()], 0), None);
+    assert_eq!(strands(&held_deny, &[by_text, freeze()], 0), None);
+    assert_eq!(strands(&held_deny, &[freeze()], 0), Some(Stranding::NoPayout));
+}
+
+#[test]
+fn a_change_of_the_scope_that_the_service_does_not_know_is_refused() {
+    let unknown = intent("scope.setSomethingNew", json!({}));
+
+    assert_eq!(
+        strands(&scope(&["org:solana.org"]), &[unknown], 0),
+        Some(Stranding::Unknown("solana.org/scope.setSomethingNew@^1".to_owned()))
+    );
+}
+
+#[test]
+fn a_removed_contact_leaves_the_book_and_the_system_wallet_does_not_count() {
+    let book = vec![base58(&CONTACT), base58(&SYSTEM)];
+    let remove = IntentRequest {
+        interface: "solana.org/labels.remove@^1".to_owned(),
+        inputs: json!({ "owner": base58(&SYSTEM), "addresses": [base58(&CONTACT)] }).as_object().cloned().unwrap(),
+        ..IntentRequest::default()
+    };
+
+    assert_eq!(contacts_after(book.clone(), &[], &SYSTEM), 1);
+    assert_eq!(contacts_after(book, &[remove], &SYSTEM), 0);
+}

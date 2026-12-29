@@ -1,0 +1,315 @@
+//! The own scope that a text leaves: the scope before it, with the text's intents applied in order
+//! as the registry runs them. A loosening of an editable scope with a delay only starts, so it does
+//! not change the state. A later text must run it again after the wait.
+
+use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
+
+use intents_client::json::from_base58;
+use intents_spec::registry::scope::{Scope, ScopeEntry, ScopeLock, ScopeOp, SCOPE_ENTRY_LEN, SCOPE_HEADER_LEN};
+use intents_spec::registry::scope_rule::EntryPrefix;
+use intents_spec::Address;
+
+use crate::requests::plan::IntentRequest;
+
+/// A limit of an entry: the SHA-256 of its input's name, its operator, and whether its value is zero.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct HeldLimit {
+    pub(super) input: [u8; 32],
+    /// `None` for an operator that the registry does not know, which no value passes.
+    pub(super) op: Option<ScopeOp>,
+    pub(super) zero: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct HeldEntry {
+    pub(super) rule: String,
+    pub(super) limits: Vec<HeldLimit>,
+    /// The SHA-256 of the stored entry, which names a restriction in a removal.
+    pub(super) hash: Option<[u8; 32]>,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct ScopeModel {
+    pub(super) lock: ScopeLock,
+    pub(super) authority: Address,
+    pub(super) follows: Option<Address>,
+    pub(super) loosen_delay_hours: u16,
+    pub(super) allows: Vec<HeldEntry>,
+    pub(super) restrictions: Vec<HeldEntry>,
+}
+
+/// How the registry treats an update: it applies a tightening at once, delays a loosening of an
+/// editable scope, and delays a handover under any delay.
+#[derive(Clone, Copy)]
+enum Effect {
+    Tightens,
+    Loosens,
+    HandsOver,
+}
+
+/// The text names a change of the own scope that this model does not know.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct UnknownChange(pub(super) String);
+
+pub(super) fn sha256(bytes: &[u8]) -> [u8; 32] {
+    Sha256::digest(bytes).into()
+}
+
+/// A decimal zero, such as `0` or `0.000`.
+fn is_zero(text: &str) -> bool {
+    text.starts_with('0') && text.chars().all(|character| character == '0' || character == '.')
+}
+
+fn op_of(text: &str) -> Option<ScopeOp> {
+    match text {
+        "==" => Some(ScopeOp::Equal),
+        "<" => Some(ScopeOp::Less),
+        "<=" => Some(ScopeOp::AtMost),
+        ">" => Some(ScopeOp::Greater),
+        ">=" => Some(ScopeOp::AtLeast),
+        "in label book" => Some(ScopeOp::InLabelBook),
+        _ => None,
+    }
+}
+
+/// A limit as a text states it, such as `amount <= 5` or `to in label book`.
+fn limit_of_text(text: &str) -> HeldLimit {
+    let (name, rest) = text.trim().split_once(' ').unwrap_or((text, ""));
+    let (op, value) = match rest {
+        "in label book" => ("in label book", "0"),
+        _ => rest.split_once(' ').unwrap_or((rest, "")),
+    };
+
+    HeldLimit { input: sha256(name.as_bytes()), op: op_of(op), zero: is_zero(value.trim()) }
+}
+
+/// An entry's prefix, rule and limits, as a text such as `limit:<rule> where to in label book` states them.
+fn entry_of_text(text: &str) -> (EntryPrefix, HeldEntry) {
+    let (prefix, rest) = EntryPrefix::split(text.trim());
+    let (rule, limits) = rest.split_once(" where ").unwrap_or((rest, ""));
+    let limits = limits.split(" and ").filter(|limit| !limit.is_empty()).map(limit_of_text).collect();
+
+    (prefix, HeldEntry { rule: rule.to_owned(), limits, hash: None })
+}
+
+impl ScopeModel {
+    /// The state of a scope account, which the registry checked when it wrote it.
+    pub(super) fn read(data: &[u8]) -> Result<Self, intents_spec::SpecError> {
+        let scope = Scope::parse(data)?;
+        let held = |(position, entry): (usize, &ScopeEntry)| -> Result<HeldEntry, intents_spec::SpecError> {
+            let limits = entry.limits()?.iter().map(|limit| HeldLimit {
+                input: limit.input,
+                op: limit.op().ok(),
+                zero: limit.value == [0; 32],
+            });
+            let start = position.checked_mul(SCOPE_ENTRY_LEN).and_then(|offset| offset.checked_add(SCOPE_HEADER_LEN));
+            let stored = start.and_then(|start| data.get(start..start.checked_add(SCOPE_ENTRY_LEN)?));
+
+            Ok(HeldEntry { rule: entry.rule()?.to_owned(), limits: limits.collect(), hash: stored.map(sha256) })
+        };
+        let (allows, restrictions): (Vec<_>, Vec<_>) =
+            scope.entries.iter().enumerate().partition(|(_, entry)| entry.allows());
+
+        Ok(Self {
+            lock: scope.header.lock()?,
+            authority: scope.header.authority,
+            follows: scope.header.follows(),
+            loosen_delay_hours: scope.header.loosen_delay_hours.get(),
+            allows: allows.into_iter().map(held).collect::<Result<_, _>>()?,
+            restrictions: restrictions.into_iter().map(held).collect::<Result<_, _>>()?,
+        })
+    }
+
+    fn applies_now(&self, effect: Effect) -> bool {
+        match effect {
+            Effect::Tightens => self.lock != ScopeLock::Frozen,
+            Effect::Loosens => self.lock == ScopeLock::Editable && self.loosen_delay_hours == 0,
+            Effect::HandsOver => self.loosen_delay_hours == 0,
+        }
+    }
+
+    /// The state that `intents` leave. Only the intents that name `scope` change it.
+    pub(super) fn apply(&self, intents: &[IntentRequest], scope: &Address) -> Result<Self, UnknownChange> {
+        let mut own = intents.iter().filter(|intent| input_address(&intent.inputs, "scope").as_ref() == Some(scope));
+
+        own.try_fold(self.clone(), |state, intent| {
+            let (effect, next) = state.step(intent)?;
+
+            Ok(match state.applies_now(effect) {
+                true => next,
+                false => state,
+            })
+        })
+    }
+
+    /// The effect of one intent and the state that it would leave.
+    fn step(&self, intent: &IntentRequest) -> Result<(Effect, Self), UnknownChange> {
+        let inputs = &intent.inputs;
+        let name = solana_org_name(&intent.interface).unwrap_or(&intent.interface);
+        let story = |entry: String| self.widened(&[entry]);
+        let text = |input: &str| inputs.get(input).and_then(Value::as_str).unwrap_or_default().to_owned();
+
+        Ok(match name {
+            "scope.widen" => self.widened(&texts(inputs, "entries")),
+            "scope.narrow" => self.narrowed(&texts(inputs, "remove"), &texts(inputs, "replace")),
+            "scope.setLock" => (Effect::Tightens, self.locked(inputs.get("lock").and_then(Value::as_str))),
+            "scope.setAuthority" => {
+                let authority = input_address(inputs, "newAuthority").unwrap_or(self.authority);
+
+                (Effect::HandsOver, Self { authority, ..self.clone() })
+            }
+            "scope.follow" => (Effect::Loosens, Self { follows: input_address(inputs, "follows"), ..self.clone() }),
+            "scope.setLoosenDelay" => {
+                let hours = number(inputs.get("hours")).unwrap_or(self.loosen_delay_hours);
+                let effect = if hours < self.loosen_delay_hours { Effect::Loosens } else { Effect::Tightens };
+
+                (effect, Self { loosen_delay_hours: hours, ..self.clone() })
+            }
+            "scope.removeGuard" => (Effect::Loosens, self.clone()),
+            "scope.addGuard" | "scope.setMaxMessageAge" | "scope.setMinimumVersionAge" | "scope.cancelChange" => {
+                (Effect::Tightens, self.clone())
+            }
+            "scope.story.allowPublisher" => story(format!("org:{}", text("organization"))),
+            "scope.story.allowAction" => story(format!("interface:{}", text("action"))),
+            "scope.story.allowProvider" => story(format!("impl:{}", text("provider"))),
+            "scope.story.blockAction" => story(format!("deny:interface:{}", text("action"))),
+            "scope.story.blockProvider" => story(format!("deny:impl:{}", text("provider"))),
+            "scope.story.sendToContacts" => story(format!("limit:interface:{} where to in label book", text("action"))),
+            "scope.story.limitSend" => story(format!(
+                "limit:interface:{} where amount <= {} and mint == {}",
+                text("action"),
+                inputs.get("amount").map(Value::to_string).unwrap_or_default().trim_matches('"'),
+                text("mint")
+            )),
+            name if GUARD_ACTIONS.contains(&name) => (Effect::Tightens, self.clone()),
+            _ => return Err(UnknownChange(intent.interface.clone())),
+        })
+    }
+
+    fn widened(&self, entries: &[String]) -> (Effect, Self) {
+        let (allows, restrictions): (Vec<_>, Vec<_>) =
+            entries.iter().map(|entry| entry_of_text(entry)).partition(|(prefix, _)| *prefix == EntryPrefix::Allow);
+        let effect = if entries.is_empty() || !allows.is_empty() { Effect::Loosens } else { Effect::Tightens };
+        let joined = |held: &[HeldEntry], added: Vec<(EntryPrefix, HeldEntry)>| {
+            held.iter().cloned().chain(added.into_iter().map(|(_, entry)| entry)).collect()
+        };
+
+        (
+            effect,
+            Self {
+                allows: joined(&self.allows, allows),
+                restrictions: joined(&self.restrictions, restrictions),
+                ..self.clone()
+            },
+        )
+    }
+
+    fn narrowed(&self, remove: &[String], replace: &[String]) -> (Effect, Self) {
+        let removals: Vec<Removal<'_>> = remove.iter().map(|text| Removal::of(text)).collect();
+        let replacements: Vec<HeldEntry> = replace.iter().map(|text| entry_of_text(text).1).collect();
+        let replaced: Vec<String> = replacements.iter().map(|replacement| replacement.rule.clone()).collect();
+        let dropped = |entry: &HeldEntry| {
+            removals.iter().any(|removal| matches!(removal, Removal::Allow(rule) if *rule == entry.rule))
+                || replaced.contains(&entry.rule)
+        };
+        let restrictions: Vec<HeldEntry> = self
+            .restrictions
+            .iter()
+            .filter(|held| !removals.iter().any(|removal| removal.names_restriction(held)))
+            .cloned()
+            .collect();
+        let effect = if restrictions.len() < self.restrictions.len() { Effect::Loosens } else { Effect::Tightens };
+        let allows = self.allows.iter().filter(|entry| !dropped(entry)).cloned().chain(replacements).collect();
+
+        (effect, Self { allows, restrictions, ..self.clone() })
+    }
+
+    fn locked(&self, lock: Option<&str>) -> Self {
+        let lock = match lock {
+            Some("narrowOnly") => ScopeLock::NarrowOnly,
+            Some("frozen") => ScopeLock::Frozen,
+            Some(_) | None => self.lock,
+        };
+
+        Self { lock: if lock.code() > self.lock.code() { lock } else { self.lock }, ..self.clone() }
+    }
+}
+
+/// The guard actions. Each one changes only the guard's config or counter, not the scope.
+const GUARD_ACTIONS: [&str; 8] = [
+    "guard.limitOutflow",
+    "guard.removeOutflowLimit",
+    "guard.blockUnlistedTokens",
+    "guard.allowUnlistedTokens",
+    "guard.delayAction",
+    "guard.removeDelay",
+    "guard.register",
+    "guard.schedule",
+];
+
+/// A removed text of a narrowing, as the registry's builder reads it
+/// (`programs/core/registry/src/builder/update_scope.rs`).
+#[derive(Debug, PartialEq, Eq)]
+enum Removal<'t> {
+    Allow(&'t str),
+    Deny(&'t str),
+    Limit(HeldEntry),
+    LimitEntry(&'t str),
+}
+
+impl<'t> Removal<'t> {
+    fn of(text: &'t str) -> Self {
+        match EntryPrefix::split(text.trim()) {
+            (EntryPrefix::Allow, rule) => Self::Allow(rule),
+            (EntryPrefix::Deny, rule) => Self::Deny(rule),
+            (EntryPrefix::Limit, rest) => match rest.split_once(" entry ") {
+                Some((rule, hash)) if !rule.contains(" where ") => Self::LimitEntry(hash),
+                Some(_) | None => Self::Limit(entry_of_text(text).1),
+            },
+        }
+    }
+
+    fn names_restriction(&self, held: &HeldEntry) -> bool {
+        match self {
+            Self::Allow(_) => false,
+            Self::Deny(rule) => held.rule == *rule && held.limits.is_empty(),
+            Self::Limit(entry) => held.rule == entry.rule && same_limits(&held.limits, &entry.limits),
+            Self::LimitEntry(hash) => {
+                held.hash.is_some_and(|stored| intents_client::json::base58(&Address(stored)) == *hash)
+            }
+        }
+    }
+}
+
+/// The same inputs and operators. A text states a value in the units that people read, so the
+/// stored value is not compared.
+fn same_limits(held: &[HeldLimit], stated: &[HeldLimit]) -> bool {
+    held.len() == stated.len()
+        && stated.iter().all(|limit| held.iter().any(|one| one.input == limit.input && one.op == limit.op))
+}
+
+/// The name of a `solana.org` interface without its version, such as `scope.widen`.
+pub(super) fn solana_org_name(interface: &str) -> Option<&str> {
+    let name = interface.strip_prefix("solana.org/")?;
+
+    Some(name.split_once('@').map_or(name, |(name, _)| name))
+}
+
+pub(super) fn input_address(inputs: &Map<String, Value>, name: &str) -> Option<Address> {
+    inputs.get(name).and_then(Value::as_str).and_then(from_base58)
+}
+
+pub(super) fn texts(inputs: &Map<String, Value>, name: &str) -> Vec<String> {
+    let list = inputs.get(name).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+
+    list.iter().filter_map(Value::as_str).map(str::to_owned).collect()
+}
+
+fn number(value: Option<&Value>) -> Option<u16> {
+    match value? {
+        Value::Number(number) => number.as_u64().and_then(|number| u16::try_from(number).ok()),
+        Value::String(text) => text.parse().ok(),
+        Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => None,
+    }
+}

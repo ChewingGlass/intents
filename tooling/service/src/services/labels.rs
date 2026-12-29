@@ -32,6 +32,13 @@ pub(crate) struct LabelList {
     entries: Vec<LabelEntry>,
 }
 
+impl LabelList {
+    /// The address of each entry, in Base58.
+    pub(crate) fn addresses(&self) -> impl Iterator<Item = &str> {
+        self.entries.iter().map(|entry| entry.address.as_str())
+    }
+}
+
 /// The label that names an address, and the kind of the address.
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]

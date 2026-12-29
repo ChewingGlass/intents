@@ -36,12 +36,20 @@ struct Snapshot {
     indexes: Vec<NamedIndex>,
 }
 
-struct NamedIndex {
-    address: Address,
-    data: Vec<u8>,
-    id: Option<Id>,
+pub(crate) struct NamedIndex {
+    pub(crate) address: Address,
+    pub(crate) data: Vec<u8>,
+    pub(crate) id: Option<Id>,
     /// The shown version's document, which names the index.
-    document: Option<Vec<u8>>,
+    pub(crate) document: Option<Vec<u8>>,
+}
+
+/// Every index of the registry listing, each with its id and its shown version's document.
+pub(crate) async fn named_indexes(
+    chain: &CachedRpc,
+    listing: &RegistryListing,
+) -> Result<Vec<NamedIndex>, ServiceError> {
+    Ok(Snapshot::read(chain, listing).await?.indexes)
 }
 
 /// `GET /v1/registry`: the config, the rules that each new wallet scope starts with, and every
@@ -503,7 +511,7 @@ fn implementation_summary(
 }
 
 /// The head, or the newest version that is not removed when the index has no head.
-fn shown(view: &IndexView<'_>) -> Option<VersionEntry> {
+pub(crate) fn shown(view: &IndexView<'_>) -> Option<VersionEntry> {
     released(view).or_else(|| view.versions().filter(|entry| !entry.removed).last())
 }
 
