@@ -17,7 +17,7 @@ const GIVE_CONTROL: OneWayChange = {
     lost: ["Change its own list. Only the address that gets control can."],
     still: [
       { label: "Can still send", answer: "yes, to anyone" },
-      { label: "Can still change its list", answer: "no. Only the address that gets control can." },
+      { label: "Can still change its list", answer: "no" },
     ],
     handovers: [{ kind: "authority", address: CONTROLLER }],
   },

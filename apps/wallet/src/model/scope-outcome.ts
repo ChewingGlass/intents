@@ -120,7 +120,7 @@ function stillLines(
       : REACH_WORDS[payoutReach(governing, catalog, usable)];
   const change =
     after.authority !== vault
-      ? "no. Only the address that gets control can."
+      ? "no"
       : governing === null
         ? "only as the followed list allows"
         : CHANGE_WORDS[listChange(after, governing, catalog, vault)];
