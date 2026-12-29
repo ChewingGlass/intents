@@ -1,13 +1,13 @@
 {
   "spec": "intents@1",
   "kind": "interface",
-  "id": "solana.org/scope.story.sendToContacts",
-  "version": "2.0.0",
+  "id": "solana.org/scope.story.sendToLabeled",
+  "version": "1.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "solana.org/intents.scope.story.sendToContacts": [
-        "2.0.0"
+      "solana.org/intents.scope.story.sendToLabeled": [
+        "1.0.0"
       ]
     }
   },
@@ -40,12 +40,13 @@
     }
   ],
   "outputs": [],
-  "display": "Let only contacts receive {inputs.actions} in scope {inputs.scope}",
+  "display": "Only allow {inputs.actions} to labeled addresses in scope {inputs.scope}",
   "keywords": [
     "scope",
     "guard",
     "known recipients",
     "labeled addresses",
+    "label book",
     "contacts only"
   ],
   "postConditions": [
@@ -65,7 +66,7 @@
           "solana.org/token.transfer@^1 to"
         ]
       },
-      "sentence": "Let only contacts receive solana.org/token.transfer@^1 to in scope 9WzD…AWWM"
+      "sentence": "Only allow solana.org/token.transfer@^1 to to labeled addresses in scope 9WzD…AWWM"
     }
   ]
 }

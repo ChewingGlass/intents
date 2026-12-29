@@ -65,14 +65,14 @@ fn allow_action_and_allow_provider_add_their_rules() {
 }
 
 #[test]
-fn send_to_contacts_adds_a_label_book_limit_on_the_recipient() {
-    let (mut changes, scope, vault) = changes_for(story_definitions!("sendToContacts"));
+fn send_to_labeled_adds_a_label_book_limit_on_the_recipient() {
+    let (mut changes, scope, vault) = changes_for(story_definitions!("sendToLabeled"));
     let inputs =
         format!(r#"{{"authority":"{vault}","scope":"{scope}","actions":["solana.org/token.transfer@^1 to"]}}"#);
-    let text = changes.run_named("scope.story.sendToContacts", &inputs).unwrap();
+    let text = changes.run_named("scope.story.sendToLabeled", &inputs).unwrap();
 
     assert!(text.contains(r#"let "solana.org/token.transfer@^1 to" in scope"#), "{text}");
-    assert!(text.contains("pay only the bunker's contacts"), "{text}");
+    assert!(text.contains("pay only an address that the bunker's label book holds"), "{text}");
     let data = changes.setup.svm.get_account(&scope).unwrap().data;
     let stored = Scope::parse(&data).unwrap();
     let limits: Vec<_> = stored.entries.iter().flat_map(|entry| entry.limits().unwrap().to_vec()).collect();
@@ -86,13 +86,13 @@ fn send_to_contacts_adds_a_label_book_limit_on_the_recipient() {
 /// A restriction tightens, so a story that adds one applies at once under a delay and a narrow-only
 /// lock.
 #[test]
-fn send_to_contacts_applies_at_once_under_a_delay_and_a_narrow_only_lock() {
-    let (mut changes, scope, vault) = changes_for(story_definitions!("sendToContacts"));
+fn send_to_labeled_applies_at_once_under_a_delay_and_a_narrow_only_lock() {
+    let (mut changes, scope, vault) = changes_for(story_definitions!("sendToLabeled"));
     changes.edit_header(&scope, |header| header.loosen_delay_hours = PodU16::new(24)).unwrap();
     changes.edit_header(&scope, |header| header.lock = Checked::new(ScopeLock::NarrowOnly)).unwrap();
     let inputs =
         format!(r#"{{"authority":"{vault}","scope":"{scope}","actions":["solana.org/token.transfer@^1 to"]}}"#);
-    changes.run_named("scope.story.sendToContacts", &inputs).unwrap();
+    changes.run_named("scope.story.sendToLabeled", &inputs).unwrap();
 
     assert_eq!(changes.stored(&scope).unwrap().rules.len(), 2);
 }
@@ -230,11 +230,11 @@ fn a_value_with_a_separator_a_quote_a_slash_or_a_non_ascii_letter_is_refused() {
     }
 }
 
-/// The six sends of a default scope take the contacts restriction in one text: the signed text and
-/// the builder's result each fit their budget.
+/// The six sends of a default scope take the labeled addresses restriction in one text: the signed
+/// text and the builder's result each fit their budget.
 #[test]
-fn send_to_contacts_restricts_six_sends_in_one_text() {
-    let (mut changes, scope, vault) = changes_for(story_definitions!("sendToContacts"));
+fn send_to_labeled_restricts_six_sends_in_one_text() {
+    let (mut changes, scope, vault) = changes_for(story_definitions!("sendToLabeled"));
     for document in [
         include_str!("../../../../../../definitions/solana.org/interfaces/token/mint.json"),
         include_str!("../../../../../../definitions/solana.org/interfaces/token/netPayment.json"),
@@ -248,21 +248,21 @@ fn send_to_contacts_restricts_six_sends_in_one_text() {
     let sends = ["mint", "netPayment", "payment", "paymentAll", "transfer", "transferAll"];
     let items: Vec<String> = sends.iter().map(|name| format!("solana.org/token.{name}@^1 to")).collect();
     let inputs = serde_json::json!({ "authority": vault.to_string(), "scope": scope.to_string(), "actions": items });
-    let text = changes.run_named("scope.story.sendToContacts", &inputs.to_string()).unwrap();
+    let text = changes.run_named("scope.story.sendToLabeled", &inputs.to_string()).unwrap();
 
     let data = changes.setup.svm.get_account(&scope).unwrap().data;
     let restrictions = Scope::parse(&data).unwrap().entries.iter().filter(|entry| !entry.allows()).count();
     assert_eq!(restrictions, sends.len());
-    println!("MEASURE sendToContacts of six sends: {} text bytes, {} CU", text.len(), changes.last_units);
+    println!("MEASURE sendToLabeled of six sends: {} text bytes, {} CU", text.len(), changes.last_units);
 }
 
 /// An item names its action and the input that the restriction limits. One without that input is
 /// refused, and the scope keeps its rules.
 #[test]
 fn an_item_without_the_limited_input_is_refused() {
-    let (mut changes, scope, vault) = changes_for(story_definitions!("sendToContacts"));
+    let (mut changes, scope, vault) = changes_for(story_definitions!("sendToLabeled"));
     let inputs = format!(r#"{{"authority":"{vault}","scope":"{scope}","actions":["solana.org/token.transfer@^1"]}}"#);
-    let refused = changes.run_named("scope.story.sendToContacts", &inputs).unwrap_err();
+    let refused = changes.run_named("scope.story.sendToLabeled", &inputs).unwrap_err();
 
     assert!(refused.to_string().contains("missingEntryWord"), "{refused}");
     assert_eq!(changes.stored(&scope).unwrap().rules, ["org:solana.foundation"]);

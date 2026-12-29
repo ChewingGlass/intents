@@ -1,6 +1,7 @@
 // The actions that change the wallet's own scope: the wallet fills the scope, and each value of a
 // closed set, such as a publisher, names one of its values. The cases include the text "only allow
-// sends", which once listed a row for every keyword that the free text matched.
+// sends", which once listed a row for every keyword that the free text matched, and which now
+// lists only the story that adds the tail "to labeled addresses".
 
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -44,6 +45,16 @@ const NAMED = new Map<string, readonly NamedValue[]>([
       { name: "token.payment", label: "Pay …", value: PAYMENT, detail: "solana.org" },
     ],
   ],
+  [
+    "registry.payout.recipient",
+    [
+      {
+        name: "sends",
+        value: `${TRANSFER} to,${PAYMENT} to`,
+        detail: "every action that pays out",
+      },
+    ],
+  ],
 ]);
 
 const base = testContext({ ownScope: SCOPE });
@@ -76,11 +87,39 @@ describe("the own scope", () => {
 });
 
 describe("closed sets", () => {
-  it("lists no row for the text 'only allow sends' but the command that it is", () => {
+  it("reads 'only allow sends' as the actions it allows, and offers the labeled addresses story", () => {
     const shown = hint("only allow sends");
-    expect(shown.items.map((item) => item.label)).toEqual([]);
-    expect(shown.header?.label).toBe("Complete");
     expect(read("only allow sends").action?.id).toBe("solana.org/scope.story.onlyActions");
+    expect(shown.header?.label).toBe("Complete");
+    expect(shown.items.map((item) => item.label)).toEqual([
+      "only allow sends to labeled addresses",
+    ]);
+    expect(shown.items[0]?.insert).toBe("sends to labeled addresses ");
+    expect(rows("only allow sends ")[0]).toBe("only allow sends to labeled addresses");
+  });
+
+  it("reads 'only allow sends to labeled addresses' as one action, whose tail the box writes", () => {
+    const parsed = read("only allow sends to labeled addresses");
+    expect(parsed.action?.id).toBe("solana.org/scope.story.sendToLabeled");
+    expect(parsed.roles.some((role) => role.kind === "extra")).toBe(false);
+    expect(checked(parsed, context).problems).toEqual({});
+    expect(read("only allow sends to").action?.id).toBe("solana.org/scope.story.sendToLabeled");
+    expect(hint("only allow sends to labeled addresses").items).toEqual([]);
+  });
+
+  it("takes the group of the labeled addresses story as each send and its recipient", async () => {
+    const text = "only allow sends to labeled addresses";
+    const prepared = await prepare(read(text), context, testCommandService, VAULT);
+    expect(prepared.kind === "ready" && prepared.prepared.intent.inputs.actions).toEqual([
+      `${TRANSFER} to`,
+      `${PAYMENT} to`,
+    ]);
+  });
+
+  it("finds the labeled addresses story by the word contacts", () => {
+    expect(hint("contacts").items.map((item) => item.id)).toContain(
+      "keyword-solana.org/scope.story.sendToLabeled"
+    );
   });
 
   it("takes a group as each of its values", async () => {

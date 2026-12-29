@@ -1,12 +1,12 @@
 {
   "spec": "intents@1",
   "kind": "implementation",
-  "id": "solana.org/intents.scope.story.sendToContacts",
-  "version": "2.0.0",
+  "id": "solana.org/intents.scope.story.sendToLabeled",
+  "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/scope.story.sendToContacts@^2",
+  "implements": "solana.org/scope.story.sendToLabeled@^1",
   "restrictions": "notStated",
-  "message": "let {inputs.actions} in scope {inputs.scope} pay only the bunker's contacts, as {inputs.authority}: each item is an action and its recipient input, which must be in the label book; it keeps every other rule; pay at most {inputs.maxRent} SOL of rent",
+  "message": "let {inputs.actions} in scope {inputs.scope} pay only an address that the bunker's label book holds, as {inputs.authority}: each item is an action and its recipient input, which must be in the label book; it keeps every other rule; pay at most {inputs.maxRent} SOL of rent",
   "recipe": {
     "kind": "program",
     "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",

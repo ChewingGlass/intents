@@ -839,7 +839,7 @@
         }
       ]
     },
-    "scope.story.sendToContacts": {
+    "scope.story.sendToLabeled": {
       "builder": "build_admin_v1",
       "inputs": {
         "authority": "accounts.authority",
@@ -868,8 +868,8 @@
           "encoding": "hex"
         }
       },
-      "implements": "solana.org/scope.story.sendToContacts@^2",
-      "message": "let {inputs.actions} in scope {inputs.scope} pay only the bunker's contacts, as {inputs.authority}: each item is an action and its recipient input, which must be in the label book; it keeps every other rule; pay at most {inputs.maxRent} SOL of rent",
+      "implements": "solana.org/scope.story.sendToLabeled@^1",
+      "message": "let {inputs.actions} in scope {inputs.scope} pay only an address that the bunker's label book holds, as {inputs.authority}: each item is an action and its recipient input, which must be in the label book; it keeps every other rule; pay at most {inputs.maxRent} SOL of rent",
       "postConditions": [
         {
           "invokesOnly": [

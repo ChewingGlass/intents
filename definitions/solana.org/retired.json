@@ -1,0 +1,10 @@
+{
+  "interfaces": {
+    "solana.org/scope.story.sendToContacts": {
+      "replacedBy": "solana.org/scope.story.sendToLabeled"
+    }
+  },
+  "implementations": [
+    "solana.org/intents.scope.story.sendToContacts"
+  ]
+}

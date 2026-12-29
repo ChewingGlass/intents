@@ -191,7 +191,8 @@ mod tests {
         );
     }
 
-    /// The tree's own `retired.json` names every document that moved to solana.org.
+    /// The tree's `retired.json` files name every document that moved to solana.org, and the story
+    /// that `scope.story.sendToLabeled` replaced.
     #[test]
     fn the_tree_retires_every_document_that_moved() {
         let tree = Tree::read(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../definitions")).unwrap();
@@ -204,8 +205,12 @@ mod tests {
                 || catalog.implementations().any(|implementation| implementation.id == at_solana)
         };
 
-        assert!(!settings.retired.is_empty());
-        assert!(settings.retired.iter().all(|document| document.id.organization == "chewing.glass"));
-        assert_eq!(settings.retired.iter().filter(moved).count(), settings.retired.len());
+        let (chewing, solana): (Vec<_>, Vec<_>) =
+            settings.retired.iter().partition(|document| document.id.organization == "chewing.glass");
+        let renamed: Vec<String> = solana.iter().map(|document| document.id.to_string()).collect();
+
+        assert!(!chewing.is_empty());
+        assert_eq!(chewing.iter().copied().filter(moved).count(), chewing.len());
+        assert_eq!(renamed, ["solana.org/scope.story.sendToContacts", "solana.org/intents.scope.story.sendToContacts"]);
     }
 }
