@@ -6,6 +6,7 @@ import { choicesFor, resolvedValue } from "@intents/command/choices";
 import type { CommandContext } from "@intents/command/context";
 import { type PendingInput, pendingInputs } from "@intents/command/fill/pending-inputs";
 import { isAddress } from "@intents/command/model/addresses";
+import { durationIn, durationText, durationUnit } from "@intents/command/model/durations";
 import type { SlotStep } from "@intents/command/model/grammar";
 import type { Parsed, Placement, Role } from "@intents/command/parse";
 import { problemLines } from "@intents/command/problem-lines";
@@ -31,11 +32,15 @@ interface Chip {
 const shortened = (value: string) =>
   value.length > 20 && !/\s/.test(value) ? `${value.slice(0, 4)}…${value.slice(-4)}` : value;
 
-/// A value that names an address shows as the page names the address. Any other value shows as the
-/// command holds it.
+/// A value that names an address shows as the page names the address, and a duration in its largest
+/// whole unit. Any other value shows as the command holds it.
 function shownValue(step: SlotStep, parsed: Parsed, context: CommandContext<WalletState>): string {
   const value = parsed.values[step.key] ?? "";
   if (parsed.action === null || value === "") return value;
+
+  const unit = durationUnit(step.type.labelKind);
+  const duration = unit === null ? null : durationIn(value, unit);
+  if (unit !== null && duration !== null) return durationText(duration, unit);
 
   const slot = { context, action: parsed.action, values: parsed.values, acting: parsed.acting };
   const address = resolvedValue(choicesFor(step, slot), value);

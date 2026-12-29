@@ -40,6 +40,7 @@ import { actingAs } from "@/devnet/session";
 import { SessionContext } from "@/devnet/session-context";
 import { isTemporaryTestKeyWallet } from "@/devnet/test-key";
 import type { VectorWallet } from "@/devnet/vector";
+import { useSlotTime } from "@/devnet/version-age";
 import { walletClient } from "@/devnet/wallets";
 import { registryValues } from "@/model/registry-values";
 import { organizationOf, scopeRulesOf } from "@/model/scope-rule";
@@ -146,6 +147,7 @@ function useSessionWallet(session: Session, onCreated: (multisig: string) => voi
   const book = useBook(session.wallet.vault);
   const books = useBooks(session.wallets.map((account) => account.vault));
   const validators = useValidators();
+  const slotTime = useSlotTime();
   const followed = useFollowedMultisigs(
     book.data ?? [],
     session.wallet.vault,
@@ -171,6 +173,7 @@ function useSessionWallet(session: Session, onCreated: (multisig: string) => voi
     ownerKind: session.owner.kind,
     ownerWallet: session.owner.wallet.name,
     ownScope: session.wallet.scope.address,
+    ...(slotTime === undefined ? {} : { secondsPerSlot: slotTime.secondsPerSlot }),
     ownScopeRules: ownRules(governing),
     scopeDenies: governingDenies(governing),
     siblings: siblingsOf(session.wallets, books, session.wallet.vault),
