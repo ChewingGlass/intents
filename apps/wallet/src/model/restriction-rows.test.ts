@@ -18,7 +18,7 @@ describe("the rows of a scope's restrictions", () => {
     expect(rows).toEqual([
       {
         title: "Sends go only to your contacts",
-        detail: expect.stringContaining("Send … to …"),
+        detail: "For Send and Send all.",
         remove: [
           `limit:interface:${TRANSFER}@^1 where to in label book`,
           `limit:interface:${TRANSFER_ALL}@^1 where to in label book`,

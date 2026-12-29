@@ -43,16 +43,21 @@ function denyRow(deny: HeldEntry, catalog: Catalog): RestrictionRow {
   };
 }
 
+/// The words of a title before its first value, such as "Send" for "Send … to …".
+const shortTitle = (title: string) => title.split("…")[0]?.trim() || title;
+
 function limitRow(group: readonly HeldEntry[], catalog: Catalog): RestrictionRow {
   const [first] = group;
-  const titles = group.map((restriction) => ruleTitle(restriction.rule, catalog));
+  const titles = [
+    ...new Set(group.map((restriction) => shortTitle(ruleTitle(restriction.rule, catalog)))),
+  ];
 
   return {
     title:
       first === undefined || onlyContacts(first)
         ? "Sends go only to your contacts"
         : limitsSentence(first.limits),
-    detail: `For ${titles.join(", ")}, whichever rule allows it.`,
+    detail: `For ${new Intl.ListFormat("en", { type: "conjunction" }).format(titles)}.`,
     remove: removalOf(group),
   };
 }
