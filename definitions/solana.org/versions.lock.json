@@ -330,10 +330,10 @@
     "facets": "efa72c45a29cd78554fdf26aaa48bb5467b0631a3e19aff4f2ed27148f7bb0ca"
   },
   "solana.org/intents.scope.story.sendToContacts": {
-    "version": "1.1.0",
-    "sha256": "f4de70088f0a34db5c50a623cad7822abace69147ca3c25fdb6dc39b853a74c3",
+    "version": "1.2.0",
+    "sha256": "b5e4f1d462ba97bc32cafd6b53a3be095eff954167802c6147530999e47a0895",
     "implements": "solana.org/scope.story.sendToContacts@^1",
-    "facets": "6b0a4d578a6e4de6823dba80f68b122469b148b6575172172b3af74d749c6232"
+    "facets": "150ac538b724ba5e25fb6eaf1f2eab8fd840c85a177fa5a7bf45e1006aee35bd"
   },
   "solana.org/intents.scope.widen": {
     "version": "1.3.0",

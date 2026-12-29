@@ -2,11 +2,11 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "solana.org/intents.scope.story.sendToContacts",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "solana.org/scope.story.sendToContacts@^1",
   "restrictions": "notStated",
-  "message": "let each {inputs.action} of each bunker of scope {inputs.scope} pay only a contact of the bunker, as {inputs.authority}: add restriction {outputs.entry}; it applies at once and keeps every other rule; pay at most {inputs.maxRent} SOL of rent; a later removal of it waits for the loosening delay",
+  "message": "let each {inputs.action} of each bunker of scope {inputs.scope} pay only an address in the bunker's contacts when it sends, as {inputs.authority}: add restriction {outputs.entry}; a contact that the bunker adds counts at once; it keeps every other rule; pay at most {inputs.maxRent} SOL of rent",
   "recipe": {
     "kind": "program",
     "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",

@@ -869,7 +869,7 @@
         }
       },
       "implements": "solana.org/scope.story.sendToContacts@^1",
-      "message": "let each {inputs.action} of each bunker of scope {inputs.scope} pay only a contact of the bunker, as {inputs.authority}: add restriction {outputs.entry}; it applies at once and keeps every other rule; pay at most {inputs.maxRent} SOL of rent; a later removal of it waits for the loosening delay",
+      "message": "let each {inputs.action} of each bunker of scope {inputs.scope} pay only an address in the bunker's contacts when it sends, as {inputs.authority}: add restriction {outputs.entry}; a contact that the bunker adds counts at once; it keeps every other rule; pay at most {inputs.maxRent} SOL of rent",
       "postConditions": [
         {
           "invokesOnly": [
