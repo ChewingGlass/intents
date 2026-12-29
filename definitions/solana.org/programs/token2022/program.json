@@ -90,9 +90,7 @@
         "decimals": {
           "read": {
             "account": "{accounts.mint}",
-            "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "offset": "44",
-            "length": "1"
+            "field": "mint.decimals"
           }
         }
       },
@@ -132,17 +130,13 @@
             "amount": {
               "read": {
                 "account": "{accounts.account}",
-                "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-                "offset": "64",
-                "length": "8"
+                "field": "token.amount"
               }
             },
             "decimals": {
               "read": {
                 "account": "{accounts.mint}",
-                "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-                "offset": "44",
-                "length": "1"
+                "field": "mint.decimals"
               }
             }
           }
@@ -481,9 +475,7 @@
             "decimals": {
               "read": {
                 "account": "{accounts.mint}",
-                "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-                "offset": "44",
-                "length": "1"
+                "field": "mint.decimals"
               }
             }
           }
@@ -618,17 +610,13 @@
             "amount": {
               "read": {
                 "account": "{accounts.source}",
-                "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-                "offset": "64",
-                "length": "8"
+                "field": "token.amount"
               }
             },
             "decimals": {
               "read": {
                 "account": "{accounts.mint}",
-                "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-                "offset": "44",
-                "length": "1"
+                "field": "mint.decimals"
               }
             }
           }
@@ -847,17 +835,13 @@
             "amount": {
               "read": {
                 "account": "{accounts.source}",
-                "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-                "offset": "64",
-                "length": "8"
+                "field": "token.amount"
               }
             },
             "decimals": {
               "read": {
                 "account": "{accounts.mint}",
-                "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-                "offset": "44",
-                "length": "1"
+                "field": "mint.decimals"
               }
             }
           }
@@ -965,17 +949,13 @@
             "amount": {
               "read": {
                 "account": "{accounts.source}",
-                "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-                "offset": "64",
-                "length": "8"
+                "field": "token.amount"
               }
             },
             "decimals": {
               "read": {
                 "account": "{accounts.mint}",
-                "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-                "offset": "44",
-                "length": "1"
+                "field": "mint.decimals"
               }
             }
           }

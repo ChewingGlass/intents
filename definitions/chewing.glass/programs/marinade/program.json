@@ -32,8 +32,7 @@
             "mint": {
               "read": {
                 "account": "{inputs.pool}",
-                "owner": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD",
-                "offset": "8"
+                "field": "State.msol_mint"
               }
             },
             "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
@@ -46,8 +45,7 @@
             "msol_mint": {
               "read": {
                 "account": "{accounts.pool}",
-                "owner": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD",
-                "offset": "8"
+                "field": "State.msol_mint"
               }
             },
             "liq_pool_sol_leg_pda": {
@@ -68,8 +66,7 @@
             "liq_pool_msol_leg": {
               "read": {
                 "account": "{accounts.pool}",
-                "owner": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD",
-                "offset": "420"
+                "field": "State.liq_pool.msol_leg"
               }
             },
             "liq_pool_msol_leg_authority": {

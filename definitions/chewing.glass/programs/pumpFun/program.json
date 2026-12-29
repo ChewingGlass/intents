@@ -186,8 +186,7 @@
           "address": {
             "read": {
               "account": "{accounts.global}",
-              "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-              "offset": "741"
+              "field": "Global.buyback_fee_recipients.0"
             }
           },
           "writable": true,
@@ -300,8 +299,7 @@
             "buyback_fee_recipient": {
               "read": {
                 "account": "{accounts.global}",
-                "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                "offset": "741"
+                "field": "Global.buyback_fee_recipients.0"
               }
             },
             "base_mint": "{inputs.mint}",
@@ -492,8 +490,7 @@
             "buyback_fee_recipient": {
               "read": {
                 "account": "{accounts.global}",
-                "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                "offset": "741"
+                "field": "Global.buyback_fee_recipients.0"
               }
             },
             "base_mint": "{inputs.buy}",
