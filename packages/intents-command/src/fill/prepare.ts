@@ -18,6 +18,7 @@ import type { CommandContext } from "#/context";
 import { type LookupOutputs, lookedUpOutput, lookupReads } from "#/lookups";
 import { type Action, caretRange, implementationName, slotsOf } from "#/model/actions";
 import { isAddress } from "#/model/addresses";
+import { durationUnit, SLOTS_KIND, secondsOf } from "#/model/durations";
 import { ownScopeFills, scopeFills, slotStep, VIA } from "#/model/grammar";
 import {
   type Input,
@@ -533,6 +534,21 @@ class Preparer {
     return key.address;
   }
 
+  /// A default in slots from a duration input, such as a builder's wait from a version's wait, at the
+  /// wallet's measured slot time. Every other default stays as it is.
+  private inSlots(action: Action, input: Input, other: string | null, value: unknown): unknown {
+    const source = action.definition.inputs.find((one) => one.name === other);
+    const unit = source === undefined ? null : durationUnit(slotTypeOf(source)?.labelKind ?? null);
+    if (slotTypeOf(input)?.labelKind !== SLOTS_KIND || unit === null) return value;
+
+    const perSlot = this.context.wallet.secondsPerSlot;
+    if (perSlot === undefined || perSlot <= 0)
+      throw new Problem(input.name, "The wallet has not measured the slot time yet. Try again.");
+
+    const seconds = Number(secondsOf(BigInt(String(value)), unit));
+    return String(Math.ceil(seconds / perSlot));
+  }
+
   /// Each default that the command leaves out: a literal, or another input's value.
   private defaults(action: Action, stated: Inputs): Inputs {
     const entries = action.definition.inputs.flatMap((input) => {
@@ -543,7 +559,7 @@ class Preparer {
 
       const other = typeof role.fallback === "string" ? referencedInput(role.fallback) : null;
       const value = other === null ? literalValue(type, role.fallback) : stated[other];
-      return [[input.name, value] as const];
+      return [[input.name, this.inSlots(action, input, other, value)] as const];
     });
 
     return Object.fromEntries(entries);

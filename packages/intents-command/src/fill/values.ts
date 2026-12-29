@@ -6,6 +6,7 @@
 import { parseDecimal, parseWhole } from "@intents/client/decimal";
 import type { BoundValue } from "@intents/client/service";
 import { chainedAmount, choicesFor, resolvedValue, type SlotContext } from "#/choices";
+import { durationIn, durationUnit } from "#/model/durations";
 import type { SlotStep } from "#/model/grammar";
 import type { SlotType } from "#/model/slot-type";
 
@@ -13,7 +14,9 @@ const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 
 /// Integers up to 32 bits go as JSON numbers, and wider ones as strings that keep every digit.
 function integer(type: SlotType, text: string): number | string {
-  const whole = parseWhole(text);
+  const unit = durationUnit(type.labelKind);
+  const duration = unit === null ? null : durationIn(text, unit);
+  const whole = parseWhole(duration === null ? text : duration.toString());
   if (whole.kind !== "valid") return text;
 
   return Number(type.base.slice(1)) <= 32 ? Number(whole.text) : whole.text;

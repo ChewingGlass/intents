@@ -6,6 +6,7 @@
 import { parseDecimal, parseWhole } from "@intents/client/decimal";
 import { slotsOf } from "#/model/actions";
 import { isAddress, short } from "#/model/addresses";
+import { durationIn, durationUnit } from "#/model/durations";
 import { type SlotStep, THEN } from "#/model/grammar";
 import { type Holding, heldText } from "#/model/holdings";
 import { referencedInput, roleOf, words } from "#/model/inputs";
@@ -175,7 +176,12 @@ function proposalProblem(step: SlotStep, index: string, slot: SlotContext): stri
 }
 
 function integerProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
-  const value = resolvedValue(choicesFor(step, slot), typed);
+  const unit = durationUnit(step.type.labelKind);
+  const duration = unit === null ? null : durationIn(typed, unit);
+  if (unit !== null && duration === null)
+    return `a time in whole ${unit}, such as 3 days, 2 hours or 90 seconds`;
+
+  const value = duration?.toString() ?? resolvedValue(choicesFor(step, slot), typed);
   const whole = parseWhole(value);
   if (whole.kind !== "valid") return "a whole number";
 

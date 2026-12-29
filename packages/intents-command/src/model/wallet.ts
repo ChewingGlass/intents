@@ -80,6 +80,8 @@ export interface Sibling {
 export interface CommandWallet {
   /// The wallet's system address, which holds the funds and acts for the owner.
   vault: string;
+  /// The cluster's measured time of one slot, which converts a duration into slots.
+  secondsPerSlot?: number;
   /// The Vector account whose system address is `vault`. It signs its own close and migration.
   vectorAccount?: string;
   holdings: Holding[];

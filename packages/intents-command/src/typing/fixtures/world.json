@@ -4878,6 +4878,7 @@
     ]
   ],
   "wallet": {
+    "secondsPerSlot": 0.4,
     "vault": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
     "holdings": [
       {

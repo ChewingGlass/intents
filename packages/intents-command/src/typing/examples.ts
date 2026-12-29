@@ -5,8 +5,9 @@
 
 import type { CommandContext } from "#/context";
 import type { CommandService } from "#/fill/service";
-import { type Action, actionsIn } from "#/model/actions";
+import { type Action, actionsIn, slotsOf } from "#/model/actions";
 import { isAddress } from "#/model/addresses";
+import { durationIn, durationUnit } from "#/model/durations";
 import type { OptionStep, SlotStep } from "#/model/grammar";
 import { roleOf } from "#/model/inputs";
 import { parse } from "#/parse";
@@ -132,8 +133,13 @@ export function misread(run: ExampleRun, walked: Walked): string[] {
     const wanted = run.example.inputs[key];
     const held = parsed.values[key] ?? "";
     const text = Array.isArray(wanted) ? wanted.join(", ") : (wanted ?? "");
+    const unit = durationUnit(
+      (parsed.action === null ? [] : slotsOf(parsed.action)).find((step) => step.key === key)?.type
+        .labelKind ?? null
+    );
     const same =
       normal(held) === normal(text) ||
+      (unit !== null && durationIn(held, unit) === durationIn(text, unit)) ||
       (run.names.address(held) ?? held) === (run.names.address(text) ?? text);
     return same ? [] : [`the ${key} slot holds "${held}", not "${text}"`];
   });

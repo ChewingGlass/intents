@@ -23,7 +23,8 @@
     },
     {
       "name": "hours",
-      "type": "u16"
+      "type": "u16",
+      "labelKind": "duration.hours"
     },
     {
       "name": "maxRent",

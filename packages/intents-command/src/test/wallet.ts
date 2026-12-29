@@ -27,6 +27,7 @@ export const SOL: TokenInfo = {
 export function testWallet(overrides: Partial<CommandWallet> = {}): CommandWallet {
   return {
     vault: VAULT,
+    secondsPerSlot: 0.4,
     vectorAccount: VECTOR_ACCOUNT,
     holdings: [
       { ...SOL, amount: 1.5, units: "1500000000" },

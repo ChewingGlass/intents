@@ -86,7 +86,8 @@
         },
         {
           "name": "windowSeconds",
-          "type": "u32"
+          "type": "u32",
+          "labelKind": "duration.seconds"
         },
         {
           "name": "maxRent",
@@ -334,12 +335,14 @@
         },
         {
           "name": "delaySeconds",
-          "type": "u32"
+          "type": "u32",
+          "labelKind": "duration.seconds"
         },
         {
           "name": "cooldownSeconds",
           "type": "u32",
-          "default": "0"
+          "default": "0",
+          "labelKind": "duration.seconds"
         },
         {
           "name": "maxRent",

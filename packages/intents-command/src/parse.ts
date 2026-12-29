@@ -6,6 +6,7 @@
 
 import { type Action, actionsIn, byRank, organizationOf, spokenVerb } from "#/model/actions";
 import { isAddress } from "#/model/addresses";
+import { durationIn, durationUnit, unitOfWord } from "#/model/durations";
 import type { OptionStep, ScopeKind, SlotStep, Step } from "#/model/grammar";
 import type { Offered } from "#/model/offered";
 import { namesProposal } from "#/model/proposals";
@@ -157,6 +158,19 @@ function proposalNumber(step: SlotStep, typed: string): Hit | null {
 }
 
 /// The words a step names exactly from `at`, or null. Free text names no step exactly.
+/// A duration: a number, a number with its unit in one word, such as "90s", or a number and a unit
+/// word, such as "3 days".
+function durationHit(words: Word[], at: number): Hit | null {
+  const value = words[at]?.value ?? "";
+  const unit = words[at + 1]?.value ?? "";
+  if (INTEGER.test(value) && unitOfWord(unit) !== null)
+    return { length: 2, value: `${value} ${unit}` };
+
+  return /^\d+[a-z]*$/i.test(value) && durationIn(value, "seconds") !== null
+    ? { length: 1, value }
+    : null;
+}
+
 export function exactHit(step: Step, words: Word[], at: number, slot: SlotContext): Hit | null {
   const value = words[at]?.value ?? "";
   const plain = { length: 1, value };
@@ -167,7 +181,11 @@ export function exactHit(step: Step, words: Word[], at: number, slot: SlotContex
     case "amount":
       return AMOUNT.test(value) ? plain : matchChoice(earlierAmounts(slot), words, at);
     case "integer":
-      return INTEGER.test(value) ? plain : (choices() ?? proposalNumber(step, value));
+      return durationUnit(step.type.labelKind) !== null
+        ? durationHit(words, at)
+        : INTEGER.test(value)
+          ? plain
+          : (choices() ?? proposalNumber(step, value));
     case "intent":
       return null;
     case "address":

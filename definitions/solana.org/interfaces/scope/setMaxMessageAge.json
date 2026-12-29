@@ -23,7 +23,8 @@
     },
     {
       "name": "seconds",
-      "type": "u32"
+      "type": "u32",
+      "labelKind": "duration.seconds"
     }
   ],
   "outputs": [

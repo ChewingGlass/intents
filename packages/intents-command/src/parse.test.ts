@@ -264,7 +264,7 @@ describe("parse", () => {
       key: "shareBps",
       word: "bps",
     });
-    expect(unitOf("wait before allowing more for 1 hour")?.kind).toBe("unit");
+    expect(read("wait before allowing more for 1 hour").values.hours).toBe("1 hour");
     expect(unitOf(`reduce liquidity of ${position} by 5000 sol`)?.kind).toBe("extra");
   });
 

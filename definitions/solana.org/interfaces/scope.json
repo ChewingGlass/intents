@@ -79,7 +79,8 @@
         {
           "name": "maxMessageAge",
           "type": "u32",
-          "default": "300"
+          "default": "300",
+          "labelKind": "duration.seconds"
         },
         {
           "name": "entries",
@@ -489,7 +490,8 @@
         },
         {
           "name": "hours",
-          "type": "u16"
+          "type": "u16",
+          "labelKind": "duration.hours"
         },
         {
           "name": "maxRent",
@@ -557,7 +559,8 @@
         },
         {
           "name": "seconds",
-          "type": "u32"
+          "type": "u32",
+          "labelKind": "duration.seconds"
         }
       ],
       "outputs": [
@@ -612,11 +615,14 @@
         },
         {
           "name": "seconds",
-          "type": "u64"
+          "type": "u64",
+          "labelKind": "duration.seconds"
         },
         {
           "name": "builderSlots",
-          "type": "u64"
+          "type": "u64",
+          "labelKind": "duration.slots",
+          "default": "{inputs.seconds}"
         }
       ],
       "outputs": [
@@ -625,7 +631,7 @@
           "type": "string"
         }
       ],
-      "display": "Use new versions only after {inputs.seconds} seconds and builder updates after {inputs.builderSlots} slots in scope {inputs.scope}",
+      "display": "Use new versions only after {inputs.seconds} seconds in scope {inputs.scope}",
       "keywords": [
         "scope",
         "guard",
@@ -643,10 +649,9 @@
         {
           "inputs": {
             "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
-            "seconds": "86400",
-            "builderSlots": "216000"
+            "seconds": "259200"
           },
-          "sentence": "Use new versions only after 86400 seconds and builder updates after 216000 slots in scope 9WzD…AWWM"
+          "sentence": "Use new versions only after 259200 seconds in scope 9WzD…AWWM"
         }
       ]
     },

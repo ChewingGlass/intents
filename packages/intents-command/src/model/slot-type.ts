@@ -2,6 +2,7 @@
 // typed word matches, the problems, and how the value goes into the intent.
 
 import type { AmountDisplay } from "@intents/client/service";
+import { durationUnit } from "./durations";
 import type { Input } from "./inputs";
 import { namedValues, namesText, SCOPE_LOCK_KIND } from "./named-values";
 
@@ -114,6 +115,8 @@ export function slotTypeOf(input: TypedInput): SlotType | null {
 
 /// What a slot asks for, as the list's header says it.
 export function hintOf(type: SlotType): string {
+  if (durationUnit(type.labelKind) !== null) return "a time, such as 3 days, 2 hours or 90 seconds";
+
   const fixed = namedValues(type.labelKind);
   if (fixed.length > 0) return namesText(fixed);
 
