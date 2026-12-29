@@ -28,7 +28,7 @@ use reach::{can_loosen, pays_out, runs_freely, LABELS_ADD};
 #[derive(Debug, PartialEq, Eq)]
 enum Stranding {
     NoPayout,
-    NoContacts,
+    NoLabeledAddresses,
     Unknown(String),
 }
 
@@ -36,7 +36,7 @@ impl Stranding {
     fn refusal(self) -> ServiceError {
         let sentence = match self {
             Self::NoPayout => "After this text no action that the bunker's scope allows could move its funds out, and the bunker could never change its scope to allow one. The funds would stay in the vault for ever, so the service refuses the text.".to_owned(),
-            Self::NoContacts => "After this text every send of the bunker must go to a contact, the bunker has no contacts, and it could never add one or change its scope. The funds would stay in the vault for ever, so the service refuses the text.".to_owned(),
+            Self::NoLabeledAddresses => "After this text every send of the bunker must go to a labeled address, the bunker has no labeled addresses, and it could never label one or change its scope. The funds would stay in the vault for ever, so the service refuses the text.".to_owned(),
             Self::Unknown(interface) => format!("The service does not know what {interface} does to the bunker's scope, so it refuses the text."),
         };
 
@@ -44,20 +44,21 @@ impl Stranding {
     }
 }
 
-/// Whether `intent` changes the scope at `scope` or its guard, or removes a contact of `system`.
+/// Whether `intent` changes the scope at `scope` or its guard, or removes a label of `system`.
 fn changes_own(intent: &IntentRequest, scope: &Address, system: &Address) -> bool {
     let name = solana_org_name(&intent.interface).unwrap_or_default();
     let names_scope = input_address(&intent.inputs, "scope").as_ref() == Some(scope);
-    let removes_contact = name == "labels.remove" && input_address(&intent.inputs, "owner").as_ref() == Some(system);
+    let removes_label = name == "labels.remove" && input_address(&intent.inputs, "owner").as_ref() == Some(system);
 
-    (names_scope && (name.starts_with("scope.") || name.starts_with("guard."))) || removes_contact
+    (names_scope && (name.starts_with("scope.") || name.starts_with("guard."))) || removes_label
 }
 
-/// The contacts of `system` that the text's label changes leave, without the system wallet itself.
-fn contacts_after(book: Vec<String>, intents: &[IntentRequest], system: &Address) -> usize {
+/// The labeled addresses of `system` that the text's label changes leave, without the system wallet
+/// itself.
+fn labeled_after(book: Vec<String>, intents: &[IntentRequest], system: &Address) -> usize {
     let own = base58(system);
     let changes = intents.iter().filter(|intent| input_address(&intent.inputs, "owner").as_ref() == Some(system));
-    let contacts = changes.fold(book.into_iter().collect::<HashSet<String>>(), |mut held, intent| {
+    let labeled = changes.fold(book.into_iter().collect::<HashSet<String>>(), |mut held, intent| {
         let addresses = texts(&intent.inputs, "addresses");
         match solana_org_name(&intent.interface) {
             Some("labels.add") => held.extend(addresses),
@@ -68,7 +69,7 @@ fn contacts_after(book: Vec<String>, intents: &[IntentRequest], system: &Address
         held
     });
 
-    contacts.iter().filter(|address| **address != own).count()
+    labeled.iter().filter(|address| **address != own).count()
 }
 
 /// Refuses `plan` when it strands the bunker whose own scope is `scope` and whose vault is `system`.
@@ -97,24 +98,24 @@ pub(super) async fn refuse_stranding(
     }
 
     let book = labels::book(service, &system).await?.addresses().map(str::to_owned).collect();
-    match stranding_of(&after, &actions, contacts_after(book, &plan.intents, &system), &system) {
+    match stranding_of(&after, &actions, labeled_after(book, &plan.intents, &system), &system) {
         Some(stranding) => Err(stranding.refusal()),
         None => Ok(()),
     }
 }
 
-/// The stranding definition, for the own scope `after` that a text leaves and the `contacts` that
-/// the bunker's book then holds: no action that the scope permits pays out of the vault, and the
+/// The stranding definition, for the own scope `after` that a text leaves and the `labeled` addresses
+/// that the bunker's book then holds: no action that the scope permits pays out of the vault, and the
 /// bunker can no longer loosen its list.
-fn stranding_of(after: &ScopeModel, actions: &[Action], contacts: usize, system: &Address) -> Option<Stranding> {
+fn stranding_of(after: &ScopeModel, actions: &[Action], labeled: usize, system: &Address) -> Option<Stranding> {
     if after.follows.is_some() || after.authority != *system || can_loosen(after, actions) {
         return None;
     }
 
-    let contacts_usable = contacts > 0 || runs_freely(after, actions, LABELS_ADD);
-    match (pays_out(after, actions, contacts_usable), pays_out(after, actions, true)) {
+    let labels_usable = labeled > 0 || runs_freely(after, actions, LABELS_ADD);
+    match (pays_out(after, actions, labels_usable), pays_out(after, actions, true)) {
         (true, _) => None,
-        (false, true) => Some(Stranding::NoContacts),
+        (false, true) => Some(Stranding::NoLabeledAddresses),
         (false, false) => Some(Stranding::NoPayout),
     }
 }

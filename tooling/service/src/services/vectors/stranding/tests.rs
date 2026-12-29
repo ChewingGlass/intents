@@ -10,12 +10,12 @@ use intents_spec::Address;
 
 use super::catalog::{payout_of, Action, Payout, Provider};
 use super::model::{sha256, HeldEntry, ScopeModel, UnknownChange};
-use super::{contacts_after, stranding_of, Stranding};
+use super::{labeled_after, stranding_of, Stranding};
 use crate::requests::plan::IntentRequest;
 
 const SCOPE: Address = Address([3; 32]);
 const SYSTEM: Address = Address([4; 32]);
-const CONTACT: Address = Address([5; 32]);
+const LABELED: Address = Address([5; 32]);
 const TRANSFER: &str = "interface:solana.org/token.transfer@^1";
 
 /// The compiled interface at `path`, after the read interfaces that it names.
@@ -43,7 +43,7 @@ fn action(interface: &str, implementation: &str, payout: Option<Payout>) -> Acti
     Action { id: Id::parse(interface).unwrap(), payout, providers: vec![provider(implementation, interface)] }
 }
 
-/// A send that pays out, the scope's own changes, and the action that adds a contact.
+/// A send that pays out, the scope's own changes, and the action that adds a label.
 fn actions() -> Vec<Action> {
     let sends = Some(Payout { amount: Some(sha256(b"amount")) });
     let change = |name: &str| action(&format!("solana.org/{name}"), &format!("solana.org/intents.{name}"), None);
@@ -83,10 +83,11 @@ fn freeze() -> IntentRequest {
     intent("scope.setLock", json!({ "lock": "frozen" }))
 }
 
-/// Whether the text strands the bunker, as the service decides it, with `contacts` in its book.
-fn strands(before: &ScopeModel, text: &[IntentRequest], contacts: usize) -> Option<Stranding> {
+/// Whether the text strands the bunker, as the service decides it, with `labeled` addresses in its
+/// book.
+fn strands(before: &ScopeModel, text: &[IntentRequest], labeled: usize) -> Option<Stranding> {
     match before.apply(text, &SCOPE) {
-        Ok(after) => stranding_of(&after, &actions(), contacts, &SYSTEM),
+        Ok(after) => stranding_of(&after, &actions(), labeled, &SYSTEM),
         Err(UnknownChange(name)) => Some(Stranding::Unknown(name)),
     }
 }
@@ -117,11 +118,11 @@ fn a_deny_of_the_publisher_of_every_send_and_every_change_strands_the_bunker() {
 }
 
 #[test]
-fn a_contacts_limit_and_a_freeze_strand_a_bunker_with_no_contacts_that_cannot_add_one() {
-    let contacts = intent("scope.story.sendToContacts", json!({ "actions": ["solana.org/token.transfer@^1 to"] }));
-    let text = [contacts, freeze()];
+fn a_labels_limit_and_a_freeze_strand_a_bunker_with_no_labels_that_cannot_add_one() {
+    let labeled = intent("scope.story.sendToLabeled", json!({ "actions": ["solana.org/token.transfer@^1 to"] }));
+    let text = [labeled, freeze()];
 
-    assert_eq!(strands(&scope(&[TRANSFER]), &text, 0), Some(Stranding::NoContacts));
+    assert_eq!(strands(&scope(&[TRANSFER]), &text, 0), Some(Stranding::NoLabeledAddresses));
     assert_eq!(strands(&scope(&[TRANSFER]), &text, 1), None);
     assert_eq!(strands(&scope(&[TRANSFER, "org:solana.org"]), &text, 0), None);
 }
@@ -181,16 +182,16 @@ fn a_change_of_the_scope_that_the_service_does_not_know_is_refused() {
 }
 
 #[test]
-fn a_removed_contact_leaves_the_book_and_the_system_wallet_does_not_count() {
-    let book = vec![base58(&CONTACT), base58(&SYSTEM)];
+fn a_removed_label_leaves_the_book_and_the_system_wallet_does_not_count() {
+    let book = vec![base58(&LABELED), base58(&SYSTEM)];
     let remove = IntentRequest {
         interface: "solana.org/labels.remove@^1".to_owned(),
-        inputs: json!({ "owner": base58(&SYSTEM), "addresses": [base58(&CONTACT)] }).as_object().cloned().unwrap(),
+        inputs: json!({ "owner": base58(&SYSTEM), "addresses": [base58(&LABELED)] }).as_object().cloned().unwrap(),
         ..IntentRequest::default()
     };
 
-    assert_eq!(contacts_after(book.clone(), &[], &SYSTEM), 1);
-    assert_eq!(contacts_after(book, &[remove], &SYSTEM), 0);
+    assert_eq!(labeled_after(book.clone(), &[], &SYSTEM), 1);
+    assert_eq!(labeled_after(book, &[remove], &SYSTEM), 0);
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! What a scope still lets its bunker do: pay out of its vault, add a contact, and loosen its own
+//! What a scope still lets its bunker do: pay out of its vault, add a label, and loosen its own
 //! list. A limit that no intent can pass counts as a block, and so does an operator that the
 //! registry does not know.
 
@@ -42,9 +42,9 @@ fn permits(rule: &str, provider: &Provider) -> bool {
 }
 
 /// Whether some intent of `payout` passes `limit`. A zero bound on the amount moves nothing.
-fn passes(limit: &HeldLimit, payout: &Payout, contacts_usable: bool) -> bool {
+fn passes(limit: &HeldLimit, payout: &Payout, labels_usable: bool) -> bool {
     match limit.op {
-        Some(ScopeOp::InLabelBook) => contacts_usable,
+        Some(ScopeOp::InLabelBook) => labels_usable,
         Some(ScopeOp::Equal | ScopeOp::Less | ScopeOp::AtMost) => {
             !(limit.zero && payout.amount.is_some_and(|amount| amount == limit.input))
         }
@@ -53,21 +53,21 @@ fn passes(limit: &HeldLimit, payout: &Payout, contacts_usable: bool) -> bool {
     }
 }
 
-fn entry_passes(entry: &HeldEntry, payout: &Payout, contacts_usable: bool) -> bool {
-    entry.limits.iter().all(|limit| passes(limit, payout, contacts_usable))
+fn entry_passes(entry: &HeldEntry, payout: &Payout, labels_usable: bool) -> bool {
+    entry.limits.iter().all(|limit| passes(limit, payout, labels_usable))
 }
 
 /// Whether some intent of an action that pays out runs under `scope`: an allow entry whose limits
 /// pass permits a provider, and no restriction of that provider refuses every such intent.
-/// `contacts_usable` says whether a send to contacts can reach anyone.
-pub(super) fn pays_out(scope: &ScopeModel, actions: &[Action], contacts_usable: bool) -> bool {
+/// `labels_usable` says whether a send to labeled addresses can reach anyone.
+pub(super) fn pays_out(scope: &ScopeModel, actions: &[Action], labels_usable: bool) -> bool {
     let runs = |provider: &Provider, payout: &Payout| {
         let allowed = scope
             .allows
             .iter()
-            .any(|entry| permits(&entry.rule, provider) && entry_passes(entry, payout, contacts_usable));
+            .any(|entry| permits(&entry.rule, provider) && entry_passes(entry, payout, labels_usable));
         let refused = scope.restrictions.iter().any(|entry| {
-            permits(&entry.rule, provider) && (entry.limits.is_empty() || !entry_passes(entry, payout, contacts_usable))
+            permits(&entry.rule, provider) && (entry.limits.is_empty() || !entry_passes(entry, payout, labels_usable))
         });
 
         allowed && !refused

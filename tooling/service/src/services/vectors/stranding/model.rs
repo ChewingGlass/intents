@@ -175,9 +175,11 @@ impl ScopeModel {
             "scope.story.allowProvider" => story(format!("impl:{}", text("provider"))),
             "scope.story.blockAction" => story(format!("deny:interface:{}", text("action"))),
             "scope.story.blockProvider" => story(format!("deny:impl:{}", text("provider"))),
-            "scope.story.sendToContacts" => self.widened(&items(inputs, |[action, recipient, _]| {
-                format!("limit:interface:{action} where {recipient} in label book")
-            })),
+            // The retired id still runs until its publisher removes its versions.
+            "scope.story.sendToLabeled" | "scope.story.sendToContacts" => self
+                .widened(&items(inputs, |[action, recipient, _]| {
+                    format!("limit:interface:{action} where {recipient} in label book")
+                })),
             "scope.story.limitSend" => {
                 let amount = inputs.get("amount").map(Value::to_string).unwrap_or_default();
                 let (amount, mint) = (amount.trim_matches('"'), text("mint"));

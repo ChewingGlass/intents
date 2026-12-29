@@ -389,9 +389,9 @@ fn transfer_documents() -> (Vec<(Address, Account)>, Vec<Address>) {
     ([interface.accounts(), implementation.accounts()].concat(), vec![interface.index(), implementation.index()])
 }
 
-/// A wallet whose own scope allows `allows`. Its book labels a contact when `contact`, and it has no
+/// A wallet whose own scope allows `allows`. Its book labels an address when `labeled`, and it has no
 /// book otherwise.
-fn stranding_service(wallet: &Wallet, allows: &[&str], contact: bool) -> Arc<Service> {
+fn stranding_service(wallet: &Wallet, allows: &[&str], labeled: bool) -> Arc<Service> {
     let (documents, indexes) = transfer_documents();
     let state = [
         (wallet.vector, wallet.account.clone()),
@@ -399,7 +399,7 @@ fn stranding_service(wallet: &Wallet, allows: &[&str], contact: bool) -> Arc<Ser
         organization(),
         (own_scope_address(&wallet.system).unwrap(), editable_scope(wallet.system, allows)),
     ];
-    let book = contact.then(|| label_book(wallet.system));
+    let book = labeled.then(|| label_book(wallet.system));
     let accounts = state.into_iter().chain(book).chain(sysvars()).chain(documents).collect();
     let rpc = RpcClient::new_sender(StatedChain(accounts), RpcClientConfig::default());
     let chain = CachedRpc::with_client(rpc, "ws://unused", DEFAULT_MAX_AGE, SimulateIn::Rpc);
@@ -436,10 +436,10 @@ fn scope_text(wallet: &Wallet, changes: &[(&str, Value)]) -> Value {
     })
 }
 
-async fn prepare_scope_text(allows: &[&str], contact: bool, changes: &[(&str, Value)]) -> (StatusCode, Value) {
+async fn prepare_scope_text(allows: &[&str], labeled: bool, changes: &[(&str, Value)]) -> (StatusCode, Value) {
     let wallet = wallet();
 
-    post_json(&stranding_service(&wallet, allows, contact), "/v1/vector-wallets/prepare", scope_text(&wallet, changes))
+    post_json(&stranding_service(&wallet, allows, labeled), "/v1/vector-wallets/prepare", scope_text(&wallet, changes))
         .await
 }
 
@@ -459,15 +459,15 @@ async fn a_text_that_denies_every_send_and_every_change_is_refused_in_plain_word
 }
 
 #[tokio::test]
-async fn sends_to_contacts_and_a_freeze_are_refused_for_a_bunker_with_no_contacts() {
-    let contacts = ("scope.story.sendToContacts@^2", json!({ "actions": ["solana.org/token.transfer@^1 to"] }));
+async fn sends_to_labeled_addresses_and_a_freeze_are_refused_for_a_bunker_with_no_labels() {
+    let labeled = ("scope.story.sendToLabeled@^1", json!({ "actions": ["solana.org/token.transfer@^1 to"] }));
     let freeze = ("scope.setLock", json!({ "lock": "frozen" }));
-    let (status, body) = prepare_scope_text(&[SENDS], false, &[contacts.clone(), freeze.clone()]).await;
+    let (status, body) = prepare_scope_text(&[SENDS], false, &[labeled.clone(), freeze.clone()]).await;
 
     assert_eq!(body["error"]["code"], "strandsBunker", "{status} {body}");
-    assert!(body["error"]["message"].as_str().unwrap().contains("no contacts"), "{body}");
+    assert!(body["error"]["message"].as_str().unwrap().contains("no labeled addresses"), "{body}");
 
-    let (_, kept) = prepare_scope_text(&[SENDS], true, &[contacts, freeze]).await;
+    let (_, kept) = prepare_scope_text(&[SENDS], true, &[labeled, freeze]).await;
     assert_ne!(kept["error"]["code"], "strandsBunker", "{kept}");
 }
 
