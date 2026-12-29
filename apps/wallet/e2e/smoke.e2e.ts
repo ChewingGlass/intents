@@ -248,7 +248,7 @@ test("the scope page's bar previews a published allow action for a publisher", a
   await bar.pressSequentially("allow everything from chewing.glass", { delay: 20 });
   const preview = await wallet.ready();
 
-  await expect(preview.getByRole("button", { name: "Sign" })).toBeVisible();
+  await expect(preview.getByRole("button", { name: "Sign", exact: true })).toBeVisible();
   await expect(preview).toContainText("It applies as soon as you sign.");
 });
 
@@ -257,6 +257,6 @@ test("the main bar previews a scope action on the bunker's own scope", async ({ 
   await wallet.type("wait before allowing more for 1 hour");
   const preview = await wallet.ready();
 
-  await expect(preview.getByRole("button", { name: "Sign" })).toBeVisible();
+  await expect(preview.getByRole("button", { name: "Sign", exact: true })).toBeVisible();
   await expect(preview).toContainText("Can still change its scope");
 });
