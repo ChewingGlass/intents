@@ -7,7 +7,7 @@
 // intent of the plan adds of it.
 
 import type { LabelEntry } from "@intents/client/service";
-import { type Action, implementationName } from "#/model/actions";
+import { type Action, implementationName, slotsOf } from "#/model/actions";
 import { isAddress, short } from "#/model/addresses";
 import type { SlotStep } from "#/model/grammar";
 import { type Holding, heldText, unitsText } from "#/model/holdings";
@@ -283,15 +283,15 @@ function implementationChoices(slot: SlotContext): Choice[] {
   });
 }
 
-/// The rules of the wallet's own scope, when the command names that scope. No other scope is read.
+/// The rules of the wallet's own scope, when the command acts on that scope, which it does unless
+/// it names another. No other scope is read.
 function scopeRuleChoices(slot: SlotContext): Choice[] {
   const { ownScope, ownScopeRules = [] } = slot.context.wallet;
-  const scopeStep = slot.action.phrase.steps.find(
-    (step) => step.kind === "slot" && step.type.labelKind === OWN_SCOPE_KIND
-  );
-  if (ownScope === undefined || scopeStep?.kind !== "slot") return [];
+  const scopeStep = slotsOf(slot.action).find((step) => step.type.labelKind === OWN_SCOPE_KIND);
+  if (ownScope === undefined || scopeStep === undefined) return [];
 
-  const named = resolvedValue(choicesFor(scopeStep, slot), slot.values[scopeStep.key] ?? "");
+  const typed = slot.values[scopeStep.key] ?? "";
+  const named = typed === "" ? ownScope : resolvedValue(choicesFor(scopeStep, slot), typed);
   return named !== ownScope
     ? []
     : ownScopeRules.map((rule) => ({

@@ -18,7 +18,7 @@ import type { CommandContext } from "#/context";
 import { type LookupOutputs, lookedUpOutput, lookupReads } from "#/lookups";
 import { type Action, caretRange, implementationName, slotsOf } from "#/model/actions";
 import { isAddress } from "#/model/addresses";
-import { scopeFills, slotStep, VIA } from "#/model/grammar";
+import { ownScopeFills, scopeFills, slotStep, VIA } from "#/model/grammar";
 import {
   type Input,
   referencedInput,
@@ -510,7 +510,7 @@ class Preparer {
           ? null
           : typedValue(slotStep(input.name, input.name, type), typed, slot);
       case "stated":
-        if (scopeFills(input, parsed.acting.scope)) return parsed.acting.multisig?.address ?? null;
+        if (filledByScope(input, parsed, typed)) return scopeValue(parsed, slot);
         if (type?.kind === "intent") {
           const inner = parsed.nested;
           if (inner === null) return null;
@@ -864,6 +864,17 @@ export async function quotedCommand(
     return { kind: "problem", message: error.message, matches: preparer.matches };
   }
 }
+
+/// Whether the scope fills the input: a multisig's page fills its multisig, and a wallet fills its
+/// own scope unless the command names another.
+const filledByScope = (input: Input, parsed: Parsed, typed: string | undefined): boolean =>
+  scopeFills(input, parsed.acting.scope) ||
+  (ownScopeFills(input, parsed.acting.scope) && (typed ?? "") === "");
+
+const scopeValue = (parsed: Parsed, slot: SlotContext): string | null =>
+  parsed.acting.scope === "multisig"
+    ? (parsed.acting.multisig?.address ?? null)
+    : (slot.context.wallet.ownScope ?? null);
 
 export async function prepare(
   parsed: Parsed,

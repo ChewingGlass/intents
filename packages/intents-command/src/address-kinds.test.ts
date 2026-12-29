@@ -17,9 +17,12 @@ const labels = (text: string) => hint(text).items.map((item) => item.label);
 const problems = (text: string) => checked(parse(wordsOf(text), context), context).problems;
 
 describe("address slots by kind", () => {
-  it("offers the current wallet's scope and no contact in a scope slot", () => {
-    expect(labels("make scope ")).toEqual(["This bunker's scope"]);
-    expect(labels("cancel pending loosening of scope ")).toEqual(["This bunker's scope"]);
+  it("fills the current wallet's scope, and offers it and no contact when a command names one", () => {
+    expect(labels("cancel pending loosening scope ")).toEqual(["This bunker's scope"]);
+    expect(problems("cancel pending loosening")).toEqual({});
+    expect(
+      hint("cancel pending loosening ").items.find((item) => item.label === "scope")?.detail
+    ).toBe("this bunker's scope");
   });
 
   it("offers no contact and no vault as a program, a buffer or a verifier", () => {

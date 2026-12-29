@@ -153,7 +153,7 @@ describe("suggest", () => {
   it("lists an action that a keyword finds, after the verbs, and writes its verb", () => {
     const earn = at("earn");
     expect(earn.items.map((item) => [item.label, item.detail])).toEqual([
-      ["deposit … … into …", "earn"],
+      ["deposit … … into …", ""],
     ]);
     expect(earn.tab).toBe("deposit ");
 
@@ -168,9 +168,7 @@ describe("suggest", () => {
 
   it("lists a longer verb after a shorter one that starts it, when no value matches", () => {
     expect(at("withdraw sta").items.map((item) => item.insert)).toEqual(["withdraw stake "]);
-    expect(at("set delay").items.map((item) => item.insert)).toEqual([
-      "set loosening delay of scope ",
-    ]);
+    expect(at("set lock").items.map((item) => item.insert)).toEqual(["set lock to "]);
     expect(at("send 1 us").items[0]?.insert).toMatch(/^usdc/);
   });
 

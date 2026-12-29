@@ -24,8 +24,9 @@ describe("option words", () => {
   });
 
   it("takes an option's word with or without its last s", () => {
-    for (const word of ["follow", "follows"])
-      expect(read(`make scope ${word} ${VOTE}`).values.follows).toBe(VOTE);
+    const delay = "wait 60 seconds before each token.transfer major 1 of solana.org cooldown";
+    for (const word of ["second", "seconds"])
+      expect(read(`${delay} ${word} 5`).values.cooldownSeconds).toBe("5");
   });
 });
 
@@ -41,8 +42,8 @@ describe("scope lock", () => {
 
   it("takes the name that the pages show and the program's own word", () => {
     for (const typed of ["narrow only", "Narrow only", "narrowOnly"]) {
-      expect(problems(`set lock of scope ${SCOPE} to ${typed}`)).toEqual({});
-      expect(lockOf(`set lock of scope ${SCOPE} to ${typed}`)).toBe("narrowOnly");
+      expect(problems(`set lock to ${typed}`)).toEqual({});
+      expect(lockOf(`set lock to ${typed}`)).toBe("narrowOnly");
     }
 
     expect(lockOf("create scope 1 with rules a lock narrow only authority none")).toBe(
@@ -51,7 +52,7 @@ describe("scope lock", () => {
   });
 
   it("lists the locks, and names them when the value is another word", () => {
-    const text = `set lock of scope ${SCOPE} to `;
+    const text = "set lock to ";
     expect(hintAt(text, text.length, context).items.map((item) => item.label)).toEqual([
       "editable",
       "narrow only",
@@ -68,11 +69,12 @@ describe("scope rules", () => {
     hintAt(text, text.length, withRules).items.map((item) => item.label);
 
   it("lists the rules of the wallet's own scope that the command does not remove yet", () => {
-    expect(labels(`narrow scope ${SCOPE} remove `)).toEqual(RULES);
-    expect(labels(`narrow scope ${SCOPE} remove org:ore.com, `)).toEqual(["org:chewing.glass"]);
+    expect(labels("narrow scope remove ")).toEqual(RULES);
+    expect(labels("narrow scope remove org:ore.com, ")).toEqual(["org:chewing.glass"]);
+    expect(labels(`narrow scope scope ${SCOPE} remove `)).toEqual(RULES);
   });
 
   it("lists no rule for another scope", () => {
-    expect(labels(`narrow scope ${VOTE} remove `)).toEqual([]);
+    expect(labels(`narrow scope scope ${VOTE} remove `)).toEqual([]);
   });
 });

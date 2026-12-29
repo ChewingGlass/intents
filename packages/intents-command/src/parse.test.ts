@@ -264,7 +264,7 @@ describe("parse", () => {
       key: "shareBps",
       word: "bps",
     });
-    expect(unitOf(`set loosening delay of scope ${position} to 1 hour`)?.kind).toBe("unit");
+    expect(unitOf("wait before allowing more for 1 hour")?.kind).toBe("unit");
     expect(unitOf(`reduce liquidity of ${position} by 5000 sol`)?.kind).toBe("extra");
   });
 

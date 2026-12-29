@@ -17,7 +17,13 @@ import {
 } from "./inputs";
 import { SCOPE_LABEL_KIND } from "./live";
 import { type OfferedImplementation, withoutVersion } from "./offered";
-import { hintOf, IMPLEMENTATION_TYPE, type SlotType, slotTypeOf } from "./slot-type";
+import {
+  hintOf,
+  IMPLEMENTATION_TYPE,
+  OWN_SCOPE_KIND,
+  type SlotType,
+  slotTypeOf,
+} from "./slot-type";
 
 /// Where the person acts: their own vault, or one multisig they belong to.
 export type ScopeKind = "wallet" | "multisig";
@@ -89,10 +95,28 @@ export function scopeFills(input: Input, scope: ScopeKind): boolean {
   );
 }
 
+/// Whether the wallet fills the input with its own scope, as it fills the acting address. A command
+/// names another scope with the input's words, as in "freeze scope <address>".
+export function ownScopeFills(input: Input, scope: ScopeKind): boolean {
+  const type = slotTypeOf(input);
+
+  return (
+    scope === "wallet" &&
+    roleOf(input).kind === "stated" &&
+    type?.kind === "address" &&
+    type.labelKind === OWN_SCOPE_KIND
+  );
+}
+
+/// The inputs that the scope fills: a multisig's page fills its multisig, and a wallet its own scope.
+const filledByScope = (input: Input, scope: ScopeKind) =>
+  scopeFills(input, scope) || ownScopeFills(input, scope);
+
+/// `filled` names an input that the scope fills, whose words the verb leaves out.
 type Piece =
   | { kind: "text"; text: string }
   | { kind: "slot"; step: SlotStep }
-  | { kind: "dropped" };
+  | { kind: "dropped"; filled?: string };
 
 /// The word after a slot when the input's name also ends in it, such as "bps" for `shareBps`.
 function unitWordOf(name: string, after: string): string | undefined {
@@ -119,8 +143,10 @@ function piecesOf(
       parts[index - 1] === "inputs" ? definition.inputs.find((i) => i.name === part) : undefined;
     const type = input === undefined ? null : slotTypeOf(input);
     const role = input === undefined ? null : roleOf(input).kind;
-    const stated = input !== undefined && role === "stated" && !scopeFills(input, scope);
+    const stated = input !== undefined && role === "stated" && !filledByScope(input, scope);
     const optional = withOptions && role === "option";
+    if (input !== undefined && filledByScope(input, scope))
+      return [{ kind: "dropped", filled: part }];
     if (input === undefined || type === null || !(stated || optional) || used.has(part))
       return [{ kind: "dropped" }];
 
@@ -180,14 +206,22 @@ function fallbackText(value: BoundValue | null): string {
   return input === null ? String(value) : `the ${words(input)}`;
 }
 
-function inputOptions(definition: InterfaceDefinition, named: ReadonlySet<string>): OptionStep[] {
+export const OWN_SCOPE_FALLBACK = "this bunker's scope";
+
+function inputOptions(
+  definition: InterfaceDefinition,
+  named: ReadonlySet<string>,
+  scope: ScopeKind
+): OptionStep[] {
   return definition.inputs.flatMap((input): OptionStep[] => {
     const role = roleOf(input);
     const type = slotTypeOf(input);
-    if (role.kind !== "option" || type === null || named.has(input.name)) return [];
+    const own = ownScopeFills(input, scope);
+    if ((role.kind !== "option" && !own) || type === null || named.has(input.name)) return [];
 
     const slot = slotStep(input.name, input.name, type);
-    return [{ words: nameWords(input.name), slot, fallback: fallbackText(role.fallback) }];
+    const fallback = role.kind === "option" ? fallbackText(role.fallback) : OWN_SCOPE_FALLBACK;
+    return [{ words: nameWords(input.name), slot, fallback }];
   });
 }
 
@@ -303,6 +337,20 @@ function implementationOptions(
   });
 }
 
+const PREPOSITIONS: ReadonlySet<string> = new Set(["in", "of", "for", "to", "under", "from", "on"]);
+
+/// The verb without the words that name an input that the scope fills, so "Set the lock of scope
+/// {inputs.scope} to {inputs.lock}" reads "set lock to frozen".
+function verbOf(lead: Piece | undefined, next: Piece | undefined): string[] {
+  const all = lead?.kind === "text" ? wordsIn(lead.text) : [];
+  const filled =
+    next?.kind === "dropped" && next.filled !== undefined ? nameWords(next.filled) : [];
+  const cut = all.length - filled.length - 1;
+  const named = filled.length > 0 && all.slice(cut + 1).join(" ") === filled.join(" ");
+
+  return named && cut > 0 && PREPOSITIONS.has(all[cut] ?? "") ? all.slice(0, cut) : all;
+}
+
 const VIA_OPTION: OptionStep = {
   words: ["via"],
   slot: { ...slotStep(VIA, "implementation", IMPLEMENTATION_TYPE), label: "Route" },
@@ -327,14 +375,14 @@ export function phraseOf(
     ? stated
     : piecesOf(definition, scope, true);
   const [lead, ...rest] = pieces;
-  const verb = lead?.kind === "text" ? wordsIn(lead.text) : [];
+  const verb = verbOf(lead, rest[0]);
   if (verb.length === 0) return null;
 
   const steps = stepsOf(rest);
   const named = new Set(steps.flatMap((step) => (step.kind === "slot" ? [step.key] : [])));
   const missing = definition.inputs.filter(
     (input) =>
-      roleOf(input).kind === "stated" && !scopeFills(input, scope) && !named.has(input.name)
+      roleOf(input).kind === "stated" && !filledByScope(input, scope) && !named.has(input.name)
   );
   const appended = missing.flatMap((input): Step[] => {
     const type = slotTypeOf(input);
@@ -345,7 +393,7 @@ export function phraseOf(
     verb: verb.join(" "),
     steps: [...steps, ...appended],
     options: [
-      ...inputOptions(definition, named),
+      ...inputOptions(definition, named, scope),
       ...statedReadOptions(definition, definitions),
       ...lookupOptions(definition),
       ...readOptions(definition, definitions),

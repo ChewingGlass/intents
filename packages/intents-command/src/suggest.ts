@@ -9,6 +9,7 @@ import {
   implementationName,
   organizationOf,
   sharingVerb,
+  slotsOf,
   spokenVerb,
 } from "#/model/actions";
 import {
@@ -20,6 +21,7 @@ import {
   VIA,
 } from "#/model/grammar";
 import { heldText } from "#/model/holdings";
+import { namedValues } from "#/model/named-values";
 import type { SlotKind } from "#/model/slot-type";
 import { amountHolding, type Choice, choicesFor, type SlotContext } from "./choices";
 import { type Acting, type CommandContext, topActing } from "./context";
@@ -28,6 +30,7 @@ import { fittingChoices } from "./membership";
 import { spendsAmount } from "./outflows";
 import { optionAt, type Parsed, parseIn, type Role, readsBack, typedKey } from "./parse";
 import { rowRefusal } from "./probes";
+import { valueProblem } from "./problems";
 import { type Quote, quotedWords, quoteFor, quoteKey, quoteLabel } from "./quotes";
 import { rankedActions } from "./rank";
 import { rowReadRefusal } from "./row-reads";
@@ -106,9 +109,10 @@ const offers = (typed: string, ...names: string[]) =>
 
 const STARTS_NUMBER = /^[\d.]/;
 
-/// The choices that the caret word starts, an exact one first, so Tab keeps a number typed whole.
-/// A row never completes a typed amount, because its number is not what the person means. Words
-/// find such a row, such as "half".
+/// The choices that the caret word starts: an exact one first, so Tab keeps a number typed whole,
+/// then those whose whole name starts with it, then those with a later word that does. A row never
+/// completes a typed amount, because its number is not what the person means. Words find such a
+/// row, such as "half".
 function choicesOffered(step: SlotStep, choices: Choice[], typed: string): Choice[] {
   const names = (choice: Choice) =>
     [choice.key, choice.label, ...choice.names].filter(
@@ -116,9 +120,11 @@ function choicesOffered(step: SlotStep, choices: Choice[], typed: string): Choic
     );
   const exact = (choice: Choice) =>
     names(choice).some((name) => name.toLowerCase() === typed.toLowerCase());
+  const prefix = (choice: Choice) => names(choice).some((name) => startsWith(name, typed));
   const offered = choices.filter((choice) => offers(typed, ...names(choice)));
+  const rank = (choice: Choice) => (exact(choice) ? 0 : prefix(choice) ? 1 : 2);
 
-  return [...offered.filter(exact), ...offered.filter((choice) => !exact(choice))];
+  return [0, 1, 2].flatMap((at) => offered.filter((choice) => rank(choice) === at));
 }
 
 /// A row's id. Two earlier steps can add an output of one name, so the value alone is not unique.
@@ -304,6 +310,11 @@ function chosenSlot(steps: Step[], key: string | null) {
 /// The slot kinds whose values the person picks from the list. Tab writes no partial word there.
 const PICKED_KINDS: ReadonlySet<SlotKind> = new Set(["mint", "implementation", "bool"]);
 
+/// Whether the slot takes only the values of a closed set, such as the registry's publishers. Text
+/// that names none of them is no value of it.
+export const closedSet = (step: SlotStep, slot: SlotContext): boolean =>
+  step.type.kind === "string" && namedValues(step.type.labelKind, slot.context.offered).length > 0;
+
 /// What Tab writes in a slot with no row chosen. In an empty word it writes the filler words before
 /// the slot only when no row offers a value, because the first row writes them with its value.
 function slotTab(
@@ -311,13 +322,14 @@ function slotTab(
   raw: string,
   at: SlotHere,
   items: Suggestion[],
-  typing: string[]
+  typing: string[],
+  slot: SlotContext
 ): string | null {
   if (typing.length > 0) return joined(...typing);
   if (caret.typed === "")
     return items.length === 0 && at.lead.length > 0 ? joined(...at.lead) : null;
 
-  const picked = PICKED_KINDS.has(at.step.type.kind);
+  const picked = PICKED_KINDS.has(at.step.type.kind) || closedSet(at.step, slot);
   return items[0]?.insert ?? (picked ? null : joined(...at.lead, closed(raw, caret), ...at.trail));
 }
 
@@ -346,18 +358,29 @@ function slotHint(
     });
 
   const typing = typedLead(at.lead, caret.typed);
-  const items =
+  const offered =
     typing.length > 0
       ? suggestionsOf({ ...at, lead: typing }, "", slot, held)
       : suggestionsOf(at, caret.typed, slot, held);
+  const last =
+    !steps.slice(at.index + 1).some((step) => step.kind === "slot") &&
+    !unset.some((option) => option.required === true);
+  const said = caret.typed.toLowerCase();
+  const typedWhole = (item: Suggestion) => said !== "" && item.word.toLowerCase() === said;
+  const named = choicesFor(at.step, slot).some((choice) =>
+    [choice.key, ...choice.names].some((name) => name.toLowerCase() === said)
+  );
+  // The last value, typed whole, completes the command, so its row would only repeat it.
+  const items = last ? offered.filter((item) => !typedWhole(item)) : offered;
+  const complete = last && said !== "" && named && items.length === 0;
   const later = emptyTemplateOf(steps.slice(at.index + 1), slot.values);
   const after = [...later, ...optionsGhost(unset)];
   const ghost = ghostOf(caret, at, items, after);
 
   return {
-    header: headerOf(at.step, slot),
+    header: complete ? COMPLETE : headerOf(at.step, slot),
     items,
-    tab: slotTab(caret, raw, at, items, typing),
+    tab: slotTab(caret, raw, at, items, typing, slot),
     completion: ghost.completion,
     rest: restOf(caret.typed !== "", ghost.parts),
     active: { kind: "slot", key: at.step.key },
@@ -578,7 +601,8 @@ function verbRow(action: Action, context: CommandContext, scope: ScopeKind) {
 }
 
 /// An action that a keyword of its interface finds, such as "earn" for deposit. The row writes the
-/// verb, so the command stays in the verb's words.
+/// verb, so the command stays in the verb's words. The label shows the phrase, and no subtitle
+/// repeats the keyword.
 function keywordRows(
   typed: string,
   actions: Action[],
@@ -589,20 +613,34 @@ function keywordRows(
     const keyword = (action.definition.keywords ?? []).find((word) => offers(typed, word));
     if (keyword === undefined) return [];
 
-    return [
-      {
-        ...verbRow(action, context, scope),
-        id: `keyword-${action.id}`,
-        label: phraseText(action),
-        detail: keyword,
-      },
-    ];
+    const row = verbRow(action, context, scope);
+    return [{ ...row, id: `keyword-${action.id}`, label: phraseText(action), detail: "" }];
+  });
+}
+
+/// Whether `text` reads as `action` with no word left over, and each value is one that its slot
+/// takes. So a value of a closed set names one of its values.
+function readsAs(text: string, action: Action, context: CommandContext, acting: Acting): boolean {
+  const parsed = parseIn(wordsOf(text), context, acting);
+  if (parsed.action?.id !== action.id || parsed.roles.some((role) => role.kind === "extra"))
+    return false;
+
+  const slot: SlotContext = { context, action, values: parsed.values, acting };
+  return slotsOf(action).every((step) => {
+    const typed = parsed.values[step.key] ?? "";
+    return typed === "" || valueProblem(step, typed, slot) === null;
   });
 }
 
 /// A whole command that starts with a keyword instead of the verb, such as "transfer 1 sol to bob".
-/// The row writes the verb in the keyword's place and keeps the rest of the command.
-function keywordCommands(typed: string, actions: Action[]): Suggestion[] {
+/// The row writes the verb in the keyword's place and keeps the rest of the command, when the rest
+/// reads as that action.
+function keywordCommands(
+  typed: string,
+  actions: Action[],
+  context: CommandContext,
+  acting: Acting
+): Suggestion[] {
   const [first = "", ...rest] = typed.trim().split(/\s+/);
   if (rest.length === 0) return [];
 
@@ -610,16 +648,16 @@ function keywordCommands(typed: string, actions: Action[]): Suggestion[] {
     const keyword = (action.definition.keywords ?? []).find(
       (word) => word.toLowerCase() === first.toLowerCase()
     );
-    if (keyword === undefined) return [];
-
     const insert = joined(action.phrase.verb, ...rest);
+    if (keyword === undefined || !readsAs(insert, action, context, acting)) return [];
+
     return [
       {
         id: `command-${action.id}`,
         insert,
         word: insert.trim(),
         label: insert.trim(),
-        detail: keyword,
+        detail: templateOf(action.phrase.steps).join(" "),
       },
     ];
   });
@@ -737,8 +775,17 @@ function verbHint(typed: string, context: CommandContext, acting: Acting): Hinte
   const stored = acting.stored === true;
   const offered = actionsIn(context.offered, acting.scope);
   const all = rankedActions(stored ? storable(offered) : offered, context, acting);
-  const actions = all.filter((action) => startsWith(action.phrase.verb, typed));
-  const others = all.filter((action) => !actions.includes(action));
+  const said = typed.trim().toLowerCase();
+  const whole = all.find(
+    (action) =>
+      action.phrase.verb === said && !action.phrase.steps.some((step) => step.kind === "slot")
+  );
+  const started = all.filter((action) => startsWith(action.phrase.verb, typed));
+  const actions = [
+    ...started.filter((action) => action.phrase.verb === said),
+    ...started.filter((action) => action.phrase.verb !== said),
+  ].filter((action) => action !== whole);
+  const others = all.filter((action) => !started.includes(action));
   const searched =
     typed.trim() === ""
       ? []
@@ -749,12 +796,17 @@ function verbHint(typed: string, context: CommandContext, acting: Acting): Hinte
   const rows = actions.map((action) => verbRow(action, context, acting.scope));
   const proposed =
     acting.scope === "multisig" && actions.length === 0 ? proposedRows(typed, context) : [];
-  const items = [...rows, ...proposed, ...searched, ...keywordCommands(typed, others)];
+  const items = [
+    ...rows,
+    ...proposed,
+    ...searched,
+    ...keywordCommands(typed, others, context, acting),
+  ];
   const problem =
     stored || acting.scope === "multisig" ? typedStoreProblem(typed, context.offered) : null;
 
   return {
-    header: verbHeader(typed, items, proposed, problem),
+    header: whole === undefined ? verbHeader(typed, items, proposed, problem) : COMPLETE,
     items,
     tab: tabOf(items, typed),
     completion: completionOf(items, typed),

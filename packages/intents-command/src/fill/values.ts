@@ -61,11 +61,16 @@ export function typedValue(step: SlotStep, text: string, slot: SlotContext): unk
   if (text === "") return null;
   if (!step.type.list) return one(step, text, slot);
 
+  // A named group of a text list, such as "sends", stands for several values, joined by commas.
   return text
     .split(",")
     .map((part) => part.trim())
     .filter((part) => part !== "")
-    .map((part) => one(step, part, slot));
+    .flatMap((part) => {
+      const value = one(step, part, slot);
+
+      return step.type.kind === "string" && typeof value === "string" ? value.split(",") : [value];
+    });
 }
 
 /// A literal that a definition states, such as a default, in the JSON form of its type.

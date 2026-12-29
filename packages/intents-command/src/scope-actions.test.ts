@@ -1,0 +1,135 @@
+// The actions that change the wallet's own scope: the wallet fills the scope, and each value of a
+// closed set, such as a publisher, names one of its values. The cases include the text "only allow
+// sends", which once listed a row for every keyword that the free text matched.
+
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { prepare } from "#/fill/prepare";
+import type { NamedValue } from "#/model/named-values";
+import { parse } from "#/parse";
+import { checked } from "#/problems";
+import { hintAt } from "#/suggest";
+import { IMPLEMENTATION_DOCUMENTS, testContext } from "#/test/definitions";
+import { resetService, testCommandService } from "#/test/service";
+import { VAULT } from "#/test/wallet";
+import { wordsOf } from "#/words";
+
+const SCOPE = "Stake11111111111111111111111111111111111111";
+const TRANSFER = "solana.org/token.transfer@^1";
+const PAYMENT = "solana.org/token.payment@^1";
+
+const NAMED = new Map<string, readonly NamedValue[]>([
+  [
+    "registry.organization",
+    [
+      { name: "chewing.glass", value: "chewing.glass", detail: "Tokens" },
+      { name: "solana.org", value: "solana.org", detail: "Tokens, Staking" },
+    ],
+  ],
+  [
+    "registry.implementation",
+    [
+      {
+        name: "system.token.transfer",
+        value: "solana.org/system.token.transfer@1.0.0",
+        detail: "",
+      },
+    ],
+  ],
+  [
+    "registry.interface",
+    [
+      { name: "sends", value: `${TRANSFER},${PAYMENT}`, detail: "every action that pays out" },
+      { name: "token.transfer", label: "Send … to …", value: TRANSFER, detail: "solana.org" },
+      { name: "token.payment", label: "Pay …", value: PAYMENT, detail: "solana.org" },
+    ],
+  ],
+]);
+
+const base = testContext({ ownScope: SCOPE });
+const context = testContext({ ownScope: SCOPE }, { kind: "wallet" }, new Map(), [], {
+  ...base.offered,
+  named: NAMED,
+});
+beforeEach(() => resetService(IMPLEMENTATION_DOCUMENTS));
+
+const hint = (text: string) => hintAt(text, text.length, context);
+const rows = (text: string) => hint(text).items.map((item) => item.label);
+const read = (text: string) => parse(wordsOf(text), context);
+
+describe("the own scope", () => {
+  it("leaves the scope out of the phrase, and the words that name it", () => {
+    expect(read("freeze this bunker").action?.id).toBe("solana.org/scope.story.freeze");
+    expect(read("set lock to frozen").values).toEqual({ lock: "frozen" });
+    expect(checked(read("give control to bob"), context).problems).toEqual({});
+  });
+
+  it("fills the wallet's own scope, and takes another that the command names", async () => {
+    const inputs = async (text: string) => {
+      const prepared = await prepare(read(text), context, testCommandService, VAULT);
+      return prepared.kind === "ready" ? prepared.prepared.intent.inputs : prepared.message;
+    };
+
+    expect(await inputs("freeze this bunker")).toMatchObject({ scope: SCOPE });
+    expect(await inputs(`freeze this bunker scope ${VAULT}`)).toMatchObject({ scope: VAULT });
+  });
+});
+
+describe("closed sets", () => {
+  it("lists no row for the text 'only allow sends' but the command that it is", () => {
+    const shown = hint("only allow sends");
+    expect(shown.items.map((item) => item.label)).toEqual([]);
+    expect(shown.header?.label).toBe("Complete");
+    expect(read("only allow sends").action?.id).toBe("solana.org/scope.story.onlyActions");
+  });
+
+  it("takes a group as each of its values", async () => {
+    const prepared = await prepare(read("only allow sends"), context, testCommandService, VAULT);
+    expect(prepared.kind === "ready" && prepared.prepared.intent.inputs.actions).toEqual([
+      TRANSFER,
+      PAYMENT,
+    ]);
+  });
+
+  it("offers a publisher as the name starts, and no row for text that names none", () => {
+    expect(rows("allow everything from ch")).toEqual(["chewing.glass"]);
+    expect(rows("allow everything from allow sends")).toEqual([]);
+    expect(hint("allow everything from xyz").tab).toBeNull();
+    expect(checked(read("allow everything from xyz"), context).problems.organization).toBe(
+      "xyz is not one of chewing.glass or solana.org"
+    );
+  });
+
+  it("writes a keyword's command only when the rest names values of the action", () => {
+    expect(rows("only allow sends").some((label) => label.includes("actions from"))).toBe(false);
+    const named = rows("scope chewing.glass");
+    expect(named).toEqual(
+      expect.arrayContaining([
+        "allow everything from chewing.glass",
+        "only allow actions from chewing.glass",
+      ])
+    );
+    expect(named).not.toContain("allow just chewing.glass");
+    expect(named).not.toContain("block provider chewing.glass");
+  });
+
+  it("shows no keyword as a row's subtitle", () => {
+    const details = [...hint("only").items, ...hint("lock").items, ...hint("scope").items].map(
+      (item) => item.detail
+    );
+    expect(details).not.toContain("only");
+    expect(details).not.toContain("lock");
+    expect(details).not.toContain("scope");
+  });
+
+  it("lists an exact or a whole-phrase match before a partial one", () => {
+    expect(rows("only allow")[0]).toBe("only allow");
+    expect(rows("only allow token.")).toEqual(["Send … to …", "Pay …"]);
+    expect(rows("only allow s")[0]).toBe("sends");
+  });
+
+  it("lists every action of the scope for the word scope", () => {
+    const words = hint("scope").items.map((item) => item.word);
+    expect(words).toEqual(expect.arrayContaining(["freeze this bunker", "set lock", "block"]));
+  });
+});
