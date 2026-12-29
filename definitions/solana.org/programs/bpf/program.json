@@ -3,6 +3,14 @@
     "builder": {
       "path": "builder.json",
       "program": "ProgsxUXqXPTULNTyRnRyNd9fiPGER3BsLjPH9MN1mc"
+    },
+    "programMetadata": {
+      "path": "../pmp/tree.json",
+      "program": "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S"
+    },
+    "otterVerify": {
+      "path": "../otterVerify/upstream.json",
+      "program": "verifycLy8mB96wd9wqq3WDXQwM4oU6r42Th37Db9fC"
     }
   },
   "organization": "solana.org",
@@ -37,21 +45,13 @@
         "verify_record": {
           "address": {
             "pda": {
-              "program": "verifycLy8mB96wd9wqq3WDXQwM4oU6r42Th37Db9fC",
-              "seeds": [
-                {
-                  "value": "otter_verify",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.authority}",
-                  "encoding": "address"
-                },
-                {
-                  "value": "{inputs.program}",
-                  "encoding": "address"
-                }
-              ]
+              "idl": "otterVerify",
+              "instruction": "close",
+              "account": "data_account",
+              "seeds": {
+                "authority": "{inputs.authority}",
+                "program_address": "{inputs.program}"
+              }
             }
           }
         },
@@ -128,21 +128,13 @@
         "verify_record": {
           "address": {
             "pda": {
-              "program": "verifycLy8mB96wd9wqq3WDXQwM4oU6r42Th37Db9fC",
-              "seeds": [
-                {
-                  "value": "otter_verify",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.authority}",
-                  "encoding": "address"
-                },
-                {
-                  "value": "{inputs.program}",
-                  "encoding": "address"
-                }
-              ]
+              "idl": "otterVerify",
+              "instruction": "close",
+              "account": "data_account",
+              "seeds": {
+                "authority": "{inputs.authority}",
+                "program_address": "{inputs.program}"
+              }
             }
           }
         }

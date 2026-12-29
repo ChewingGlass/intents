@@ -1,8 +1,21 @@
 {
+  "idl": {
+    "path": "upstream.json",
+    "program": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+    "format": "anchor"
+  },
   "idls": {
     "builder": {
       "path": "builder.json",
       "program": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu"
+    },
+    "kaminoVault": {
+      "path": "../kaminoVault/idl.json",
+      "program": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd"
+    },
+    "splToken": {
+      "path": "../../../solana.org/programs/splToken/tree.json",
+      "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
     }
   },
   "organization": "chewing.glass",
@@ -66,8 +79,7 @@
           "address": {
             "read": {
               "account": "{accounts.vault}",
-              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-              "offset": "408"
+              "field": "Reserve.liquidity.token_program"
             }
           }
         },
@@ -75,8 +87,7 @@
           "address": {
             "read": {
               "account": "{accounts.vault}",
-              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-              "offset": "2560"
+              "field": "Reserve.collateral.mint_pubkey"
             }
           }
         },
@@ -113,7 +124,7 @@
         {
           "account": "{inputs.vault}",
           "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "discriminator": "2bf2ccca1af73b7f",
+          "accountType": "Reserve",
           "message": "the vault is not a Kamino Lend reserve"
         },
         {
@@ -150,17 +161,11 @@
         {
           "address": {
             "pda": {
-              "program": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-              "seeds": [
-                {
-                  "value": "reserve_coll_mint",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.vault}",
-                  "encoding": "address"
-                }
-              ]
+              "instruction": "init_reserve",
+              "account": "reserve_collateral_mint",
+              "seeds": {
+                "reserve": "{inputs.vault}"
+              }
             }
           },
           "label": "Kamino Lend shares"
@@ -170,10 +175,10 @@
         {
           "name": "Kamino obligation",
           "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "discriminator": "a8ce8d6a584caca7",
+          "accountType": "Obligation",
           "authorities": [
             {
-              "offset": "64"
+              "field": "Obligation.owner"
             }
           ]
         }
@@ -189,7 +194,7 @@
         {
           "account": "{inputs.vault}",
           "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "discriminator": "2bf2ccca1af73b7f",
+          "accountType": "Reserve",
           "message": "the vault is not a Kamino Lend reserve"
         }
       ],
@@ -226,8 +231,7 @@
                   {
                     "address": {
                       "account": "{accounts.reserve}",
-                      "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                      "offset": "128"
+                      "field": "Reserve.liquidity.mint_pubkey"
                     }
                   }
                 ]
@@ -240,8 +244,7 @@
                       {
                         "u64": {
                           "account": "{accounts.reserve}",
-                          "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                          "offset": "2592"
+                          "field": "Reserve.collateral.mint_total_supply"
                         }
                       },
                       {
@@ -255,8 +258,7 @@
                                       {
                                         "u64": {
                                           "account": "{accounts.reserve}",
-                                          "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                                          "offset": "224"
+                                          "field": "Reserve.liquidity.total_available_amount"
                                         }
                                       },
                                       "1152921504606846976",
@@ -266,8 +268,7 @@
                                   {
                                     "u128": {
                                       "account": "{accounts.reserve}",
-                                      "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                                      "offset": "232"
+                                      "field": "Reserve.liquidity.borrowed_amount_sf"
                                     }
                                   }
                                 ]
@@ -277,22 +278,19 @@
                                   {
                                     "u128": {
                                       "account": "{accounts.reserve}",
-                                      "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                                      "offset": "344"
+                                      "field": "Reserve.liquidity.accumulated_protocol_fees_sf"
                                     }
                                   },
                                   {
                                     "u128": {
                                       "account": "{accounts.reserve}",
-                                      "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                                      "offset": "360"
+                                      "field": "Reserve.liquidity.accumulated_referrer_fees_sf"
                                     }
                                   },
                                   {
                                     "u128": {
                                       "account": "{accounts.reserve}",
-                                      "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                                      "offset": "376"
+                                      "field": "Reserve.liquidity.pending_referrer_fees_sf"
                                     }
                                   }
                                 ]
@@ -319,8 +317,7 @@
           "shareMint": {
             "address": {
               "account": "{accounts.reserve}",
-              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-              "offset": "2560"
+              "field": "Reserve.collateral.mint_pubkey"
             }
           }
         }
@@ -340,8 +337,7 @@
           "address": {
             "read": {
               "account": "{accounts.vault}",
-              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-              "offset": "408"
+              "field": "Reserve.liquidity.token_program"
             }
           }
         },
@@ -349,8 +345,7 @@
           "address": {
             "read": {
               "account": "{accounts.vault}",
-              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-              "offset": "2560"
+              "field": "Reserve.collateral.mint_pubkey"
             }
           }
         },
@@ -387,7 +382,7 @@
         {
           "account": "{inputs.vault}",
           "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "discriminator": "2bf2ccca1af73b7f",
+          "accountType": "Reserve",
           "message": "the vault is not a Kamino Lend reserve"
         },
         {
@@ -419,17 +414,11 @@
         {
           "address": {
             "pda": {
-              "program": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-              "seeds": [
-                {
-                  "value": "reserve_coll_mint",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.vault}",
-                  "encoding": "address"
-                }
-              ]
+              "instruction": "init_reserve",
+              "account": "reserve_collateral_mint",
+              "seeds": {
+                "reserve": "{inputs.vault}"
+              }
             }
           },
           "label": "Kamino Lend shares"
@@ -439,10 +428,10 @@
         {
           "name": "Kamino obligation",
           "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "discriminator": "a8ce8d6a584caca7",
+          "accountType": "Obligation",
           "authorities": [
             {
-              "offset": "64"
+              "field": "Obligation.owner"
             }
           ]
         }
@@ -458,7 +447,7 @@
         {
           "account": "{inputs.vault}",
           "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "discriminator": "2bf2ccca1af73b7f",
+          "accountType": "Reserve",
           "message": "the vault is not a Kamino Lend reserve"
         }
       ],
@@ -475,8 +464,7 @@
             "address": {
               "read": {
                 "account": "{accounts.reserve}",
-                "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                "offset": "2560"
+                "field": "Reserve.collateral.mint_pubkey"
               }
             }
           },
@@ -509,7 +497,7 @@
                         "address": {
                           "account": "{accounts.ownerShareAccount}",
                           "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-                          "offset": "32"
+                          "field": "token.owner"
                         }
                       },
                       "{inputs.owner}"
@@ -519,7 +507,7 @@
                     "u64": {
                       "account": "{accounts.ownerShareAccount}",
                       "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-                      "offset": "64"
+                      "field": "token.amount"
                     }
                   }
                 ]
@@ -534,8 +522,7 @@
                   {
                     "u64": {
                       "account": "{accounts.reserve}",
-                      "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                      "offset": "2592"
+                      "field": "Reserve.collateral.mint_total_supply"
                     }
                   },
                   "0"
@@ -557,7 +544,7 @@
                                 "address": {
                                   "account": "{accounts.ownerShareAccount}",
                                   "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-                                  "offset": "32"
+                                  "field": "token.owner"
                                 }
                               },
                               "{inputs.owner}"
@@ -567,7 +554,7 @@
                             "u64": {
                               "account": "{accounts.ownerShareAccount}",
                               "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-                              "offset": "64"
+                              "field": "token.amount"
                             }
                           }
                         ]
@@ -586,8 +573,7 @@
                                   {
                                     "u64": {
                                       "account": "{accounts.reserve}",
-                                      "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                                      "offset": "224"
+                                      "field": "Reserve.liquidity.total_available_amount"
                                     }
                                   },
                                   "1152921504606846976",
@@ -597,8 +583,7 @@
                               {
                                 "u128": {
                                   "account": "{accounts.reserve}",
-                                  "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                                  "offset": "232"
+                                  "field": "Reserve.liquidity.borrowed_amount_sf"
                                 }
                               }
                             ]
@@ -608,22 +593,19 @@
                               {
                                 "u128": {
                                   "account": "{accounts.reserve}",
-                                  "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                                  "offset": "344"
+                                  "field": "Reserve.liquidity.accumulated_protocol_fees_sf"
                                 }
                               },
                               {
                                 "u128": {
                                   "account": "{accounts.reserve}",
-                                  "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                                  "offset": "360"
+                                  "field": "Reserve.liquidity.accumulated_referrer_fees_sf"
                                 }
                               },
                               {
                                 "u128": {
                                   "account": "{accounts.reserve}",
-                                  "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                                  "offset": "376"
+                                  "field": "Reserve.liquidity.pending_referrer_fees_sf"
                                 }
                               }
                             ]
@@ -637,8 +619,7 @@
                   {
                     "u64": {
                       "account": "{accounts.reserve}",
-                      "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                      "offset": "2592"
+                      "field": "Reserve.collateral.mint_total_supply"
                     }
                   }
                 ]
@@ -653,8 +634,7 @@
                   {
                     "address": {
                       "account": "{accounts.reserve}",
-                      "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                      "offset": "128"
+                      "field": "Reserve.liquidity.mint_pubkey"
                     }
                   },
                   "So11111111111111111111111111111111111111112"
@@ -664,8 +644,7 @@
               {
                 "address": {
                   "account": "{accounts.reserve}",
-                  "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                  "offset": "128"
+                  "field": "Reserve.liquidity.mint_pubkey"
                 }
               }
             ]
@@ -687,8 +666,7 @@
           "address": {
             "read": {
               "account": "{accounts.vault}",
-              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-              "offset": "408"
+              "field": "Reserve.liquidity.token_program"
             }
           }
         },
@@ -696,8 +674,7 @@
           "address": {
             "read": {
               "account": "{accounts.vault}",
-              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-              "offset": "2560"
+              "field": "Reserve.collateral.mint_pubkey"
             }
           }
         },
@@ -734,7 +711,7 @@
         {
           "account": "{inputs.vault}",
           "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "discriminator": "2bf2ccca1af73b7f",
+          "accountType": "Reserve",
           "message": "the vault is not a Kamino Lend reserve"
         },
         {
@@ -771,17 +748,11 @@
         {
           "address": {
             "pda": {
-              "program": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-              "seeds": [
-                {
-                  "value": "reserve_coll_mint",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.vault}",
-                  "encoding": "address"
-                }
-              ]
+              "instruction": "init_reserve",
+              "account": "reserve_collateral_mint",
+              "seeds": {
+                "reserve": "{inputs.vault}"
+              }
             }
           },
           "label": "Kamino Lend shares"
@@ -791,10 +762,10 @@
         {
           "name": "Kamino obligation",
           "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "discriminator": "a8ce8d6a584caca7",
+          "accountType": "Obligation",
           "authorities": [
             {
-              "offset": "64"
+              "field": "Obligation.owner"
             }
           ]
         }
@@ -810,7 +781,7 @@
         {
           "account": "{inputs.vault}",
           "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "discriminator": "2bf2ccca1af73b7f",
+          "accountType": "Reserve",
           "message": "the vault is not a Kamino Lend reserve"
         }
       ],
@@ -847,8 +818,7 @@
                   {
                     "address": {
                       "account": "{accounts.reserve}",
-                      "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                      "offset": "128"
+                      "field": "Reserve.liquidity.mint_pubkey"
                     }
                   }
                 ]
@@ -869,8 +839,7 @@
                                       {
                                         "u64": {
                                           "account": "{accounts.reserve}",
-                                          "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                                          "offset": "224"
+                                          "field": "Reserve.liquidity.total_available_amount"
                                         }
                                       },
                                       "1152921504606846976",
@@ -880,8 +849,7 @@
                                   {
                                     "u128": {
                                       "account": "{accounts.reserve}",
-                                      "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                                      "offset": "232"
+                                      "field": "Reserve.liquidity.borrowed_amount_sf"
                                     }
                                   }
                                 ]
@@ -891,22 +859,19 @@
                                   {
                                     "u128": {
                                       "account": "{accounts.reserve}",
-                                      "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                                      "offset": "344"
+                                      "field": "Reserve.liquidity.accumulated_protocol_fees_sf"
                                     }
                                   },
                                   {
                                     "u128": {
                                       "account": "{accounts.reserve}",
-                                      "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                                      "offset": "360"
+                                      "field": "Reserve.liquidity.accumulated_referrer_fees_sf"
                                     }
                                   },
                                   {
                                     "u128": {
                                       "account": "{accounts.reserve}",
-                                      "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                                      "offset": "376"
+                                      "field": "Reserve.liquidity.pending_referrer_fees_sf"
                                     }
                                   }
                                 ]
@@ -920,8 +885,7 @@
                       {
                         "u64": {
                           "account": "{accounts.reserve}",
-                          "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                          "offset": "2592"
+                          "field": "Reserve.collateral.mint_total_supply"
                         }
                       }
                     ]
@@ -954,8 +918,7 @@
           "address": {
             "read": {
               "account": "{accounts.vault}",
-              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-              "offset": "408"
+              "field": "Reserve.liquidity.token_program"
             }
           }
         },
@@ -963,8 +926,7 @@
           "address": {
             "read": {
               "account": "{accounts.vault}",
-              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-              "offset": "2560"
+              "field": "Reserve.collateral.mint_pubkey"
             }
           }
         },
@@ -1001,7 +963,7 @@
         {
           "account": "{inputs.vault}",
           "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "discriminator": "2bf2ccca1af73b7f",
+          "accountType": "Reserve",
           "message": "the vault is not a Kamino Lend reserve"
         },
         {
@@ -1039,17 +1001,11 @@
         {
           "address": {
             "pda": {
-              "program": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-              "seeds": [
-                {
-                  "value": "reserve_coll_mint",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.vault}",
-                  "encoding": "address"
-                }
-              ]
+              "instruction": "init_reserve",
+              "account": "reserve_collateral_mint",
+              "seeds": {
+                "reserve": "{inputs.vault}"
+              }
             }
           },
           "label": "Kamino Lend shares"
@@ -1059,10 +1015,10 @@
         {
           "name": "Kamino obligation",
           "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-          "discriminator": "a8ce8d6a584caca7",
+          "accountType": "Obligation",
           "authorities": [
             {
-              "offset": "64"
+              "field": "Obligation.owner"
             }
           ]
         }
@@ -1083,7 +1039,7 @@
             "read": {
               "account": "{accounts.vault}",
               "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-              "offset": "152"
+              "field": "VaultState.token_program"
             }
           }
         },
@@ -1092,7 +1048,7 @@
             "read": {
               "account": "{accounts.vault}",
               "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-              "offset": "184"
+              "field": "VaultState.shares_mint"
             }
           }
         },
@@ -1128,7 +1084,7 @@
         {
           "account": "{inputs.vault}",
           "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-          "discriminator": "e4c452a562d2eb98",
+          "accountType": "VaultState",
           "message": "the vault is not a Kamino vault"
         }
       ],
@@ -1180,7 +1136,7 @@
             "read": {
               "account": "{accounts.vault}",
               "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-              "offset": "184"
+              "field": "VaultState.shares_mint"
             }
           }
         },
@@ -1202,7 +1158,7 @@
         {
           "account": "{inputs.vault}",
           "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-          "discriminator": "e4c452a562d2eb98",
+          "accountType": "VaultState",
           "message": "the vault is not a Kamino vault"
         }
       ],
@@ -1223,7 +1179,7 @@
             "read": {
               "account": "{accounts.vault}",
               "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-              "offset": "152"
+              "field": "VaultState.token_program"
             }
           }
         },
@@ -1232,7 +1188,7 @@
             "read": {
               "account": "{accounts.vault}",
               "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-              "offset": "184"
+              "field": "VaultState.shares_mint"
             }
           }
         },
@@ -1266,7 +1222,7 @@
         {
           "account": "{inputs.vault}",
           "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
-          "discriminator": "e4c452a562d2eb98",
+          "accountType": "VaultState",
           "message": "the vault is not a Kamino vault"
         }
       ],

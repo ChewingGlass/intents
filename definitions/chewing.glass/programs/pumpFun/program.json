@@ -8,6 +8,10 @@
     "associatedToken": {
       "path": "../../../solana.org/programs/associatedToken/tree.json",
       "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+    },
+    "pumpFees": {
+      "path": "../pumpFees/upstream.json",
+      "program": "pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ"
     }
   },
   "organization": "chewing.glass",
@@ -54,13 +58,9 @@
         "global": {
           "address": {
             "pda": {
-              "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-              "seeds": [
-                {
-                  "value": "global",
-                  "encoding": "utf8"
-                }
-              ]
+              "instruction": "sell_v3",
+              "account": "global",
+              "seeds": {}
             }
           },
           "writable": false,
@@ -84,17 +84,11 @@
         "bonding_curve": {
           "address": {
             "pda": {
-              "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-              "seeds": [
-                {
-                  "value": "bonding-curve",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.sell}",
-                  "encoding": "address"
-                }
-              ]
+              "instruction": "sell_v3",
+              "account": "bonding_curve",
+              "seeds": {
+                "base_mint": "{inputs.sell}"
+              }
             }
           },
           "writable": true,
@@ -147,17 +141,11 @@
         "user_volume_accumulator": {
           "address": {
             "pda": {
-              "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-              "seeds": [
-                {
-                  "value": "user_volume_accumulator",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.owner}",
-                  "encoding": "address"
-                }
-              ]
+              "instruction": "sell_v3",
+              "account": "user_volume_accumulator",
+              "seeds": {
+                "user": "{inputs.owner}"
+              }
             }
           },
           "writable": true,
@@ -166,17 +154,9 @@
         "fee_config": {
           "address": {
             "pda": {
-              "program": "pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ",
-              "seeds": [
-                {
-                  "value": "fee_config",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                  "encoding": "address"
-                }
-              ]
+              "instruction": "sell_v3",
+              "account": "fee_config",
+              "seeds": {}
             }
           },
           "writable": false,
@@ -200,13 +180,9 @@
         "event_authority": {
           "address": {
             "pda": {
-              "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-              "seeds": [
-                {
-                  "value": "__event_authority",
-                  "encoding": "utf8"
-                }
-              ]
+              "instruction": "sell_v3",
+              "account": "event_authority",
+              "seeds": {}
             }
           },
           "writable": false,
@@ -573,17 +549,11 @@
             "name": "curve",
             "address": {
               "pda": {
-                "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                "seeds": [
-                  {
-                    "value": "bonding-curve",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.buy}",
-                    "encoding": "address"
-                  }
-                ]
+                "instruction": "buy",
+                "account": "bonding_curve",
+                "seeds": {
+                  "mint": "{inputs.buy}"
+                }
               }
             }
           }
@@ -695,17 +665,11 @@
             "name": "curve",
             "address": {
               "pda": {
-                "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                "seeds": [
-                  {
-                    "value": "bonding-curve",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.sell}",
-                    "encoding": "address"
-                  }
-                ]
+                "instruction": "buy",
+                "account": "bonding_curve",
+                "seeds": {
+                  "mint": "{inputs.sell}"
+                }
               }
             }
           }

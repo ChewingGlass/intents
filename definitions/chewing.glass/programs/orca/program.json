@@ -1,4 +1,9 @@
 {
+  "idl": {
+    "path": "upstream.json",
+    "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+    "format": "anchor"
+  },
   "idls": {
     "builder": {
       "path": "builder.json",
@@ -24,17 +29,11 @@
         "position_account": {
           "address": {
             "pda": {
-              "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
-              "seeds": [
-                {
-                  "value": "position",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.position}",
-                  "encoding": "address"
-                }
-              ]
+              "instruction": "lock_position",
+              "account": "position",
+              "seeds": {
+                "position_mint": "{inputs.position}"
+              }
             }
           }
         }
@@ -64,17 +63,11 @@
         "position_account": {
           "address": {
             "pda": {
-              "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
-              "seeds": [
-                {
-                  "value": "position",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.position}",
-                  "encoding": "address"
-                }
-              ]
+              "instruction": "lock_position",
+              "account": "position",
+              "seeds": {
+                "position_mint": "{inputs.position}"
+              }
             }
           }
         }
@@ -104,17 +97,11 @@
         "position_account": {
           "address": {
             "pda": {
-              "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
-              "seeds": [
-                {
-                  "value": "position",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.position}",
-                  "encoding": "address"
-                }
-              ]
+              "instruction": "lock_position",
+              "account": "position",
+              "seeds": {
+                "position_mint": "{inputs.position}"
+              }
             }
           }
         }
@@ -162,17 +149,11 @@
         "position_account": {
           "address": {
             "pda": {
-              "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
-              "seeds": [
-                {
-                  "value": "position",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.position}",
-                  "encoding": "address"
-                }
-              ]
+              "instruction": "lock_position",
+              "account": "position",
+              "seeds": {
+                "position_mint": "{inputs.position}"
+              }
             }
           }
         }
@@ -271,8 +252,7 @@
                       {
                         "address": {
                           "account": "{accounts.pool}",
-                          "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
-                          "offset": "101"
+                          "field": "Whirlpool.token_mint_a"
                         }
                       }
                     ]
@@ -294,8 +274,7 @@
                       {
                         "address": {
                           "account": "{accounts.pool}",
-                          "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
-                          "offset": "181"
+                          "field": "Whirlpool.token_mint_b"
                         }
                       }
                     ]
@@ -317,17 +296,11 @@
         "position_account": {
           "address": {
             "pda": {
-              "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
-              "seeds": [
-                {
-                  "value": "position",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.position}",
-                  "encoding": "address"
-                }
-              ]
+              "instruction": "lock_position",
+              "account": "position",
+              "seeds": {
+                "position_mint": "{inputs.position}"
+              }
             }
           }
         }
@@ -340,7 +313,7 @@
         {
           "account": "{accounts.positionAccount}",
           "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
-          "discriminator": "aabc8fe47a40f7d0",
+          "accountType": "Position",
           "message": "This is not an Orca Whirlpool position"
         }
       ],
@@ -361,17 +334,11 @@
         "position_account": {
           "address": {
             "pda": {
-              "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
-              "seeds": [
-                {
-                  "value": "position",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.position}",
-                  "encoding": "address"
-                }
-              ]
+              "instruction": "lock_position",
+              "account": "position",
+              "seeds": {
+                "position_mint": "{inputs.position}"
+              }
             }
           }
         }
@@ -420,17 +387,11 @@
         "position_account": {
           "address": {
             "pda": {
-              "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
-              "seeds": [
-                {
-                  "value": "position",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{inputs.position}",
-                  "encoding": "address"
-                }
-              ]
+              "instruction": "lock_position",
+              "account": "position",
+              "seeds": {
+                "position_mint": "{inputs.position}"
+              }
             }
           }
         }

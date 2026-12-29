@@ -1,4 +1,9 @@
 {
+  "idl": {
+    "path": "tree.json",
+    "program": "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S",
+    "format": "codama"
+  },
   "idls": {
     "builder": {
       "path": "builder.json",

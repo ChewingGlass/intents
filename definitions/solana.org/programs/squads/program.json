@@ -59,7 +59,7 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -75,10 +75,10 @@
         {
           "name": "Squads multisig",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "authorities": [
             {
-              "offset": "40"
+              "field": "Multisig.config_authority"
             }
           ]
         }
@@ -243,7 +243,7 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -287,10 +287,10 @@
         {
           "name": "Squads multisig",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "authorities": [
             {
-              "offset": "40"
+              "field": "Multisig.config_authority"
             }
           ]
         }
@@ -387,13 +387,13 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         },
         {
           "account": "{accounts.transaction}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "a8faa264510ea2cf",
+          "accountType": "VaultTransaction",
           "message": "the transaction is not a Squads v4 vault transaction"
         }
       ],
@@ -508,13 +508,13 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         },
         {
           "account": "{accounts.transaction}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "9cc2462c1658892c",
+          "accountType": "Batch",
           "message": "the transaction is not a Squads v4 batch"
         }
       ],
@@ -562,13 +562,13 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         },
         {
           "account": "{accounts.review}",
           "owner": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
-          "discriminator": "441fb6a8181bd16b",
+          "accountType": "ReviewV1",
           "message": "the member has no open review of this batch"
         }
       ],
@@ -621,21 +621,13 @@
             "writable": true,
             "address": {
               "pda": {
-                "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
-                "seeds": [
-                  {
-                    "value": "review",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{accounts.proposal}",
-                    "encoding": "address"
-                  },
-                  {
-                    "value": "{inputs.member}",
-                    "encoding": "address"
-                  }
-                ]
+                "idl": "builder",
+                "instruction": "close_review",
+                "account": "review",
+                "seeds": {
+                  "proposal": "{accounts.proposal}",
+                  "member": "{inputs.member}"
+                }
               }
             }
           }
@@ -734,13 +726,13 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         },
         {
           "account": "{accounts.transaction}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "5e080423718b8b70",
+          "accountType": "ConfigTransaction",
           "message": "the change is not a Squads v4 config change"
         }
       ],
@@ -818,21 +810,13 @@
         "review": {
           "address": {
             "pda": {
-              "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
-              "seeds": [
-                {
-                  "value": "review",
-                  "encoding": "utf8"
-                },
-                {
-                  "value": "{accounts.proposal}",
-                  "encoding": "address"
-                },
-                {
-                  "value": "{inputs.member}",
-                  "encoding": "address"
-                }
-              ]
+              "idl": "builder",
+              "instruction": "close_review",
+              "account": "review",
+              "seeds": {
+                "proposal": "{accounts.proposal}",
+                "member": "{inputs.member}"
+              }
             }
           }
         }
@@ -847,13 +831,13 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         },
         {
           "account": "{accounts.batch}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "9cc2462c1658892c",
+          "accountType": "Batch",
           "message": "the transaction is not a Squads v4 batch"
         }
       ],
@@ -902,13 +886,13 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         },
         {
           "account": "{accounts.batch}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "9cc2462c1658892c",
+          "accountType": "Batch",
           "message": "the transaction is not a Squads v4 batch"
         }
       ],
@@ -965,7 +949,7 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -1108,7 +1092,7 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -1124,10 +1108,10 @@
         {
           "name": "Squads multisig",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "authorities": [
             {
-              "offset": "40"
+              "field": "Multisig.config_authority"
             }
           ]
         }
@@ -1205,13 +1189,13 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         },
         {
           "account": "{accounts.transaction}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "a8faa264510ea2cf",
+          "accountType": "VaultTransaction",
           "message": "the transaction is not a Squads v4 vault transaction"
         }
       ],
@@ -1326,13 +1310,13 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         },
         {
           "account": "{accounts.transaction}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "9cc2462c1658892c",
+          "accountType": "Batch",
           "message": "the transaction is not a Squads v4 batch"
         }
       ],
@@ -1441,13 +1425,13 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         },
         {
           "account": "{accounts.transaction}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "5e080423718b8b70",
+          "accountType": "ConfigTransaction",
           "message": "the change is not a Squads v4 config change"
         }
       ],
@@ -1463,10 +1447,10 @@
         {
           "name": "Squads multisig",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "authorities": [
             {
-              "offset": "40"
+              "field": "Multisig.config_authority"
             }
           ]
         }
@@ -1488,7 +1472,7 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -1619,7 +1603,7 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -1663,10 +1647,10 @@
         {
           "name": "Squads multisig",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "authorities": [
             {
-              "offset": "40"
+              "field": "Multisig.config_authority"
             }
           ]
         }
@@ -1701,7 +1685,7 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -1834,7 +1818,7 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -1850,10 +1834,10 @@
         {
           "name": "Squads multisig",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "authorities": [
             {
-              "offset": "40"
+              "field": "Multisig.config_authority"
             }
           ]
         }
@@ -1960,7 +1944,7 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -1976,10 +1960,10 @@
         {
           "name": "Squads multisig",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "authorities": [
             {
-              "offset": "40"
+              "field": "Multisig.config_authority"
             }
           ]
         }
@@ -2086,7 +2070,7 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -2102,10 +2086,10 @@
         {
           "name": "Squads multisig",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "authorities": [
             {
-              "offset": "40"
+              "field": "Multisig.config_authority"
             }
           ]
         }
@@ -2212,7 +2196,7 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -2228,10 +2212,10 @@
         {
           "name": "Squads multisig",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "authorities": [
             {
-              "offset": "40"
+              "field": "Multisig.config_authority"
             }
           ]
         }
@@ -2288,7 +2272,7 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -2315,7 +2299,7 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],
@@ -2363,7 +2347,7 @@
         {
           "account": "{inputs.multisig}",
           "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-          "discriminator": "e07479ba44a14fec",
+          "accountType": "Multisig",
           "message": "the multisig is not a Squads v4 multisig"
         }
       ],

@@ -1,4 +1,23 @@
 {
+  "idl": {
+    "path": "upstream.json",
+    "program": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
+    "format": "anchor"
+  },
+  "idls": {
+    "liquidity": {
+      "path": "../jupiterLiquidity/upstream.json",
+      "program": "jupeiUmn818Jg1ekPURTpr4mFo29p46vygyykFJ3wZC"
+    },
+    "rewards": {
+      "path": "../jupiterRewards/upstream.json",
+      "program": "jup7TthsMgcR9Y3L277b8Eo9uboVSmu1utkuXHNUKar"
+    },
+    "associatedToken": {
+      "path": "../../../solana.org/programs/associatedToken/tree.json",
+      "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+    }
+  },
   "organization": "chewing.glass",
   "programName": "jupiter",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
@@ -53,7 +72,7 @@
         {
           "account": "{inputs.vault}",
           "owner": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
-          "discriminator": "87c75210f983b6f1",
+          "accountType": "Lending",
           "message": "the vault is not a Jupiter Lend vault"
         },
         {
@@ -112,17 +131,12 @@
             "writable": true,
             "address": {
               "pda": {
-                "program": "{accounts.lendingProgram}",
-                "seeds": [
-                  {
-                    "value": "f_token_mint",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.asset}",
-                    "encoding": "address"
-                  }
-                ]
+                "instruction": "init_lending",
+                "account": "f_token_mint",
+                "seeds": {
+                  "mint": "{inputs.asset}"
+                },
+                "program": "{accounts.lendingProgram}"
               }
             }
           },
@@ -130,13 +144,10 @@
             "name": "lendingAdmin",
             "address": {
               "pda": {
-                "program": "{accounts.lendingProgram}",
-                "seeds": [
-                  {
-                    "value": "lending_admin",
-                    "encoding": "utf8"
-                  }
-                ]
+                "instruction": "init_lending_admin",
+                "account": "lending_admin",
+                "seeds": {},
+                "program": "{accounts.lendingProgram}"
               }
             }
           },
@@ -145,17 +156,13 @@
             "writable": true,
             "address": {
               "pda": {
-                "program": "{accounts.liquidityProgram}",
-                "seeds": [
-                  {
-                    "value": "reserve",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.asset}",
-                    "encoding": "address"
-                  }
-                ]
+                "idl": "liquidity",
+                "instruction": "init_token_reserve",
+                "account": "token_reserve",
+                "seeds": {
+                  "mint": "{inputs.asset}"
+                },
+                "program": "{accounts.liquidityProgram}"
               }
             }
           },
@@ -164,21 +171,20 @@
             "writable": true,
             "address": {
               "pda": {
-                "program": "{accounts.liquidityProgram}",
-                "seeds": [
-                  {
-                    "value": "user_supply_position",
-                    "encoding": "utf8"
-                  },
-                  {
+                "idl": "liquidity",
+                "instruction": "init_new_protocol",
+                "account": "user_supply_position",
+                "seeds": {
+                  "supply_mint": {
                     "value": "{inputs.asset}",
                     "encoding": "address"
                   },
-                  {
+                  "protocol": {
                     "value": "{inputs.vault}",
                     "encoding": "address"
                   }
-                ]
+                },
+                "program": "{accounts.liquidityProgram}"
               }
             }
           },
@@ -186,17 +192,13 @@
             "name": "rateModel",
             "address": {
               "pda": {
-                "program": "{accounts.liquidityProgram}",
-                "seeds": [
-                  {
-                    "value": "rate_model",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.asset}",
-                    "encoding": "address"
-                  }
-                ]
+                "idl": "liquidity",
+                "instruction": "init_token_reserve",
+                "account": "rate_model",
+                "seeds": {
+                  "mint": "{inputs.asset}"
+                },
+                "program": "{accounts.liquidityProgram}"
               }
             }
           },
@@ -205,13 +207,11 @@
             "writable": true,
             "address": {
               "pda": {
-                "program": "{accounts.liquidityProgram}",
-                "seeds": [
-                  {
-                    "value": "liquidity",
-                    "encoding": "utf8"
-                  }
-                ]
+                "idl": "liquidity",
+                "instruction": "init_liquidity",
+                "account": "liquidity",
+                "seeds": {},
+                "program": "{accounts.liquidityProgram}"
               }
             }
           },
@@ -230,17 +230,12 @@
             "name": "rewardsRateModel",
             "address": {
               "pda": {
-                "program": "jup7TthsMgcR9Y3L277b8Eo9uboVSmu1utkuXHNUKar",
-                "seeds": [
-                  {
-                    "value": "lending_rewards_rate_model",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.asset}",
-                    "encoding": "address"
-                  }
-                ]
+                "idl": "rewards",
+                "instruction": "init_lending_rewards_rate_model",
+                "account": "lending_rewards_rate_model",
+                "seeds": {
+                  "mint": "{inputs.asset}"
+                }
               }
             }
           },
@@ -366,7 +361,7 @@
         {
           "account": "{inputs.vault}",
           "owner": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
-          "discriminator": "87c75210f983b6f1",
+          "accountType": "Lending",
           "message": "the vault is not a Jupiter Lend vault"
         },
         {
@@ -425,17 +420,12 @@
             "writable": true,
             "address": {
               "pda": {
-                "program": "{accounts.lendingProgram}",
-                "seeds": [
-                  {
-                    "value": "f_token_mint",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.asset}",
-                    "encoding": "address"
-                  }
-                ]
+                "instruction": "init_lending",
+                "account": "f_token_mint",
+                "seeds": {
+                  "mint": "{inputs.asset}"
+                },
+                "program": "{accounts.lendingProgram}"
               }
             }
           },
@@ -443,13 +433,10 @@
             "name": "lendingAdmin",
             "address": {
               "pda": {
-                "program": "{accounts.lendingProgram}",
-                "seeds": [
-                  {
-                    "value": "lending_admin",
-                    "encoding": "utf8"
-                  }
-                ]
+                "instruction": "init_lending_admin",
+                "account": "lending_admin",
+                "seeds": {},
+                "program": "{accounts.lendingProgram}"
               }
             }
           },
@@ -458,17 +445,13 @@
             "writable": true,
             "address": {
               "pda": {
-                "program": "{accounts.liquidityProgram}",
-                "seeds": [
-                  {
-                    "value": "reserve",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.asset}",
-                    "encoding": "address"
-                  }
-                ]
+                "idl": "liquidity",
+                "instruction": "init_token_reserve",
+                "account": "token_reserve",
+                "seeds": {
+                  "mint": "{inputs.asset}"
+                },
+                "program": "{accounts.liquidityProgram}"
               }
             }
           },
@@ -477,21 +460,20 @@
             "writable": true,
             "address": {
               "pda": {
-                "program": "{accounts.liquidityProgram}",
-                "seeds": [
-                  {
-                    "value": "user_supply_position",
-                    "encoding": "utf8"
-                  },
-                  {
+                "idl": "liquidity",
+                "instruction": "init_new_protocol",
+                "account": "user_supply_position",
+                "seeds": {
+                  "supply_mint": {
                     "value": "{inputs.asset}",
                     "encoding": "address"
                   },
-                  {
+                  "protocol": {
                     "value": "{inputs.vault}",
                     "encoding": "address"
                   }
-                ]
+                },
+                "program": "{accounts.liquidityProgram}"
               }
             }
           },
@@ -499,17 +481,13 @@
             "name": "rateModel",
             "address": {
               "pda": {
-                "program": "{accounts.liquidityProgram}",
-                "seeds": [
-                  {
-                    "value": "rate_model",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.asset}",
-                    "encoding": "address"
-                  }
-                ]
+                "idl": "liquidity",
+                "instruction": "init_token_reserve",
+                "account": "rate_model",
+                "seeds": {
+                  "mint": "{inputs.asset}"
+                },
+                "program": "{accounts.liquidityProgram}"
               }
             }
           },
@@ -518,13 +496,11 @@
             "writable": true,
             "address": {
               "pda": {
-                "program": "{accounts.liquidityProgram}",
-                "seeds": [
-                  {
-                    "value": "liquidity",
-                    "encoding": "utf8"
-                  }
-                ]
+                "idl": "liquidity",
+                "instruction": "init_liquidity",
+                "account": "liquidity",
+                "seeds": {},
+                "program": "{accounts.liquidityProgram}"
               }
             }
           },
@@ -543,17 +519,12 @@
             "name": "rewardsRateModel",
             "address": {
               "pda": {
-                "program": "jup7TthsMgcR9Y3L277b8Eo9uboVSmu1utkuXHNUKar",
-                "seeds": [
-                  {
-                    "value": "lending_rewards_rate_model",
-                    "encoding": "utf8"
-                  },
-                  {
-                    "value": "{inputs.asset}",
-                    "encoding": "address"
-                  }
-                ]
+                "idl": "rewards",
+                "instruction": "init_lending_rewards_rate_model",
+                "account": "lending_rewards_rate_model",
+                "seeds": {
+                  "mint": "{inputs.asset}"
+                }
               }
             }
           },
@@ -584,21 +555,20 @@
             "writable": true,
             "address": {
               "pda": {
-                "program": "{accounts.liquidityProgram}",
-                "seeds": [
-                  {
-                    "value": "user_claim",
-                    "encoding": "utf8"
-                  },
-                  {
+                "idl": "liquidity",
+                "instruction": "init_claim_account",
+                "account": "claim_account",
+                "seeds": {
+                  "user": {
                     "value": "{accounts.lendingAdmin}",
                     "encoding": "address"
                   },
-                  {
+                  "mint": {
                     "value": "{inputs.asset}",
                     "encoding": "address"
                   }
-                ]
+                },
+                "program": "{accounts.liquidityProgram}"
               }
             }
           }

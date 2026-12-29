@@ -17,21 +17,12 @@
       "accounts": {
         "counter": {
           "pda": {
-            "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
-            "seeds": [
-              {
-                "value": "breaker",
-                "encoding": "utf8"
-              },
-              {
-                "value": "{inputs.scope}",
-                "encoding": "address"
-              },
-              {
-                "value": "{inputs.wallet}",
-                "encoding": "address"
-              }
-            ]
+            "instruction": "register",
+            "account": "counter",
+            "seeds": {
+              "scope": "{inputs.scope}",
+              "wallet": "{inputs.wallet}"
+            }
           }
         }
       },
@@ -48,7 +39,7 @@
         {
           "name": "scope breaker",
           "owner": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
-          "discriminator": "f06a80f8cdf5b1ce",
+          "accountType": "CounterV2",
           "authorities": [
             {
               "offset": "63"
@@ -196,17 +187,11 @@
       "accounts": {
         "config": {
           "pda": {
-            "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
-            "seeds": [
-              {
-                "value": "guard",
-                "encoding": "utf8"
-              },
-              {
-                "value": "{inputs.scope}",
-                "encoding": "address"
-              }
-            ]
+            "instruction": "configure",
+            "account": "config",
+            "seeds": {
+              "scope": "{inputs.scope}"
+            }
           }
         }
       },
