@@ -4,6 +4,7 @@
 
 import type { ReadLimit } from "@/devnet/scope-limits";
 import { limitsSentence, limitWords } from "@/model/limit-words";
+import { payoutOf } from "@/model/payouts";
 import type { Catalog, CatalogAction, CatalogProvider } from "@/model/publisher-catalog";
 import { parseRule, restrictionText, rulePermits } from "@/model/scope-rule";
 
@@ -29,7 +30,6 @@ export interface ReachRow {
   reach: Reach;
 }
 
-const RECIPIENT = "to";
 const IN_LABEL_BOOK = 5;
 const EQUAL = 0;
 const AT_MOST = 2;
@@ -38,10 +38,7 @@ const BELOW = 1;
 const OPERATOR_TEXTS = ["==", "<", "<=", ">", ">="] as const;
 
 /// Whether the action pays an address that the intent states, as a send does.
-export const paysSomeone = (action: CatalogAction): boolean =>
-  action.definition?.inputs.some(
-    (input) => input.name === RECIPIENT && input.type === "address" && input.signer !== true
-  ) ?? false;
+export const paysSomeone = (action: CatalogAction): boolean => payoutOf(action.definition) !== null;
 
 /// Whether the action has an amount of a token that it states, which a limit can bound.
 export function amountLimitable(action: CatalogAction): boolean {
@@ -63,8 +60,7 @@ const permits = (entry: HeldEntry, provider: CatalogProvider): boolean => {
   return rule !== null && rulePermits(rule, provider.candidate);
 };
 
-const toContacts = (limit: ReadLimit) =>
-  limit.name === RECIPIENT && limit.operator === IN_LABEL_BOOK;
+const toContacts = (limit: ReadLimit) => limit.operator === IN_LABEL_BOOK;
 
 function reachOfEntry(entry: HeldEntry): Reach {
   if (entry.limits.length === 0) return "anyone";
@@ -73,34 +69,42 @@ function reachOfEntry(entry: HeldEntry): Reach {
 }
 
 /// Only a limit on the recipient narrows who a restriction lets the bunker pay.
-function reachOfRestriction(restriction: HeldEntry): Reach {
+function reachOfRestriction(restriction: HeldEntry, recipient: string): Reach {
   if (restriction.limits.length === 0) return "none";
   if (restriction.limits.some(toContacts)) return "contacts";
 
-  return restriction.limits.some((limit) => limit.name === RECIPIENT) ? "limited" : "anyone";
+  return restriction.limits.some((limit) => limit.name === recipient) ? "limited" : "anyone";
 }
 
 const RANK: Record<Reach, number> = { none: 0, contacts: 1, limited: 2, anyone: 3 };
 
-const widest = (reaches: readonly Reach[]): Reach =>
+export const widest = (reaches: readonly Reach[]): Reach =>
   reaches.reduce<Reach>((best, reach) => (RANK[reach] > RANK[best] ? reach : best), "none");
 
 const narrowest = (reaches: readonly Reach[]): Reach =>
   reaches.reduce<Reach>((worst, reach) => (RANK[reach] < RANK[worst] ? reach : worst), "anyone");
 
 /// Who the bunker can pay with `provider`: the widest allow entry, cut by every restriction of it.
-const providerReach = (held: HeldScope, provider: CatalogProvider): Reach =>
+const providerReach = (held: HeldScope, provider: CatalogProvider, recipient: string): Reach =>
   narrowest([
     widest(held.allows.filter((entry) => permits(entry, provider)).map(reachOfEntry)),
-    ...held.restrictions.filter((entry) => permits(entry, provider)).map(reachOfRestriction),
+    ...held.restrictions
+      .filter((entry) => permits(entry, provider))
+      .map((entry) => reachOfRestriction(entry, recipient)),
   ]);
 
 /// Each action that pays someone, with who this bunker can pay with it.
 export function payReach(held: HeldScope, catalog: Catalog): ReachRow[] {
-  return catalog.actions.filter(paysSomeone).map((action) => ({
-    action,
-    reach: widest(action.providers.map((provider) => providerReach(held, provider))),
-  }));
+  return catalog.actions.flatMap((action) => {
+    const payout = payoutOf(action.definition);
+    if (payout === null) return [];
+
+    const reaches = action.providers.map((provider) =>
+      providerReach(held, provider, payout.recipient)
+    );
+
+    return [{ action, reach: widest(reaches) }];
+  });
 }
 
 /// The limits of the entries that bound the amount of a send, as sentences.
@@ -223,8 +227,11 @@ function contradiction(held: HeldScope, rule: string, limits: readonly string[])
 }
 
 /// The limits that keep each send to the bunker's contacts.
-export const contactsLimit = (action: CatalogAction): string[] | null =>
-  paysSomeone(action) ? [`${RECIPIENT} in label book`] : null;
+export function contactsLimit(action: CatalogAction): string[] | null {
+  const payout = payoutOf(action.definition);
+
+  return payout === null ? null : [`${payout.recipient} in label book`];
+}
 
 /// The limits that let each send move only `mint`, at most `amount` of it.
 export const amountLimit =

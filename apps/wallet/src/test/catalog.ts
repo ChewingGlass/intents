@@ -59,14 +59,16 @@ const SENDER = { name: "from", type: "address", signer: true };
 const MINT = { name: "mint", type: "mint" };
 const AMOUNT = { name: "amount", type: "u64", display: { amount: { mint: "{inputs.mint}" } } };
 
-const definition = (id: string, display: string, inputs: InterfaceDefinition["inputs"]) => ({
-  id,
-  version: "1.0.0",
-  inputs,
-  outputs: [],
-  display,
-  postConditions: [],
-});
+const definition = (
+  id: string,
+  display: string,
+  inputs: InterfaceDefinition["inputs"],
+  postConditions: InterfaceDefinition["postConditions"] = []
+) => ({ id, version: "1.0.0", inputs, outputs: [], display, postConditions });
+
+const SENT = { outflow: { from: "{inputs.from}", mint: "{inputs.mint}", max: "{inputs.amount}" } };
+const CLOSED = { closes: { from: "{inputs.from}", mint: "{inputs.mint}" } };
+const BOUGHT = { inflow: { to: "{inputs.from}", mint: "{inputs.out}", min: "1" } };
 
 export const TRANSFER = "solana.org/token.transfer";
 export const TRANSFER_ALL = "solana.org/token.transferAll";
@@ -77,19 +79,24 @@ export const LABELS_ADD = "solana.org/labels.add";
 export const STAKE = "ore.com/stake.delegate";
 
 const DEFINITIONS: InterfaceDefinition[] = [
-  definition(TRANSFER, "Send {inputs.amount} {inputs.mint} to {inputs.to}", [
-    SENDER,
-    address("to"),
-    MINT,
-    AMOUNT,
-  ]),
-  definition(TRANSFER_ALL, "Send all {inputs.mint} to {inputs.to}", [SENDER, address("to"), MINT]),
-  definition(SWAP, "Swap {inputs.amount} {inputs.mint} for {inputs.out}", [
-    SENDER,
-    MINT,
-    AMOUNT,
-    { name: "out", type: "mint" },
-  ]),
+  definition(
+    TRANSFER,
+    "Send {inputs.amount} {inputs.mint} to {inputs.to}",
+    [SENDER, address("to"), MINT, AMOUNT],
+    [SENT]
+  ),
+  definition(
+    TRANSFER_ALL,
+    "Send all {inputs.mint} to {inputs.to}",
+    [SENDER, address("to"), MINT],
+    [CLOSED]
+  ),
+  definition(
+    SWAP,
+    "Swap {inputs.amount} {inputs.mint} for {inputs.out}",
+    [SENDER, MINT, AMOUNT, { name: "out", type: "mint" }],
+    [SENT, BOUGHT]
+  ),
   definition(WIDEN, "Add {inputs.entries} to scope {inputs.scope}", [address("scope")]),
   definition(NARROW, "Narrow scope {inputs.scope}", [address("scope")]),
   definition(LABELS_ADD, "Name {inputs.address} as {inputs.label}", [address("address")]),
