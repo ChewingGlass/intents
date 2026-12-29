@@ -8,14 +8,15 @@ import { recipeOf } from "@intents/client/service";
 import { Tabs } from "@solana/ui/tabs";
 import type { Wallet } from "@/api";
 import { spendsFrom } from "@/bunker-run";
+import { BuilderFacts } from "@/components/BuilderFacts";
 import { BunkerConsole } from "@/components/BunkerConsole";
 import { Console } from "@/components/Console";
 import { Details } from "@/components/Details";
 import { HeldRequest } from "@/components/HeldRequest";
-import { indexAuthority, PublishedDocument } from "@/components/IndexDocument";
+import { indexAuthority, PublishedDocument, VersionRow } from "@/components/IndexDocument";
 import { InterfaceTab } from "@/components/InterfaceTab";
 import { Quiet } from "@/components/Pending";
-import { AddressRow, Row, Rows } from "@/components/Plan";
+import { AddressRow, Rows } from "@/components/Plan";
 import { ReadConsole } from "@/components/ReadConsole";
 import { Switch } from "@/components/Switch";
 import type { Hold } from "@/held";
@@ -219,13 +220,17 @@ function ImplementationTab({
         <AddressRow label="Index" address={implementation.address} />
         <AddressRow label="Update authority" address={update.address} sub={update.sub} />
         {implementation.versions.map((entry) => (
-          <Row
+          <VersionRow
             key={entry.version}
-            label={`Version ${entry.version}`}
-            value={`${CHECKED[entry.tier] ?? "unknown checks"}, ${entry.removed ? "removed" : entry.approved ? "approved" : "not approved"}`}
+            kind="implementation"
+            id={implementation.id}
+            entries={implementation.versions}
+            entry={entry}
+            status={`${CHECKED[entry.tier] ?? "unknown checks"}, ${entry.removed ? "removed" : entry.approved ? "approved" : "not approved"}`}
           />
         ))}
       </Rows>
+      {published !== null && <BuilderFacts published={published} />}
       {implementation.shown === null ? (
         <Quiet>No version of this implementation is published.</Quiet>
       ) : (

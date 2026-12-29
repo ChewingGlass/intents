@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { definitionDiff, diffSummary, jsonChanges, wordDiff } from "@/definition-diff";
+import {
+  type ComparedVersion,
+  definitionDiff,
+  diffSummary,
+  jsonChanges,
+  previousVersion,
+  wordDiff,
+} from "@/definition-diff";
 
 // biome-ignore lint/security/noSecrets: a public program address.
 const REGISTRY = "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky";
@@ -32,7 +39,7 @@ const WIDEN_1_4 = {
   },
 };
 
-const changed = (from: object, to: object) =>
+const changed = (from: ComparedVersion, to: ComparedVersion) =>
   definitionDiff(from, to)
     .filter((section) => section.changes.length > 0)
     .map((section) => section.key);
@@ -151,5 +158,19 @@ describe("a word diff", () => {
       .join("");
 
     expect(after).toBe(WIDEN_1_4.document.message);
+  });
+});
+
+describe("the previous version", () => {
+  it("skips a removed version, and the first has none", () => {
+    const entries = [
+      { version: "1.0.0", removed: false },
+      { version: "1.1.0", removed: true },
+      { version: "1.2.0", removed: false },
+    ];
+
+    expect(previousVersion(entries, "1.2.0")).toBe("1.0.0");
+    expect(previousVersion(entries, "1.0.0")).toBeNull();
+    expect(previousVersion(entries, "9.9.9")).toBeNull();
   });
 });

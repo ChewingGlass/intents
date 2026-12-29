@@ -2,6 +2,7 @@
 // query's key names what it reads, so a component asks for data and never fetches it by hand.
 
 import { type Connected, connectedWallet } from "@intents/client/browser-wallet";
+import type { DocumentKind } from "@intents/client/registry-links";
 import {
   type InterfaceDefinition,
   interfaceForm,
@@ -251,6 +252,17 @@ export function useMatches(id: string | null, version: string | null, body: obje
     enabled: id !== null && version !== null && settled !== null,
     placeholderData: keepPreviousData,
     staleTime: 0,
+  });
+}
+
+/// One version of an interface or an implementation, under the key of the tab that shows it.
+export function usePublishedVersion(kind: DocumentKind, id: string, version: string) {
+  return useQuery<Published<unknown>>({
+    queryKey: [kind, id, version],
+    queryFn: () =>
+      kind === "interface"
+        ? api.interfaceVersion(id, version)
+        : api.implementationVersion(id, version),
   });
 }
 

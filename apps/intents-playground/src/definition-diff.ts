@@ -253,10 +253,10 @@ function alignment(before: readonly string[], after: readonly string[]): Operati
   return operations;
 }
 
-/// The words of `before` and `after`, each kept, removed or added. Spaces stay with the words, so
-/// joining the kept and added segments gives `after`.
+/// The words of `before` and `after`, each kept, removed or added. A space or a punctuation mark is a
+/// word of its own, so joining the kept and added segments gives `after`.
 export function wordDiff(before: string, after: string): Segment[] {
-  const words = (text: string) => text.split(/(\s+)/).filter((word) => word !== "");
+  const words = (text: string) => text.split(/(\s+|[;,:!?()])/).filter((word) => word !== "");
   const from = words(before);
   const to = words(after);
   const segments = alignment(from, to).map(
@@ -274,4 +274,15 @@ export function wordDiff(before: string, after: string): Segment[] {
   }
 
   return merged;
+}
+
+/// The published version before `version`, or `null` when it is the first.
+export function previousVersion(
+  entries: readonly { version: string; removed: boolean }[],
+  version: string
+): string | null {
+  const published = entries.filter((entry) => !entry.removed).map((entry) => entry.version);
+  const position = published.indexOf(version);
+
+  return position > 0 ? (published[position - 1] ?? null) : null;
 }

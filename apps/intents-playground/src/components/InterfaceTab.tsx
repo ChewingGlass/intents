@@ -1,7 +1,7 @@
 import type { ListedInterface, Registry } from "@intents/client/service";
-import { indexAuthority, PublishedDocument } from "@/components/IndexDocument";
+import { indexAuthority, PublishedDocument, VersionRow } from "@/components/IndexDocument";
 import { Quiet } from "@/components/Pending";
-import { AddressRow, Row, Rows } from "@/components/Plan";
+import { AddressRow, Rows } from "@/components/Plan";
 import { useInterfaceVersion } from "@/queries";
 
 /// The selected interface: its index, and its definition as the registry holds it.
@@ -35,10 +35,13 @@ export function InterfaceTab({
         <AddressRow label="Update authority" address={update.address} sub={update.sub} />
         <AddressRow label="Approve authority" address={approve.address} sub={approve.sub} />
         {listed.versions.map((entry) => (
-          <Row
+          <VersionRow
             key={entry.version}
-            label={`Version ${entry.version}`}
-            value={entry.removed ? "removed" : "published"}
+            kind="interface"
+            id={listed.id}
+            entries={listed.versions}
+            entry={entry}
+            status={entry.removed ? "removed" : "published"}
           />
         ))}
       </Rows>

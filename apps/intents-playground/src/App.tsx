@@ -1,6 +1,8 @@
+import { type DiffRoute, diffOfHash } from "@intents/client/registry-links";
 import type { ListedImplementation, Registry } from "@intents/client/service";
 import { useEffect, useState } from "react";
 import type { Wallet } from "@/api";
+import { DiffPage } from "@/components/DiffPage";
 import { InterfacePage } from "@/components/InterfacePage";
 import { LabelRunDialog } from "@/components/LabelRunDialog";
 import { LoadFailure } from "@/components/LoadFailure";
@@ -32,8 +34,22 @@ export function App() {
   return vector ? <VectorWallets /> : <RegistryApp />;
 }
 
+/// The diff that the hash names. A choice in the sidebar closes it.
+function useDiffRoute() {
+  const [route, setRoute] = useState<DiffRoute | null>(() => diffOfHash(location.hash));
+
+  useEffect(() => {
+    const update = () => setRoute(diffOfHash(location.hash));
+    addEventListener("hashchange", update);
+    return () => removeEventListener("hashchange", update);
+  }, []);
+
+  return { route, close: () => setRoute(null) };
+}
+
 function RegistryApp() {
   const registry = useRegistry();
+  const diff = useDiffRoute();
   const [output, setOutput] = useState<Output>("transaction");
   const selection = useSelection(registry.data);
   const wallets = useWallets().data ?? [];
@@ -53,12 +69,20 @@ function RegistryApp() {
         selectedImplementation={form.selected?.id ?? null}
         showUnapproved={selection.showUnapproved}
         onShowUnapproved={selection.setShowUnapproved}
-        onSelectInterface={(address) => selection.selectInterface(address, null)}
-        onSelectImplementation={selection.selectImplementation}
+        onSelectInterface={(address) => {
+          diff.close();
+          selection.selectInterface(address, null);
+        }}
+        onSelectImplementation={(implementation) => {
+          diff.close();
+          selection.selectImplementation(implementation);
+        }}
       />
       <main className={MAIN}>
         {registry.data === undefined ? (
           <RegistryWaiting error={registry.error} />
+        ) : diff.route !== null ? (
+          <DiffPage route={diff.route} registry={registry.data} />
         ) : (
           <Workspace
             registry={registry.data}

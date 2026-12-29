@@ -331,6 +331,11 @@ export interface Published<Definition> extends VersionEntry {
   address: string;
   document: Definition;
   bytes: string;
+  /// An implementation's builder program, `null` for a recipe without one. A reader parses it with
+  /// `BuilderProgramSchema` of `builder-program.ts`.
+  builder?: unknown;
+  /// The builder pin of an implementation's index for this version, or `null`.
+  builderPin?: unknown;
 }
 
 /// Whether an implementation applies to the inputs: its `applies` checks hold, one fails, or the inputs do

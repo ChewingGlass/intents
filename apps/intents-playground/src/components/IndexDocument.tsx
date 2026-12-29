@@ -1,10 +1,14 @@
 // What the Interface and Implementation tabs show of an index: its authority, and its published
 // document.
 
-import type { Published, Registry } from "@intents/client/service";
+import { type DocumentKind, diffHash } from "@intents/client/registry-links";
+import type { Published, Registry, VersionEntry } from "@intents/client/service";
+import { Link } from "@solana/ui/link";
 import { Code, hexDump } from "@/components/Code";
 import { LoadFailure } from "@/components/LoadFailure";
 import { Pending, Quiet } from "@/components/Pending";
+import { Row } from "@/components/Plan";
+import { previousVersion } from "@/definition-diff";
 
 /// The default address means that the index follows its organization's authority.
 const FOLLOWS_ORGANIZATION = "11111111111111111111111111111111";
@@ -25,6 +29,37 @@ export function indexAuthority(
   return address === FOLLOWS_ORGANIZATION && listed !== undefined
     ? { address: listed.authority, sub: `the authority of ${organization}` }
     : { address, sub: undefined };
+}
+
+/// One version of an index, with a link to its changes since the previous version.
+export function VersionRow(props: {
+  kind: DocumentKind;
+  id: string;
+  entries: readonly VersionEntry[];
+  entry: VersionEntry;
+  status: string;
+}) {
+  const { version } = props.entry;
+  const from = props.entry.removed ? null : previousVersion(props.entries, version);
+
+  return (
+    <Row
+      label={`Version ${version}`}
+      value={
+        <span className="flex flex-col items-end gap-3xs">
+          {props.status}
+          {from !== null && (
+            <Link
+              href={diffHash({ kind: props.kind, id: props.id, versions: { from, to: version } })}
+              className="type-body-xs"
+            >
+              Compare with previous version
+            </Link>
+          )}
+        </span>
+      }
+    />
+  );
 }
 
 /// The document as the service decompiles it, then its bytes as the registry holds them.
