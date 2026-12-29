@@ -14,6 +14,7 @@ import {
 } from "#/model/actions";
 import {
   type OptionStep,
+  OWN_SCOPE_FALLBACK,
   type ScopeKind,
   type SlotStep,
   type Step,
@@ -80,6 +81,11 @@ type Hinted = Omit<Hint, "start" | "end">;
 
 const LIMIT = 40;
 const OPTIONS = "[options]";
+
+/// The options that the ghost's "[options]" stands for. The own scope is filled already, so it is
+/// no option that the person adds.
+const addable = (options: readonly OptionStep[]) =>
+  options.filter((option) => option.fallback !== OWN_SCOPE_FALLBACK);
 const COMPLETE: Header = { label: "Complete", hint: "nothing more to type" };
 const CHAINS: Header = { label: "Complete", hint: "or type then to add another step" };
 const NEXT_STEP: Suggestion = {
@@ -383,7 +389,7 @@ function slotHint(
   const items = last ? offered.filter((item) => !typedWhole(item)) : offered;
   const complete = last && said !== "" && named && items.length === 0;
   const later = emptyTemplateOf(steps.slice(at.index + 1), slot.values);
-  const after = [...later, ...optionsGhost(unset)];
+  const after = [...later, ...optionsGhost(addable(unset))];
   const ghost = ghostOf(caret, at, items, after);
 
   return {
@@ -477,7 +483,7 @@ function optionsHint(
         ? CHAINS
         : COMPLETE
       : { label: "Options", hint: "each shows the value used if you skip it" };
-  const pending = via ? ["via", placeholder("implementation")] : optionsGhost(unset);
+  const pending = via ? ["via", placeholder("implementation")] : optionsGhost(addable(unset));
 
   return {
     header,
@@ -741,7 +747,12 @@ function tabOf(items: Suggestion[], typed: string): string | null {
 
 /// The template of the first verb row, or nothing before a person types.
 const verbRest = (typed: string, top: Action | undefined) =>
-  typed === "" || top === undefined ? "" : restOf(true, [...templateOf(top.phrase.steps), OPTIONS]);
+  typed === "" || top === undefined
+    ? ""
+    : restOf(true, [
+        ...templateOf(top.phrase.steps),
+        ...(addable(top.phrase.options).length > 0 ? [OPTIONS] : []),
+      ]);
 
 /// The other actions whose verb or keyword starts with `typed`, when `typed` goes past a shorter
 /// verb. "withdraw sta" is a withdrawal's amount as well as the start of "withdraw stake".
