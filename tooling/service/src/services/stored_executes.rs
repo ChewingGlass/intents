@@ -15,7 +15,6 @@ use crate::registry::WalletAge;
 use crate::ErrorCode;
 use serde_json::{json, Map, Value};
 
-use intents_chain::Freshness;
 use intents_compiler::{decompile_implementation, decompile_interface, IdRange, Organizations};
 use intents_planner::json::from_hex;
 use intents_spec::invocation::nested_call::StoredExecute;
@@ -255,16 +254,7 @@ async fn organizations(service: &Service, documents: &IntentDocuments) -> Result
         .filter(|publisher| !organizations.contains_key(publisher))
         .collect();
 
-    if named.is_empty() {
-        return Ok(organizations);
-    }
-
-    let accounts = service.chain.accounts(&named, Freshness::Published).await?;
-    let names = named
-        .into_iter()
-        .zip(accounts)
-        .filter_map(|(publisher, account)| Some((publisher, crate::resources::organization_name(&account?.data)?)));
-    organizations.extend(names);
+    organizations.extend(crate::resources::organization_names(&service.chain, named).await?);
 
     Ok(organizations)
 }

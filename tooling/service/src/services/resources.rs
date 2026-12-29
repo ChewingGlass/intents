@@ -172,7 +172,7 @@ pub async fn version(chain: &CachedRpc, key: IndexKey, version: SemverV1) -> Res
     let address = choice.address()?;
     let bytes = Registry { chain }.documents(&[choice]).await?.pop().ok_or_else(|| no_version(&id, version))?;
     let document = match kind {
-        DocumentKind::Interface => interface_document(&bytes, &id, &view)?,
+        DocumentKind::Interface => interface_document(chain, &bytes, &id, &view).await?,
         DocumentKind::Circuit => circuit_document(&bytes, &id, &view)?,
         DocumentKind::Implementation
         | DocumentKind::Intent
@@ -201,10 +201,45 @@ fn circuit_document(bytes: &[u8], id: &Id, view: &IndexView<'_>) -> Result<Value
     decompile_circuit(bytes, &organizations).map_err(ServiceError::bad_document)
 }
 
-fn interface_document(bytes: &[u8], id: &Id, view: &IndexView<'_>) -> Result<Value, ServiceError> {
-    let organizations = Organizations::from([(*view.organization(), id.organization.clone())]);
+/// An interface can name a label list and read interfaces of other organizations, so one read gives
+/// the name of each.
+async fn interface_document(
+    chain: &CachedRpc,
+    bytes: &[u8],
+    id: &Id,
+    view: &IndexView<'_>,
+) -> Result<Value, ServiceError> {
+    let interface = Interface::parse(bytes).map_err(ServiceError::bad_document)?;
+    let reads = interface.reads().map_err(ServiceError::bad_document)?;
+    let named: Vec<Address> = reads
+        .iter()
+        .map(|read| read.interface.id.publisher)
+        .chain([*interface.suggestions_owner()])
+        .filter(|publisher| *publisher != Address::default() && publisher != view.organization())
+        .collect();
+
+    let mut organizations = organization_names(chain, named).await?;
+    organizations.insert(*view.organization(), id.organization.clone());
 
     decompile_interface(bytes, &organizations).map_err(ServiceError::bad_document)
+}
+
+/// The name of each publisher that is an organization of the registry.
+pub(crate) async fn organization_names(
+    chain: &CachedRpc,
+    publishers: Vec<Address>,
+) -> Result<Organizations, ServiceError> {
+    if publishers.is_empty() {
+        return Ok(Organizations::new());
+    }
+
+    let accounts = chain.accounts(&publishers, Freshness::Published).await?;
+
+    Ok(publishers
+        .into_iter()
+        .zip(accounts)
+        .filter_map(|(publisher, account)| Some((publisher, organization_name(&account?.data)?)))
+        .collect())
 }
 
 /// An implementation names its interface's inputs by position, so the interface version that it
