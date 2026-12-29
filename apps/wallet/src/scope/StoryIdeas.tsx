@@ -4,32 +4,49 @@
 import type { CommandContext } from "@intents/command/context";
 import { actionsIn } from "@intents/command/model/actions";
 import { commandAt } from "@intents/command/parse";
+import { RiAddLine } from "@remixicon/react";
 import { Collapsible } from "@solana/ui/collapsible";
 import { Suggestion } from "@solana/ui/suggestion";
+import { type MouseEvent, useState } from "react";
 
 import { storyOf, storyTitle, UNAVAILABLE_STORIES } from "@/model/story-definitions";
 
+/// The ideas that a phone shows before "More". Wider screens show every idea.
+const PHONE_IDEAS = 4;
+
 export function StoryIdeas(props: { context: CommandContext; onStart: (text: string) => void }) {
-  const actions = actionsIn(props.context.offered, "wallet");
+  const [more, setMore] = useState(false);
+  const ideas = actionsIn(props.context.offered, "wallet").flatMap((action) => {
+    const story = storyOf(action.id);
+
+    return story === null ? [] : [{ action, story }];
+  });
+  const keepFocus = (event: MouseEvent) => event.preventDefault();
 
   return (
     <div className="flex flex-col gap-xs">
       <Suggestion.Root aria-label="Ideas">
-        {actions.flatMap((action) => {
-          const story = storyOf(action.id);
-
-          return story === null
-            ? []
-            : [
-                <Suggestion.Item
-                  key={action.id}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => props.onStart(commandAt(action).text)}
-                >
-                  {storyTitle(story)}
-                </Suggestion.Item>,
-              ];
-        })}
+        {ideas.map(({ action, story }, index) => (
+          <Suggestion.Item
+            key={action.id}
+            className={!more && index >= PHONE_IDEAS ? "max-md:hidden" : undefined}
+            onMouseDown={keepFocus}
+            onClick={() => props.onStart(commandAt(action).text)}
+          >
+            {storyTitle(story)}
+          </Suggestion.Item>
+        ))}
+        {ideas.length > PHONE_IDEAS && (
+          <Suggestion.Item
+            icon={more ? undefined : <RiAddLine aria-hidden />}
+            aria-expanded={more}
+            className="text-subtle md:hidden"
+            onMouseDown={keepFocus}
+            onClick={() => setMore(!more)}
+          >
+            {more ? "Fewer" : `More (${ideas.length - PHONE_IDEAS})`}
+          </Suggestion.Item>
+        )}
       </Suggestion.Root>
       <Collapsible.Root>
         <Collapsible.Trigger>Not possible yet</Collapsible.Trigger>
