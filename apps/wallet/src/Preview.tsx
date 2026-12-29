@@ -36,12 +36,12 @@ import {
   solUnits,
   vaultShortfall,
 } from "@/model/vault-funding";
-import { versionNotices } from "@/model/version-notices";
 import { namedText, type ShownName, shownName } from "@/names";
 import { OneWayNotice } from "@/OneWayWarning";
 import { Panel } from "@/Panel";
+import { PreviewNotices } from "@/PreviewNotices";
 import { ProposalEffect } from "@/ProposalWords";
-import { Warning } from "@/ScopeSettings";
+import { SourceVerifiedBadge, type VerifiedSource } from "@/SourceVerifiedBadge";
 import { SOL_MINT } from "@/tokens";
 import { TOUCH_BUTTON } from "@/touch";
 import { ChainedAmounts } from "./EarlierSteps";
@@ -172,25 +172,48 @@ function Enforced(props: {
   );
 }
 
+/// A fact of the preview's foot, and the verified build of the step's builder when it has one.
+interface Fact {
+  text: string;
+  verified: VerifiedSource | null;
+}
+
+/// The verified build of the builder of `implementation`, or `null` for any other status.
+function verifiedSource(ready: Ready, implementation: string): VerifiedSource | null {
+  const step = ready.planned.preview.builders.find(
+    (builder) => withoutVersion(builder.implementation) === withoutVersion(implementation)
+  );
+  const status = step?.builder.verifiedBuild;
+
+  return status?.status === "verified" ? status : null;
+}
+
 /// The relay's fee and the window that the text states, and the implementation that runs it. Two
 /// steps of one implementation name it once.
-function metaFacts(ready: Ready): string[] {
+function metaFacts(ready: Ready): Fact[] {
   const { text } = ready.planned.text;
   const fee = relayFee(text);
   const rent = rentCap(text);
   const until = validUntil(text);
-  const implementations = ready.planned.intents.map((intent) =>
-    capitalized(
-      implementationName(withoutVersion(intent.implementation), withoutVersion(intent.interface))
-    )
-  );
-
-  return [
+  const terms = [
     fee === null ? "" : `Relay fee ${fee}`,
     rent === null ? "" : `Rent up to ${rent}`,
     until === null ? "" : `Valid until ${until}`,
-    ...new Set(implementations),
   ].filter((part) => part !== "");
+  const implementations = ready.planned.intents.map((intent) => ({
+    text: capitalized(
+      implementationName(withoutVersion(intent.implementation), withoutVersion(intent.interface))
+    ),
+    verified: verifiedSource(ready, intent.implementation),
+  }));
+
+  return [
+    ...terms.map((term) => ({ text: term, verified: null })),
+    ...implementations.filter(
+      (fact, position) =>
+        implementations.findIndex((other) => other.text === fact.text) === position
+    ),
+  ];
 }
 
 /// Each fact is one item, so a narrow screen wraps between facts and not inside a run-on line. On a
@@ -203,10 +226,11 @@ function MetaFacts(props: { ready: Ready }) {
     >
       {metaFacts(props.ready).map((fact) => (
         <li
-          key={fact}
-          className="min-w-0 type-body-xs text-subtle wrap-anywhere max-md:not-last:after:ms-2xs max-md:not-last:after:content-['·']"
+          key={fact.text}
+          className="flex min-w-0 items-center gap-2xs type-body-xs text-subtle wrap-anywhere max-md:not-last:after:ms-2xs max-md:not-last:after:content-['·']"
         >
-          {fact}
+          {fact.text}
+          {fact.verified !== null && <SourceVerifiedBadge status={fact.verified} />}
         </li>
       ))}
     </ul>
@@ -311,9 +335,7 @@ export function CommandPreview(props: {
 
       {preview.planned.oneWay !== undefined && <OneWayNotice change={preview.planned.oneWay} />}
 
-      {versionNotices(preview.planned.preview).map((notice) => (
-        <Warning key={notice}>{notice}</Warning>
-      ))}
+      <PreviewNotices facts={preview.planned.preview} />
 
       <div className={`grid items-start gap-lg max-md:gap-sm ${moves ? "md:grid-cols-2" : ""}`}>
         {moves && (

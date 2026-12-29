@@ -1,9 +1,10 @@
 // The Vector account routes of the service. The service lists the wallets of one key, and
 // the page keeps only the ones that the key derives or whose account stores the key.
 
+import { StepBuilderSchema } from "@intents/client/builder-program";
 import { fromBase58, toBase64 } from "@intents/client/encoding";
 import type { ChainedInput, MeasuredMint } from "@intents/client/service";
-import type { HeldBackVersion } from "@intents/client/service-types";
+import type { HeldBackVersion, StepBuilder } from "@intents/client/service-types";
 import type { WalletOrigin } from "@intents/client/vector-confirmed-wallet";
 import {
   type CreateOwner,
@@ -110,6 +111,9 @@ export interface VectorPreview {
   heldBack: HeldBackVersion[];
   /// Each intent's implementation, with its version, as the text names it.
   implementations: string[];
+  /// The builder program of each implementation that has one. A service before builder facts
+  /// states none.
+  builders: StepBuilder[];
 }
 
 const Preview = z.object({
@@ -144,6 +148,7 @@ const Preview = z.object({
   measuredMints: z.array(z.array(z.object({ output: z.string(), mint: z.string() }))).default([]),
   heldBack: z.array(HeldBackSchema).default([]),
   implementations: z.array(z.string()).default([]),
+  builders: z.array(StepBuilderSchema).default([]),
 });
 
 const Submitted = z.object({

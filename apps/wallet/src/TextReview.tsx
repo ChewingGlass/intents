@@ -10,9 +10,9 @@ import { type Landed, landedOnDevnet } from "@/data";
 import { isPreviewExpired } from "@/devnet/errors";
 import type { Planned } from "@/devnet/intent";
 import { canSign, changedLines } from "@/model/validity";
-import { rememberSigned, versionNotices } from "@/model/version-notices";
+import { rememberSigned } from "@/model/version-notices";
 import { OneWayNotice } from "@/OneWayWarning";
-import { Warning } from "@/ScopeSettings";
+import { PreviewNotices } from "@/PreviewNotices";
 import { TextBox } from "@/SignedText";
 import { TransactionFailure } from "@/TransactionFailure";
 import { RefreshButton, RefreshedChanges, useValidity, ValidityNote } from "@/Validity";
@@ -50,7 +50,7 @@ export function TextReview<Text extends ReviewedText>(props: Props<Text>) {
   const signing = useMutation({
     mutationFn: async (text: Text) => {
       const signature = await props.land(text.planned);
-      rememberSigned(text.planned.preview.implementations);
+      rememberSigned(text.planned.preview);
 
       return { text, signature };
     },
@@ -77,7 +77,7 @@ export function TextReview<Text extends ReviewedText>(props: Props<Text>) {
 
   const { text, preview, serviceChosen, oneWay } = reviewed.data.planned;
   // After a failure, the notices follow it, because a newer version can be the fix.
-  const notices = versionNotices(preview).map((notice) => <Warning key={notice}>{notice}</Warning>);
+  const notices = <PreviewNotices facts={preview} />;
   const refresh = () => {
     setRefreshedFrom({ text: text.text, expiresAt: serviceChosen.expiresAt });
     signing.reset();

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { VerifiedBuild } from "@intents/client/service-types";
 import type { IntentRequest } from "@intents/command/fill/prepare";
 import { OFFERED } from "@intents/command/test/definitions";
 import { resetService } from "@intents/command/test/service";
@@ -46,6 +47,7 @@ function plannedFor(intents: readonly IntentRequest[]): Planned {
       measuredMints: [],
       heldBack: [],
       implementations: [],
+      builders: [],
     },
     text: {
       text: display.join("\n"),
@@ -105,5 +107,39 @@ describe("the preview below md", () => {
     const shown = await preview();
 
     expect(within(shown).getByRole("list", { name: "Fees and terms" })).toBeTruthy();
+  });
+});
+
+describe("the builder of a step", () => {
+  const withBuilds = (verifiedBuild: VerifiedBuild) =>
+    calls.planIntents.mockImplementation(async (intents: IntentRequest[]) => {
+      const planned = plannedFor(intents);
+      planned.preview.builders = intents.map((intent) => ({
+        implementation: intent.implementation ?? "",
+        builder: { program: "Builder", deployment: null, verifiedBuild },
+      }));
+
+      return planned;
+    });
+
+  it("shows a Source verified badge that opens the source at the verified commit", async () => {
+    withBuilds({
+      status: "verified",
+      repository: "https://github.com/acme/builder",
+      commit: "8527ca1b",
+      verifiedHash: "ab".repeat(32),
+    });
+    const facts = within(await preview()).getByRole("list", { name: "Fees and terms" });
+    const badge = within(facts).getByRole("link", { name: "Source verified" });
+
+    expect(badge.getAttribute("href")).toBe("https://github.com/acme/builder/tree/8527ca1b");
+  });
+
+  it("shows nothing for a builder without a verified build", async () => {
+    withBuilds({ status: "unverified" });
+    const shown = await preview();
+
+    expect(within(shown).queryByText("Source verified")).toBeNull();
+    expect(within(shown).queryByText(/verified build/)).toBeNull();
   });
 });

@@ -47,6 +47,7 @@ function plannedFor(intents: readonly IntentRequest[]): Planned {
       measuredMints: [],
       heldBack: [],
       implementations: [],
+      builders: [],
     },
     text: { text: display.join("\n"), display, guarantees: intents.map(() => []), keptOutputs: [] },
     serviceChosen: { issuedAt: 0, expiresAt: Date.now() / 1000 + 300, relayLamports: null },

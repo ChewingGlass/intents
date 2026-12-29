@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { BuilderProgramSchema, commitLink, repositoryLink } from "#/builder-program";
+import { BuilderProgramSchema, repositoryLink, sourceLink } from "#/builder-program";
 
 describe("the facts of a builder program", () => {
   it("parse each verified-build status, and refuse a status in between", () => {
@@ -33,12 +33,16 @@ describe("the facts of a builder program", () => {
     expect(repositoryLink("https://")).toBeNull();
   });
 
-  it("link a commit of a GitHub repository only", () => {
-    expect(commitLink("https://github.com/acme/builder.git", "8527ca1b")).toBe(
-      "https://github.com/acme/builder/commit/8527ca1b"
+  it("open the source of a GitHub repository at the verified commit", () => {
+    expect(sourceLink("https://github.com/acme/builder.git", "8527ca1b")).toBe(
+      "https://github.com/acme/builder/tree/8527ca1b"
     );
-    expect(commitLink("https://github.com/acme/builder", "None")).toBeNull();
-    expect(commitLink("https://gitlab.com/acme/builder", "8527ca1b")).toBeNull();
-    expect(commitLink("http://github.com/acme/builder", "8527ca1b")).toBeNull();
+    expect(sourceLink("https://github.com/acme/builder/tree/8527ca1b", "None")).toBe(
+      "https://github.com/acme/builder/tree/8527ca1b"
+    );
+    expect(sourceLink("https://gitlab.com/acme/builder", "8527ca1b")).toBe(
+      "https://gitlab.com/acme/builder"
+    );
+    expect(sourceLink("http://github.com/acme/builder", "8527ca1b")).toBeNull();
   });
 });

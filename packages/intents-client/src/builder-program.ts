@@ -63,14 +63,22 @@ export function repositoryLink(repository: string): string | null {
   }
 }
 
-/// The commit as a link into an `https://` GitHub repository, else `null`.
-export function commitLink(repository: string, commit: string | null): string | null {
+/// Where a verified build's source is: a GitHub repository at the verified commit, else the
+/// repository itself. `null` when the repository is not an `https://` URL.
+export function sourceLink(repository: string, commit: string | null): string | null {
   const link = repositoryLink(repository);
-  if (link === null || commit === null || !/^[0-9a-f]{7,40}$/.test(commit)) return null;
+  if (link === null) return null;
 
   const url = new URL(link);
-  const [owner, name] = url.pathname.split("/").filter((part) => part !== "");
-  if (url.hostname !== "github.com" || owner === undefined || name === undefined) return null;
+  const parts = url.pathname.split("/").filter((part) => part !== "");
+  const [owner, name] = parts;
+  const pinnable = commit !== null && /^[0-9a-f]{7,40}$/.test(commit) && parts.length === 2;
+  if (url.hostname !== "github.com" || owner === undefined || name === undefined || !pinnable)
+    return link;
 
-  return `https://github.com/${owner}/${name.replace(/\.git$/, "")}/commit/${commit}`;
+  return `https://github.com/${owner}/${name.replace(/\.git$/, "")}/tree/${commit}`;
 }
+
+/// What a "Source verified" badge means. It states what the check proves, and no more.
+export const SOURCE_VERIFIED_TEXT =
+  "The verification service built this program from its public source code, and the build matches the deployed program. This does not mean that the code is audited or safe.";

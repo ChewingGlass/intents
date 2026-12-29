@@ -408,7 +408,7 @@ function useSigning(onLanded: (landed: Landed, command: LandedCommand) => void) 
       const { ready } = signed;
       setTextSigned(false);
       const signature = await signPlanned(ready.planned, session);
-      rememberSigned(ready.planned.preview.implementations);
+      rememberSigned(ready.planned.preview);
       setTextSigned(true);
       const ran = await sendingSignedWithBook(session.wallet.vault, ready.bookAtPlan, () =>
         run(ready.planned, session, signature, ready.newKeys)

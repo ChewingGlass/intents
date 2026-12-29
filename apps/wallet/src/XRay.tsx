@@ -19,6 +19,7 @@ import { useKeyboardHints } from "@/media";
 import { inputAddresses, namedText, nameText, shownName } from "@/names";
 import { shownToken, unitsQuantity } from "@/TokenMark";
 import { AnyWallet } from "@/XRayAnyWallet";
+import { XRayBuilders } from "@/XRayBuilders";
 import { Call, Code, Stage } from "@/XRayParts";
 
 /// One command as the X-ray shows it: its preview, and once it landed, what the run returned.
@@ -119,6 +120,7 @@ export function XRay(props: { source: XRaySource; wallet: WalletState; onClose: 
             <Signed shown={shown} />
             <Enforced shown={shown} />
           </ol>
+          <XRayBuilders builders={ready.planned.preview.builders} />
         </Tabs.Panel>
         <Tabs.Panel value="anyWallet">
           <AnyWallet prepared={ready.planned.request} wallet={props.wallet} />

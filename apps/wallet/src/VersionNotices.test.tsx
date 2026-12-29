@@ -79,6 +79,7 @@ function planned(heldBack: HeldBackVersion[], version: string): Planned {
       measuredMints: [],
       heldBack,
       implementations: [`${WIDEN}@${version}`],
+      builders: [],
     },
     serviceChosen: { issuedAt, expiresAt: issuedAt + 300, relayLamports: null },
   } as unknown as Planned;
@@ -136,5 +137,8 @@ describe("the version notices of a review", () => {
     expect(
       screen.getByText(`${WIDEN} changed from 1.0.0 to 1.1.0 since you last signed it.`)
     ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "View changes" }).getAttribute("href")).toBe(
+      "http://localhost:5181/#diff=implementation/solana.org%2Fintents.scope.widen/1.0.0...1.1.0"
+    );
   });
 });
