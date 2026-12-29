@@ -58,7 +58,7 @@ interface Command {
 }
 
 /// The template's words with the example's values, then each typed option by its words. An optional
-/// template slot that the example leaves out takes its filler words with it.
+/// template slot that the example leaves out takes its filler words with it, and the words after it.
 function commandOf(action: Action, example: Example): Command {
   const words: string[] = [action.phrase.verb];
   const typed: string[] = [];
@@ -77,6 +77,10 @@ function commandOf(action: Action, example: Example): Command {
     }
     fillers = [];
   }
+
+  const lastSlot = action.phrase.steps.filter((step) => step.kind === "slot").at(-1);
+  if (lastSlot?.kind === "slot" && example.inputs[lastSlot.key] !== undefined)
+    words.push(...fillers);
 
   for (const option of typedOptions(action, example)) {
     const value = example.inputs[option.slot.key];

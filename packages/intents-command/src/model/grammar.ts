@@ -162,25 +162,29 @@ function piecesOf(
 }
 
 /// The steps after the verb. A filler word stays only when a slot follows it, so an input that the
-/// wallet fills takes its filler words with it. An intent slot takes the rest of the command, so the
-/// slots after it move before it.
+/// wallet fills takes its filler words with it. An input that the scope fills takes only its own
+/// words, so "{inputs.actions} to labeled addresses in scope {inputs.scope}" keeps "to labeled
+/// addresses" as the phrase's tail. A slot reads its own unit word. An intent slot takes the rest of the command, so the slots after
+/// it move before it.
 function stepsOf(pieces: Piece[]): Step[] {
-  const kept = pieces.filter(
-    (piece, index) =>
-      piece.kind === "slot" || (piece.kind === "text" && pieces[index + 1]?.kind !== "dropped")
-  );
-  const steps = kept.flatMap((piece): Step[] =>
-    piece.kind === "slot"
-      ? [piece.step]
-      : piece.kind === "text"
-        ? wordsIn(piece.text).map((word) => ({
-            kind: "word",
-            words: [word, ...(FILLER_SYNONYMS[word] ?? [])],
-          }))
-        : []
-  );
-  const lastSlot = steps.map((step) => step.kind === "slot").lastIndexOf(true);
-  const trimmed = steps.slice(0, lastSlot + 1);
+  const placed = pieces.flatMap((piece, index): { step: Step; tail: boolean }[] => {
+    const next = pieces[index + 1];
+    if (piece.kind === "slot") return [{ step: piece.step, tail: false }];
+    if (piece.kind === "dropped") return [];
+    if (next?.kind !== "dropped") return wordSteps(wordsIn(piece.text), false);
+
+    const kept = next.filled === undefined ? null : withoutFilledName(piece.text, next.filled);
+    const before = pieces[index - 1];
+    const unit = before?.kind === "slot" ? before.step.unitWord : undefined;
+    return wordSteps(
+      (kept ?? []).filter((word, at) => at > 0 || word !== unit),
+      true
+    );
+  });
+  const lastSlot = placed.map(({ step }) => step.kind === "slot").lastIndexOf(true);
+  const trimmed = placed
+    .filter(({ tail }, index) => index <= lastSlot || (lastSlot !== -1 && tail))
+    .map(({ step }) => step);
   const intentAt = trimmed.findIndex((step) => step.kind === "slot" && step.type.kind === "intent");
 
   return intentAt === -1
@@ -190,6 +194,12 @@ function stepsOf(pieces: Piece[]): Step[] {
         ...trimmed.slice(intentAt, intentAt + 1),
       ];
 }
+
+const wordSteps = (words: string[], tail: boolean) =>
+  words.map((word) => ({
+    step: { kind: "word" as const, words: [word, ...(FILLER_SYNONYMS[word] ?? [])] },
+    tail,
+  }));
 
 /// The "of" that joined the moved intent to its owner. "Add <intent> as transaction 1 of batch 13"
 /// then reads "add batch 13 <intent>".
@@ -339,16 +349,27 @@ function implementationOptions(
 
 const PREPOSITIONS: ReadonlySet<string> = new Set(["in", "of", "for", "to", "under", "from", "on"]);
 
+/// The words of `text` before a preposition and the name of the input `filled`, which the scope
+/// fills, or null when `text` does not end with them.
+function withoutFilledName(text: string, filled: string): string[] | null {
+  const all = wordsIn(text);
+  const name = nameWords(filled);
+  const cut = all.length - name.length - 1;
+  const named = cut >= 0 && all.slice(cut + 1).join(" ") === name.join(" ");
+
+  return named && PREPOSITIONS.has(all[cut] ?? "") ? all.slice(0, cut) : null;
+}
+
 /// The verb without the words that name an input that the scope fills, so "Set the lock of scope
 /// {inputs.scope} to {inputs.lock}" reads "set lock to frozen".
 function verbOf(lead: Piece | undefined, next: Piece | undefined): string[] {
-  const all = lead?.kind === "text" ? wordsIn(lead.text) : [];
-  const filled =
-    next?.kind === "dropped" && next.filled !== undefined ? nameWords(next.filled) : [];
-  const cut = all.length - filled.length - 1;
-  const named = filled.length > 0 && all.slice(cut + 1).join(" ") === filled.join(" ");
+  const text = lead?.kind === "text" ? lead.text : "";
+  const verb =
+    next?.kind === "dropped" && next.filled !== undefined
+      ? withoutFilledName(text, next.filled)
+      : null;
 
-  return named && cut > 0 && PREPOSITIONS.has(all[cut] ?? "") ? all.slice(0, cut) : all;
+  return verb === null || verb.length === 0 ? wordsIn(text) : verb;
 }
 
 const VIA_OPTION: OptionStep = {

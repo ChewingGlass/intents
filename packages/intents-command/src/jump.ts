@@ -40,6 +40,7 @@ function slotParts(key: string, value: Part[], at: CaretAt): Part[] {
 }
 
 /// The template's words, with each value, the caret at `at`, and no filler word before an empty slot.
+/// The words after the last slot stay when that slot stays.
 function templateParts(
   steps: Step[],
   values: Parsed["values"],
@@ -54,7 +55,12 @@ function templateParts(
   return steps.flatMap((step, index): Part[] => {
     if (step.kind === "word") {
       const next = kept.slice(index).find((keep) => keep !== null);
-      return next === true ? [{ kind: "word", text: step.words[0] ?? "" }] : [];
+      const last = kept
+        .slice(0, index)
+        .filter((keep) => keep !== null)
+        .at(-1);
+      const stays = next === undefined ? last === true : next;
+      return stays ? [{ kind: "word", text: step.words[0] ?? "" }] : [];
     }
 
     const value = values[step.key] ?? "";

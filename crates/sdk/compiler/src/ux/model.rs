@@ -9,6 +9,9 @@ pub(super) const QUOTE_READ: &str = "quote";
 /// The label kind of an input that a multisig's page fills from its scope.
 pub(super) const SCOPE_LABEL_KIND: &str = "multisig";
 
+/// The label kind of an input that the wallet fills with its own scope.
+pub(super) const OWN_SCOPE_KIND: &str = "scope";
+
 pub(super) struct Interface<'v> {
     pub id: &'v str,
     pub value: &'v Value,
@@ -236,6 +239,14 @@ impl<'v> Input<'v> {
     /// Whether a multisig's page fills the input from its scope.
     pub fn scope_fills(&self) -> bool {
         self.label_kind() == Some(SCOPE_LABEL_KIND) && self.role() == Role::Stated
+    }
+
+    /// Whether the wallet fills the input with its own scope, as `ownScopeFills` decides. An address
+    /// named `scope` without a label kind takes the kind `scope`.
+    pub fn own_scope_fills(&self) -> bool {
+        let kind = self.label_kind().or((self.name == OWN_SCOPE_KIND).then_some(OWN_SCOPE_KIND));
+
+        kind == Some(OWN_SCOPE_KIND) && self.base() == Some("address") && self.role() == Role::Stated
     }
 }
 

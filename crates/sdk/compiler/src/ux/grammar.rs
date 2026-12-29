@@ -1,7 +1,8 @@
 //! The command that a display gives, as `packages/intents-command/src/model/grammar.ts` reads it.
 //! The leading words are the verb. The words between typed inputs are fillers, and the words after
-//! the last typed input are not part of the command. The options are the inputs that the person may
-//! set after the template by the words of their names, such as "min out".
+//! the last typed input are not part of the command. An input that the scope fills takes only its
+//! own words, so the words before them stay as the tail of the command. The options are the inputs
+//! that the person may set after the template by the words of their names, such as "min out".
 
 use std::collections::HashMap;
 
@@ -10,6 +11,7 @@ use super::Tree;
 use crate::diagnostic::{Code, Diagnostic};
 
 const ARTICLES: [&str; 3] = ["the", "a", "an"];
+const PREPOSITIONS: [&str; 7] = ["in", "of", "for", "to", "under", "from", "on"];
 const VIA: &str = "via";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -18,10 +20,12 @@ enum Step {
     Slot { intent: bool },
 }
 
+/// `unit` is the word after an integer slot that its input's name ends in, such as "bps" for
+/// `shareBps`. `filled` names an input that the scope fills.
 enum Piece<'t> {
     Text(&'t str),
-    Slot { key: &'t str, intent: bool },
-    Dropped,
+    Slot { key: &'t str, intent: bool, unit: Option<String> },
+    Dropped { filled: Option<&'t str> },
 }
 
 pub(super) struct Phrase {
@@ -94,9 +98,12 @@ impl Phrase {
             pieces(interface, true)
         };
         let (lead, rest) = pieces.split_first()?;
-        let verb = match lead {
-            Piece::Text(text) => words_in(text),
-            Piece::Slot { .. } | Piece::Dropped => Vec::new(),
+        let verb = match (lead, rest.first()) {
+            (Piece::Text(text), Some(Piece::Dropped { filled: Some(filled) })) => {
+                without_filled_name(text, filled).filter(|verb| !verb.is_empty()).unwrap_or_else(|| words_in(text))
+            }
+            (Piece::Text(text), _) => words_in(text),
+            (Piece::Slot { .. } | Piece::Dropped { .. }, _) => Vec::new(),
         };
 
         if verb.is_empty() {
@@ -107,40 +114,65 @@ impl Phrase {
             .iter()
             .filter_map(|piece| match piece {
                 Piece::Slot { key, .. } => Some(*key),
-                Piece::Text(_) | Piece::Dropped => None,
+                Piece::Text(_) | Piece::Dropped { .. } => None,
             })
             .collect();
 
         Some(Self { verb, steps: steps(rest), options: options(interface, tree, &named) })
     }
 
-    /// The verb and the number of slots. The parse skips a filler that the person leaves out, so two
-    /// actions with one verb and as many slots can read one command.
-    fn shape(&self) -> (String, usize) {
+    /// The parse skips a filler that the person leaves out, so two actions with one verb and as many
+    /// slots can read one command. It prefers the reading that leaves out the fewest words of its
+    /// tail, so a tail tells two commands apart.
+    fn shape(&self) -> Shape {
         let slots = self.steps.iter().filter(|step| matches!(step, Step::Slot { .. })).count();
+        let last_slot = self.steps.iter().rposition(|step| matches!(step, Step::Slot { .. }));
+        let after_last = self.steps.iter().skip(last_slot.map_or(0, |at| at.saturating_add(1)));
+        let tail = after_last.filter_map(|step| match step {
+            Step::Word(word) => Some(word.as_str()),
+            Step::Slot { .. } => None,
+        });
 
-        (self.verb.join(" "), slots)
+        Shape { verb: self.verb.join(" "), slots, tail: tail.collect::<Vec<_>>().join(" ") }
     }
+}
+
+/// What tells two commands apart: the verb, the number of slots, and the words after the last slot.
+#[derive(PartialEq, Eq, Hash)]
+struct Shape {
+    verb: String,
+    slots: usize,
+    tail: String,
 }
 
 fn pieces<'v>(interface: &Interface<'v>, with_options: bool) -> Vec<Piece<'v>> {
     let mut used: Vec<&str> = Vec::new();
+    let own = !interface.in_multisig_scope();
+    let parts = split(interface.display);
+    let after = |index: usize| parts.get(index.saturating_add(1)).map_or("", |(text, _)| *text);
 
-    split(interface.display)
-        .into_iter()
-        .flat_map(|(text, reference)| {
+    parts
+        .iter()
+        .enumerate()
+        .flat_map(|(index, (text, reference))| {
             let slot = reference.map(|(kind, name)| {
                 let input = interface.input(name).filter(|input| kind == "inputs" && input.is_typed());
+                let filled = input.is_some_and(|input| input.scope_fills() || (own && input.own_scope_fills()));
                 let role = input.map(|input| input.role());
-                let stated = role == Some(Role::Stated) && !input.is_some_and(|input| input.scope_fills());
+                let stated = role == Some(Role::Stated) && !filled;
                 let optional = with_options && role == Some(Role::Option);
 
                 match input {
+                    Some(input) if filled => Piece::Dropped { filled: Some(input.name) },
                     Some(input) if (stated || optional) && !used.contains(&name) => {
                         used.push(name);
-                        Piece::Slot { key: input.name, intent: input.base() == Some("intent") }
+                        let unit = input.is_integer() && input.amount_unit().is_none();
+                        let first = words_in(after(index)).into_iter().next();
+                        let unit = first.filter(|word| unit && name_words(input.name).last() == Some(word));
+
+                        Piece::Slot { key: input.name, intent: input.base() == Some("intent"), unit }
                     }
-                    Some(_) | None => Piece::Dropped,
+                    Some(_) | None => Piece::Dropped { filled: None },
                 }
             });
 
@@ -151,19 +183,40 @@ fn pieces<'v>(interface: &Interface<'v>, with_options: bool) -> Vec<Piece<'v>> {
 }
 
 /// A filler stays only when a slot follows it, so an input that the wallet fills takes its fillers
-/// with it. An intent slot takes the rest of the command, so it moves to the end.
+/// with it. An input that the scope fills takes only its own words, and a slot reads its own unit
+/// word. An intent slot takes the rest of the command, so it moves to the end.
 fn steps(pieces: &[Piece<'_>]) -> Vec<Step> {
-    let kept = pieces.iter().enumerate().flat_map(|(index, piece)| match piece {
-        Piece::Slot { intent, .. } => vec![Step::Slot { intent: *intent }],
-        Piece::Text(text) if !matches!(pieces.get(index.saturating_add(1)), Some(Piece::Dropped)) => {
-            words_in(text).into_iter().map(Step::Word).collect()
-        }
-        Piece::Text(_) | Piece::Dropped => Vec::new(),
-    });
-    let mut steps: Vec<Step> = kept.collect();
-    let last_slot = steps.iter().rposition(|step| matches!(step, Step::Slot { .. }));
+    let placed = pieces.iter().enumerate().flat_map(|(index, piece)| {
+        let next = pieces.get(index.saturating_add(1));
+        let words = |words: Vec<String>, tail: bool| words.into_iter().map(move |word| (Step::Word(word), tail));
 
-    steps.truncate(last_slot.map_or(0, |at| at.saturating_add(1)));
+        match (piece, next) {
+            (Piece::Slot { intent, .. }, _) => vec![(Step::Slot { intent: *intent }, false)],
+            (Piece::Text(text), Some(Piece::Dropped { filled: Some(filled) })) => {
+                let unit = match index.checked_sub(1).and_then(|before| pieces.get(before)) {
+                    Some(Piece::Slot { unit, .. }) => unit.as_deref(),
+                    Some(Piece::Text(_) | Piece::Dropped { .. }) | None => None,
+                };
+                let mut kept = without_filled_name(text, filled).unwrap_or_default();
+
+                if kept.first().map(String::as_str) == unit && unit.is_some() {
+                    kept.remove(0);
+                }
+
+                words(kept, true).collect()
+            }
+            (Piece::Text(_), Some(Piece::Dropped { filled: None })) | (Piece::Dropped { .. }, _) => Vec::new(),
+            (Piece::Text(text), _) => words(words_in(text), false).collect(),
+        }
+    });
+    let placed: Vec<(Step, bool)> = placed.collect();
+    let last_slot = placed.iter().rposition(|(step, _)| matches!(step, Step::Slot { .. }));
+    let mut steps: Vec<Step> = placed
+        .into_iter()
+        .enumerate()
+        .filter(|(index, (_, tail))| last_slot.is_some_and(|last| *index <= last || *tail))
+        .map(|(_, (step, _))| step)
+        .collect();
 
     if let Some(at) = steps.iter().position(|step| matches!(step, Step::Slot { intent: true })) {
         let intent = steps.remove(at);
@@ -173,12 +226,26 @@ fn steps(pieces: &[Piece<'_>]) -> Vec<Step> {
     steps
 }
 
+/// The words of `text` before a preposition and the name of the input `filled`, which the scope
+/// fills, or `None` when `text` does not end with them.
+fn without_filled_name(text: &str, filled: &str) -> Option<Vec<String>> {
+    let all = words_in(text);
+    let name = name_words(filled);
+    let cut = all.len().checked_sub(name.len())?.checked_sub(1)?;
+    let (kept, rest) = all.split_at(cut);
+    let (preposition, named) = rest.split_first()?;
+
+    (named == name.as_slice() && PREPOSITIONS.contains(&preposition.as_str())).then(|| kept.to_vec())
+}
+
 /// The words of each option: unnamed optional inputs, bounds, lookups, the unbound inputs of the
 /// reads that fill an input, and `via`.
 fn options(interface: &Interface<'_>, tree: &Tree<'_>, named: &[&str]) -> Vec<Vec<String>> {
     let bounds: Vec<&str> = interface.bounds().iter().map(|bound| bound.name).collect();
+    let own = !interface.in_multisig_scope();
     let inputs = interface.inputs.iter().filter(|input| input.is_typed()).filter_map(|input| match input.role() {
         Role::Option if !named.contains(&input.name) => Some(input.name),
+        Role::Stated if own && input.own_scope_fills() && !named.contains(&input.name) => Some(input.name),
         Role::Lookup { .. } => Some(input.name),
         Role::Read { .. } if bounds.contains(&input.name) => Some(input.name),
         Role::Option | Role::Read { .. } | Role::Acting | Role::NewKey | Role::Stated => None,
@@ -206,7 +273,7 @@ fn options(interface: &Interface<'_>, tree: &Tree<'_>, named: &[&str]) -> Vec<Ve
 pub(super) struct Ambiguous<'v>(HashMap<&'v str, Vec<&'v str>>);
 
 pub(super) fn ambiguous_verbs<'v>(tree: &Tree<'v>) -> Ambiguous<'v> {
-    let mut groups: HashMap<(bool, (String, usize)), Vec<&str>> = HashMap::new();
+    let mut groups: HashMap<(bool, Shape), Vec<&str>> = HashMap::new();
 
     for interface in tree.interfaces.values().filter(|interface| interface.is_action()) {
         if let Some(phrase) = Phrase::of(interface, tree) {

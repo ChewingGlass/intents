@@ -29,7 +29,16 @@ import { type Acting, type CommandContext, topActing } from "./context";
 import { type PendingInput, pendingInputs } from "./fill/pending-inputs";
 import { fittingChoices } from "./membership";
 import { spendsAmount } from "./outflows";
-import { optionAt, type Parsed, parseIn, type Role, readsBack, typedKey } from "./parse";
+import {
+  optionAt,
+  type Parsed,
+  parseAsAction,
+  parseIn,
+  type Role,
+  readsBack,
+  typedKey,
+  untypedTail,
+} from "./parse";
 import { rowRefusal } from "./probes";
 import { valueProblem } from "./problems";
 import { type Quote, quotedWords, quoteFor, quoteKey, quoteLabel } from "./quotes";
@@ -647,6 +656,43 @@ function readsAs(text: string, action: Action, context: CommandContext, acting: 
   });
 }
 
+/// Each other action of the verb that reads the command with every slot filled and leaves out only
+/// its tail, such as "only allow sends to labeled addresses" for "only allow sends". The row
+/// writes the tail after the caret word.
+function tailRows(
+  words: Word[],
+  typed: string,
+  raw: string,
+  action: Action,
+  context: CommandContext,
+  acting: Acting
+): Suggestion[] {
+  const others = actionsIn(context.offered, acting.scope).filter(
+    (other) => other.id !== action.id && other.phrase.verb === action.phrase.verb
+  );
+
+  return others.flatMap((other) => {
+    const parsed = parseAsAction(other, words, context, acting);
+    const tail = parsed === null ? [] : untypedTail(parsed);
+    if (parsed === null || tail.length === 0 || parsed.roles.some((role) => role.kind === "extra"))
+      return [];
+
+    const slot: SlotContext = { context, action: other, values: parsed.values, acting };
+    const valid = slotsOf(other).every((step) => {
+      const typed = parsed.values[step.key] ?? "";
+      return typed === "" || valueProblem(step, typed, slot) === null;
+    });
+    const filled = other.phrase.steps.every(
+      (step) => step.kind === "word" || (parsed.values[step.key] ?? "") !== ""
+    );
+    if (!valid || !filled) return [];
+
+    const word = [raw, ...tail].filter((part) => part !== "").join(" ");
+    const label = [typed.trim(), ...tail].join(" ");
+    return [{ id: `tail-${other.id}`, insert: `${word} `, word, label, detail: "" }];
+  });
+}
+
 /// A whole command that starts with a keyword instead of the verb, such as "transfer 1 sol to bob".
 /// The row writes the verb in the keyword's place and keeps the rest of the command, when the rest
 /// reads as that action.
@@ -899,10 +945,13 @@ function hintIn(
     pending === undefined
       ? slotHint(at, raw, before, slot, chosen ?? listed?.key ?? null, held)
       : optionValueHint(at, raw, pending, slot, held, before);
-  const longer = hint.items.length === 0 ? longerVerbHint(typed, slot) : null;
+  const typedWords = [...words.slice(0, at.index), ...(at.typed === "" ? [] : [at.word])];
+  const tails = tailRows(typedWords, typed, raw, action, context, acting);
+  const items = [...tails, ...hint.items];
+  const longer = items.length === 0 ? longerVerbHint(typed, slot) : null;
   if (longer !== null) return { start, end: at.word.end, ...longer };
 
-  return { start: at.word.start, end: at.word.end, ...hint, items: hint.items.slice(0, LIMIT) };
+  return { start: at.word.start, end: at.word.end, ...hint, items: items.slice(0, LIMIT) };
 }
 
 /// The hint for the caret at `caret` in `text`. `chosen` names a slot that the caret fills even

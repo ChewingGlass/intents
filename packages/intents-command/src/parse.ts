@@ -417,6 +417,21 @@ function nestedRoles(roles: Role[], key: string): Role[] {
 
 const extraCount = (parsed: Parsed) => parsed.roles.filter((role) => role.kind === "extra").length;
 
+/// The words after the phrase's last slot that the command leaves out, such as "to labeled
+/// addresses" of "only allow sends".
+export function untypedTail(parsed: Parsed): string[] {
+  const steps = parsed.action?.phrase.steps ?? [];
+  const lastSlot = steps.map((step) => step.kind === "slot").lastIndexOf(true);
+  return fillersFrom(steps, Math.max(parsed.next, lastSlot + 1));
+}
+
+/// Whether `reading` reads the command better than `best`: fewer words left over, then fewer words
+/// of its phrase's tail left out.
+const readsBetter = (reading: Parsed, best: Parsed) =>
+  extraCount(reading) !== extraCount(best)
+    ? extraCount(reading) < extraCount(best)
+    : untypedTail(reading).length < untypedTail(best).length;
+
 /// The organization that the first word names, as in "team.test send 1 sol to bob", or null.
 function qualifierOf(words: Word[], context: CommandContext): string | null {
   const first = words[0]?.value.toLowerCase() ?? "";
@@ -425,8 +440,8 @@ function qualifierOf(words: Word[], context: CommandContext): string | null {
 }
 
 /// Two actions can share a verb, such as a book label and a registry label, or two organizations'
-/// sends. The command reads as the one whose words fill the most slots. Of those that fill it
-/// equally, the higher-ranked organization's reads it. An organization's name before the verb picks
+/// sends. The command reads as the one whose words fill the most slots, then the one whose tail it
+/// leaves out least. Of those that fill it equally, the higher-ranked organization's reads it. An organization's name before the verb picks
 /// that organization's action.
 export function parseIn(words: Word[], context: CommandContext, acting: Acting): Parsed {
   const qualifier = qualifierOf(words, context);
@@ -457,9 +472,19 @@ function readingOf(
     return { action: null, values: {}, nested: null, acting, roles, next: 0 };
   }
 
-  return readings.reduce((best, reading) =>
-    extraCount(reading) < extraCount(best) ? reading : best
-  );
+  return readings.reduce((best, reading) => (readsBetter(reading, best) ? reading : best));
+}
+
+/// The command read as `action`, even where another action reads it better, or null when the
+/// command does not start with the action's verb.
+export function parseAsAction(
+  action: Action,
+  words: Word[],
+  context: CommandContext,
+  acting: Acting
+): Parsed | null {
+  const [verb] = verbsOf(words, [action]);
+  return verb === undefined ? null : parseAs(verb, words, context, acting);
 }
 
 function parseAs(verb: VerbMatch, words: Word[], context: CommandContext, acting: Acting): Parsed {

@@ -192,6 +192,40 @@ fn two_actions_do_not_read_one_command() {
     assert_eq!(codes(mining, &[more]), []);
 }
 
+/// The wallet fills its own scope, so the words before "in scope" are the tail of the command.
+#[test]
+fn a_tail_tells_two_commands_apart() {
+    let story = |id: &str, display: &str| {
+        json!({
+            "kind": "interface",
+            "id": id,
+            "version": "1.0.0",
+            "index": { "approvals": { "acme/x": ["1.0.0"] } },
+            "inputs": [
+                { "name": "authority", "type": "address", "signer": true },
+                { "name": "scope", "type": "address" },
+                { "name": "actions", "type": { "array": "string" } }
+            ],
+            "outputs": [],
+            "display": display,
+            "examples": [{
+                "inputs": { "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", "actions": ["sends"] },
+                "sentence": display.replace("{inputs.actions}", "sends").replace("{inputs.scope}", "9WzD…AWWM")
+            }]
+        })
+    };
+    let only = story("acme/scope.only", "Only allow {inputs.actions} in scope {inputs.scope}");
+    let labeled =
+        story("acme/scope.labeled", "Only allow {inputs.actions} to labeled addresses in scope {inputs.scope}");
+    let blocked = story("acme/scope.blocked", "Only allow {inputs.actions} to no one in scope {inputs.scope}");
+
+    assert_eq!(codes(only.clone(), std::slice::from_ref(&labeled)), []);
+    assert_eq!(codes(labeled, &[blocked]), []);
+
+    let same = story("acme/scope.same", "Only allow {inputs.actions} for scope {inputs.scope}");
+    assert_eq!(codes(only, &[same]), [Code::AmbiguousVerb]);
+}
+
 #[test]
 fn a_filler_word_does_not_start_an_option() {
     let interface = set(swap(), "/inputs/5/name", json!("forPool"));
