@@ -112,9 +112,9 @@ describe("the preview below md", () => {
 });
 
 describe("what runs without the owner's signature", () => {
-  it("shows the stake pool's update that lands before the text", async () => {
+  it("shows the guard counter that the fee payer creates beside the text", async () => {
     const update =
-      "Updates the stake pool for this epoch first, which the fee payer pays: 1 transaction.";
+      "Creates the guard counter of this wallet, which the fee payer pays once: 0.07 SOL of rent.";
     calls.planIntents.mockImplementation(async (intents: IntentRequest[]) => {
       const planned = plannedFor(intents);
       planned.preview.alsoRuns = [update];

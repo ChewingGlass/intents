@@ -2882,7 +2882,6 @@ dependencies = [
  "intents-render",
  "intents-spec",
  "intents-squads",
- "intents-stake-pool",
  "intents-vector-text",
  "orca_whirlpools_core",
  "reqwest",
@@ -2935,17 +2934,6 @@ dependencies = [
  "intents-registry-client",
  "intents-spec",
  "squads-builder-layout",
-]
-
-[[package]]
-name = "intents-stake-pool"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "intents-engine",
- "intents-planner",
- "intents-spec",
- "solana-address 2.7.0",
 ]
 
 [[package]]

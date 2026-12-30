@@ -50,7 +50,6 @@ intents-program-testing = { path = "../../../crates/testing/program-testing" }
 intents-registry-client = { path = "../../../crates/sdk/registry-client" }
 intents-message = { path = "../../../crates/sdk/message", default-features = false }
 intents-squads = { path = "../../../crates/builders/squads" }
-intents-stake-pool = { path = "../../../crates/builders/stake-pool" }
 # Reads the version of a definition, which an intent of the tests names by its major.
 serde_json = { version = "=1.0.154", features = ["preserve_order"] }
 solana-account = "=4.7.0"

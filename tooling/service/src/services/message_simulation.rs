@@ -6,8 +6,8 @@ use serde_json::json;
 use intents_check_call::vector::VectorPrograms;
 use intents_client::json::from_base58;
 use intents_client::message::{LookupTable, WireMessage};
-use intents_planner::{Account, AccountMap, FixedMessage, PlanError, ReturnData, Simulation, SimulationResult};
-use intents_spec::{Address, REGISTRY_PROGRAM};
+use intents_planner::{AccountMap, FixedMessage, PlanError, ReturnData, Simulation, SimulationResult};
+use intents_spec::REGISTRY_PROGRAM;
 use intents_vector_text::VectorTextError;
 
 use crate::failed_program::{failed_program, FailureReason};
@@ -52,21 +52,10 @@ impl FailedRun {
 
 /// `None` when `message` runs, and when the simulation gives no answer.
 pub(crate) async fn failed_run(service: &Service, message: &WireMessage, tables: &[LookupTable]) -> Option<FailedRun> {
-    failed_run_over(service, message, tables, Vec::new()).await
-}
-
-/// [`failed_run`] where each account of `state` starts in that state, such as after the transactions
-/// that land before `message`.
-pub(crate) async fn failed_run_over(
-    service: &Service,
-    message: &WireMessage,
-    tables: &[LookupTable],
-    state: Vec<(Address, Account)>,
-) -> Option<FailedRun> {
     let transaction = message.decode(tables).ok()?;
     let lookup_tables = tables.iter().map(|table| table.address).collect();
     let fixed = FixedMessage { bytes: message.bytes().to_vec(), lookup_tables };
-    let simulation = Simulation { transaction, observe: Vec::new(), fixed: Some(fixed), state };
+    let simulation = Simulation { transaction, observe: Vec::new(), fixed: Some(fixed), state: Vec::new() };
     let SimulationResult { error, logs, return_data, .. } =
         service.chain.simulate(&simulation, &AccountMap::default()).await.ok()?;
     let rendered = return_data

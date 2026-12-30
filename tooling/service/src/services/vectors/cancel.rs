@@ -132,7 +132,6 @@ pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Prepare
         vector,
         migration: None,
         preamble: Vec::new(),
-        setup: Vec::new(),
         saved: Instant::now(),
         tables: Vec::new(),
     };

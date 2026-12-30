@@ -55,17 +55,6 @@ pub(super) async fn chain_unix_time(service: &Service) -> Result<u64, ServiceErr
     u64::try_from(i64::from_le_bytes(*time)).map_err(|_| refused("the Clock sysvar time is invalid"))
 }
 
-/// The epoch of the live Clock sysvar. `solana_clock::Clock` lays out `epoch` at byte 16.
-pub(super) async fn chain_epoch(service: &Service) -> Result<u64, ServiceError> {
-    let clock = service.chain.account(&CLOCK_SYSVAR, Freshness::Live).await?;
-    let data = clock.map(|clock| clock.data).unwrap_or_default();
-    let Some(epoch) = data.get(16..).and_then(|bytes| bytes.first_chunk::<8>()) else {
-        return Err(refused("the Clock sysvar is invalid"));
-    };
-
-    Ok(u64::from_le_bytes(*epoch))
-}
-
 pub(super) async fn account(service: &Service, address: &Address) -> Result<intents_planner::Account, ServiceError> {
     find_account(service, address).await?.ok_or_else(|| refused("the on-chain account does not exist"))
 }

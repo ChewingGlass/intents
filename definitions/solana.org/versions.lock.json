@@ -3486,6 +3486,18 @@
       "postConditions": []
     }
   },
+  "solana.org/splStakePool.liquid.update": {
+    "version": "1.0.0",
+    "sha256": "85d27c709f4d2af0591b9af58d17d3e0d2be4eb01a64d100aac5f28cfd8e24e0",
+    "implements": "solana.org/stake.liquid.update@^1",
+    "facets": "362b3e182fd823ffdcaee93156f1fe384f852be5f355c453c0dd8502aa8174d9",
+    "layout": {
+      "recipe": "7b9f18250bd26eb3",
+      "postConditions": [
+        "66a7093badb9a9f2"
+      ]
+    }
+  },
   "solana.org/splStakePool.liquid.value": {
     "version": "1.0.3",
     "sha256": "e35211ba3b89b4c5f5ecd2959d385397a1cefd4e1b4140b4762187f43966d976",
@@ -4020,6 +4032,30 @@
       ],
       "measuredOutputs": [],
       "postConditions": []
+    }
+  },
+  "solana.org/stake.liquid.update": {
+    "version": "1.0.0",
+    "sha256": "16ffab063db844c2918b455a4866a6b3b9a08e112e14e07105c8c906553535d6",
+    "implements": "",
+    "facets": "2f2d8c4c5df4d0d6d8e69dfd689e2cb183aa8b492436c7c801c501422eab1429",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "bec49857bfdb01bb",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
     }
   },
   "solana.org/stake.liquid.value": {

@@ -1,4 +1,3 @@
-import { SetupRefused } from "@intents/client/fee-payer-setup-review";
 import { SignatureBufferRefused } from "@intents/client/vector-signature-buffer-review";
 import { VectorSubmitRefused } from "@intents/client/vector-submit-review";
 import { OWNER_ML_DSA_44 } from "@intents/owner-keys/signers/ml-dsa-44";
@@ -54,12 +53,6 @@ vi.mock("@/devnet/verifier", () => ({
   reviewSignatureBuffer: (...input: unknown[]) => reviewBuffer(...input),
   signatureBufferOf: async () => "buffer",
   followSetupOf: async () => [],
-}));
-
-const setupReview = vi.fn();
-vi.mock("@intents/client/fee-payer-setup-review", async (original) => ({
-  ...(await original<typeof import("@intents/client/fee-payer-setup-review")>()),
-  reviewFeePayerSetup: (...input: unknown[]) => setupReview(...input),
 }));
 
 const submitReview = vi.fn();
@@ -384,13 +377,12 @@ describe("a request that the relay does not send", () => {
     ...session,
     owner: { address: "owner", wallet: { name: "Wallet" }, signOwnTransaction: null },
   } as unknown as Session;
-  const answer = (fill: string[], close: string | null, setup: string[] = []) => ({
+  const answer = (fill: string[], close: string | null) => ({
     signature: null,
     messageBytes: "dg==",
     signatureBufferMessages: fill,
     closeMessageBytes: close,
     coSigners: [],
-    setupMessages: setup,
   });
 
   it("reviews the transaction against the prepared message before the owner's wallet signs", async () => {
@@ -453,48 +445,6 @@ describe("a request that the relay does not send", () => {
       fill: ["fill"],
       close: "close",
     });
-  });
-
-  it("lands the setup messages before the buffer, the Verify and the close", async () => {
-    review.mockResolvedValue(REVIEWED);
-    submit.mockResolvedValue(answer(["fill"], "close", ["update"]));
-    submitReview.mockReset();
-    reviewBuffer.mockReset();
-    setupReview.mockReset();
-    landed.mockReset();
-    const order: string[] = [];
-    landed.mockImplementation((_payer, messages: string[]) => {
-      order.push(...messages);
-
-      return messages.map((message) => `landed ${message}`);
-    });
-    const owner = postQuantumSession({ address: "payer" });
-    const { plan, run } = await import("@/devnet/intent");
-    const planned = await plan(migrate, owner, []);
-
-    const ran = await run(planned, owner, signed, []);
-
-    expect(setupReview).toHaveBeenCalledWith(["update"], "payer");
-    expect(order).toEqual(["update", "fill", "dg==", "close"]);
-    expect(ran.signatures.at(-1)).toBe("landed dg==");
-  });
-
-  it("lands nothing when the page refuses a setup message", async () => {
-    review.mockResolvedValue(REVIEWED);
-    submit.mockResolvedValue(answer(["fill"], "close", ["update"]));
-    submitReview.mockReset();
-    reviewBuffer.mockReset();
-    setupReview.mockImplementation(() => {
-      throw new SetupRefused("setup message 1 names the fee payer in an instruction");
-    });
-    landed.mockReset();
-    const owner = postQuantumSession({ address: "payer" });
-    const { plan, run } = await import("@/devnet/intent");
-    const planned = await plan(migrate, owner, []);
-
-    await expect(run(planned, owner, signed, [])).rejects.toThrow(/refused the transaction/);
-    expect(landed).not.toHaveBeenCalled();
-    setupReview.mockReset();
   });
 
   it("lands nothing when the page refuses the signature buffer", async () => {

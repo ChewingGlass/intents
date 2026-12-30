@@ -2,46 +2,41 @@
 //! associated token account.
 //!
 //! The stake pool program refuses a deposit until the pool's epoch update ran in the current
-//! epoch. Anyone can run the update. So when the update is due, the build runs it before the
-//! deposit: `UpdateValidatorListBalance` over the whole validator list, `UpdateStakePoolBalance`,
-//! and `CleanupRemovedValidatorEntries`. The update writes only the pool's accounts: the pool, its
-//! validator list, its reserve, its validator and transient stake accounts, its manager fee account
-//! and its mint.
+//! epoch. When the update is due and fits the deposit's text, the build runs it before the deposit.
+//! A longer update does not fit, so the build refuses, and names the pool's update action
+//! (`solana.org/stake.liquid.update`) with the count of texts that it takes.
 
-use alloc::vec::Vec;
 use intents_builder::outputs;
 use intents_builder::refusal::common::Common;
+use intents_builder::run_first::{RunFirst, RunFirstValue};
 
 use anchor_lang::prelude::*;
 use intents_builder::account::{AddressOnly, Loaded};
-use intents_builder::programs::{CLOCK_SYSVAR, SYSTEM};
+use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 use pinocchio::sysvars::clock::Clock;
 use pinocchio::sysvars::Sysvar;
 
-use crate::refusal::{finish, Refusal, Stop};
-use crate::stake_pool::{validator_entries, StakePoolHeadV1, ValidatorList, ValidatorStakeInfoV1};
-use crate::{SPL_STAKE_POOL, STAKE_HISTORY, STAKE_PROGRAM};
+use crate::pool_update::{DueUpdate, StakePool};
+use intents_builder::refusal::Refuses as _;
 
-const UPDATE_VALIDATOR_LIST_BALANCE: u8 = 6;
-const UPDATE_STAKE_POOL_BALANCE: u8 = 7;
-const CLEANUP_REMOVED_VALIDATOR_ENTRIES: u8 = 8;
+use crate::refusal::{finish, Refusal, Stop};
+use crate::stake_pool::{validator_entries, StakePoolHeadV1, ValidatorList};
+use crate::SPL_STAKE_POOL;
+
 const DEPOSIT_SOL: u8 = 14;
-const NO_MERGE_FALSE: u8 = 0;
-/// The program's own client updates 5 validators in each instruction.
-const VALIDATORS_PER_UPDATE: usize = 5;
-/// A transaction locks at most 64 accounts. Beside the two stake accounts of each validator, the
-/// update and the deposit name 15 accounts, and the transaction adds its fee payer and the result
-/// account that `execute` passes to the build.
+/// The action that runs the pool's update, which the refusal names.
+pub const UPDATE_INTERFACE: &str = "solana.org/stake.liquid.update@^1";
+/// The most validators whose update runs inside the deposit's text. A Vector text of the deposit
+/// names 30 accounts beside the two stake accounts of each validator (`registry` test
+/// `vector::stale_pool`), and a v1 transaction holds 64. The rest leaves room for the guard counter
+/// that a text can register before it.
+pub const INLINE_VALIDATORS: usize = 12;
+const DEPOSIT_TEXT_ACCOUNTS: usize = 30;
 const MAX_TRANSACTION_ACCOUNTS: usize = 64;
-const ACCOUNTS_BESIDE_STAKE: usize = 17;
-const MAX_UPDATE_VALIDATORS: usize = 23;
 
 #[allow(clippy::arithmetic_side_effects, reason = "a constant that overflows fails the build")]
-const _: () = assert!(
-    2 * MAX_UPDATE_VALIDATORS + ACCOUNTS_BESIDE_STAKE <= MAX_TRANSACTION_ACCOUNTS
-        && 2 * (MAX_UPDATE_VALIDATORS + 1) + ACCOUNTS_BESIDE_STAKE > MAX_TRANSACTION_ACCOUNTS
-);
+const _: () = assert!(DEPOSIT_TEXT_ACCOUNTS + 2 * INLINE_VALIDATORS + 10 <= MAX_TRANSACTION_ACCOUNTS);
 
 /// The accounts of `chewing.glass/splStakePool.liquid`, in its order.
 #[derive(Accounts)]
@@ -63,33 +58,53 @@ pub struct BuildPoolDepositV1Args<'a> {
     pub bumps: &'a [u8],
 }
 
+/// What the build did: the deposit, or nothing until the person runs the pool's update.
+enum Deposit {
+    Built,
+    UpdateFirst { texts: u8 },
+}
+
 pub(crate) fn handler(ctx: &mut Context<BuildPoolDepositV1>, args: BuildPoolDepositV1Args<'_>) -> Result<()> {
     let mut build = Build::from_context(ctx, args.bumps)?;
 
-    finish(build_pool_deposit(&mut build, &ctx.accounts, args.amount), build)
+    match build_pool_deposit(&mut build, &ctx.accounts, args.amount) {
+        Ok(Deposit::UpdateFirst { texts }) => update_first(build, ctx.accounts.pool.address(), texts),
+        built => finish(built.map(|_| ()), build),
+    }
 }
 
 fn build_pool_deposit(
     build: &mut Build<'_>,
     accounts: &BuildPoolDepositV1,
     amount: u64,
-) -> core::result::Result<(), Stop> {
+) -> core::result::Result<Deposit, Stop> {
     if amount == 0 {
         return Err(Common::ZeroAmount.into());
     }
 
-    let pool = &accounts.pool;
-    let head = pool.read()?;
-    let withdraw_authority = build.program_address(&[pool.address().as_ref(), b"withdraw"], &SPL_STAKE_POOL)?;
-    let stake_pool = StakePool { address: pool.address(), head: &head, withdraw_authority };
+    let head = accounts.pool.read()?;
+    let data = accounts.validator_list.data()?;
+    let entries = validator_entries(&data)?;
+    let pool = StakePool::new(build, accounts.pool.address(), &head)?;
+    let due = DueUpdate::of(&head, entries, Clock::get()?.epoch);
 
-    if update_due(build, &head)? {
-        stake_pool.update(build, &accounts.validator_list)?;
+    match (due, update_inline(build, due, entries.len())?) {
+        (_, true) => {
+            pool.update_validators(build, entries, 0..entries.len())?;
+            pool.update_balance(build)?;
+        }
+        (Some(due), false) => {
+            let texts = u8::try_from(due.texts()).unwrap_or(u8::MAX);
+
+            return Ok(Deposit::UpdateFirst { texts });
+        }
+        (None, false) => {}
     }
 
-    stake_pool.deposit(build, accounts.owner.address(), amount)?;
+    deposit(build, &pool, accounts.owner.address(), amount)?;
+    build.outputs(&LiquidOutputs { liquid_mint: head.pool_mint() })?;
 
-    Ok(build.outputs(&LiquidOutputs { liquid_mint: head.pool_mint() })?)
+    Ok(Deposit::Built)
 }
 
 outputs! {
@@ -99,116 +114,52 @@ outputs! {
     }
 }
 
-/// Whether the build runs the pool's epoch update. The build states its choice, so `execute`
-/// builds the same instructions after another transaction runs the update first. The stake pool
-/// program accepts an update that already ran. A plan that skips the update fails here when a new
-/// epoch started after it, because the stake pool program then refuses the deposit.
-fn update_due(build: &mut Build<'_>, head: &StakePoolHeadV1) -> core::result::Result<bool, Stop> {
-    let due = Clock::get()?.epoch > head.last_update_epoch();
-    let planned = build.stated(due)?.checked_elsewhere();
+/// Whether the build runs the pool's epoch update inside the deposit. The build states its choice,
+/// so `execute` builds the same instructions after another transaction runs the update first, and
+/// the stake pool program accepts an update that already ran. A plan without the update finds it due
+/// again when a new epoch started after the plan, and then refuses like a plan of a long update.
+fn update_inline(build: &mut Build<'_>, due: Option<DueUpdate>, validators: usize) -> core::result::Result<bool, Stop> {
+    let fits = due.is_some() && validators <= INLINE_VALIDATORS;
 
-    if due && !planned {
-        return Err(Refusal::PoolUpdateDue.into());
-    }
-
-    Ok(planned)
+    Ok(build.stated(fits)?.checked_elsewhere())
 }
 
-struct StakePool<'a> {
-    address: &'a Address,
-    head: &'a StakePoolHeadV1,
-    withdraw_authority: Address,
+/// Refuses the deposit until the person runs the pool's update `texts` times. In executed mode it
+/// fails the instruction, as any refusal does.
+fn update_first(build: Build<'_>, pool: &Address, texts: u8) -> Result<()> {
+    let refusal = Refusal::PoolUpdateDue.text();
+    let inputs = [("pool", RunFirstValue::Address(*pool))];
+    let action = RunFirst { interface: UPDATE_INTERFACE, inputs: &inputs, times: texts };
+
+    Ok(build.refuse_running_first(refusal.code, refusal.message, &action)?)
 }
 
-impl StakePool<'_> {
-    fn update(&self, build: &mut Build<'_>, validator_list: &Loaded<ValidatorList>) -> core::result::Result<(), Stop> {
-        let list = validator_list.address();
-        let data = validator_list.data()?;
-        let entries = validator_entries(&data)?;
+fn deposit(
+    build: &mut Build<'_>,
+    pool: &StakePool<'_>,
+    owner: &Address,
+    amount: u64,
+) -> core::result::Result<(), Stop> {
+    let mint = pool.head.pool_mint();
+    let token_program = pool.head.token_program();
+    let pool_tokens = build.create_associated_token_account_idempotent(owner, &mint, &token_program)?;
+    let metas = [
+        Meta::writable(pool.address),
+        Meta::readonly(&pool.withdraw_authority),
+        Meta::writable(&pool.head.reserve()),
+        Meta::writable_signer(owner),
+        Meta::writable(&pool_tokens),
+        Meta::writable(&pool.head.manager_fee_account()),
+        Meta::writable(&pool_tokens),
+        Meta::writable(&mint),
+        Meta::readonly(&SYSTEM),
+        Meta::readonly(&token_program),
+    ];
+    let data = [&[DEPOSIT_SOL][..], &amount.to_le_bytes()].concat();
 
-        if entries.len() > MAX_UPDATE_VALIDATORS {
-            return Err(Refusal::PoolUpdateTooLarge.into());
-        }
+    build.instruction(&SPL_STAKE_POOL, &metas, &data)?;
 
-        let stake_accounts =
-            entries.iter().map(|entry| self.stake_accounts(entry)).collect::<core::result::Result<Vec<_>, _>>()?;
-        let starts = (0u32..).step_by(VALIDATORS_PER_UPDATE);
-
-        for (chunk, start) in stake_accounts.chunks(VALIDATORS_PER_UPDATE).zip(starts) {
-            let fixed = [
-                Meta::readonly(self.address),
-                Meta::readonly(&self.withdraw_authority),
-                Meta::writable(list),
-                Meta::writable(&self.head.reserve()),
-                Meta::readonly(&CLOCK_SYSVAR),
-                Meta::readonly(&STAKE_HISTORY),
-                Meta::readonly(&STAKE_PROGRAM),
-            ];
-            let metas: Vec<Meta> = fixed.into_iter().chain(chunk.iter().flatten().map(Meta::writable)).collect();
-            let data = [&[UPDATE_VALIDATOR_LIST_BALANCE][..], &start.to_le_bytes(), &[NO_MERGE_FALSE]].concat();
-
-            build.instruction(&SPL_STAKE_POOL, &metas, &data)?;
-        }
-
-        let balance = [
-            Meta::writable(self.address),
-            Meta::readonly(&self.withdraw_authority),
-            Meta::writable(list),
-            Meta::readonly(&self.head.reserve()),
-            Meta::writable(&self.head.manager_fee_account()),
-            Meta::writable(&self.head.pool_mint()),
-            Meta::readonly(&self.head.token_program()),
-        ];
-        let cleanup = [Meta::readonly(self.address), Meta::writable(list)];
-
-        build.instruction(&SPL_STAKE_POOL, &balance, &[UPDATE_STAKE_POOL_BALANCE])?;
-        build.instruction(&SPL_STAKE_POOL, &cleanup, &[CLEANUP_REMOVED_VALIDATOR_ENTRIES])?;
-
-        Ok(())
-    }
-
-    /// The validator stake account and the transient stake account of `entry`. The
-    /// stake pool program checks each address.
-    fn stake_accounts(&self, entry: &ValidatorStakeInfoV1) -> core::result::Result<[Address; 2], ProgramError> {
-        let vote = entry.vote_account_address.as_slice();
-        let pool = self.address.as_ref();
-        let validator = match entry.validator_seed() {
-            Some(seed) => find_stake_pool_address(&[vote, pool, seed])?,
-            None => find_stake_pool_address(&[vote, pool])?,
-        };
-        let transient_seeds = [b"transient".as_slice(), vote, pool, &entry.transient_seed_suffix];
-
-        Ok([validator, find_stake_pool_address(&transient_seeds)?])
-    }
-
-    fn deposit(&self, build: &mut Build<'_>, owner: &Address, amount: u64) -> core::result::Result<(), Stop> {
-        let mint = self.head.pool_mint();
-        let token_program = self.head.token_program();
-        let pool_tokens = build.create_associated_token_account_idempotent(owner, &mint, &token_program)?;
-        let metas = [
-            Meta::writable(self.address),
-            Meta::readonly(&self.withdraw_authority),
-            Meta::writable(&self.head.reserve()),
-            Meta::writable_signer(owner),
-            Meta::writable(&pool_tokens),
-            Meta::writable(&self.head.manager_fee_account()),
-            Meta::writable(&pool_tokens),
-            Meta::writable(&mint),
-            Meta::readonly(&SYSTEM),
-            Meta::readonly(&token_program),
-        ];
-        let data = [&[DEPOSIT_SOL][..], &amount.to_le_bytes()].concat();
-
-        build.instruction(&SPL_STAKE_POOL, &metas, &data)?;
-
-        Ok(())
-    }
-}
-
-fn find_stake_pool_address(seeds: &[&[u8]]) -> core::result::Result<Address, ProgramError> {
-    Address::try_find_program_address(seeds, &SPL_STAKE_POOL)
-        .map(|(address, _)| address)
-        .ok_or(ProgramError::InvalidSeeds)
+    Ok(())
 }
 
 #[cfg(test)]
