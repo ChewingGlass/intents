@@ -29,10 +29,12 @@ import { commandService } from "@/devnet/command-service";
 import { type ExplorerLink, explorerLinks } from "@/devnet/config";
 import { rememberCreated } from "@/devnet/created";
 import { describeUnknown, failedTransaction, isPreviewExpired } from "@/devnet/errors";
+import { afterDelayedText, guardScheduleKey } from "@/devnet/guard-schedule";
 import { type Planned, planIntents, type Ran, run, signPlanned } from "@/devnet/intent";
 import { useDebounced } from "@/devnet/queries";
 import { afterScopeText } from "@/devnet/scope-landing";
 import { useSession } from "@/devnet/session-context";
+import { actionDisplay } from "@/model/action-display";
 import {
   type MeasuredAmount,
   type Movement,
@@ -324,8 +326,9 @@ function stepsOf(
 ): PlanStep[] {
   const earlier = previous?.steps ?? [];
   const definition = parsed.action?.definition ?? null;
+  // A text that starts a wait moves nothing. The action moves its tokens when it runs later.
   const own =
-    definition === null
+    definition === null || data.planned.delayed !== undefined
       ? []
       : withPlannedMints(
           movementsOf(definition, data.intent.inputs, parsed.acting.address),
@@ -381,11 +384,28 @@ interface Signing {
   definition: InterfaceDefinition | null;
 }
 
+/// The display of the action whose wait the text starts, or `null` for any other text.
+function waitingDisplay({ ready, definition }: Signing): string | null {
+  const inputs = ready.planned.delayed?.intents.at(-1)?.inputs;
+
+  return definition === null || inputs === undefined
+    ? null
+    : displayTitle([actionDisplay(definition, inputs)]);
+}
+
+function landedDisplay(signing: Signing): string {
+  const waiting = waitingDisplay(signing);
+
+  return waiting === null
+    ? displayTitle(signing.ready.planned.text.display)
+    : `Waiting: ${waiting}`;
+}
+
 function landedCommand(signing: Signing, ran: Ran): LandedCommand {
   const { ready, definition } = signing;
   const { answer } = ran;
   return {
-    display: displayTitle(ready.planned.text.display),
+    display: landedDisplay(signing),
     signature: ran.signatures.at(-1) ?? "",
     promises: guaranteeCount(ready.steps),
     before: signing.before,
@@ -418,6 +438,9 @@ function useSigning(onLanded: (landed: Landed, command: LandedCommand) => void) 
       const created = ready.newKeys.map((key) => key.address);
       rememberCreated(session.wallet.vault, created);
       await afterScopeText(ready.planned, session, queryClient);
+      const shown = waitingDisplay(signed) ?? displayTitle(ready.planned.text.display);
+      afterDelayedText(ready.planned, session, shown);
+      void queryClient.invalidateQueries({ queryKey: guardScheduleKey(session.wallet.vault) });
 
       return landedCommand(signed, ran);
     },

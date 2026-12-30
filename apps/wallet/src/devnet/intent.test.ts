@@ -62,6 +62,12 @@ vi.mock("@intents/client/fee-payer-setup-review", async (original) => ({
   reviewFeePayerSetup: (...input: unknown[]) => setupReview(...input),
 }));
 
+const delayCheck = vi.fn(async (): Promise<unknown> => ({ kind: "none" }));
+vi.mock("@/devnet/delayed-plan", async (original) => ({
+  ...(await original<typeof import("@/devnet/delayed-plan")>()),
+  delayCheck: () => delayCheck(),
+}));
+
 const submitReview = vi.fn();
 vi.mock("@intents/client/vector-submit-review", async (original) => ({
   ...(await original<typeof import("@intents/client/vector-submit-review")>()),
@@ -111,6 +117,40 @@ describe("plan", () => {
     const { plan } = await import("@/devnet/intent");
 
     await expect(plan(intent, session, [])).rejects.toThrow(/different bunker/);
+  });
+});
+
+describe("a delayed action", () => {
+  const action = { intents: [intent], digest: "digest", delaySeconds: 3600, scope: "followed" };
+
+  it("plans the schedule of its digest in its place", async () => {
+    const { plan } = await import("@/devnet/intent");
+    review.mockResolvedValue(REVIEWED);
+    delayCheck.mockResolvedValueOnce({ kind: "schedule", action });
+    prepare.mockClear();
+
+    const planned = await plan(intent, session, []);
+
+    expect(planned.delayed).toEqual(action);
+    expect(planned.intents).toEqual([
+      {
+        interface: "solana.org/guard.schedule@^1",
+        implementation: "solana.org/intents.guard.schedule@^1",
+        inputs: { wallet: "vault", scope: "followed", digest: "digest" },
+      },
+    ]);
+  });
+
+  it("runs as itself once its wait passed", async () => {
+    const { plan } = await import("@/devnet/intent");
+    review.mockResolvedValue(REVIEWED);
+    const waited = { digest: "digest", delaySeconds: 3600, expiresAt: 9 };
+    delayCheck.mockResolvedValueOnce({ kind: "ready", waited });
+
+    const planned = await plan(intent, session, []);
+
+    expect(planned.waited).toEqual(waited);
+    expect(planned.intents).toEqual([intent]);
   });
 });
 

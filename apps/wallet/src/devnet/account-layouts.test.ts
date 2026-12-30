@@ -8,6 +8,7 @@ import { SCOPE_GUARD_PROGRAM } from "@intents/client/vector-create-review";
 import { describe, expect, it } from "vitest";
 
 import { unixTimestampOf } from "@/devnet/chain-clock";
+import { parseGuardCounter } from "@/devnet/guard-schedule";
 import { parseLabels } from "@/devnet/registry-labels";
 import { parseScope } from "@/devnet/scope";
 import { parseGuardConfig } from "@/devnet/scope-guard";
@@ -93,7 +94,30 @@ describe("the config account of the scope guard", () => {
         { mint: address(2), windowSeconds: 3600, mode: "amount", limit: 1_500_000_000n },
         { mint: address(3), windowSeconds: 86_400, mode: "percent", limit: 2500n },
       ],
+      timings: [{ interfaceKey: address(4), delaySeconds: 60, cooldownSeconds: 30 }],
     });
+  });
+});
+
+describe("the counter account of the scope guard", () => {
+  it("reads the schedules and the cooldowns that the Rust test wrote", () => {
+    const data = bytesOfHex("fixtures/accounts/scope-guard-counter.hex");
+
+    expect(parseGuardCounter({ owner: SCOPE_GUARD_PROGRAM, data })).toEqual({
+      capacity: 16,
+      slots: [
+        { digest: address(5), at: 1000, expiresAt: 2_593_000 },
+        { digest: address(6), at: 2000, expiresAt: 2060 },
+      ],
+      cooldowns: [{ interfaceKey: address(4), at: 1500 }],
+    });
+  });
+
+  it("refuses a counter of another version", () => {
+    const data = bytesOfHex("fixtures/accounts/scope-guard-counter.hex");
+    data[28] = 9;
+
+    expect(() => parseGuardCounter({ owner: SCOPE_GUARD_PROGRAM, data })).toThrow(/counter/);
   });
 });
 

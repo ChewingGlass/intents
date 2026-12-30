@@ -36,6 +36,7 @@ export function ScopeReview(props: {
         landed: props.landed,
       })}
       land={(planned) => landScopeAction(session, planned)}
+      session={session}
       refusedLead="The change cannot run: "
       failedLead="The change failed: "
       onCancel={props.onCancel}

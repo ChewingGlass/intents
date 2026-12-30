@@ -19,6 +19,12 @@ import { VerifyError } from "@intents/verifier";
 import { chainOrWallNowMs, syncChainClock } from "@/devnet/chain-clock";
 import { CLUSTER } from "@/devnet/config";
 import {
+  type DelayedAction,
+  delayCheck,
+  scheduleIntent,
+  type WaitedAction,
+} from "@/devnet/delayed-plan";
+import {
   DevnetError,
   fail,
   hasServiceCode,
@@ -85,6 +91,11 @@ export interface Planned {
   scope?: ScopeNotes;
   /// The warnings that the preview shows in the danger tone.
   dangers?: string[];
+  /// The action whose wait this text starts. The text is its `guard.schedule`, and `intents` holds
+  /// only that schedule.
+  delayed?: DelayedAction;
+  /// The delayed action whose wait passed, which this text runs.
+  waited?: WaitedAction;
 }
 
 /// Reviews the service's text in the page, and refuses a text that the review does not accept.
@@ -166,6 +177,23 @@ export async function planIntents(
   newKeys: readonly NewKey[]
 ): Promise<Planned> {
   const intents = await withGuardWallets(requested, session);
+  const delay = await delayCheck(intents, session, newKeys.length);
+  if (delay.kind === "schedule") {
+    const scheduling = await planIntents([scheduleIntent(delay.action, session)], session, []);
+
+    return { ...scheduling, delayed: delay.action };
+  }
+
+  const planned = await plannedIntents(intents, session, newKeys);
+
+  return delay.kind === "ready" ? { ...planned, waited: delay.waited } : planned;
+}
+
+async function plannedIntents(
+  intents: readonly IntentRequest[],
+  session: Session,
+  newKeys: readonly NewKey[]
+): Promise<Planned> {
   const { owner } = session;
   const payer = payerOf(owner);
   const migrates = intents.some(({ interface: name }) => name.startsWith(MIGRATE_INTERFACE));

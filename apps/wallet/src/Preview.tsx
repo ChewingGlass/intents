@@ -21,8 +21,10 @@ import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
 import { type ReactNode, useId, useState } from "react";
+import { DelayNotice } from "@/DelayNotice";
 import type { WalletState } from "@/data";
 import { useRentExemption } from "@/devnet/queries";
+import { actionDisplay } from "@/model/action-display";
 import { actionWarning } from "@/model/action-warning";
 import { alsoRunsNotes } from "@/model/also-runs";
 import { configProposalWarning } from "@/model/config-proposal";
@@ -297,6 +299,19 @@ function StepWarnings(props: { ready: Ready; holdings: readonly Holding[] }) {
   ));
 }
 
+/// The displays that the title reads. A text that starts the wait of an action names that action,
+/// which the service has not planned yet.
+function shownDisplays(ready: Ready, parsed: Parsed): readonly string[] {
+  const { delayed } = ready.planned;
+  const definition = parsed.action?.definition;
+  const inputs = delayed?.intents.at(-1)?.inputs;
+  if (definition === undefined || inputs === undefined) return ready.planned.text.display;
+
+  return [actionDisplay(definition, inputs)];
+}
+
+const shownIntents = (ready: Ready) => ready.planned.delayed?.intents ?? ready.planned.intents;
+
 export function CommandPreview(props: {
   parsed: Parsed;
   flow: Flow;
@@ -321,6 +336,9 @@ export function CommandPreview(props: {
   const named = (text: string) => namedText(text, wallet, props.parsed.acting.holdings);
   const chains = preview.planned.preview.chained.some((inputs) => inputs.length > 0);
   const moves = rows.length > 0 || chains;
+  const title = named(
+    typedTitle(displayTitle(shownDisplays(preview, props.parsed)), shownIntents(preview), wallet)
+  );
 
   return (
     <Panel
@@ -330,21 +348,15 @@ export function CommandPreview(props: {
       render={<section aria-label="Preview" />}
     >
       <Card.Row className="flex-wrap max-md:flex-col max-md:gap-0">
-        <Card.Title className="wrap-anywhere">
-          {named(
-            typedTitle(
-              displayTitle(preview.planned.text.display),
-              preview.planned.intents,
-              props.context.wallet
-            )
-          )}
-        </Card.Title>
+        <Card.Title className="wrap-anywhere">{title}</Card.Title>
         <XRayToggle
           open={props.xray}
           onToggle={props.onXRay}
           className={`max-md:me-0 ${PHONE_TRIM_START}`}
         />
       </Card.Row>
+
+      <DelayNotice planned={preview.planned} action={title} />
 
       {props.names}
 

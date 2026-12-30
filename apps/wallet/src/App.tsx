@@ -65,6 +65,7 @@ import { ScopePage } from "./Scope";
 import { AppSidebar, BunkerNameContext, hashOf, Page, type Route, routeOf } from "./Shell";
 import { TransactionFailure } from "./TransactionFailure";
 import { listedHoldings } from "./tokens";
+import { WaitingActions } from "./WaitingActions";
 import { WalletsPage } from "./Wallets";
 import { useWalletLabel } from "./WalletTitle";
 
@@ -568,6 +569,7 @@ function WalletPage(props: {
       )}
       <BalanceCards wallet={props.wallet} />
       <IntentPanel {...props} scope={{ kind: "wallet" }} />
+      <WaitingActions wallet={props.wallet} onLanded={props.onLanded} />
       <div className="grid grid-cols-1 gap-xl pt-(--gap-lg) lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-xl">
           <Holdings

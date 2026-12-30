@@ -32,6 +32,8 @@ import {
 } from "@intents/client/vector-signature-buffer-review";
 import type {
   ApprovedRelayTransaction,
+  GuardStep,
+  GuardStepsRequest,
   IntentAmountsRequest,
   ReviewedVectorText,
   VectorApproval,
@@ -127,6 +129,12 @@ export async function readRegistryInterfaces(
   organizations: readonly string[]
 ): Promise<Record<string, unknown>[]> {
   return (await verifier()).registryInterfaces(references, organizations, RPC_URL);
+}
+
+/// The digest that `guard.schedule` names and the interface key of each intent, computed in the
+/// page from the version accounts, so the service does not choose what a schedule names.
+export async function guardStepsOf(request: GuardStepsRequest): Promise<GuardStep[]> {
+  return (await verifier()).guardSteps(request, RPC_URL);
 }
 
 export async function resolveIntentAmounts(intent: IntentAmountsRequest, payer: string) {

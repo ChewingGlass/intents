@@ -17,7 +17,7 @@ const empty: OwnGuardState = {
 };
 const ready: OwnGuardState = {
   ...empty,
-  stored: { caps: [], unlisted: "refuse", timingCount: 0 },
+  stored: { caps: [], unlisted: "refuse", timingCount: 0, timings: [] },
   counterExists: true,
 };
 const addGuard = intent("scope.addGuard", {

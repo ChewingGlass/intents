@@ -32,6 +32,8 @@ const TIMING_LENGTH = 40;
 const WINDOW_OFFSET = 32;
 const MODE_OFFSET = 36;
 const LIMIT_OFFSET = 40;
+const DELAY_OFFSET = 32;
+const COOLDOWN_OFFSET = 36;
 const PERCENT_DECIMALS = 2;
 
 const MODES: Readonly<Record<number, GuardCap["mode"]>> = { 1: "amount", 2: "percent" };
@@ -48,12 +50,21 @@ export interface GuardCap {
   limit: bigint;
 }
 
+/// The delay and the cooldown of one interface. `interfaceKey` is the scope key of the interface at
+/// its major version, in base58.
+export interface GuardTiming {
+  interfaceKey: string;
+  delaySeconds: number;
+  cooldownSeconds: number;
+}
+
 export interface GuardConfig {
   caps: GuardCap[];
   /// What a mint that no cap names may lose: nothing, or any amount.
   unlisted: "refuse" | "unlimited";
   /// How many intents have a delay or a cooldown.
   timingCount: number;
+  timings: GuardTiming[];
 }
 
 function malformed(): never {
@@ -80,6 +91,14 @@ function cap(document: Uint8Array, view: DataView, at: number): GuardCap {
     windowSeconds: view.getUint32(at + WINDOW_OFFSET, true),
     mode: MODES[view.getUint8(at + MODE_OFFSET)] ?? malformed(),
     limit: view.getBigUint64(at + LIMIT_OFFSET, true),
+  };
+}
+
+function timing(document: Uint8Array, view: DataView, at: number): GuardTiming {
+  return {
+    interfaceKey: base58(document.subarray(at, at + DELAY_OFFSET)),
+    delaySeconds: view.getUint32(at + DELAY_OFFSET, true),
+    cooldownSeconds: view.getUint32(at + COOLDOWN_OFFSET, true),
   };
 }
 
@@ -120,6 +139,9 @@ export function parseGuardConfig(account: PageAccount): GuardConfig {
     timingCount: timings.count,
     caps: Array.from({ length: mints.count }, (_, slot) =>
       cap(document, view, mints.start + slot * MINT_LENGTH)
+    ),
+    timings: Array.from({ length: timings.count }, (_, slot) =>
+      timing(document, view, timings.start + slot * TIMING_LENGTH)
     ),
   };
 }

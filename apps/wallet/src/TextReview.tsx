@@ -3,12 +3,15 @@
 
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-
+import { DelayNotice } from "@/DelayNotice";
 import { type Landed, landedOnDevnet } from "@/data";
 import { isPreviewExpired } from "@/devnet/errors";
+import { afterDelayedText, guardScheduleKey } from "@/devnet/guard-schedule";
 import type { Planned } from "@/devnet/intent";
+import type { Session } from "@/devnet/session";
+import { useSession } from "@/devnet/session-context";
 import { alsoRunsNotes } from "@/model/also-runs";
 import { canSign, changedLines } from "@/model/validity";
 import { rememberSigned } from "@/model/version-notices";
@@ -35,9 +38,14 @@ interface Props<Text extends ReviewedText> {
   failedLead: string;
   onLanded: (landed: Landed, text: Text) => void;
   onCancel: () => void;
+  /// The account that signs, when it is not the page's own.
+  session?: Session;
 }
 
 export function TextReview<Text extends ReviewedText>(props: Props<Text>) {
+  const current = useSession();
+  const session = props.session ?? current;
+  const queryClient = useQueryClient();
   const reviewed = useQuery({
     queryKey: props.queryKey,
     queryFn: props.plan,
@@ -52,6 +60,8 @@ export function TextReview<Text extends ReviewedText>(props: Props<Text>) {
     mutationFn: async (text: Text) => {
       const signature = await props.land(text.planned);
       rememberSigned(text.planned.preview);
+      afterDelayedText(text.planned, session, text.landed);
+      void queryClient.invalidateQueries({ queryKey: guardScheduleKey(session.wallet.vault) });
 
       return { text, signature };
     },
@@ -88,6 +98,7 @@ export function TextReview<Text extends ReviewedText>(props: Props<Text>) {
   return (
     <div className="flex min-w-0 flex-col gap-xs">
       <Card.Description>{reviewed.data.lead}</Card.Description>
+      <DelayNotice planned={reviewed.data.planned} action={reviewed.data.landed} />
       {oneWay !== undefined && <OneWayNotice change={oneWay} />}
       <TextBox text={text.text} />
       <RefreshedChanges
