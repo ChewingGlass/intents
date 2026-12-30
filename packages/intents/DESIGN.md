@@ -1962,7 +1962,7 @@ Every change to a bunker is an intent that the owner signs and that the current 
 | `scope.widen` | `solana.org/intents.scope.widen` | The authority | Adds entries |
 | `scope.narrow` | `solana.org/intents.scope.narrow` | The authority | Removes entries, or sets stricter limits on an entry |
 | `scope.story.*` | `solana.org/intents.scope.story.*` | The authority | Adds one entry that the implementation states, with up to three typed values: `allowPublisher`, `allowAction`, `allowProvider`, `sendToLabeled` and `limitSend` |
-| `scope.setMaxMessageAge` | `solana.org/intents.scope.setMaxMessageAge` | The authority | The maximum message age |
+| `scope.setMaxMessageAge` | `solana.org/intents.scope.setMaxMessageAge` | The authority | The expiry of a signed message: an older text cannot run |
 | `scope.addGuard` | `solana.org/intents.scope.addGuard` | The authority | Adds a guard |
 | `scope.removeGuard` | `solana.org/intents.scope.removeGuard` | The authority | Removes the guard of a program |
 | `scope.follow` | `solana.org/intents.scope.follow` | The authority | The scope that replaces every setting of this one |
@@ -1971,7 +1971,8 @@ Every change to a bunker is an intent that the owner signs and that the current 
 | `scope.setLoosenDelay` | `solana.org/intents.scope.setLoosenDelay` | The authority | The loosening delay |
 | `scope.setMinimumVersionAge` | `solana.org/intents.scope.setMinimumVersionAge` | The authority | The minimum version age in seconds and the minimum builder age in slots (4.7.7) |
 | `scope.cancelChange` | `solana.org/intents.scope.cancelChange` | The authority | Clears the pending loosening or new authority |
-| `guard.schedule` | `solana.org/intents.guard.schedule` | System wallet | Starts the delay of an intent digest (4.7.5) |
+| `guard.schedule` | `solana.org/intents.guard.schedule` | System wallet | Starts the delay of the action that it states (4.7.5, Schedules) |
+| `guard.cancelSchedule` | `solana.org/intents.guard.cancelSchedule` | The authority | Frees the schedule of a digest (4.7.5, Schedules) |
 | `guard.limitOutflow`, `guard.removeOutflowLimit` | `solana.org/intents.guard.*` | The authority | Sets or removes the cap of one mint in the scope guard's config (4.7.5). A rule that it sets also turns the guard on |
 | `guard.blockUnlistedTokens`, `guard.allowUnlistedTokens` | `solana.org/intents.guard.*` | The authority | Sets what a mint without a cap may lose, and turns the guard on |
 | `guard.delayAction`, `guard.removeDelay` | `solana.org/intents.guard.*` | The authority | Sets or removes the delay and the cooldown of one interface. A delay that it sets also turns the guard on |
@@ -2051,7 +2052,7 @@ guard interface.
 
 | Check | Rule |
 | :-- | :-- |
-| Delay | An intent with a delay runs only after a `guard.schedule` intent names its digest and the delay has passed. The digest is the SHA-256 of the intent and the ids of its interface and implementation, so it runs only under those two documents. A digest expires after its validity window, at most 30 days. The digest of a step that reads an earlier output also covers the source step. The scope authority cancels one with `ScopeCan`. |
+| Delay | An intent with a delay runs only after a `guard.schedule` intent states it and the delay has passed. The schedule records the intent's digest (Schedules, below). |
 | Cooldown | The shortest time between two runs of one interface |
 | Circuit breaker | The loss of each mint in a window that decays linearly, as an amount or basis points of the measured starting holdings. The config's `unlisted` policy sets what a mint without a cap may lose. `Refuse` permits zero loss and needs a cap for SOL, which pays the fees. `Unlimited` permits any loss. |
 | Authority changes | An approved delegate counts as a loss of its allowance. An owner or close authority that moves away counts as a loss of the whole balance, and so does an `Assign` of the system wallet. |
@@ -2116,6 +2117,46 @@ the old accounts, and the guard cannot load them. A bunker whose scope names an 
 run `scope.removeGuard`, because that text runs through the guard's hooks. Deploy this guard only to
 a cluster that holds no old guard account. The ship deploy refuses while one exists.
 
+**Schedules.** A delayed step runs once for each schedule of its digest.
+
+1. The digest of a step is `step_digest` (`intents_spec::registry::guard_hook`): the SHA-256 of the
+   version accounts of its interface and implementation, the intent, then each chained input with
+   the digest of its source step. A version account sits at the address of its document's id, so a
+   new version of either document is another digest.
+2. `guard.schedule` 2 states the action as an `intent` input, as a multisig proposal does. The
+   registry renders the action's own text in the text that the owner signs, checks the action
+   against the scope and the approvals, and requires the nested call to be the stated intent
+   (`NestedRules::Rendered`). The guard's `schedule` takes the same stated value, refuses one whose
+   intent does not parse whole, and records its SHA-256. That is the step digest of the action with
+   no chained input. So the signed text and the recorded digest are one action, and no text names a
+   bare digest.
+3. A schedule states one intent, so a step that reads an earlier output never meets a schedule. A
+   delayed interface runs only as a step of its own.
+4. The schedule lives in one of the counter's 16 slots from its signature to its end, which is 30
+   days later, the longest window (`GUARD_SCHEDULE_WINDOW_SECONDS`). The step can run from the delay
+   after the schedule until the end. A run clears the slot, so each schedule runs once. An ended slot
+   stays in the counter until a schedule reuses it, and a schedule of a digest that holds a live slot
+   fails with `AlreadyScheduled`. A table of 16 live slots fails with `ScheduleFull`.
+5. The scope authority frees a slot with `guard.cancelSchedule`, which names the digest. A follower
+   cannot cancel a schedule under the scope that it follows.
+6. The run is the action's own text. The registry checks the scope, the limits, the version age and
+   the guard's caps again when it runs, because the scope or the balances can change in the wait.
+   The schedule's own text runs through the caps too, and it moves no value.
+7. No account stores the action. The schedule's transaction holds it as the stated value of the
+   guard's instruction, and that instruction writes the counter. The wallet reads the counter's
+   transactions, reads each stated value back (`statedAction` in `@intents/verifier`), and joins it
+   with the counter's slots. So each device of the bunker shows the same waiting actions, and the
+   schedule costs no rent. A schedule older than the history that an RPC serves shows as an action
+   scheduled elsewhere, which the owner runs by typing the same action again.
+8. A direct op runs no guard hook, so a delay on it does nothing.
+
+A delay on a change that allows more meets the loosening delay `L` of the scope. The change runs
+twice, and its second run must land within `L` after it is ready. Each run needs its own schedule,
+and the second schedule can start only after the first run. So a delay or a cooldown of `2L` or more
+never lets the change finish, and the guard config cannot then shorten that delay, because the
+loosening delay holds the config to narrowing. Only `scope.removeGuard` then frees the change. The
+wallet refuses such a delay. The guard accepts it, which is an open finding below.
+
 The `solana.org/guard.*` actions configure the guard from a signed text, one rule each:
 `limitOutflow`, `removeOutflowLimit`, `blockUnlistedTokens`, `allowUnlistedTokens`, `delayAction`,
 `removeDelay` and `register`. A bunker's vault is the authority of its own scope, so it configures
@@ -2156,6 +2197,7 @@ cannot migrate away from its guard.
 | The breaker charges the net change of each counted account over the span. A step that moves value from an account that the breaker does not measure into a counted account offsets a later loss of that account. Accepted: the wallet warns about each intent that the guard does not limit. | Medium |
 | A percent cap uses the starting balance of the span's accounts, not of the whole wallet | Low |
 | `CloseNonce` drains a nonce account without a counted loss | Low |
+| A delay or a cooldown of at least twice the loosening delay on a change that allows more keeps that change from finishing until `scope.removeGuard` runs. Under `narrowOnly`, `scope.setAuthority` then never finishes. The fix is a config check that reads the scope's loosening delay, or a scope change window of at least a guard delay. | Low |
 
 #### 4.7.6 Owner signers on mainnet
 
