@@ -344,6 +344,7 @@ impl From<PlanError> for ServiceError {
             | PlanError::NoUnits
             | PlanError::BadTemplate
             | PlanError::UnsafeText
+            | PlanError::OwnLabelText
             | PlanError::ChainedInputOmitted
             | PlanError::ChainedSource(_)
             | PlanError::NoMeasuredIncrease(_)

@@ -186,21 +186,22 @@ fn a_label_that_changes_after_signing_fails_closed() {
     assert_ne!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
 }
 
-/// An older vault's book lacks the entry for the vault itself. Its owner adds `Vault 0` with
-/// `labels.add`, and the planner fails the add for any other address.
+/// A text prints the vault as `my vault` with no entry of its book, so no text adds an own label: the
+/// planner refuses `Vault 0` as the text of `labels.add`, for the vault and for any other address.
+/// The vault takes another label.
 #[test]
-fn the_owner_labels_a_vault_vault_0() {
+fn no_text_adds_an_own_label() {
     let mut member = voting_member().unwrap();
     let vault = member.squads.voter;
     write_book(&mut member.squads, &vault, &[]).unwrap();
     let interface = read("interfaces/labels.add").unwrap();
     let implementation = read("implementations/intents.labels.add").unwrap();
     let fee_payer = member.payer().pubkey();
-    let plan_add = |setup: &Setup, address: &Address| {
+    let plan_add = |setup: &Setup, address: &Address, label: &str| {
         let intent = format!(
             r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/labels.add@^1",
                  "implementation": "solana.org/intents.labels.add@^1",
-                 "inputs": {{ "owner": "{vault}", "addresses": ["{address}"], "labels": ["Vault 0"], "kinds": ["wallet"] }} }}"#
+                 "inputs": {{ "owner": "{vault}", "addresses": ["{address}"], "labels": ["{label}"], "kinds": ["wallet"] }} }}"#
         );
         let documents =
             compile(&setup.organization, &interface, &implementation, &intent, &fee_payer)?.with_rent_payer(&fee_payer);
@@ -208,13 +209,15 @@ fn the_owner_labels_a_vault_vault_0() {
         prepare_for_voter(setup, &documents, &[])
     };
 
-    let refused = plan_add(&member.squads, &Address::new_unique()).unwrap_err();
-    assert!(refused.error.contains("names only the owner of its book"), "{}", refused.error);
+    for address in [Address::new_unique(), vault] {
+        let refused = plan_add(&member.squads, &address, "Vault 0").unwrap_err();
+        assert!(refused.error.contains("OwnLabelText"), "{}", refused.error);
+    }
 
-    let plan = plan_add(&member.squads, &vault).unwrap();
+    let plan = plan_add(&member.squads, &vault, "Ops vault").unwrap();
     member.land(&plan).unwrap();
     let book = registry_client::labels_address(&spec_address(&vault), "").unwrap();
     let data = member.squads.svm.get_account(&solana(&book)).unwrap().data;
     let labels = intents_spec::registry::labels::Labels::parse(&data).unwrap();
-    assert_eq!(labels.label_of(&spec_address(&vault)), Some("Vault 0"));
+    assert_eq!(labels.label_of(&spec_address(&vault)), Some("Ops vault"));
 }

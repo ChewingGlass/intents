@@ -44,6 +44,16 @@ pub fn is_own_label(label: &str) -> bool {
     vault || same_label(label, OWN_LABEL)
 }
 
+/// Whether `text` reads as an own label of a text: [`is_own_label`] or [`OWN_SCOPE_LABEL`], in any
+/// case. A message refuses a string input that does, because it prints the same bytes.
+pub fn reads_as_own_label(text: &str) -> bool {
+    // Each own label starts with `m` or `v` in any case, so most texts end at their first byte.
+    let starts_like_one =
+        text.as_bytes().first().is_some_and(|first| matches!(first.to_ascii_lowercase(), b'm' | b'v'));
+
+    starts_like_one && (is_own_label(text) || same_label(text, OWN_SCOPE_LABEL))
+}
+
 /// Whether a stored `label` of `address` reads as an own label that it is not: `my scope` for any
 /// address, or an own label ([`is_own_label`]) for an address other than the book's `owner`. A book
 /// written before such a label was reserved can hold one, and a reader treats it as no label.
@@ -423,6 +433,17 @@ mod tests {
 
         for (address, label) in [(owner, "My Scope"), (other, "my vault"), (other, "Vault 3")] {
             assert!(check_label_for_address(&address, label, Some(&owner)).is_err(), "{label}");
+        }
+    }
+
+    #[test]
+    fn a_text_reads_as_an_own_label_in_any_case() {
+        for text in ["my vault", "MY SCOPE", "Vault 0", "vault 12"] {
+            assert!(reads_as_own_label(text), "{text}");
+        }
+
+        for text in ["", "Bob", "my vaults", "Vault", "wallet", "Main scope"] {
+            assert!(!reads_as_own_label(text), "{text}");
         }
     }
 

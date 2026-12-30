@@ -204,15 +204,15 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
     let names_the_label = r#"add_labels: the list holds \"treasury\", in some case, for another address"#;
     assert!(format!("{refused:?}").contains(names_the_label), "{refused:?}");
 
-    // `my vault` names only the signer. The plan of an add for another address fails, and the
-    // signer's own add plans and lands.
+    // A text prints `my vault` only for the signer, so no text adds it as a label, for another
+    // address or for the signer.
     let other_vault = add.replace(r#"["Treasury"]"#, r#"["My Vault"]"#);
-    let intent = labels_catalog.compile_intent(&other_vault).unwrap().bytes;
-    let refused = prepare(&svm, &add_documents(intent)).unwrap_err();
-    assert!(format!("{refused:?}").contains("names only the owner of its book"), "{refused:?}");
     let own = other_vault.replace(&format!(r#"["{treasury}"]"#), &format!(r#"["{}"]"#, user.pubkey()));
-    let plan = prepare(&svm, &add_documents(labels_catalog.compile_intent(&own).unwrap().bytes)).unwrap();
-    send_plan(&mut svm, &plan, &[&user]).unwrap();
+    for add in [other_vault, own] {
+        let intent = labels_catalog.compile_intent(&add).unwrap().bytes;
+        let refused = prepare(&svm, &add_documents(intent)).unwrap_err();
+        assert!(format!("{refused:?}").contains("OwnLabelText"), "{refused:?}");
+    }
 
     // Another sender's request and verifier cannot print this user's labels in its own text (F45).
     let other = funded(&mut svm, 10 * SOL).unwrap();

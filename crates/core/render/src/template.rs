@@ -8,6 +8,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use intents_engine::Chain;
+use intents_spec::registry::labels::reads_as_own_label;
 use intents_spec::template::text::signable_value;
 use intents_spec::template::Parts;
 use intents_spec::values::mint::NATIVE_MINT;
@@ -83,6 +84,7 @@ impl<C: Chain> Values<'_, '_, C> {
                 }
                 TemplatePart::Placeholder(placeholder) => {
                     let typed = self.typed(placeholder)?;
+                    refuse_own_label_text(placeholder, &typed, column)?;
 
                     if let Some(block) = nested_block(&typed, column) {
                         push_block(block, out);
@@ -145,6 +147,33 @@ impl<C: Chain> Values<'_, '_, C> {
             }
             (value, _) => self.write_named_value(value, typed, column, out),
         }
+    }
+}
+
+/// A string input that reads as an own label prints the same bytes as one, such as `"my vault"`, so a
+/// message refuses it. An output comes from the builder, not from the person who signs.
+#[inline]
+fn refuse_own_label_text(placeholder: Placeholder, typed: &Typed<'_>, column: Column) -> Result<(), RenderError> {
+    let input = matches!(placeholder, Placeholder::Input(_) | Placeholder::ImplementationInput(_));
+    if typed.base != BaseType::String || !input || column != Column::Message {
+        return Ok(());
+    }
+
+    let values = match &typed.value {
+        Value::List(items) => items.as_slice(),
+        value @ (Value::Absent
+        | Value::Unsigned(_)
+        | Value::Signed(_)
+        | Value::Bool(_)
+        | Value::Address(_)
+        | Value::Text(_)
+        | Value::Bytes(_)) => core::slice::from_ref(value),
+    };
+    let own = values.iter().any(|value| matches!(value, Value::Text(text) if reads_as_own_label(text)));
+
+    match own {
+        true => Err(RenderError::OwnLabelText),
+        false => Ok(()),
     }
 }
 

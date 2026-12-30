@@ -1069,6 +1069,11 @@ prints. A scope that is not the principal's own, such as a followed scope or a s
 is the authority of, prints its book label or its address. A text with no principal has no own
 labels.
 
+A message refuses a string input that reads as an own label (`reads_as_own_label`: `my vault`,
+`Vault <n>` or `my scope`, in any case), such as a memo or a new label, with `OwnLabelText`. It
+would print the same bytes as an own label. So no text adds an own label to a book. A text names the
+signer's own accounts without one. The compare costs a few CU for each printed string input.
+
 So an attacker can make a text name the attacker's address by a trusted label only with a
 `labels.add` that the signer signed. That text prints each address that the book does not hold in
 full. An implementation's name prints beside its address, so it never reads as a book label. A

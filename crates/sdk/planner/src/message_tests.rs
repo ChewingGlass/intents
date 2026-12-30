@@ -2,7 +2,7 @@
 //! implementation that a mint's transfer fee picks.
 
 use intents_engine::{EngineError, Payers, Recipe, Resolution};
-use intents_render::{Column, Name, Names, OwnAccounts, Values};
+use intents_render::{Column, Name, Names, OwnAccounts, RenderError, Values};
 use intents_spec::chain::token::{ACCOUNT_TYPE_MINT, TOKEN_2022_PROGRAM, TOKEN_ACCOUNT_LEN};
 use intents_spec::registry::labels::{KindV1, LabelV1, Labels, LabelsHeaderV1, LABELS_DISCRIMINATOR};
 use intents_spec::registry::scope::{ScopeHeader, ScopeKind};
@@ -47,6 +47,16 @@ fn chain_with_mint(mint: Account) -> AccountMap {
 /// The message of `implementation` for the fixture's intent with `memo`, or the error of its
 /// `applies` checks.
 fn message(implementation: &str, memo: &str, chain: &AccountMap, names: Names<'_>) -> Result<String, EngineError> {
+    rendered(implementation, memo, chain, names).map(|rendered| rendered.unwrap())
+}
+
+/// [`message`], with the render's own error.
+fn rendered(
+    implementation: &str,
+    memo: &str,
+    chain: &AccountMap,
+    names: Names<'_>,
+) -> Result<Result<String, RenderError>, EngineError> {
     let id = serde_json::from_str::<serde_json::Value>(implementation).unwrap()["id"].as_str().unwrap().to_owned();
     let intent = INTENT
         .replace(r#""memo": null"#, &format!(r#""memo": {memo}"#))
@@ -59,7 +69,7 @@ fn message(implementation: &str, memo: &str, chain: &AccountMap, names: Names<'_
     assert!(matches!(recipe.resolve(chain)?, Resolution::Complete));
     let values = Values { names, ..Values::new(&recipe, chain) };
 
-    Ok(values.render(recipe.implementation().message()?, Column::Message).unwrap())
+    Ok(values.render(recipe.implementation().message()?, Column::Message))
 }
 
 /// A book of `FROM` with `entries` sorted by address, each written as it is with no check.
@@ -131,6 +141,20 @@ fn the_principal_and_its_own_scope_print_as_own_labels() {
         message(TRANSFER, "null", &chain, Names { book, own, derived: &[] }).unwrap(),
         format!(r#"transfer 100 {MINT} from "Bunker 0" to "Main rules""#)
     );
+}
+
+/// A text input that reads as an own label would print the same bytes as one, so the message refuses
+/// it. A text that only holds one of the words prints.
+#[test]
+fn a_text_input_that_reads_as_an_own_label_is_refused() {
+    let chain = chain_with_mint(mint(&[]));
+    let render = |memo: &str| rendered(TRANSFER, &format!("{memo:?}"), &chain, Names::default()).unwrap();
+
+    for memo in ["my vault", "My Scope", "Vault 3"] {
+        assert_eq!(render(memo), Err(RenderError::OwnLabelText), "{memo}");
+    }
+
+    assert!(render("my vault rent").unwrap().ends_with("; memo \"my vault rent\""));
 }
 
 /// A scope of another kind names no own accounts, so it never prints as `my scope`.

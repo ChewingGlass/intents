@@ -124,7 +124,7 @@ fn the_signed_text_states_the_rent_before_the_relay_and_the_network_lines() {
 fn the_rent_line_names_no_payer() {
     let mut setup = setup();
     let system = setup.wallet.system_address();
-    let first = add_label(&setup, &system, "my vault", None, None).unwrap();
+    let first = add_label(&setup, &system, "Bunker 0", None, None).unwrap();
     let statement = setup.prepare(&first, None).unwrap();
     let signature = setup.owner.sign_message(statement.text.as_bytes());
     let transaction = statement.instructions(signature.as_ref(), None).unwrap();

@@ -19,6 +19,8 @@ pub enum RenderError {
     ChainedInputOmitted,
     /// A stated intent does not bind to its documents.
     Engine(intents_engine::EngineError),
+    /// A string input reads as an own label, such as `my vault`, so it would print the same bytes.
+    OwnLabelText,
 }
 
 impl From<intents_engine::EngineError> for RenderError {
@@ -48,6 +50,10 @@ impl fmt::Display for RenderError {
                 f.write_str("the message does not print an input that reads an output of an earlier step")
             }
             Self::Engine(error) => write!(f, "{error}"),
+            Self::OwnLabelText => f.write_str(
+                "a text input reads as \"my vault\", \"my scope\" or \"Vault <n>\", which a message prints only for the \
+                 signer's own accounts. Choose another text",
+            ),
         }
     }
 }
