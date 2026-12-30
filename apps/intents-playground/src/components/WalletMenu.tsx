@@ -159,12 +159,7 @@ function WalletChoices(props: { onConnect: (load: () => Promise<StandardWallet>)
           {wallet.name}
         </Button>
       ))}
-      {wallets.length === 0 && (
-        <Quiet>
-          No wallet extension registered. A wallet extension shows the text of each intent as it
-          signs.
-        </Quiet>
-      )}
+      {wallets.length === 0 && <Quiet>No wallet extension registered.</Quiet>}
       <Button
         variant="secondary"
         className="justify-start"
@@ -183,10 +178,7 @@ function ConnectedWallet({ connected, vault }: { connected: Connected; vault: st
   return (
     <>
       {isTestWallet(connected.wallet) && (
-        <Notice tone="warning">
-          Test key: the page holds this key and signs with no prompt. Install a wallet extension and
-          reload to see the text in a real wallet.
-        </Notice>
+        <Notice tone="warning">Test key: the page holds this key and signs with no prompt.</Notice>
       )}
       <Rows label="Connected wallet">
         <Row label={connected.wallet.name} value={<Address value={connected.account.address} />} />

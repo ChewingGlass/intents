@@ -71,9 +71,7 @@ function Book() {
           </Note>
         )}
         {book.data !== undefined && entries.length === 0 && (
-          <Note>
-            Your book holds no labels yet, so the text that you sign shows each address in full.
-          </Note>
+          <Note>Your book holds no labels yet.</Note>
         )}
         {entries.map((entry) => (
           <LabelRow key={entry.address} entry={entry} publisher={null} />
