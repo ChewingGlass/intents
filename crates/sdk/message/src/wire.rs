@@ -173,7 +173,8 @@ impl WireMessage {
 
     /// The message of `transaction` at `blockhash`. A legacy or v0 message sets the budget and the
     /// priority fee with ComputeBudget instructions before the transaction's own. Its price for
-    /// each compute unit rounds down, so its priority fee can be below the transaction's.
+    /// each compute unit rounds down, so its priority fee can be below the transaction's. A v1
+    /// transaction past a limit of its message fails with `DoesNotFit` for that limit.
     pub fn compile(
         transaction: &Transaction,
         blockhash: Hash,
@@ -184,7 +185,11 @@ impl WireMessage {
         let failed = |error: solana_message::CompileError| MessageError::Compile(format!("{error:?}"));
 
         let message = match version {
-            MessageVersion::V1 => VersionedMessage::V1(v1_message(transaction, blockhash)?),
+            MessageVersion::V1 => {
+                transaction.check_fit()?;
+
+                VersionedMessage::V1(v1_message(transaction, blockhash)?)
+            }
             MessageVersion::Legacy => VersionedMessage::Legacy(legacy::Message::new_with_blockhash(
                 &budgeted_instructions(transaction)?,
                 Some(&payer),

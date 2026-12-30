@@ -1,7 +1,7 @@
 use super::*;
 use crate::budget::BudgetRequests;
 use crate::lookup::{LOOKUP_TABLE_HEADER_LEN, LOOKUP_TABLE_PROGRAM, LOOKUP_TABLE_TAG};
-use intents_planner::{Account, AccountMeta, Budget, Instruction, Transaction};
+use intents_planner::{Account, AccountMeta, Budget, Instruction, Limit, PlanError, Transaction};
 use intents_spec::{AccountRole, Address};
 use solana_hash::Hash;
 use solana_message::VersionedMessage;
@@ -202,5 +202,51 @@ fn the_fee_estimate_includes_a_signer_used_only_by_the_header() {
     assert_eq!(
         wire.estimated_fee(decoded.priority_fee_lamports),
         u64::from(wire.required_signatures()).saturating_mul(5_000)
+    );
+}
+
+fn readonly_accounts(count: u8) -> Vec<AccountMeta> {
+    (0..count).map(|offset| meta(100u8.saturating_add(offset), AccountRole::Readonly)).collect()
+}
+
+fn v1_refusal(transaction: &Transaction) -> Option<MessageError> {
+    WireMessage::compile(transaction, Hash::default(), MessageVersion::V1, &[]).err()
+}
+
+/// The sanitize check of a v1 message names only `IndexOutOfBounds`. The compile names the limit.
+#[test]
+fn a_v1_transaction_past_a_limit_names_the_limit() {
+    let base = transaction(0);
+    let wide = |count| Instruction { program: PROGRAM, accounts: readonly_accounts(count), data: Vec::new() };
+    let accounts = Transaction { instructions: vec![wide(63)], ..base.clone() };
+    let instructions = Transaction { instructions: vec![wide(0); 65], ..base.clone() };
+    let signers = (20..33).map(|byte| meta(byte, AccountRole::ReadonlySigner)).collect();
+    let signatures = Transaction {
+        instructions: vec![Instruction { program: PROGRAM, accounts: signers, data: Vec::new() }],
+        ..base
+    };
+
+    let refused = |limit, used, max| Some(MessageError::Plan(PlanError::DoesNotFit { limit, used, max }));
+
+    assert_eq!(v1_refusal(&accounts), refused(Limit::Accounts, 64 + 1, 64));
+    assert_eq!(v1_refusal(&instructions), refused(Limit::Instructions, 65, 64));
+    assert_eq!(v1_refusal(&signatures), refused(Limit::Signatures, 14, 12));
+}
+
+#[test]
+fn a_refusal_for_accounts_says_what_to_change() {
+    let accounts = Transaction {
+        instructions: vec![Instruction { program: PROGRAM, accounts: readonly_accounts(70), data: Vec::new() }],
+        ..transaction(0)
+    };
+
+    let text = v1_refusal(&accounts).map(|error| error.to_string());
+
+    assert_eq!(
+        text.as_deref(),
+        Some(
+            "the transaction names 72 accounts, and a transaction can name at most 64. Plan fewer intents. \
+             One intent that names more accounts needs another implementation."
+        )
     );
 }

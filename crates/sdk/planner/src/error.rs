@@ -10,6 +10,9 @@ pub enum Limit {
     Accounts,
     Instructions,
     Bytes,
+    Signatures,
+    /// The accounts that one instruction names.
+    InstructionAccounts,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -184,10 +187,40 @@ pub enum PlanError {
 impl Limit {
     pub fn as_text(self) -> &'static str {
         match self {
-            Self::Accounts => "accounts",
+            Self::Accounts | Self::InstructionAccounts => "accounts",
             Self::Instructions => "instructions",
             Self::Bytes => "bytes",
+            Self::Signatures => "signatures",
         }
+    }
+
+    /// The sentences that refuse a transaction of `used` past `max`. Each one ends with what a
+    /// person can change. The wallet finds "Plan fewer intents." in the text.
+    fn refusal(self, used: usize, max: usize) -> String {
+        let (holds, advice) = match self {
+            Self::Accounts => (
+                format!("the transaction names {used} accounts, and a transaction can name at most {max}"),
+                "Plan fewer intents. One intent that names more accounts needs another implementation.",
+            ),
+            Self::Instructions => (
+                format!("the transaction holds {used} instructions, and a transaction can hold at most {max}"),
+                "Plan fewer intents.",
+            ),
+            Self::Bytes => (
+                format!("the transaction is {used} bytes, and a transaction can be at most {max} bytes"),
+                "Plan fewer intents. Shorter inputs also make the transaction smaller.",
+            ),
+            Self::Signatures => (
+                format!("the transaction needs {used} signatures, and a transaction can hold at most {max}"),
+                "Plan fewer intents. Each account at a new key adds a signature.",
+            ),
+            Self::InstructionAccounts => (
+                format!("one instruction names {used} accounts, and an instruction can name at most {max}"),
+                "Plan fewer intents.",
+            ),
+        };
+
+        format!("{holds}. {advice}")
     }
 }
 
@@ -327,11 +360,7 @@ impl fmt::Display for PlanError {
             Self::CannotProject(reason) => write!(f, "the state after the spend cannot be projected: {reason}"),
             Self::NoIntents => f.write_str("the plan holds no intent"),
             Self::NoInstructions => f.write_str("the recipe built no instructions"),
-            Self::DoesNotFit { limit, used, max } => write!(
-                f,
-                "the transaction needs {used} {}, and the limit is {max}. Plan fewer intents.",
-                limit.as_text()
-            ),
+            Self::DoesNotFit { limit, used, max } => f.write_str(&limit.refusal(*used, *max)),
             Self::NoRegistryAddress => f.write_str("no bump puts a registry address off the curve"),
             Self::Guard(error) => write!(f, "the assertions cannot guard the intent: {error}"),
             Self::ReadInterface => f.write_str("a read interface plans no transaction. Read it with POST /v1/read"),

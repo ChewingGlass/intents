@@ -12,9 +12,11 @@ pub const COMPUTE_BUDGET_PROGRAM: Address = Address([
 const SIGNATURE_FEE: u64 = 5_000;
 const MAX_COMPUTE_UNITS: u32 = 1_400_000;
 const MIN_HEAP_SIZE: u32 = 32 * 1024;
-/// The runtime locks at most 64 accounts, and runs at most 64 top-level instructions.
+/// The limits of a v1 message. An account index of an instruction is one byte.
 const MAX_ACCOUNTS: usize = 64;
 const MAX_INSTRUCTIONS: usize = 64;
+const MAX_SIGNATURES: usize = 12;
+const MAX_INSTRUCTION_ACCOUNTS: usize = 255;
 
 /// A transaction before its blockhash and its signatures. The planner builds v1 transactions. A
 /// legacy or v0 message decodes to one that holds its ComputeBudget instructions too.
@@ -70,9 +72,9 @@ impl Transaction {
         Self { fee_payer, instructions, budget: Budget::MAXIMUM, priority_fee_lamports: 0 }
     }
 
-    /// Fails when the runtime would refuse the transaction for its accounts or its instructions.
-    /// The caller checks the size after it compiles the message.
-    pub(crate) fn check_fit(&self) -> Result<(), PlanError> {
+    /// Fails with the limit of a v1 message that the transaction breaks. The caller checks the
+    /// size after it compiles the message.
+    pub fn check_fit(&self) -> Result<(), PlanError> {
         let fits = |limit: Limit, used: usize, max: usize| {
             if used > max {
                 return Err(PlanError::DoesNotFit { limit, used, max });
@@ -80,9 +82,12 @@ impl Transaction {
 
             Ok(())
         };
+        let widest = self.instructions.iter().map(|instruction| instruction.accounts.len()).max();
 
         fits(Limit::Accounts, self.accounts().len(), MAX_ACCOUNTS)?;
-        fits(Limit::Instructions, self.instructions.len(), MAX_INSTRUCTIONS)
+        fits(Limit::Instructions, self.instructions.len(), MAX_INSTRUCTIONS)?;
+        fits(Limit::Signatures, self.signers().len(), MAX_SIGNATURES)?;
+        fits(Limit::InstructionAccounts, widest.unwrap_or_default(), MAX_INSTRUCTION_ACCOUNTS)
     }
 
     /// Every account that the transaction names, the fee payer first, each once.
