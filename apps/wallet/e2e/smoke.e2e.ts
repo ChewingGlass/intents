@@ -6,9 +6,16 @@ import { addressesIn, expect, test } from "./wallet";
 
 const RECIPIENT = RECIPIENT_LABEL;
 const KAMINO_DEPOSIT_SOL = "0.001";
+const ORCA_SWAP_SOL = "0.001";
 const SEND = `send 0.001 sol to ${RECIPIENT}`;
 /// The signed text names its document first, and its relay and validity after the intent.
 const METADATA = /^(Relay|Network|Nonce|Valid|Commitment)/;
+
+const skipUnlessSpending = () =>
+  test.skip(
+    process.env.WALLET_SMOKE_SPEND === "0",
+    "WALLET_SMOKE_SPEND=0 leaves out the cases that spend"
+  );
 
 /// The vault's own label: the label whose address the wallet page's header shows.
 async function vaultLabel(wallet: WalletPage): Promise<string> {
@@ -99,10 +106,7 @@ test("a typed then plans two sends as one text", async ({ wallet }) => {
 });
 
 test("a small send signs and lands on devnet (spends 0.001 devnet SOL)", async ({ wallet }) => {
-  test.skip(
-    process.env.WALLET_SMOKE_SPEND === "0",
-    "WALLET_SMOKE_SPEND=0 leaves out the cases that spend"
-  );
+  skipUnlessSpending();
   test.setTimeout(180_000);
 
   await wallet.open("#wallet");
@@ -118,10 +122,7 @@ test("a small send signs and lands on devnet (spends 0.001 devnet SOL)", async (
 test("the plus button adds a label that the list then shows (spends devnet rent)", async ({
   wallet,
 }) => {
-  test.skip(
-    process.env.WALLET_SMOKE_SPEND === "0",
-    "WALLET_SMOKE_SPEND=0 leaves out the cases that spend"
-  );
+  skipUnlessSpending();
   test.setTimeout(180_000);
   const { page } = wallet;
   const name = `pal ${Date.now() % 1_000_000}`;
@@ -256,24 +257,38 @@ test("the main bar previews a scope action on the bunker's own scope", async ({ 
   await expect(preview).toContainText("Can still change its scope");
 });
 
-// The Kamino builder's tests run against the mainnet lending program, and devnet runs another
-// build. This case is the only check of the builder against the devnet program. A refused plan
-// fails it at the preview with the program's error. It runs last, because it widens the scope.
-test("a Kamino Lend SOL deposit lands on devnet and shows its position (spends 0.003 devnet SOL)", async ({
-  wallet,
-}) => {
-  test.skip(
-    process.env.WALLET_SMOKE_SPEND === "0",
-    "WALLET_SMOKE_SPEND=0 leaves out the cases that spend"
-  );
-  test.setTimeout(360_000);
-  const { page, command } = wallet;
-  const deposit = `deposit ${KAMINO_DEPOSIT_SOL} sol into kamino lend sol`;
+// The builders' tests run against the mainnet programs, and devnet runs other builds of Kamino
+// Lend, Orca Whirlpools and Squads. These cases are the only check of those builders against the
+// devnet programs. A refused plan fails a case at the preview with the program's error. They run
+// last, because they widen the scope and add a multisig.
+
+/// Whether this worker's bunker allows chewing.glass yet. The registry refuses a second widen.
+let chewingGlassAllowed = false;
+
+async function allowChewingGlass(wallet: WalletPage): Promise<void> {
+  if (chewingGlassAllowed) return;
 
   await wallet.open("#wallet");
   await wallet.type("allow everything from chewing.glass");
   await wallet.ready();
   await expect(await wallet.land()).toContainText("chewing.glass");
+  chewingGlassAllowed = true;
+}
+
+/// Waits until the first option is a quote, and accepts it with Tab.
+async function acceptQuote(wallet: WalletPage, quoted: RegExp): Promise<void> {
+  await expect(wallet.page.getByRole("option").first()).toContainText(quoted);
+  await wallet.page.keyboard.press("Tab");
+}
+
+test("a Kamino Lend SOL deposit lands on devnet and shows its position (spends 0.003 devnet SOL)", async ({
+  wallet,
+}) => {
+  skipUnlessSpending();
+  test.setTimeout(360_000);
+  const { page, command } = wallet;
+  const deposit = `deposit ${KAMINO_DEPOSIT_SOL} sol into kamino lend sol`;
+  await allowChewingGlass(wallet);
 
   await wallet.open("#wallet");
   await wallet.type(deposit);
@@ -281,8 +296,7 @@ test("a Kamino Lend SOL deposit lands on devnet and shows its position (spends 0
   await expect(slots.getByRole("button", { name: /^vault Kamino Lend SOL/ })).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(command).toHaveValue(`${deposit} `);
-  await expect(page.getByRole("option").first()).toContainText(/min shares \d/);
-  await page.keyboard.press("Tab");
+  await acceptQuote(wallet, /^min shares \d/);
   await expect(command).toHaveValue(new RegExp(`^${deposit} min shares \\d[\\d.]* $`));
   await wallet.ready();
   await expect(await wallet.land()).toContainText("Kamino Lend SOL");
@@ -291,5 +305,48 @@ test("a Kamino Lend SOL deposit lands on devnet and shows its position (spends 0
   await expect(page.getByRole("list", { name: "Positions" })).toContainText(
     `${KAMINO_DEPOSIT_SOL} SOL lent`
   );
+  expect(wallet.errors).toEqual([]);
+});
+
+// The route reads the liquidity of Orca's devnet devUSDC pools, which Orca keeps and this suite
+// does not. An empty pool fails this case at the quote.
+test("an Orca swap of SOL for devUSDC lands on devnet (spends 0.002 devnet SOL)", async ({
+  wallet,
+}) => {
+  skipUnlessSpending();
+  test.setTimeout(360_000);
+  const { page, command } = wallet;
+  await allowChewingGlass(wallet);
+
+  await wallet.open("#wallet");
+  await wallet.type(`swap ${ORCA_SWAP_SOL} sol for devusdc min out `);
+  await acceptQuote(wallet, /^\d[\d.]*quoted by orca/);
+  await expect(command).toHaveValue(/ min out \d[\d.]* $/);
+  await wallet.ready();
+  await expect(await wallet.land()).toContainText("devUSDC");
+
+  await wallet.open("#wallet");
+  await expect(page.getByRole("list", { name: "Holdings" })).toContainText("devUSDC");
+  expect(wallet.errors).toEqual([]);
+});
+
+test("a Squads multisig of the vault lands on devnet (spends 0.001 devnet SOL)", async ({
+  wallet,
+}) => {
+  skipUnlessSpending();
+  test.setTimeout(240_000);
+  const { page } = wallet;
+
+  await wallet.open("#wallet");
+  await wallet.type(`create multisig of ${VAULT_LABEL} needing 1`);
+  await wallet.ready();
+  await page.keyboard.press("Enter");
+
+  // After it lands, the wallet opens the page that names the new multisig.
+  const created = page.getByText(`${VAULT_LABEL} is a member`);
+  const failed = page.getByRole("region", { name: "Command" }).getByText(/failed|refused/i);
+  await expect(created.or(failed).first()).toBeVisible({ timeout: 150_000 });
+  expect(await failed.allTextContents()).toEqual([]);
+  await expect(page.getByText("1 of 1 approve each proposal")).toBeVisible();
   expect(wallet.errors).toEqual([]);
 });

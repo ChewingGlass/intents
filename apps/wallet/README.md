@@ -64,9 +64,15 @@ original profile never changes. It checks these cases:
 10. Two sends typed with `then` preview as one text. The first send becomes step 1, and the signed
     text holds both amounts.
 11. `allow everything from chewing.glass` lands, then a deposit of 0.001 SOL into Kamino Lend SOL
-    takes its vault and its quoted minimum shares with Tab, lands, and shows as a position. This is
-    the only check of the Kamino builder against the devnet lending program. It spends 0.003 SOL
-    of the vault, and leaves 0.001 SOL of shares in the vault.
+    takes its vault and its quoted minimum shares with Tab, lands, and shows as a position.
+12. A swap of 0.001 SOL for devUSDC takes its quoted minimum with Tab and lands. The quote reads
+    Orca's devnet pools, so the case fails when those pools hold no liquidity.
+13. `create multisig of smoke-vault needing 1` lands, and the wallet opens the page that names it.
+
+Cases 11 to 13 are the only checks of the Kamino, Orca and Squads builders against the devnet
+programs, which differ from the mainnet programs that the builders' tests run. Together they
+spend about 0.0053 SOL of the vault and leave 0.001 SOL of Kamino shares, devUSDC and a multisig
+behind. The seed funds each run's vault with 0.06 SOL, so the funder pays nothing more.
 
 | Variable                  | Use                                                                                                                      |
 | :------------------------ | :----------------------------------------------------------------------------------------------------------------------- |
