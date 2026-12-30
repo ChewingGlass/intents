@@ -144,7 +144,9 @@ function unnamedRows(found: readonly Found[], context: UnnamedContext): UnnamedA
 /// plan that names addresses itself offers none, and nor does a page that cannot sign a label.
 export function unnamedOf(preview: PlannedNames, context: UnnamedContext): UnnamedAddress[] {
   const { naming, offered } = context;
-  const { intents, text } = preview.planned;
+  const { text } = preview.planned;
+  // A schedule's text prints only the action's digest, which is no address to name.
+  const intents = preview.planned.delayed?.intents ?? preview.planned.intents;
   if (naming === null || intents.some((intent) => withoutVersion(intent.interface) === naming))
     return [];
 

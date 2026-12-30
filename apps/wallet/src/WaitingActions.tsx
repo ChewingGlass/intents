@@ -68,9 +68,9 @@ function cancelBlocked(
   if (schedule.scope !== own.address || own.authority !== wallet.vault)
     return "Only the authority of the scope that governs this bunker can cancel it.";
 
-  return wallet.offered?.definitions.has(CANCEL_SCHEDULE) === false
-    ? "This registry does not publish guard.cancelSchedule yet, so the wait cannot be cancelled here."
-    : null;
+  return wallet.offered?.definitions.has(CANCEL_SCHEDULE) === true
+    ? null
+    : "This registry does not publish guard.cancelSchedule yet, so a wait cannot be cancelled here. A schedule ends on its own 30 days after it starts.";
 }
 
 function rowText(row: WaitingRow): { title: string; detail: string } {
@@ -177,6 +177,9 @@ export function WaitingActions(props: { wallet: WalletState; onLanded: (landed: 
           />
         ))}
       </List.Root>
+      {blocked !== null && rows.some((row) => row.kind !== "expired") && (
+        <p className="type-body-xs text-subtle">{blocked}</p>
+      )}
     </section>
   );
 }

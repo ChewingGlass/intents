@@ -199,11 +199,10 @@ export function keepActions(vault: string, actions: readonly RememberedAction[])
 /// The window that `guard.schedule` asks for: none, so the guard gives the longest, 30 days.
 export const SCHEDULE_WINDOW_SECONDS = 30 * 24 * 60 * 60;
 
-/// After a text lands: keeps the action whose wait it started, with `display`, or forgets the
-/// delayed action that it ran. The counter's slot then holds the exact times.
+/// After a text lands, keeps the action whose wait it started, with `display`. The waiting list
+/// drops an action once the counter no longer holds its slot, so a run needs no step here.
 export function afterDelayedText(planned: Planned, session: Session, display: string): void {
   const { vault } = session.wallet;
-  if (planned.waited !== undefined) forgetAction(vault, planned.waited.digest);
   if (planned.delayed === undefined) return;
 
   const { digest, intents, delaySeconds } = planned.delayed;

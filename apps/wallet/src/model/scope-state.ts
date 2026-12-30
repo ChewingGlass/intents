@@ -412,9 +412,14 @@ export function applyText(
   };
 }
 
-/// Whether `name` is a change of a scope or of its guard, which the classification must know.
+/// Whether `name` is a change of a scope or of its guard, which the classification must know. A
+/// registration, a schedule and its cancel change neither.
 export const changesScope = (intent: IntentRequest): boolean => {
   const name = nameOf(intent);
 
-  return name !== null && (name.startsWith(SCOPE_PREFIX) || name.startsWith(GUARD_PREFIX));
+  return (
+    name !== null &&
+    !GUARD_OTHER.includes(name) &&
+    (name.startsWith(SCOPE_PREFIX) || name.startsWith(GUARD_PREFIX))
+  );
 };
