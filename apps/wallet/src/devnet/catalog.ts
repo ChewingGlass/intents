@@ -73,5 +73,5 @@ export async function readCatalog(): Promise<Catalog> {
 }
 
 export function useCatalog() {
-  return useQuery({ queryKey: CATALOG_KEY, queryFn: readCatalog, staleTime: 60_000 });
+  return useQuery({ queryKey: CATALOG_KEY, queryFn: readCatalog, staleTime: 60_000, retry: 3 });
 }
