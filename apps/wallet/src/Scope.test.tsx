@@ -113,6 +113,7 @@ describe("the readable state of the scope page", () => {
   it("reads a default scope as everything from its publisher", async () => {
     renderScopePage();
     await settle();
+    await screen.findByRole("region", { name: "How much can leave" });
 
     const allowed = section("What this bunker can do");
     expect(allowed.getByText("Everything from solana.org")).toBeTruthy();
