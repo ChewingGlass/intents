@@ -25,7 +25,7 @@ const PROGRAM_METADATA: &str = "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S";
 /// A metadata account's header: the discriminator, the program, the authority, the mutable and
 /// canonical flags, the seed, the encoding, the compression, the format, the data source, the data
 /// length, and padding.
-const METADATA_HEADER: usize = 96;
+pub(crate) const METADATA_HEADER: usize = 96;
 const IDL_SEED: [u8; 16] = *b"idl\0\0\0\0\0\0\0\0\0\0\0\0\0";
 const OLD_IDL: &[u8] = br#"{"name":"example","version":"0.1.0"}"#;
 const NEW_IDL: &[u8] = br#"{"name":"example","version":"0.2.0","instructions":[]}"#;
@@ -173,6 +173,16 @@ impl Release {
         Ok(Self { program, program_data, buffer, metadata, idl_buffer })
     }
 
+    /// Writes `idl` to the IDL buffer, and leaves the metadata account with only the rent of its IDL.
+    pub(crate) fn write_idl(&self, svm: &mut LiteSVM, authority: &Address, idl: &[u8]) -> Result<(), Failure> {
+        let buffer = account(svm, PROGRAM_METADATA, metadata_data(1, &self.program, authority, idl));
+        svm.set_account(self.idl_buffer, buffer).map_err(|error| failure(format!("{error:?}")))?;
+        let mut metadata = svm.get_account(&self.metadata).ok_or_else(|| failure("no metadata account".into()))?;
+        metadata.lamports = svm.minimum_balance_for_rent_exemption(metadata.data.len());
+
+        svm.set_account(self.metadata, metadata).map_err(|error| failure(format!("{error:?}")))
+    }
+
     /// The program runs the new executable, and its IDL is the new IDL.
     pub(crate) fn landed(&self, svm: &LiteSVM) -> bool {
         let executable = svm.get_account(&self.program_data).map(|account| account.data).unwrap_or_default();
@@ -196,20 +206,22 @@ impl Release {
 
     pub(crate) fn idl_text(&self, authority: &str) -> String {
         format!(
-            "set IDL of program {} to json/utf8/uncompressed bytes with SHA-256 {} from buffer {} as {authority}",
+            "set IDL of program {} to json/utf8/uncompressed bytes with SHA-256 {} from buffer {} as {authority}{}",
             self.program,
             hex_hash(NEW_IDL),
-            self.idl_buffer
+            self.idl_buffer,
+            rent_text(authority)
         )
     }
 
     /// The message of `bpf.program.release`, which names both hashes.
-    pub(crate) fn release_text(&self) -> String {
+    pub(crate) fn release_text(&self, authority: &Address) -> String {
         format!(
-            "{}; set its IDL to json/utf8/uncompressed bytes with SHA-256 {} from buffer {}",
+            "{}; set its IDL to json/utf8/uncompressed bytes with SHA-256 {} from buffer {}{}",
             self.upgrade_text(),
             hex_hash(NEW_IDL),
-            self.idl_buffer
+            self.idl_buffer,
+            rent_text(&authority.to_string())
         )
     }
 
@@ -269,6 +281,11 @@ fn upgrade_documents(setup: &Setup) -> Result<Documents, Failure> {
     intent_documents(setup, UPGRADE, UPGRADE_IMPLEMENTATION, &inputs)
 }
 
+/// The rent part of an IDL set's message, with the default rent cap.
+fn rent_text(authority: &str) -> String {
+    format!("; pay at most 0.1 SOL of rent; spare rent goes to {authority}")
+}
+
 /// The SHA-256 of `bytes` in hexadecimal, as a message names it.
 fn hex_hash(bytes: &[u8]) -> String {
     solana_sha256_hasher::hashv(&[bytes]).to_bytes().iter().map(|byte| format!("{byte:02x}")).collect()
@@ -298,7 +315,46 @@ fn the_authority_sets_the_idl_that_the_message_names() {
     assert!(plan.message.contains(&setup.release.idl_text(&setup.authority.pubkey().to_string())), "{}", plan.message);
 
     send_plan(&mut setup.svm, &plan, &[&setup.authority]).unwrap();
-    assert_eq!(&setup.svm.get_account(&setup.release.metadata).unwrap().data[METADATA_HEADER..], NEW_IDL);
+    let metadata = setup.svm.get_account(&setup.release.metadata).unwrap();
+    assert_eq!(&metadata.data[METADATA_HEADER..], NEW_IDL);
+    assert_eq!(metadata.lamports, setup.svm.minimum_balance_for_rent_exemption(metadata.data.len()));
+}
+
+/// The metadata account holds the rent of the old IDL, so the rent payer adds the rent of the
+/// growth. The `Rent:` line states it, and the guards hold the authority to it.
+#[test]
+fn the_rent_payer_adds_the_rent_of_a_larger_idl() {
+    let mut setup = setup().unwrap();
+    let idl = [NEW_IDL, &[b' '; 1_000]].concat();
+    setup.release.write_idl(&mut setup.svm, &setup.authority.pubkey(), &idl).unwrap();
+    let metadata_before = setup.svm.get_account(&setup.release.metadata).unwrap();
+    let growth_rent =
+        setup.svm.minimum_balance_for_rent_exemption(METADATA_HEADER + idl.len()) - metadata_before.lamports;
+    let authority_before = setup.svm.get_account(&setup.authority.pubkey()).unwrap().lamports;
+
+    let plan = prepare(&setup.svm, &idl_documents(&setup, &setup.release.idl_buffer).unwrap()).unwrap();
+    let sent = send_plan(&mut setup.svm, &plan, &[&setup.authority]).unwrap();
+
+    let rent_sol = format!("0.{growth_rent:09}");
+    let rent_line = format!("\nRent: up to {} SOL\n", rent_sol.trim_end_matches('0'));
+    assert!(plan.message.contains(&rent_line), "{}", plan.message);
+    let metadata = setup.svm.get_account(&setup.release.metadata).unwrap();
+    assert_eq!(&metadata.data[METADATA_HEADER..], idl);
+    assert_eq!(metadata.lamports, metadata_before.lamports + growth_rent);
+    let authority_after = setup.svm.get_account(&setup.authority.pubkey()).unwrap().lamports;
+    assert_eq!(authority_before - authority_after, sent.fee + growth_rent);
+}
+
+/// The runtime lets the calls under one `execute` grow an account by at most 10,240 bytes.
+#[test]
+fn the_builder_refuses_a_growth_that_one_execute_cannot_make() {
+    let mut setup = setup().unwrap();
+    let idl = [NEW_IDL, &[b' '; 10_241]].concat();
+    setup.release.write_idl(&mut setup.svm, &setup.authority.pubkey(), &idl).unwrap();
+
+    let refused = prepare(&setup.svm, &idl_documents(&setup, &setup.release.idl_buffer).unwrap()).unwrap_err();
+
+    assert!(refused.to_string().contains("idlGrowsTooMuch"), "{refused}");
 }
 
 /// Another key could rewrite the buffer after the plan, so the bytes that land would not be the
@@ -335,7 +391,7 @@ fn one_intent_upgrades_a_program_and_sets_its_idl() {
     let release = intent_documents(&setup, RELEASE, RELEASE_IMPLEMENTATION, &inputs).unwrap();
 
     let plan = prepare(&setup.svm, &release).unwrap();
-    assert!(plan.message.contains(&setup.release.release_text()), "{}", plan.message);
+    assert!(plan.message.contains(&setup.release.release_text(&setup.authority.pubkey())), "{}", plan.message);
     assert_eq!(plan.intents.iter().filter(|intent| intent.verify.is_some()).count(), 1);
 
     send_plan(&mut setup.svm, &plan, &[&setup.authority]).unwrap();

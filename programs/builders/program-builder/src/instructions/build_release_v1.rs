@@ -19,7 +19,7 @@ pub struct BuildReleaseV1 {
     pub metadata: Loaded<Option<MetadataState>>,
 }
 
-pub(crate) fn handler(ctx: &mut Context<BuildReleaseV1>, bumps: &[u8]) -> Result<()> {
+pub(crate) fn handler(ctx: &mut Context<BuildReleaseV1>, max_rent: Option<u64>, bumps: &[u8]) -> Result<()> {
     let mut build = Build::from_context(ctx, bumps)?;
     let accounts = &ctx.accounts;
     let set_idl_accounts = SetIdlAccounts {
@@ -30,7 +30,7 @@ pub(crate) fn handler(ctx: &mut Context<BuildReleaseV1>, bumps: &[u8]) -> Result
         program_data: &accounts.upgrade.program_data,
     };
 
-    let built = upgrade(&mut build, &accounts.upgrade).and_then(|()| set_idl(&mut build, &set_idl_accounts));
+    let built = upgrade(&mut build, &accounts.upgrade).and_then(|()| set_idl(&mut build, &set_idl_accounts, max_rent));
 
     finish(built, build)
 }

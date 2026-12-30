@@ -2,11 +2,13 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/program.setIdl",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "solana.org/pmp.program.setIdl": ["1.0.6"]
+      "solana.org/pmp.program.setIdl": [
+        "1.0.6"
+      ]
     }
   },
   "inputs": [
@@ -22,6 +24,17 @@
     {
       "name": "buffer",
       "type": "address"
+    },
+    {
+      "name": "maxRent",
+      "type": "u64",
+      "optional": true,
+      "display": {
+        "amount": {
+          "mint": "11111111111111111111111111111111"
+        }
+      },
+      "default": "100000000"
     }
   ],
   "outputs": [
@@ -43,6 +56,15 @@
     }
   ],
   "examples": [
-    {"inputs": {"program": "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9", "buffer": "2iEfJCtSV2C7AdBwKEhBemP2tk2FMSnV31mqDZrztfKk"}, "outputs": {"idlHash": "3f2a9c1d"}, "sentence": "Set IDL of CSif…hTC9 to 3f2a9c1d from 2iEf…tfKk"}
+    {
+      "inputs": {
+        "program": "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9",
+        "buffer": "2iEfJCtSV2C7AdBwKEhBemP2tk2FMSnV31mqDZrztfKk"
+      },
+      "outputs": {
+        "idlHash": "3f2a9c1d"
+      },
+      "sentence": "Set IDL of CSif…hTC9 to 3f2a9c1d from 2iEf…tfKk"
+    }
   ]
 }

@@ -22,11 +22,11 @@ pub mod program_builder {
         instructions::build_upgrade_v1::handler(ctx, bumps)
     }
 
-    pub fn build_set_idl_v1(ctx: &mut Context<BuildSetIdlV1>, bumps: &[u8]) -> Result<()> {
-        instructions::build_set_idl_v1::handler(ctx, bumps)
+    pub fn build_set_idl_v1(ctx: &mut Context<BuildSetIdlV1>, max_rent: Option<u64>, bumps: &[u8]) -> Result<()> {
+        instructions::build_set_idl_v1::handler(ctx, max_rent, bumps)
     }
 
-    pub fn build_release_v1(ctx: &mut Context<BuildReleaseV1>, bumps: &[u8]) -> Result<()> {
-        instructions::build_release_v1::handler(ctx, bumps)
+    pub fn build_release_v1(ctx: &mut Context<BuildReleaseV1>, max_rent: Option<u64>, bumps: &[u8]) -> Result<()> {
+        instructions::build_release_v1::handler(ctx, max_rent, bumps)
     }
 }

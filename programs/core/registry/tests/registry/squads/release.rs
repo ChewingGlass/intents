@@ -9,7 +9,7 @@ use intents_squads::{EXECUTE, INITIATE, VOTE};
 use super::*;
 use crate::intents::intent_text;
 use crate::svm::send_plan;
-use crate::upgrade::{compiled, publish_program_documents, Release, RELEASE, RELEASE_IMPLEMENTATION};
+use crate::upgrade::{compiled, publish_program_documents, Release, METADATA_HEADER, RELEASE, RELEASE_IMPLEMENTATION};
 
 /// The release's intent, with the vault as the authority.
 pub(super) struct ReleaseIntents {
@@ -62,9 +62,9 @@ pub(super) fn propose_release_paid_by(
     propose_release_with(setup, intents, fee_payer, &options)
 }
 
-/// The release's nested block, with both hashes in its message.
-fn release_text(_setup: &Setup, intents: &ReleaseIntents) -> String {
-    format!("\n  solana.org/bpf.program.release@2.2.0\n  {}\n", intents.release.release_text())
+/// The release's nested block, with both hashes in its message. A label of the vault can follow it.
+fn release_text(setup: &Setup, intents: &ReleaseIntents) -> String {
+    format!("\n  solana.org/bpf.program.release@2.3.0\n  {}", intents.release.release_text(&setup.vault))
 }
 
 #[test]
@@ -87,6 +87,68 @@ fn a_member_proposes_approves_and_executes_a_release() {
     let execute = vote_plan(&setup, Vote::Execute, NEXT_INDEX, &member.pubkey()).unwrap();
     send_plan(&mut setup.svm, &execute, &[&member]).unwrap();
     assert!(intents.release.landed(&setup.svm));
+}
+
+/// A release whose IDL is `growth` bytes longer than the stored IDL, with the metadata account at
+/// the rent of the stored IDL. One member proposes, approves and executes it.
+struct GrownRelease {
+    setup: Setup,
+    member: Keypair,
+    intents: ReleaseIntents,
+    idl: Vec<u8>,
+    growth_rent: u64,
+}
+
+impl GrownRelease {
+    fn new(growth: usize) -> Result<Self, Failure> {
+        let (mut setup, member) = keypair_setup(INITIATE | VOTE | EXECUTE)?;
+        let intents = release_setup(&mut setup)?;
+        let stored = setup.svm.get_account(&intents.release.metadata).ok_or_else(|| failure("no metadata".into()))?;
+        let idl = vec![b' '; stored.data.len().saturating_sub(METADATA_HEADER).saturating_add(growth)];
+        intents.release.write_idl(&mut setup.svm, &setup.vault, &idl)?;
+        let rent = |len: usize| setup.svm.minimum_balance_for_rent_exemption(len);
+        let growth_rent = rent(METADATA_HEADER.saturating_add(idl.len())).saturating_sub(rent(stored.data.len()));
+
+        Ok(Self { setup, member, intents, idl, growth_rent })
+    }
+
+    /// The execution's rent payer adds the rent of the growth, which `rent_cap` bounds.
+    fn execute(&mut self, rent_cap: Option<u64>) -> Result<(), Failure> {
+        let fee_payer = self.member.pubkey();
+        let options = ProposalOptions { rent_cap, ..ProposalOptions::default() };
+        let plan = propose_release_with(&self.setup, &self.intents, &fee_payer, &options)?;
+        send_plan(&mut self.setup.svm, &plan, &[&self.member])?;
+
+        for vote in [Vote::Approve, Vote::Execute] {
+            let plan = vote_plan(&self.setup, vote, NEXT_INDEX, &fee_payer)?;
+            send_plan(&mut self.setup.svm, &plan, &[&self.member])?;
+        }
+
+        Ok(())
+    }
+}
+
+/// The proposal's rent cap bounds what the execution adds to the metadata account.
+#[test]
+fn a_release_of_a_larger_idl_runs_within_the_rent_cap_of_its_proposal() {
+    let mut release = GrownRelease::new(1_000).unwrap();
+
+    release.execute(Some(release.growth_rent)).unwrap();
+
+    let metadata = release.setup.svm.get_account(&release.intents.release.metadata).unwrap();
+    assert_eq!(metadata.data.get(METADATA_HEADER..), Some(release.idl.as_slice()));
+    assert_eq!(metadata.lamports, release.setup.svm.minimum_balance_for_rent_exemption(metadata.data.len()));
+}
+
+/// The guards bound the rent payer by the stored rent cap, which is zero when the proposal sets none.
+#[test]
+fn a_release_of_a_larger_idl_without_a_rent_cap_fails_when_it_runs() {
+    let mut release = GrownRelease::new(1_000).unwrap();
+
+    let failed = release.execute(None).unwrap_err();
+
+    assert!(failed.to_string().contains("postcondition: Violated"), "{failed}");
+    assert_eq!(proposal_status(&release.setup, NEXT_INDEX), Some(APPROVED));
 }
 
 /// The owner reads both hashes in the text that they sign. Under the Vector account,

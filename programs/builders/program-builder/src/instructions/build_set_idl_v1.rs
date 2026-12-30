@@ -6,6 +6,12 @@
 //! The signer must hold the buffer's authority too. The message names the hash of the buffer's bytes
 //! when it is planned, and only the buffer's authority can change those bytes before the set lands.
 //!
+//! A larger IDL grows the metadata account, and `SetData` adds no lamports. So the rent payer first
+//! adds what the account lacks for its new size, up to `max_rent`. The runtime lets every
+//! instruction under one top-level instruction grow an account by 10,240 bytes in total, so the
+//! builder refuses a larger growth. When the account holds more than the rent of its new size,
+//! `Trim` returns the rest to the authority. The buffer keeps its rent until its authority closes it.
+//!
 //! A metadata account's 96-byte header holds a discriminator, the program, an authority that is all
 //! zeros when unset, the mutable and canonical flags, the seed, the encoding, the compression, the
 //! format, the data source, the data length, and padding.
@@ -17,7 +23,8 @@ use anchor_lang::prelude::*;
 use intents_builder::account::{AddressOnly, Loaded, ProgramAccount};
 use intents_builder::loader::program_data_authority;
 use intents_builder::outputs;
-use intents_builder::{Build, Meta};
+use intents_builder::programs::RENT_SYSVAR;
+use intents_builder::{rent_exempt_minimum, Build, BuildError, Meta, RENT_PAYER};
 
 use crate::build_upgrade_v1::LoaderState;
 use crate::refusal::{finish, Refusal, Stop};
@@ -35,6 +42,10 @@ const ENCODING: core::ops::Range<usize> = 83..86;
 /// the bytes from the buffer.
 const SET_DATA: u8 = 3;
 const DIRECT: u8 = 0;
+const TRIM: u8 = 5;
+/// The runtime's `MAX_PERMITTED_DATA_INCREASE`. Every instruction under one top-level instruction
+/// together grows an account by at most this, so an `Extend` in the same build cannot raise it.
+const MAX_GROWTH: usize = 10_240;
 
 /// A buffer or a metadata account. The first byte says which. The handler checks the kind of a
 /// metadata account together with its program and its mutable flag.
@@ -63,7 +74,7 @@ pub struct BuildSetIdlV1 {
     pub program_data: Loaded<Option<LoaderState>>,
 }
 
-pub(crate) fn handler(ctx: &mut Context<BuildSetIdlV1>, bumps: &[u8]) -> Result<()> {
+pub(crate) fn handler(ctx: &mut Context<BuildSetIdlV1>, max_rent: Option<u64>, bumps: &[u8]) -> Result<()> {
     let mut build = Build::from_context(ctx, bumps)?;
 
     let accounts = &ctx.accounts;
@@ -75,7 +86,7 @@ pub(crate) fn handler(ctx: &mut Context<BuildSetIdlV1>, bumps: &[u8]) -> Result<
         program_data: &accounts.program_data,
     };
 
-    finish(set_idl(&mut build, &set_idl_accounts), build)
+    finish(set_idl(&mut build, &set_idl_accounts, max_rent), build)
 }
 
 /// The accounts that an IDL set reads, which `build_release_v1` takes too.
@@ -89,7 +100,11 @@ pub(crate) struct SetIdlAccounts<'a> {
 
 /// The authority is the metadata account's own, or the program's upgrade authority for a canonical
 /// account, as the program metadata program decides.
-pub(crate) fn set_idl(build: &mut Build<'_>, accounts: &SetIdlAccounts<'_>) -> core::result::Result<(), Stop> {
+pub(crate) fn set_idl(
+    build: &mut Build<'_>,
+    accounts: &SetIdlAccounts<'_>,
+    max_rent: Option<u64>,
+) -> core::result::Result<(), Stop> {
     let metadata = accounts.metadata.data_created().ok_or(Refusal::NotMetadata)?;
     let buffer = accounts.buffer.data()?;
     let names_program = metadata.get(PROGRAM) == Some(accounts.program.as_ref());
@@ -110,11 +125,21 @@ pub(crate) fn set_idl(build: &mut Build<'_>, accounts: &SetIdlAccounts<'_>) -> c
     }
 
     let idl = buffer.get(HEADER_LEN..).ok_or(Refusal::NotMetadata)?;
+
+    if idl.is_empty() {
+        return Err(Refusal::EmptyIdl.into());
+    }
+
     let [encoding, compression, format] =
         *metadata.get(ENCODING).and_then(|bytes| bytes.first_chunk::<3>()).ok_or(Refusal::NotMetadata)?;
+    let resize = Resize::within_limits(accounts.metadata, metadata.len(), idl.len(), max_rent)?;
 
     let idl_hash = solana_sha256_hasher::hashv(&[idl]).to_bytes();
     build.outputs(&SetIdlOutputs { idl_hash: &idl_hash, format: &describe(encoding, compression, format) })?;
+
+    if resize.rent_to_add > 0 {
+        build.transfer_lamports(&RENT_PAYER, accounts.metadata.address(), resize.rent_to_add)?;
+    }
 
     let metas = [
         Meta::writable(accounts.metadata.address()),
@@ -124,9 +149,60 @@ pub(crate) fn set_idl(build: &mut Build<'_>, accounts: &SetIdlAccounts<'_>) -> c
         Meta::readonly(accounts.program),
         Meta::readonly(accounts.program_data.address()),
     ];
-    let data = [SET_DATA, encoding, compression, format, DIRECT];
+    build.instruction(&PROGRAM_METADATA, &metas, &[SET_DATA, encoding, compression, format, DIRECT])?;
 
-    Ok(build.instruction(&PROGRAM_METADATA, &metas, &data)?)
+    if resize.holds_spare_rent {
+        trim(build, accounts)?;
+    }
+
+    Ok(())
+}
+
+/// The rent change of a set whose growth fits one transaction and whose rent fits the cap.
+struct Resize {
+    rent_to_add: u64,
+    holds_spare_rent: bool,
+}
+
+impl Resize {
+    /// An absent `max_rent` adds no rent.
+    fn within_limits(
+        metadata: &Loaded<Option<MetadataState>>,
+        current_len: usize,
+        idl_len: usize,
+        max_rent: Option<u64>,
+    ) -> core::result::Result<Self, Stop> {
+        let new_len = HEADER_LEN.checked_add(idl_len).ok_or(BuildError::TooLarge)?;
+
+        if new_len.saturating_sub(current_len) > MAX_GROWTH {
+            return Err(Refusal::GrowsTooMuch.into());
+        }
+
+        let minimum = rent_exempt_minimum(u64::try_from(new_len).map_err(|_| BuildError::TooLarge)?)?;
+        // allow-account-check: the rent of the new size counts the lamports that the account holds
+        let held = metadata.lamports();
+        let rent_to_add = minimum.saturating_sub(held);
+
+        if rent_to_add > max_rent.unwrap_or(0) {
+            return Err(Refusal::RentAboveCap.into());
+        }
+
+        Ok(Self { rent_to_add, holds_spare_rent: held > minimum })
+    }
+}
+
+/// `Trim` returns the lamports above the rent of the stored IDL to the authority.
+fn trim(build: &mut Build<'_>, accounts: &SetIdlAccounts<'_>) -> core::result::Result<(), Stop> {
+    let metas = [
+        Meta::writable(accounts.metadata.address()),
+        Meta::signer(accounts.authority),
+        Meta::readonly(accounts.program),
+        Meta::readonly(accounts.program_data.address()),
+        Meta::writable(accounts.authority),
+        Meta::readonly(&RENT_SYSVAR),
+    ];
+
+    Ok(build.instruction(&PROGRAM_METADATA, &metas, &[TRIM])?)
 }
 
 outputs! {
