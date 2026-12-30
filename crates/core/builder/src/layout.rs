@@ -58,7 +58,7 @@ impl Section {
         passed: &impl PassedPositions,
         program: &Address,
         metas: &[Meta],
-        data: &[u8],
+        data: Vec<u8>,
     ) -> Result<(), BuildError> {
         self.count = self.count.checked_add(1).ok_or(BuildError::TooLarge)?;
         let program = self.index(passed, program)?;
@@ -73,7 +73,7 @@ impl Section {
             num_accounts: u8::try_from(accounts.len()).map_err(|_| BuildError::TooLarge)?,
             data_len: length(data.len())?,
         };
-        self.instructions.push(IndexedInstruction { header, accounts, data: data.to_vec() });
+        self.instructions.push(IndexedInstruction { header, accounts, data });
 
         Ok(())
     }
@@ -283,7 +283,7 @@ mod tests {
     /// A meta names the rent payer's placeholder at any account and in any role.
     #[test]
     fn a_section_takes_the_rent_payer_at_any_account() {
-        let push = |metas: &[Meta]| Section::new(Vec::new()).push(&Passed, &PROGRAM, metas, &[]);
+        let push = |metas: &[Meta]| Section::new(Vec::new()).push(&Passed, &PROGRAM, metas, Vec::new());
 
         assert_eq!(push(&[Meta::writable(&RENT_PAYER)]), Ok(()));
         assert_eq!(push(&[Meta::writable_signer(&RENT_PAYER)]), Ok(()));
@@ -293,13 +293,13 @@ mod tests {
     #[test]
     fn a_signer_signs_at_each_entry_of_its_address() {
         let mut section = Section::new(Vec::new());
-        section.push(&Passed, &PROGRAM, &[Meta::readonly(&OWNER)], &[]).unwrap();
+        section.push(&Passed, &PROGRAM, &[Meta::readonly(&OWNER)], Vec::new()).unwrap();
         section
             .push(
                 &Passed,
                 &PROGRAM,
                 &[Meta::writable_signer(&OWNER), Meta::writable(&OTHER), Meta::readonly(&OWNER)],
-                &[],
+                Vec::new(),
             )
             .unwrap();
 
@@ -319,7 +319,7 @@ mod tests {
     #[test]
     fn the_rent_payer_is_its_slot_and_does_not_sign_where_its_address_is_named() {
         let mut section = Section::new(Vec::new());
-        section.push(&Passed, &PROGRAM, &[Meta::rent_payer(), Meta::readonly(&OWNER)], &[]).unwrap();
+        section.push(&Passed, &PROGRAM, &[Meta::rent_payer(), Meta::readonly(&OWNER)], Vec::new()).unwrap();
 
         assert_eq!(roles(&section), [(3, AccountRole::WritableSigner), (1, AccountRole::Readonly)]);
     }
@@ -329,8 +329,8 @@ mod tests {
         let unknown = Address::new_from_array([8; 32]);
         let mut section = Section::new(alloc::vec![PassedAccountIndex::new(2)]);
         let first = [Meta::writable(&OTHER), Meta::rent_payer(), Meta::readonly(&unknown)];
-        section.push(&Passed, &PROGRAM, &first, &[12, 0]).unwrap();
-        section.push(&Passed, &unknown, &[Meta::signer(&OWNER)], &[]).unwrap();
+        section.push(&Passed, &PROGRAM, &first, alloc::vec![12, 0]).unwrap();
+        section.push(&Passed, &unknown, &[Meta::signer(&OWNER)], Vec::new()).unwrap();
 
         let expected =
             [&[1, 1, 0, 1, 0, 1, 7, 254][..], &[8; 32], &[2, 0, 3, 2, 0, 2, 3, 3, 3, 4, 0, 12, 0], &[4, 1, 0, 0, 1, 2]]
@@ -342,7 +342,7 @@ mod tests {
     #[test]
     fn a_built_result_names_an_account_by_its_index_and_any_other_address_inline() {
         let mut section = Section::new(Vec::new());
-        section.push(&Passed, &PROGRAM, &[Meta::writable(&OTHER), Meta::rent_payer()], &[12, 0]).unwrap();
+        section.push(&Passed, &PROGRAM, &[Meta::writable(&OTHER), Meta::rent_payer()], alloc::vec![12, 0]).unwrap();
         let bytes = built_bytes(&section, &[7], &[254]);
         let built = Built::parse(&bytes).unwrap();
         let instruction = { built.instructions }.next().unwrap().unwrap();
@@ -354,7 +354,7 @@ mod tests {
 
         let unknown = Address::new_from_array([8; 32]);
         let mut inline = Section::new(Vec::new());
-        inline.push(&Passed, &unknown, &[Meta::readonly(&unknown), Meta::readonly(&OTHER)], &[]).unwrap();
+        inline.push(&Passed, &unknown, &[Meta::readonly(&unknown), Meta::readonly(&OTHER)], Vec::new()).unwrap();
         let bytes = built_bytes(&inline, &[], &[]);
         let built = Built::parse(&bytes).unwrap();
         let instruction = { built.instructions }.next().unwrap().unwrap();

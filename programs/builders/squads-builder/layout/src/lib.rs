@@ -10,4 +10,6 @@ extern crate alloc;
 mod compact;
 pub mod program;
 
-pub use compact::{squads_message, LookupTable, SquadsMessage, SquadsMessageError};
+pub use compact::{
+    compile_squads_message, squads_message, CompiledMessage, LookupTable, SquadsMessage, SquadsMessageError,
+};

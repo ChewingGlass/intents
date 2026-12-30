@@ -233,6 +233,16 @@ impl<'a> Build<'a> {
     }
 
     pub fn instruction(&mut self, program: &Address, accounts: &[Meta], data: &[u8]) -> Result<(), BuildError> {
+        self.instruction_with_data(program, accounts, data.to_vec())
+    }
+
+    /// [`Build::instruction`] that keeps `data`, so long data costs no second copy.
+    pub fn instruction_with_data(
+        &mut self,
+        program: &Address,
+        accounts: &[Meta],
+        data: Vec<u8>,
+    ) -> Result<(), BuildError> {
         if !self.requested.is_empty() {
             return Err(BuildError::AfterRequest);
         }

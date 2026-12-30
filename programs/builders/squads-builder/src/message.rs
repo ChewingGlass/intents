@@ -200,7 +200,12 @@ impl<'d> LoadedMessage<'d> {
             .iter()
             .map(|instruction| {
                 let key = |index: &u8| self.keys.get(*index).ok_or(Refusal::BadAccount);
-                let accounts = instruction.accounts.iter().map(key).collect::<Result<Vec<_>, _>>()?;
+                let mut accounts = Vec::with_capacity(instruction.accounts.len());
+
+                for index in instruction.accounts {
+                    accounts.push(key(index)?);
+                }
+
 
                 Ok(LoadedInstruction { program: key(&instruction.program)?.address, accounts, data: instruction.data })
             })

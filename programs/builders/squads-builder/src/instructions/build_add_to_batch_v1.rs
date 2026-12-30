@@ -1,6 +1,7 @@
 //! An addition of the intent that the signer states to a draft batch. The transaction stores one
 //! instruction, the `registry.execute` of the nested call.
 
+use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
@@ -10,11 +11,10 @@ use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 
 use crate::batch::Batch;
-use crate::new_message::{ChecksOutputs, CompactMessage, NewMessage};
+use crate::new_message::{ChecksOutputs, CompactMessage, NewMessage, Storing};
 use crate::refusal::{finish, Refusal, Stop};
 use crate::squads::{
-    settings, Multisig, Proposal, BATCH_ADD_TRANSACTION, DRAFT, INITIATE, SEED_PREFIX, SEED_PROPOSAL, SEED_TRANSACTION,
-    SQUADS,
+    settings, Multisig, Proposal, DRAFT, INITIATE, SEED_PREFIX, SEED_PROPOSAL, SEED_TRANSACTION, SQUADS,
 };
 
 /// `vault` pays for the stated intent. The lookup tables, and then the batch's transactions when the
@@ -97,6 +97,7 @@ impl Addition<'_> {
             lookup_tables: self.args.lookup_tables.as_deref().unwrap_or_default(),
             rent_cap: self.args.rent_cap,
             nested_call: self.args.nested_call,
+            storing: Storing::BatchAddTransaction,
         };
         let message = message.build(build)?;
 
@@ -104,9 +105,9 @@ impl Addition<'_> {
             check_first_new_accounts(build, &batch)?;
         }
 
-        self.emit(build, &message)?;
+        let checks = self.emit(build, message)?;
 
-        Ok(build.outputs(&ChecksOutputs { checks: &message.checks })?)
+        Ok(build.outputs(&ChecksOutputs { checks: &checks })?)
     }
 
     /// The batch and its proposal have the stated index, the proposal is a draft, and the member can
@@ -132,12 +133,9 @@ impl Addition<'_> {
         }
     }
 
-    fn emit(&self, build: &mut Build<'_>, message: &CompactMessage) -> core::result::Result<(), Stop> {
+    /// Returns the checks of the message.
+    fn emit(&self, build: &mut Build<'_>, message: CompactMessage) -> core::result::Result<String, Stop> {
         let accounts = self.accounts;
-        let message_len = u32::try_from(message.bytes.len()).map_err(|_| Refusal::TooLarge)?;
-        let data =
-            [&BATCH_ADD_TRANSACTION[..], &[message.ephemeral_signers], &message_len.to_le_bytes(), &message.bytes]
-                .concat();
         let metas = [
             Meta::readonly(accounts.multisig.address()),
             Meta::readonly(accounts.proposal.address()),
@@ -148,7 +146,9 @@ impl Addition<'_> {
             Meta::readonly(&SYSTEM),
         ];
 
-        Ok(build.instruction(&SQUADS, &metas, &data)?)
+        build.instruction_with_data(&SQUADS, &metas, message.storing_data)?;
+
+        Ok(message.checks)
     }
 }
 

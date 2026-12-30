@@ -15,11 +15,11 @@ use intents_render::{sol, utc_time};
 use intents_spec::builder::AccountMetaV1;
 use intents_spec::invocation::nested_call::NestedCallView;
 use intents_spec::{AccountRole, REGISTRY_PROGRAM};
-use squads_builder_layout::{squads_message, LookupTable, SquadsMessageError};
+use squads_builder_layout::{compile_squads_message, CompiledMessage, LookupTable, SquadsMessageError};
 
 use crate::message::{active_table_addresses, AddressTable};
 use crate::refusal::{Refusal, Stop};
-use crate::squads::{SEED_EPHEMERAL_SIGNER, SEED_PREFIX, SQUADS};
+use crate::squads::{BATCH_ADD_TRANSACTION, SEED_EPHEMERAL_SIGNER, SEED_PREFIX, SQUADS, VAULT_TRANSACTION_CREATE};
 use crate::vault_execute::{VaultExecute, NO_EXPIRY};
 
 /// The stated inputs of the message. `vault` pays for the nested call. Squads derives the ephemeral
@@ -31,12 +31,21 @@ pub struct NewMessage<'p> {
     pub lookup_tables: &'p [[u8; 32]],
     pub rent_cap: Option<u64>,
     pub nested_call: &'p [u8],
+    pub storing: Storing,
 }
 
-/// The message in Squads' compact form, the number of ephemeral signers that sign it, and the
-/// bounds of the stored `execute` in words.
+/// The Squads instruction that stores the message.
+#[derive(Clone, Copy)]
+pub enum Storing {
+    /// Vault 0, no memo.
+    VaultTransactionCreate,
+    BatchAddTransaction,
+}
+
+/// The data of the instruction that stores the message in Squads' compact form, and the bounds of
+/// the stored `execute` in words.
 pub struct CompactMessage {
-    pub bytes: Vec<u8>,
+    pub storing_data: Vec<u8>,
     pub ephemeral_signers: u8,
     pub checks: String,
 }
@@ -99,9 +108,9 @@ impl NewMessage<'_> {
         self.check_ephemeral(build, ephemeral_signers, &new_accounts)?;
 
         let signers = [&[vault], new_accounts.as_slice()].concat();
-        let bytes = self.message(build, call, &signers)?;
+        let storing_data = self.storing_data(build, call, &signers, ephemeral_signers)?;
 
-        Ok(CompactMessage { bytes, ephemeral_signers, checks: bounds_text(&execute) })
+        Ok(CompactMessage { storing_data, ephemeral_signers, checks: bounds_text(&execute) })
     }
 
     /// The nested call, when it has the payer, the expiry and the rent cap of the inputs.
@@ -136,12 +145,14 @@ impl NewMessage<'_> {
         Ok(())
     }
 
-    /// The compact message of the one instruction.
-    fn message(
+    /// The data of the storing instruction, with the compact message of the one instruction
+    /// compiled into it.
+    fn storing_data(
         &self,
         build: &mut Build<'_>,
         instruction: StoredInstruction<'_>,
         signers: &[intents_spec::Address],
+        ephemeral_signers: u8,
     ) -> core::result::Result<Vec<u8>, Stop> {
         let addresses: Vec<Address> = self.lookup_tables.iter().map(|table| Address::new_from_array(*table)).collect();
         let accounts = build
@@ -158,16 +169,42 @@ impl NewMessage<'_> {
             })
             .collect::<core::result::Result<Vec<_>, Refusal>>()?;
 
-        match squads_message(&[instruction], signers, &tables) {
-            Ok(message) => Ok(message.bytes),
-            Err(SquadsMessageError::NotMultisigSigner) => Err(Refusal::NotVaultSigner.into()),
-            Err(SquadsMessageError::UnusedTable) => Err(Refusal::UnusedTable.into()),
-            Err(
-                SquadsMessageError::TooManyAccounts
-                | SquadsMessageError::TooManyInstructions
-                | SquadsMessageError::DataTooLong,
-            ) => Err(Refusal::TooLarge.into()),
-        }
+        let instructions = [instruction];
+        let message = compile_squads_message(&instructions, signers, &tables).map_err(refusal)?;
+
+        Ok(self.storing.data(ephemeral_signers, &message)?)
+    }
+}
+
+impl Storing {
+    fn data(
+        self,
+        ephemeral_signers: u8,
+        message: &CompiledMessage<'_, StoredInstruction<'_>>,
+    ) -> core::result::Result<Vec<u8>, Refusal> {
+        let message_len = u32::try_from(message.byte_len()).map_err(|_| Refusal::TooLarge)?.to_le_bytes();
+        let (head, tail): ([&[u8]; 3], &[u8]) = match self {
+            Self::VaultTransactionCreate => ([&VAULT_TRANSACTION_CREATE, &[0, ephemeral_signers], &message_len], &[0]),
+            Self::BatchAddTransaction => ([&BATCH_ADD_TRANSACTION, &[ephemeral_signers], &message_len], &[]),
+        };
+        let head_len = head.iter().map(|part| part.len()).fold(0, usize::saturating_add);
+        let mut data = Vec::with_capacity(head_len.saturating_add(message.byte_len()).saturating_add(tail.len()));
+
+        head.iter().for_each(|part| data.extend_from_slice(part));
+        message.write(&mut data).map_err(refusal)?;
+        data.extend_from_slice(tail);
+
+        Ok(data)
+    }
+}
+
+fn refusal(error: SquadsMessageError) -> Refusal {
+    match error {
+        SquadsMessageError::NotMultisigSigner => Refusal::NotVaultSigner,
+        SquadsMessageError::UnusedTable => Refusal::UnusedTable,
+        SquadsMessageError::TooManyAccounts
+        | SquadsMessageError::TooManyInstructions
+        | SquadsMessageError::DataTooLong => Refusal::TooLarge,
     }
 }
 

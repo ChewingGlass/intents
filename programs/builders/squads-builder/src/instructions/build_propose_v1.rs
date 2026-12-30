@@ -1,6 +1,7 @@
 //! A proposal of the intent that the signer states, at the multisig's next index. The transaction
 //! stores one instruction, the `registry.execute` of the nested call.
 
+use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
@@ -9,9 +10,9 @@ use intents_builder::account::{AddressOnly, Loaded};
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 
-use crate::new_message::{ChecksOutputs, CompactMessage, NewMessage};
+use crate::new_message::{ChecksOutputs, CompactMessage, NewMessage, Storing};
 use crate::refusal::{finish, Refusal, Stop};
-use crate::squads::{first_vault, settings, Multisig, INITIATE, PROPOSAL_CREATE, SQUADS, VAULT_TRANSACTION_CREATE};
+use crate::squads::{first_vault, settings, Multisig, INITIATE, PROPOSAL_CREATE, SQUADS};
 
 /// The accounts of a vote, the vault, which pays for the stated intent, then the System program and
 /// the result account. The lookup tables come in a `MoreAccounts` round.
@@ -81,26 +82,17 @@ impl Proposed<'_> {
             lookup_tables: self.args.lookup_tables.as_deref().unwrap_or_default(),
             rent_cap: self.args.rent_cap,
             nested_call: self.args.nested_call,
+            storing: Storing::VaultTransactionCreate,
         };
         let message = message.build(build)?;
+        let checks = self.emit(build, message)?;
 
-        self.emit(build, &message)?;
-
-        Ok(build.outputs(&ChecksOutputs { checks: &message.checks })?)
+        Ok(build.outputs(&ChecksOutputs { checks: &checks })?)
     }
 
-    /// Vault 0, with an ephemeral signer for each new account.
-    fn emit(&self, build: &mut Build<'_>, message: &CompactMessage) -> core::result::Result<(), Stop> {
+    /// Vault 0, with an ephemeral signer for each new account. Returns the checks of the message.
+    fn emit(&self, build: &mut Build<'_>, message: CompactMessage) -> core::result::Result<String, Stop> {
         let accounts = self.accounts;
-        let message_len = u32::try_from(message.bytes.len()).map_err(|_| Refusal::TooLarge)?;
-        let create_data = [
-            &VAULT_TRANSACTION_CREATE[..],
-            &[0, message.ephemeral_signers],
-            &message_len.to_le_bytes(),
-            &message.bytes,
-            &[0],
-        ]
-        .concat();
         let proposal_data = [&PROPOSAL_CREATE[..], &self.args.transaction_index.to_le_bytes(), &[0]].concat();
         let rent_payer = Meta::rent_payer();
         let create = [
@@ -118,7 +110,9 @@ impl Proposed<'_> {
             Meta::readonly(&SYSTEM),
         ];
 
-        build.instruction(&SQUADS, &create, &create_data)?;
-        Ok(build.instruction(&SQUADS, &proposal, &proposal_data)?)
+        build.instruction_with_data(&SQUADS, &create, message.storing_data)?;
+        build.instruction(&SQUADS, &proposal, &proposal_data)?;
+
+        Ok(message.checks)
     }
 }

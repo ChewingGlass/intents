@@ -7,7 +7,6 @@
 //! A stored message can also load keys from address lookup tables, as a v0 message does.
 //! `intents_message::ResolvedKeys` owns the two orders of the loaded keys.
 
-use alloc::vec;
 use alloc::vec::Vec;
 
 use intents_engine::MessageInstruction;
@@ -50,15 +49,38 @@ struct WrittenLookup {
     readonly: Vec<u8>,
 }
 
-/// The compact message of `instructions`, which loads from `tables` every key that it can. Every
-/// signer must be one of `signers`: the vault and the transaction's ephemeral signers. A signer and a
-/// program stay static, and a key that two tables hold loads from the first. Every table must load a
-/// key, because an unused table only costs bytes.
+/// A compiled message, which writes its bytes into a buffer that the caller reserves at [`byte_len`].
+///
+/// [`byte_len`]: CompiledMessage::byte_len
+pub struct CompiledMessage<'i, I> {
+    statics: Vec<MessageKey>,
+    keys: ResolvedKeys,
+    instructions: &'i [I],
+    lookups: Vec<WrittenLookup>,
+}
+
+/// The compact message of `instructions`, as [`compile_squads_message`] compiles it.
 pub fn squads_message<I: MessageInstruction>(
     instructions: &[I],
     signers: &[Address],
     tables: &[LookupTable<'_>],
 ) -> Result<SquadsMessage, SquadsMessageError> {
+    let compiled = compile_squads_message(instructions, signers, tables)?;
+    let mut bytes = Vec::with_capacity(compiled.byte_len());
+    compiled.write(&mut bytes)?;
+
+    Ok(SquadsMessage { bytes, keys: compiled.keys })
+}
+
+/// Compiles `instructions`, which load from `tables` every key that they can. Every signer must be
+/// one of `signers`: the vault and the transaction's ephemeral signers. A signer and a program stay
+/// static, and a key that two tables hold loads from the first. Every table must load a key, because
+/// an unused table only costs bytes.
+pub fn compile_squads_message<'i, I: MessageInstruction>(
+    instructions: &'i [I],
+    signers: &[Address],
+    tables: &[LookupTable<'_>],
+) -> Result<CompiledMessage<'i, I>, SquadsMessageError> {
     let keys = message_keys(instructions);
 
     if keys.iter().any(|key| key.role.signer() && !signers.contains(&key.address)) {
@@ -77,7 +99,8 @@ pub fn squads_message<I: MessageInstruction>(
             Some((table, u8::try_from(index).ok()?))
         })
     };
-    let statics: Vec<MessageKey> = keys.iter().filter(|key| loaded_from(key).is_none()).copied().collect();
+    let mut statics = Vec::with_capacity(keys.len());
+    statics.extend(keys.iter().filter(|key| loaded_from(key).is_none()));
     let in_table = |table: usize, writable: bool| -> Vec<u8> {
         let loaded = keys.iter().filter(|key| key.role.writable() == writable);
 
@@ -106,11 +129,73 @@ pub fn squads_message<I: MessageInstruction>(
             readonly: &lookup.readonly,
         })
         .collect();
-    let resolved =
+    let keys =
         ResolvedKeys::resolve(statics.iter().copied(), &views).map_err(|_| SquadsMessageError::TooManyAccounts)?;
-    let bytes = encode(&statics, resolved.keys(), instructions, &lookups)?;
 
-    Ok(SquadsMessage { bytes, keys: resolved })
+    Ok(CompiledMessage { statics, keys, instructions, lookups })
+}
+
+impl<I: MessageInstruction> CompiledMessage<'_, I> {
+    /// The length of the bytes that [`CompiledMessage::write`] adds.
+    pub fn byte_len(&self) -> usize {
+        let instruction_len =
+            |instruction: &I| instruction.account_count().saturating_add(instruction.data().len()).saturating_add(4);
+        let lookup_len =
+            |lookup: &WrittenLookup| lookup.writable.len().saturating_add(lookup.readonly.len()).saturating_add(34);
+        let instructions = self.instructions.iter().map(instruction_len).fold(0, usize::saturating_add);
+        let lookups = self.lookups.iter().map(lookup_len).fold(0, usize::saturating_add);
+
+        self.statics.len().saturating_mul(32).saturating_add(6).saturating_add(instructions).saturating_add(lookups)
+    }
+
+    /// Adds the message to `message`: the counts, the static keys, the instructions, then the
+    /// lookups.
+    pub fn write(&self, message: &mut Vec<u8>) -> Result<(), SquadsMessageError> {
+        let statics = &self.statics;
+        let count = |predicate: fn(&MessageKey) -> bool| byte(statics.iter().filter(|key| predicate(key)).count());
+        let indexed = self.keys.keys();
+        let index = |address: Address| {
+            indexed
+                .iter()
+                .position(|key| key.address == address)
+                .ok_or(SquadsMessageError::TooManyAccounts)
+                .and_then(byte)
+        };
+
+        message.extend_from_slice(&[
+            count(|key| key.role.signer())?,
+            count(|key| key.role.signer() && key.role.writable())?,
+            count(|key| !key.role.signer() && key.role.writable())?,
+            byte(statics.len())?,
+        ]);
+        statics.iter().for_each(|key| message.extend_from_slice(&key.address.0));
+        message.push(u8::try_from(self.instructions.len()).map_err(|_| SquadsMessageError::TooManyInstructions)?);
+
+        for instruction in self.instructions {
+            message.push(index(instruction.program())?);
+            message.push(byte(instruction.account_count())?);
+
+            for (address, _) in accounts(instruction) {
+                message.push(index(address)?);
+            }
+
+            let data_len = u16::try_from(instruction.data().len()).map_err(|_| SquadsMessageError::DataTooLong)?;
+            message.extend_from_slice(&data_len.to_le_bytes());
+            message.extend_from_slice(instruction.data());
+        }
+
+        message.push(byte(self.lookups.len())?);
+
+        for lookup in &self.lookups {
+            message.extend_from_slice(&lookup.table.0);
+            message.push(byte(lookup.writable.len())?);
+            message.extend_from_slice(&lookup.writable);
+            message.push(byte(lookup.readonly.len())?);
+            message.extend_from_slice(&lookup.readonly);
+        }
+
+        Ok(())
+    }
 }
 
 /// Writable signers, readonly signers, writable non-signers, then readonly non-signers. The sort is
@@ -119,7 +204,9 @@ fn message_keys<I: MessageInstruction>(instructions: &[I]) -> Vec<MessageKey> {
     let named = instructions
         .iter()
         .flat_map(|instruction| accounts(instruction).chain([(instruction.program(), AccountRole::Readonly)]));
-    let mut keys = named.fold(Vec::<MessageKey>::new(), |mut keys, (address, role)| {
+    let named_count = instructions.iter().map(|instruction| instruction.account_count().saturating_add(1));
+    let capacity = Vec::<MessageKey>::with_capacity(named_count.fold(0, usize::saturating_add));
+    let mut keys = named.fold(capacity, |mut keys, (address, role)| {
         match keys.iter_mut().find(|key| key.address == address) {
             Some(key) => key.role = key.role.union(role),
             None => keys.push(MessageKey { address, role }),
@@ -136,53 +223,6 @@ fn message_keys<I: MessageInstruction>(instructions: &[I]) -> Vec<MessageKey> {
     });
 
     keys
-}
-
-/// `statics` are the static keys, and `indexed` every key in account index order.
-fn encode<I: MessageInstruction>(
-    statics: &[MessageKey],
-    indexed: &[MessageKey],
-    instructions: &[I],
-    lookups: &[WrittenLookup],
-) -> Result<Vec<u8>, SquadsMessageError> {
-    let count = |predicate: fn(&MessageKey) -> bool| byte(statics.iter().filter(|key| predicate(key)).count());
-    let index = |address: Address| {
-        indexed.iter().position(|key| key.address == address).ok_or(SquadsMessageError::TooManyAccounts).and_then(byte)
-    };
-
-    let mut message = vec![
-        count(|key| key.role.signer())?,
-        count(|key| key.role.signer() && key.role.writable())?,
-        count(|key| !key.role.signer() && key.role.writable())?,
-        byte(statics.len())?,
-    ];
-    statics.iter().for_each(|key| message.extend_from_slice(&key.address.0));
-    message.push(u8::try_from(instructions.len()).map_err(|_| SquadsMessageError::TooManyInstructions)?);
-
-    for instruction in instructions {
-        message.push(index(instruction.program())?);
-        message.push(byte(instruction.account_count())?);
-
-        for (address, _) in accounts(instruction) {
-            message.push(index(address)?);
-        }
-
-        let data_len = u16::try_from(instruction.data().len()).map_err(|_| SquadsMessageError::DataTooLong)?;
-        message.extend_from_slice(&data_len.to_le_bytes());
-        message.extend_from_slice(instruction.data());
-    }
-
-    message.push(byte(lookups.len())?);
-
-    for lookup in lookups {
-        message.extend_from_slice(&lookup.table.0);
-        message.push(byte(lookup.writable.len())?);
-        message.extend_from_slice(&lookup.writable);
-        message.push(byte(lookup.readonly.len())?);
-        message.extend_from_slice(&lookup.readonly);
-    }
-
-    Ok(message)
 }
 
 fn accounts<I: MessageInstruction>(instruction: &I) -> impl Iterator<Item = (Address, AccountRole)> + '_ {
@@ -267,7 +307,8 @@ mod tests {
             LookupTable { address: second, addresses: &[to, system] },
         ];
 
-        let message = squads_message(&[call], &[vault], &tables).unwrap();
+        let calls = [call];
+        let message = squads_message(&calls, &[vault], &tables).unwrap();
         let data_len = u16::try_from(transfer.len()).unwrap().to_le_bytes();
         let expected = [
             &[1u8, 1, 0, 2][..],
@@ -286,6 +327,7 @@ mod tests {
 
         assert_eq!(message.bytes, expected);
         assert_eq!(message.keys.get(3).map(|key| key.address), Some(listed));
+        assert_eq!(compile_squads_message(&calls, &[vault], &tables).unwrap().byte_len(), expected.len());
     }
 
     #[test]
