@@ -2,11 +2,11 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "solana.org/intents.guard.allowUnlistedTokens",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "solana.org/guard.allowUnlistedTokens@^1.1",
   "restrictions": "notStated",
-  "message": "let any amount of a token without a guard limit leave under scope {inputs.scope}, as {inputs.authority}; pay at most {inputs.maxRent} SOL of rent",
+  "message": "let any amount of a token without a guard limit leave under scope {inputs.scope}, as {inputs.authority}; turn the guard on for {inputs.authority} if it is off; pay at most {inputs.maxRent} SOL of rent",
   "recipe": {
     "kind": "static",
     "accounts": [
@@ -18,7 +18,8 @@
       },
       {
         "name": "scope",
-        "address": "{inputs.scope}"
+        "address": "{inputs.scope}",
+        "writable": true
       },
       {
         "name": "config",
@@ -42,6 +43,29 @@
       {
         "name": "systemProgram",
         "address": "11111111111111111111111111111111"
+      },
+      {
+        "name": "counter",
+        "writable": true,
+        "address": {
+          "pda": {
+            "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "seeds": [
+              {
+                "value": "breaker",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.scope}",
+                "encoding": "address"
+              },
+              {
+                "value": "{inputs.authority}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
       }
     ],
     "instructions": [
@@ -63,6 +87,41 @@
             "encoding": "hex"
           }
         ]
+      },
+      {
+        "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+        "accounts": [
+          "authority",
+          "scope",
+          "config",
+          "authority",
+          "counter",
+          "systemProgram"
+        ],
+        "data": [
+          {
+            "value": "d37c430fd3c2b2f0",
+            "encoding": "hex"
+          }
+        ]
+      },
+      {
+        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+        "accounts": [
+          "scope",
+          "authority",
+          "config"
+        ],
+        "data": [
+          {
+            "value": "36f48da225c3751a2af7e6255eb46e748011f7e2063e61073bb2e69b6ceb43de24e014baaf60edfc",
+            "encoding": "hex"
+          },
+          {
+            "value": "{accounts.config}",
+            "encoding": "address"
+          }
+        ]
       }
     ]
   },
@@ -70,7 +129,8 @@
     {
       "invokesOnly": [
         "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
-        "11111111111111111111111111111111"
+        "11111111111111111111111111111111",
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
       ]
     }
   ]

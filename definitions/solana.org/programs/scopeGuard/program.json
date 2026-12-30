@@ -4,6 +4,11 @@
       "path": "../../idls/built/scopeGuard/idl.json",
       "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
       "format": "anchor"
+    },
+    "registry": {
+      "path": "../../idls/built/registry/idl.json",
+      "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+      "format": "anchor"
     }
   },
   "organization": "solana.org",
@@ -50,24 +55,56 @@
       ]
     },
     "guard.limitOutflow": {
-      "instruction": "scopeGuard.set_mint_rule",
+      "instructions": [
+        {
+          "label": "setRule",
+          "instruction": "scopeGuard.set_mint_rule",
+          "data": {
+            "rule.mode": 1
+          }
+        },
+        {
+          "label": "register",
+          "instruction": "scopeGuard.register",
+          "accounts": {
+            "payer": "{inputs.authority}",
+            "scope": "{inputs.scope}",
+            "config": "instructions.setRule.accounts.config",
+            "wallet": "{inputs.authority}"
+          }
+        },
+        {
+          "label": "turnOn",
+          "instruction": "registry.scope_ensure_guard",
+          "accounts": {
+            "scope": "{inputs.scope}",
+            "authority": "{inputs.authority}",
+            "config": "instructions.setRule.accounts.config"
+          },
+          "data": {
+            "guard.program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "guard.config": {
+              "value": "{accounts.config}",
+              "encoding": "address"
+            }
+          }
+        }
+      ],
       "inputs": {
-        "authority": "accounts.authority",
-        "scope": "accounts.scope",
-        "mint": "data.rule.mint",
-        "windowSeconds": "data.rule.window_seconds",
-        "amount": "data.rule.limit"
-      },
-      "data": {
-        "rule.mode": 1
+        "authority": "instructions.setRule.accounts.authority",
+        "scope": "instructions.setRule.accounts.scope",
+        "mint": "instructions.setRule.data.rule.mint",
+        "windowSeconds": "instructions.setRule.data.rule.window_seconds",
+        "amount": "instructions.setRule.data.rule.limit"
       },
       "implements": "solana.org/guard.limitOutflow@^1.1",
-      "message": "cap {inputs.mint} in scope {inputs.scope}: {inputs.amount} may leave at once, refilling evenly over {inputs.windowSeconds} s, so under twice that in any such span; uncapped tokens stay as they were, unlimited in a new guard; rent up to {inputs.maxRent} SOL",
+      "message": "cap {inputs.mint} in scope {inputs.scope}: {inputs.amount} may leave at once, refilling evenly over {inputs.windowSeconds} s, so under twice that in any such span; uncapped tokens stay as they were, unlimited in a new guard; turn the guard on for {inputs.authority} if it is off; rent up to {inputs.maxRent} SOL",
       "postConditions": [
         {
           "invokesOnly": [
             "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
-            "11111111111111111111111111111111"
+            "11111111111111111111111111111111",
+            "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
           ]
         }
       ]
@@ -91,69 +128,165 @@
       ]
     },
     "guard.blockUnlistedTokens": {
-      "instruction": "scopeGuard.set_unlisted",
-      "inputs": {
-        "authority": "accounts.authority",
-        "scope": "accounts.scope"
-      },
-      "data": {
-        "unlisted": {
-          "value": "00",
-          "encoding": "hex"
+      "instructions": [
+        {
+          "label": "setUnlisted",
+          "instruction": "scopeGuard.set_unlisted",
+          "data": {
+            "unlisted": {
+              "value": "00",
+              "encoding": "hex"
+            }
+          }
+        },
+        {
+          "label": "register",
+          "instruction": "scopeGuard.register",
+          "accounts": {
+            "payer": "{inputs.authority}",
+            "scope": "{inputs.scope}",
+            "config": "instructions.setUnlisted.accounts.config",
+            "wallet": "{inputs.authority}"
+          }
+        },
+        {
+          "label": "turnOn",
+          "instruction": "registry.scope_ensure_guard",
+          "accounts": {
+            "scope": "{inputs.scope}",
+            "authority": "{inputs.authority}",
+            "config": "instructions.setUnlisted.accounts.config"
+          },
+          "data": {
+            "guard.program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "guard.config": {
+              "value": "{accounts.config}",
+              "encoding": "address"
+            }
+          }
         }
+      ],
+      "inputs": {
+        "authority": "instructions.setUnlisted.accounts.authority",
+        "scope": "instructions.setUnlisted.accounts.scope"
       },
       "implements": "solana.org/guard.blockUnlistedTokens@^1.1",
-      "message": "make the guard of scope {inputs.scope} refuse each loss of a token that it has no limit for, as {inputs.authority}; it needs a limit for SOL; pay at most {inputs.maxRent} SOL of rent",
+      "message": "make the guard of scope {inputs.scope} refuse each loss of a token that it has no limit for, as {inputs.authority}; it needs a limit for SOL; turn the guard on for {inputs.authority} if it is off; pay at most {inputs.maxRent} SOL of rent",
       "postConditions": [
         {
           "invokesOnly": [
             "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
-            "11111111111111111111111111111111"
+            "11111111111111111111111111111111",
+            "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
           ]
         }
       ]
     },
     "guard.allowUnlistedTokens": {
-      "instruction": "scopeGuard.set_unlisted",
-      "inputs": {
-        "authority": "accounts.authority",
-        "scope": "accounts.scope"
-      },
-      "data": {
-        "unlisted": {
-          "value": "01",
-          "encoding": "hex"
+      "instructions": [
+        {
+          "label": "setUnlisted",
+          "instruction": "scopeGuard.set_unlisted",
+          "data": {
+            "unlisted": {
+              "value": "01",
+              "encoding": "hex"
+            }
+          }
+        },
+        {
+          "label": "register",
+          "instruction": "scopeGuard.register",
+          "accounts": {
+            "payer": "{inputs.authority}",
+            "scope": "{inputs.scope}",
+            "config": "instructions.setUnlisted.accounts.config",
+            "wallet": "{inputs.authority}"
+          }
+        },
+        {
+          "label": "turnOn",
+          "instruction": "registry.scope_ensure_guard",
+          "accounts": {
+            "scope": "{inputs.scope}",
+            "authority": "{inputs.authority}",
+            "config": "instructions.setUnlisted.accounts.config"
+          },
+          "data": {
+            "guard.program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "guard.config": {
+              "value": "{accounts.config}",
+              "encoding": "address"
+            }
+          }
         }
+      ],
+      "inputs": {
+        "authority": "instructions.setUnlisted.accounts.authority",
+        "scope": "instructions.setUnlisted.accounts.scope"
       },
       "implements": "solana.org/guard.allowUnlistedTokens@^1.1",
-      "message": "let any amount of a token without a guard limit leave under scope {inputs.scope}, as {inputs.authority}; pay at most {inputs.maxRent} SOL of rent",
+      "message": "let any amount of a token without a guard limit leave under scope {inputs.scope}, as {inputs.authority}; turn the guard on for {inputs.authority} if it is off; pay at most {inputs.maxRent} SOL of rent",
       "postConditions": [
         {
           "invokesOnly": [
             "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
-            "11111111111111111111111111111111"
+            "11111111111111111111111111111111",
+            "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
           ]
         }
       ]
     },
     "guard.delayAction": {
-      "instruction": "scopeGuard.set_timing",
+      "instructions": [
+        {
+          "label": "setTiming",
+          "instruction": "scopeGuard.set_timing"
+        },
+        {
+          "label": "register",
+          "instruction": "scopeGuard.register",
+          "accounts": {
+            "payer": "{inputs.authority}",
+            "scope": "{inputs.scope}",
+            "config": "instructions.setTiming.accounts.config",
+            "wallet": "{inputs.authority}"
+          }
+        },
+        {
+          "label": "turnOn",
+          "instruction": "registry.scope_ensure_guard",
+          "accounts": {
+            "scope": "{inputs.scope}",
+            "authority": "{inputs.authority}",
+            "config": "instructions.setTiming.accounts.config"
+          },
+          "data": {
+            "guard.program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "guard.config": {
+              "value": "{accounts.config}",
+              "encoding": "address"
+            }
+          }
+        }
+      ],
       "inputs": {
-        "authority": "accounts.authority",
-        "scope": "accounts.scope",
-        "organization": "data.args.interface.organization",
-        "action": "data.args.interface.name",
-        "major": "data.args.interface.major",
-        "delaySeconds": "data.args.delay",
-        "cooldownSeconds": "data.args.cooldown"
+        "authority": "instructions.setTiming.accounts.authority",
+        "scope": "instructions.setTiming.accounts.scope",
+        "organization": "instructions.setTiming.data.args.interface.organization",
+        "action": "instructions.setTiming.data.args.interface.name",
+        "major": "instructions.setTiming.data.args.interface.major",
+        "delaySeconds": "instructions.setTiming.data.args.delay",
+        "cooldownSeconds": "instructions.setTiming.data.args.cooldown"
       },
       "implements": "solana.org/guard.delayAction@^1.1",
-      "message": "under scope {inputs.scope}, as {inputs.authority}: each {inputs.action} major {inputs.major} of {inputs.organization} runs only {inputs.delaySeconds} seconds after its schedule, and {inputs.cooldownSeconds} seconds after the last; pay at most {inputs.maxRent} SOL of rent",
+      "message": "under scope {inputs.scope}, as {inputs.authority}: each {inputs.action} major {inputs.major} of {inputs.organization} runs only {inputs.delaySeconds} seconds after its schedule, and {inputs.cooldownSeconds} seconds after the last; turn the guard on for {inputs.authority} if it is off; pay at most {inputs.maxRent} SOL of rent",
       "postConditions": [
         {
           "invokesOnly": [
             "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
-            "11111111111111111111111111111111"
+            "11111111111111111111111111111111",
+            "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
           ]
         }
       ]
