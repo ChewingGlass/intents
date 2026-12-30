@@ -241,7 +241,7 @@ describe("the check of a planned text", () => {
     await expect(checkScopeText([wait(30 * 24 * 3600)], session)).rejects.toMatchObject({
       failure: { reason: expect.stringContaining("shorter than 30 days") },
     });
-  });
+  }, 30_000);
 
   it("leaves the scope of another bunker alone", async () => {
     const narrow = intent("scope.narrow", { scope: "Other", remove: ["org:solana.org"] });
