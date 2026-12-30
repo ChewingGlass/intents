@@ -205,8 +205,8 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
               See exactly what you sign
             </h1>
             <p className="type-body-lg text-subtle">
-              Type what you want to do. You read it in plain words before you sign, and a program on
-              Solana checks that the transaction does what it says.
+              You read each action in plain words before you sign. A program on Solana checks that
+              the transaction does what it says.
             </p>
             <Link href="/primer" variant="standalone" color="neutral" className="self-start">
               How this works
@@ -256,9 +256,8 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
       </main>
 
       <p className="type-body-xs text-subtle">
-        A devnet demo of unaudited programs. Use test tokens only. Connecting shares your address.
-        If your wallet has devnet SOL, it signs one transaction to open and fund your bunker. After
-        that, it only signs messages.
+        A devnet demo of unaudited programs. Use test tokens only. If your wallet has devnet SOL, it
+        signs one transaction to open and fund your bunker.
       </p>
     </div>
   );
@@ -424,8 +423,7 @@ function WalletFunding({ lamports }: { lamports: bigint }) {
       <span className="type-body-md-strong text-strong">Sign the transaction in your wallet</span>
       <p className="type-body-sm text-subtle">
         It opens your bunker and moves {formatAmount(Number(lamports) / LAMPORTS_PER_SOL)} devnet
-        SOL into it. Your bunker pays relay fees and the rent for new accounts from this SOL. After
-        this, your wallet only signs messages.
+        SOL into it for relay fees and rent.
       </p>
       <span className="flex items-center gap-xs type-body-sm text-subtle">
         <Spinner aria-hidden />
@@ -451,7 +449,7 @@ function FundingRequest(props: { vault: string; lamports: bigint; walletFailure:
       )}
       <p className="type-body-sm text-subtle">
         Send about {formatAmount(Number(props.lamports) / LAMPORTS_PER_SOL)} devnet SOL to this
-        address from the faucet. Your bunker pays relay fees and the rent for new accounts from it.
+        address from the faucet, for relay fees and rent.
       </p>
       <Address value={props.vault} variant="field" />
       <Link href={FAUCET}>Open faucet.solana.com</Link>
