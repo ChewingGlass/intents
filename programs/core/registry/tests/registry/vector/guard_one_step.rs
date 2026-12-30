@@ -1357,10 +1357,17 @@ fn a_guard_removed_and_added_again_does_not_bring_back_a_cancelled_schedule() {
 fn a_delay_on_a_defence_action_is_refused() {
     let mut one = OneStep::new();
     let (scope, vault) = (one.own_scope(), one.vault());
-    for action in ["guard.cancelSchedule", "scope.cancelChange", "scope.setLock", "scope.story.freeze"] {
+    let defences =
+        ["guard.cancelSchedule", "guard.cancelByVersion", "scope.cancelChange", "scope.setLock", "labels.remove"];
+    for action in defences {
         let refused = one.run("delayAction", &delay_inputs(&vault, &scope, action, 3_600)).unwrap_err();
         assert!(refused.is(GuardError::TimedDefence), "{action}: {refused}");
     }
+
+    let next_major =
+        delay_inputs(&vault, &scope, "scope.story.freeze", 3_600).replace(r#""major":"1""#, r#""major":"2""#);
+    let refused = one.run("delayAction", &next_major).unwrap_err();
+    assert!(refused.is(GuardError::TimedDefence), "{refused}");
 
     one.run("delayAction", &delay_inputs(&vault, &scope, "token.transfer", 3_600)).unwrap();
 }

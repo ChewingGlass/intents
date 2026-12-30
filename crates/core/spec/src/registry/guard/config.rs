@@ -74,10 +74,28 @@ pub const CANCEL_BY_VERSION_INTERFACE_KEY: [u8; 32] = [
     0x30, 0x05, 0x01, 0xd8, 0x7c, 0x94, 0x63, 0x01, 0xaa, 0x4d, 0x86, 0x4c, 0x3a,
 ];
 
-/// The scope keys of the solana.org actions that only cancel or tighten. A delay or a cooldown on
-/// one would let a thief with the owner's key slow the owner's defence, such as the cancel of a
-/// scheduled drain, so a config cannot add one. The scope guard's tests pin each key.
-pub const DEFENCE_INTERFACE_KEYS: [[u8; 32]; 12] = [
+/// The solana.org interfaces that only cancel or tighten. A delay or a cooldown on one would let a
+/// thief with the owner's key slow the owner's defence, such as the cancel of a scheduled drain. The
+/// guard's `set_timing` refuses one at every major, and a config refuses the keys below.
+pub const DEFENCE_INTERFACE_NAMES: [&str; 13] = [
+    "guard.cancelSchedule",
+    "guard.cancelByVersion",
+    "scope.cancelChange",
+    "scope.setLock",
+    "scope.story.freeze",
+    "scope.story.allowLessOnly",
+    "scope.story.blockAction",
+    "scope.story.blockProvider",
+    "scope.story.sendToLabeled",
+    "scope.story.limitSend",
+    "scope.addGuard",
+    "guard.blockUnlistedTokens",
+    "labels.remove",
+];
+
+/// The scope keys of [`DEFENCE_INTERFACE_NAMES`] at their current majors, in the same order. A
+/// config cannot time one. The scope guard's tests pin each key.
+pub const DEFENCE_INTERFACE_KEYS: [[u8; 32]; 13] = [
     CANCEL_SCHEDULE_INTERFACE_KEY,
     CANCEL_BY_VERSION_INTERFACE_KEY,
     // solana.org/scope.cancelChange@^1
@@ -129,6 +147,11 @@ pub const DEFENCE_INTERFACE_KEYS: [[u8; 32]; 12] = [
     [
         0x61, 0xdd, 0xe0, 0x91, 0xe5, 0x67, 0x40, 0xaf, 0x12, 0x6a, 0x25, 0xb3, 0xcc, 0x66, 0x8e, 0xbf, 0x46, 0x5c,
         0x5d, 0x4b, 0xe5, 0xd8, 0x48, 0xcb, 0x23, 0x61, 0xa7, 0x39, 0xb5, 0xab, 0x04, 0xcf,
+    ],
+    // solana.org/labels.remove@^1
+    [
+        0x73, 0x16, 0x9d, 0x6a, 0x2c, 0x13, 0x1c, 0x77, 0xcd, 0xb2, 0x5a, 0x14, 0x30, 0xcd, 0x9f, 0x94, 0xf0, 0x35,
+        0x7d, 0x20, 0x68, 0xf7, 0x80, 0x16, 0xd3, 0x7d, 0xae, 0x17, 0xb8, 0xd4, 0xc6, 0x9e,
     ],
 ];
 

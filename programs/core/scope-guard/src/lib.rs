@@ -70,7 +70,7 @@ pub mod scope_guard {
     /// Sets the delay and the cooldown of one interface, and keeps the other rules.
     pub fn set_timing(ctx: &mut Context<Configure>, args: InterfaceTimingArgs) -> Result<()> {
         let mut next = ctx.accounts.stored_rules()?;
-        next.set_timing(&args.rule());
+        next.set_timing(&args.rule()?);
 
         write_rules(ctx, &next)
     }

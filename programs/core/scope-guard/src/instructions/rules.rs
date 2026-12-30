@@ -5,7 +5,9 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_accounts::ProgramHasher;
-use intents_spec::registry::guard::{GuardConfig, MintMode, MintRuleV1, TimingRuleV1, Unlisted};
+use intents_spec::registry::guard::{
+    GuardConfig, MintMode, MintRuleV1, TimingRuleV1, Unlisted, DEFENCE_INTERFACE_NAMES,
+};
 use intents_spec::registry::{scope_rule, ORGANIZATION_SEED};
 use intents_spec::wire::{Checked, PodU32, PodU64, Reserved};
 use intents_spec::Address as SpecAddress;
@@ -116,8 +118,14 @@ impl InterfaceRef {
 }
 
 impl InterfaceTimingArgs {
-    pub fn rule(&self) -> TimingRuleArgs {
-        TimingRuleArgs { interface: self.interface.key(), delay: self.delay, cooldown: self.cooldown }
+    /// The rule of the interface. A solana.org interface that only cancels or tightens takes no timing
+    /// at any major, so a new major of one cannot slow the owner's defence.
+    pub fn rule(&self) -> Result<TimingRuleArgs> {
+        let defends = self.interface.organization == "solana.org"
+            && DEFENCE_INTERFACE_NAMES.contains(&self.interface.name.as_str());
+        require!(!defends || (self.delay == 0 && self.cooldown == 0), GuardError::TimedDefence);
+
+        Ok(TimingRuleArgs { interface: self.interface.key(), delay: self.delay, cooldown: self.cooldown })
     }
 }
 
