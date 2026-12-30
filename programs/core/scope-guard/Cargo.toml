@@ -27,6 +27,7 @@ bytemuck.workspace = true
 intents-accounts = { path = "../../../crates/core/accounts" }
 intents-guards = { path = "../../../crates/core/guards" }
 intents-spec.workspace = true
+solana-sha256-hasher.workspace = true
 
 vector-signer = { git = "https://github.com/blueshift-gg/vector", rev = "4a6177ecf1fe335c7172674c7c448b2b55312e51", default-features = false }
 

@@ -138,8 +138,13 @@ impl Loss {
 pub struct Losses(Vec<Loss>);
 
 impl Losses {
-    pub fn new(relay_fee: u64) -> Self {
-        Self(alloc::vec![Loss { exposed: u128::from(relay_fee), ..Loss::of(SOL) }])
+    /// The relay fee, with room for the mints of `holders` accounts. A holding names one mint before
+    /// and one after, so the list never grows.
+    pub fn new(relay_fee: u64, holders: usize) -> Self {
+        let mut losses = Vec::with_capacity(holders.saturating_mul(2).saturating_add(1));
+        losses.push(Loss { exposed: u128::from(relay_fee), ..Loss::of(SOL) });
+
+        Self(losses)
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &Loss> {
@@ -220,12 +225,12 @@ mod tests {
 
     #[test]
     fn internal_transfers_net_and_intermediate_losses_remain() {
-        let mut losses = Losses::new(0);
+        let mut losses = Losses::new(0, 2);
         losses.track(&tokens(25), &tokens(0)).unwrap();
         losses.track(&tokens(0), &tokens(25)).unwrap();
         assert_eq!(debit(&losses, USDC), Ok(0));
 
-        let mut losses = Losses::new(0);
+        let mut losses = Losses::new(0, 2);
         losses.track(&tokens(25), &tokens(0)).unwrap();
         losses.track(&tokens(0), &tokens(5)).unwrap();
         assert_eq!(debit(&losses, USDC), Ok(20));
@@ -235,12 +240,12 @@ mod tests {
     fn a_new_delegate_or_an_increased_allowance_counts() {
         let before = Holding { delegate: SpecAddress([3; 32]), allowance: PodU64::new(6), ..tokens(25) };
         let approved = Holding { allowance: PodU64::new(10), ..before };
-        let mut losses = Losses::new(0);
+        let mut losses = Losses::new(0, 2);
         losses.track(&before, &approved).unwrap();
         assert_eq!(debit(&losses, USDC), Ok(4));
 
         let substitute = Holding { delegate: SpecAddress([4; 32]), ..approved };
-        let mut losses = Losses::new(0);
+        let mut losses = Losses::new(0, 2);
         losses.track(&before, &substitute).unwrap();
         assert_eq!(debit(&losses, USDC), Ok(10));
     }
@@ -248,7 +253,7 @@ mod tests {
     #[test]
     fn losing_token_ownership_or_close_authority_counts_the_entire_balance() {
         for after in [Holding::zeroed(), Holding { closes: CloseAuthority::Other.into(), ..tokens(25) }] {
-            let mut losses = Losses::new(0);
+            let mut losses = Losses::new(0, 2);
             losses.track(&tokens(25), &after).unwrap();
             assert_eq!(debit(&losses, USDC), Ok(25));
         }
@@ -261,7 +266,7 @@ mod tests {
         for (after, loss) in
             [(Holding::zeroed(), 25), (Holding { closes: CloseAuthority::Other.into(), ..held }, 25), (approved, 10)]
         {
-            let mut losses = Losses::new(0);
+            let mut losses = Losses::new(0, 2);
             losses.track(&held, &after).unwrap();
             assert_eq!(debit(&losses, USDC), Ok(loss));
         }
@@ -270,7 +275,7 @@ mod tests {
     #[test]
     fn a_wallet_assignment_and_the_relay_fee_are_both_losses() {
         let before = Holding { lamports: PodU64::new(25), ..Holding::zeroed() };
-        let mut losses = Losses::new(2);
+        let mut losses = Losses::new(2, 2);
         losses.track(&before, &Holding::zeroed()).unwrap();
         assert_eq!(debit(&losses, SOL), Ok(27));
     }
@@ -279,12 +284,12 @@ mod tests {
     fn closing_the_wallets_vector_account_loses_its_rent_reserve() {
         let rent_reserve = 1_500_000;
         let before = Holding { lamports: PodU64::new(rent_reserve + 40), ..Holding::zeroed() };
-        let mut losses = Losses::new(0);
+        let mut losses = Losses::new(0, 2);
         losses.track(&before, &Holding::zeroed()).unwrap();
         assert_eq!(debit(&losses, SOL), Ok(u128::from(rent_reserve + 40)));
 
         let withdrawn = Holding { lamports: PodU64::new(rent_reserve), ..Holding::zeroed() };
-        let mut losses = Losses::new(0);
+        let mut losses = Losses::new(0, 2);
         losses.track(&before, &withdrawn).unwrap();
         assert_eq!(debit(&losses, SOL), Ok(40));
     }
@@ -302,7 +307,7 @@ mod tests {
         ];
 
         for (before, after, loss) in cases {
-            let mut losses = Losses::new(0);
+            let mut losses = Losses::new(0, 2);
             losses.track(&before, &after).unwrap();
             assert_eq!(debit(&losses, SOL), Ok(loss));
         }
@@ -319,7 +324,7 @@ mod tests {
             (closed_by_other(5), closed_by_other(30)),
             (tokens(25), closed_by_other(25)),
         ] {
-            let mut losses = Losses::new(0);
+            let mut losses = Losses::new(0, 2);
             losses.track(&wallet(25), &wallet(0)).unwrap();
             losses.track(&before, &after).unwrap();
             assert_eq!(debit(&losses, SOL), Ok(25));
@@ -333,7 +338,7 @@ mod tests {
             bytes[88] = 9;
             bytes
         });
-        let mut losses = Losses::new(0);
+        let mut losses = Losses::new(0, 2);
         assert!(losses.track(&corrupt, &Holding::zeroed()).is_err());
     }
 }

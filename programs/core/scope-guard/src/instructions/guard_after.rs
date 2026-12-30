@@ -49,7 +49,7 @@ pub(crate) fn guard_after(ctx: &mut Context<GuardAfter>, claim: &AfterClaim) -> 
         GuardError::CallDiffers
     );
 
-    let mut losses = Losses::new(claim.head().relay_fee.get());
+    let mut losses = Losses::new(claim.head().relay_fee.get(), tracked.len().saturating_add(1));
     for (before, view) in parts.holdings.iter().zip(named.holders(tracked)) {
         losses.track(before, &named.holding(view)?)?;
     }

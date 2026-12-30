@@ -35,8 +35,8 @@ impl ClaimedAccounts<'_> {
             GuardError::WrongTrackedAccounts
         );
 
-        let keys: Vec<u8> = tracked.iter().flat_map(|view| view.address().to_bytes()).collect();
-        require!(anchor_lang::sha256(&keys) == head.tracked_hash, GuardError::WrongTrackedAccounts);
+        let keys: Vec<&[u8]> = tracked.iter().map(|view| view.address().as_ref()).collect();
+        require!(solana_sha256_hasher::hashv(&keys).to_bytes() == head.tracked_hash, GuardError::WrongTrackedAccounts);
 
         Ok(tracked)
     }
