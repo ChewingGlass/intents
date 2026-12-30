@@ -10,16 +10,16 @@ use intents_builder::refusal::common::Common;
 use anchor_lang::prelude::*;
 use intents_builder::programs::TOKEN;
 use intents_builder::token::token_account_amount;
-use intents_builder::Build;
-use kvault_interface::instructions::withdraw::{withdraw, WithdrawAccounts};
+use intents_builder::{Build, Meta};
+use kvault_interface::discriminators::WITHDRAW;
+use kvault_interface::instructions::withdraw::WithdrawAccounts;
 use kvault_interface::state::VaultState;
 use kvault_interface::{KLEND_PROGRAM_ID, SYSVAR_INSTRUCTIONS_ID, TOKEN_PROGRAM_ID};
 use pinocchio::error::ProgramError;
-use solana_instruction_2::{AccountMeta, Instruction};
 use solana_pubkey::Pubkey;
 
 use crate::instructions::BuildVaultV1;
-use crate::kamino::{self, address, pubkey, ShareMintOutputs};
+use crate::kamino::{address, pubkey, ShareMintOutputs, KVAULT};
 use crate::legs::{self, Leg, Withdrawable};
 use crate::refusal::{finish, Refusal, Stop};
 use crate::reserve;
@@ -27,6 +27,12 @@ use crate::vault::{self, Holdings};
 
 /// The kvault global config, the program address of `["global_config"]`.
 const GLOBAL_CONFIG: Pubkey = Pubkey::from_str_const("BKyTcUe6daNG8HbgBix2ugdRHbykG2dK9hPBBqhUyoEX");
+
+/// The kvault event authority, the program address of `["__event_authority"]`.
+const EVENT_AUTHORITY: Pubkey = Pubkey::from_str_const("24tHwQyJJ9akVXxnvkekGfAoeUJXXS7mE6kQNioNySsK");
+
+/// The accounts of a kvault `withdraw` before its refresh accounts.
+const WITHDRAW_ACCOUNTS: usize = 25;
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct BuildWithdrawV1Args<'a> {
@@ -64,7 +70,7 @@ fn build_withdrawal(
     }
 
     let legs = legs::plan(&holdings, &withdrawable, shares)?;
-    let leg_accounts = LegAccounts { state, accounts, reserves, refresh: vault::refresh_accounts(reserves)? };
+    let leg_accounts = LegAccounts { state, accounts, reserves, refresh: vault::refresh_metas(reserves)? };
 
     build.ensure_associated_token_account(
         &accounts.owner_asset_account,
@@ -74,7 +80,7 @@ fn build_withdrawal(
     )?;
 
     for leg in &legs {
-        kamino::push(build, &leg_accounts.instruction(leg)?)?;
+        leg_accounts.push(build, leg)?;
     }
 
     Ok(build.outputs(&ShareMintOutputs { share_mint: address(&state.shares_mint) })?)
@@ -138,11 +144,20 @@ struct LegAccounts<'a> {
     state: &'a VaultState,
     accounts: &'a BuildVaultV1,
     reserves: &'a [AccountView],
-    refresh: Vec<AccountMeta>,
+    refresh: Vec<Meta>,
 }
 
 impl LegAccounts<'_> {
-    fn instruction(&self, leg: &Leg) -> Result<Instruction> {
+    /// One kvault `withdraw`. Its accounts join the leg's accounts and the refresh accounts that
+    /// every leg shares, with no copy of either.
+    fn push(&self, build: &mut Build<'_>, leg: &Leg) -> core::result::Result<(), Stop> {
+        let accounts = withdraw_metas(&self.withdraw_accounts(leg)?);
+        let data = [&WITHDRAW[..], &leg.shares.to_le_bytes()].concat();
+
+        Ok(build.instruction_with_data(&KVAULT, accounts.iter().chain(&self.refresh), data)?)
+    }
+
+    fn withdraw_accounts(&self, leg: &Leg) -> Result<WithdrawAccounts> {
         let allocation = vault::allocations(self.state).nth(leg.position).ok_or(ProgramError::InvalidArgument)?;
         let view = self.reserves.get(leg.position).ok_or(ProgramError::InvalidArgument)?;
         let reserve_account = reserve::listed(view)?;
@@ -172,8 +187,43 @@ impl LegAccounts<'_> {
             instruction_sysvar_account: SYSVAR_INSTRUCTIONS_ID,
         };
 
-        Ok(withdraw(withdraw_accounts, leg.shares, self.refresh.clone()))
+        Ok(withdraw_accounts)
     }
+}
+
+/// The accounts of `kvault_interface::instructions::withdraw`, in its order, before the refresh
+/// accounts.
+fn withdraw_metas(accounts: &WithdrawAccounts) -> [Meta; WITHDRAW_ACCOUNTS] {
+    let readonly = |pubkey: &Pubkey| Meta::readonly(&address(pubkey));
+    let writable = |pubkey: &Pubkey| Meta::writable(&address(pubkey));
+
+    [
+        Meta::signer(&address(&accounts.user)),
+        writable(&accounts.vault_state),
+        readonly(&accounts.global_config),
+        writable(&accounts.token_vault),
+        readonly(&accounts.base_vault_authority),
+        writable(&accounts.user_token_ata),
+        writable(&accounts.token_mint),
+        writable(&accounts.user_shares_ata),
+        writable(&accounts.shares_mint),
+        readonly(&accounts.token_program),
+        readonly(&accounts.shares_token_program),
+        readonly(&accounts.klend_program),
+        readonly(&EVENT_AUTHORITY),
+        Meta::readonly(&KVAULT),
+        writable(&accounts.invested_vault_state),
+        writable(&accounts.reserve),
+        writable(&accounts.ctoken_vault),
+        readonly(&accounts.lending_market),
+        readonly(&accounts.lending_market_authority),
+        writable(&accounts.reserve_liquidity_supply),
+        writable(&accounts.reserve_collateral_mint),
+        readonly(&accounts.reserve_collateral_token_program),
+        readonly(&accounts.instruction_sysvar_account),
+        readonly(&EVENT_AUTHORITY),
+        Meta::readonly(&KVAULT),
+    ]
 }
 
 #[cfg(test)]
@@ -185,5 +235,65 @@ mod tests {
         let (derived, _) = kvault_interface::pda::global_config(&kvault_interface::KVAULT_PROGRAM_ID);
 
         assert_eq!(derived, GLOBAL_CONFIG);
+    }
+
+    #[test]
+    fn the_event_authority_is_its_program_address() {
+        let (derived, _) = kvault_interface::pda::event_authority(&kvault_interface::KVAULT_PROGRAM_ID);
+
+        assert_eq!(derived, EVENT_AUTHORITY);
+    }
+
+    /// The interface crate builds the same instruction, so the accounts that a leg passes do not
+    /// change.
+    #[test]
+    fn a_leg_is_the_withdraw_of_the_interface_crate() {
+        let accounts = || {
+            let key = |byte: u8| Pubkey::new_from_array([byte; 32]);
+
+            WithdrawAccounts {
+                user: key(1),
+                vault_state: key(2),
+                global_config: GLOBAL_CONFIG,
+                token_vault: key(4),
+                base_vault_authority: key(5),
+                user_token_ata: key(6),
+                token_mint: key(7),
+                user_shares_ata: key(8),
+                shares_mint: key(9),
+                token_program: key(10),
+                shares_token_program: TOKEN_PROGRAM_ID,
+                klend_program: KLEND_PROGRAM_ID,
+                invested_vault_state: key(2),
+                reserve: key(14),
+                ctoken_vault: key(15),
+                lending_market: key(16),
+                lending_market_authority: key(17),
+                reserve_liquidity_supply: key(18),
+                reserve_collateral_mint: key(19),
+                reserve_collateral_token_program: TOKEN_PROGRAM_ID,
+                instruction_sysvar_account: SYSVAR_INSTRUCTIONS_ID,
+            }
+        };
+        let refresh = [Meta::writable(&Address::new_from_array([30; 32])), Meta::readonly(&KVAULT)];
+        let refresh_accounts = refresh.iter().map(|meta| {
+            let pubkey = pubkey(meta.address());
+
+            match meta.role().writable() {
+                true => kvault_interface::util::writable(pubkey),
+                false => kvault_interface::util::readonly(pubkey),
+            }
+        });
+
+        let expected = kvault_interface::instructions::withdraw::withdraw(accounts(), 77, refresh_accounts.collect());
+        let metas = withdraw_metas(&accounts());
+        let named =
+            metas.iter().chain(&refresh).map(|meta| (*meta.address(), meta.role().writable(), meta.role().signer()));
+        let expected_named =
+            expected.accounts.iter().map(|meta| (address(&meta.pubkey), meta.is_writable, meta.is_signer));
+
+        assert!(named.eq(expected_named));
+        assert_eq!(expected.data, [&WITHDRAW[..], &77u64.to_le_bytes()].concat());
+        assert_eq!(address(&expected.program_id), KVAULT);
     }
 }

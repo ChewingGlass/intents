@@ -53,16 +53,18 @@ impl Section {
         Self { instructions: Vec::new(), inline: Vec::new(), signing, count: 0 }
     }
 
-    pub(crate) fn push(
+    /// `metas` reserves the list of accounts at the lower bound of its size.
+    pub(crate) fn push<'m>(
         &mut self,
         passed: &impl PassedPositions,
         program: &Address,
-        metas: &[Meta],
+        metas: impl IntoIterator<Item = &'m Meta>,
         data: Vec<u8>,
     ) -> Result<(), BuildError> {
         self.count = self.count.checked_add(1).ok_or(BuildError::TooLarge)?;
         let program = self.index(passed, program)?;
-        let mut accounts = Vec::with_capacity(metas.len());
+        let metas = metas.into_iter();
+        let mut accounts = Vec::with_capacity(metas.size_hint().0);
 
         for meta in metas {
             accounts.push(IndexedMeta { account: self.index(passed, meta.address())?, role: meta.role() });

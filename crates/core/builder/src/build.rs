@@ -236,11 +236,12 @@ impl<'a> Build<'a> {
         self.instruction_with_data(program, accounts, data.to_vec())
     }
 
-    /// [`Build::instruction`] that keeps `data`, so long data costs no second copy.
-    pub fn instruction_with_data(
+    /// [`Build::instruction`] that keeps `data`, so long data costs no second copy. `accounts` can
+    /// join several lists without a copy of them.
+    pub fn instruction_with_data<'m>(
         &mut self,
         program: &Address,
-        accounts: &[Meta],
+        accounts: impl IntoIterator<Item = &'m Meta>,
         data: Vec<u8>,
     ) -> Result<(), BuildError> {
         if !self.requested.is_empty() {

@@ -4,6 +4,7 @@ use alloc::vec::Vec;
 
 use bytemuck::{Pod, Zeroable};
 use intents_builder::account::ProgramAccount;
+use intents_builder::Meta;
 use kvault_interface::state::{SplDiscriminate, VaultAllocation, VaultState};
 use kvault_interface::util::{readonly, writable};
 use pinocchio::account::AccountView;
@@ -36,6 +37,18 @@ pub(crate) fn allocations(state: &VaultState) -> impl Iterator<Item = &VaultAllo
 
 pub(crate) fn reserve_addresses(state: &VaultState) -> Vec<Address> {
     allocations(state).map(|allocation| address(&allocation.reserve)).collect()
+}
+
+/// [`refresh_accounts`] in the form of the build.
+pub(crate) fn refresh_metas(reserves: &[AccountView]) -> Result<Vec<Meta>, ProgramError> {
+    let mut metas = Vec::with_capacity(reserves.len().saturating_mul(2));
+    metas.extend(reserves.iter().map(|view| Meta::writable(view.address())));
+
+    for view in reserves {
+        metas.push(Meta::readonly(&address(&reserve::listed(view)?.state.lending_market)));
+    }
+
+    Ok(metas)
 }
 
 /// The remaining accounts of a kvault instruction, which the kvault program refreshes by CPI: each
