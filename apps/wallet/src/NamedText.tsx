@@ -27,3 +27,19 @@ export function NamedText(props: { parts: NamedPart[]; copy?: boolean }) {
     </span>
   ));
 }
+
+/// A title as one sentence. A name that the owner's book does not hold shows its address on hover,
+/// not after the name.
+export function NamedTitle(props: { parts: NamedPart[] }) {
+  return props.parts.map((part) => (
+    <span key={part.start}>
+      {part.kind === "address" && part.name.kind === "suggested" ? (
+        <span title={part.address} className="underline decoration-dotted underline-offset-2">
+          {part.name.label}
+        </span>
+      ) : (
+        <NamedText parts={[part]} />
+      )}
+    </span>
+  ));
+}

@@ -12,7 +12,7 @@ import { Link } from "@solana/ui/link";
 import type { WalletState } from "@/data";
 import { explorerTransaction } from "@/devnet/config";
 import { typedTitle } from "@/model/display-title";
-import { NamedText } from "@/NamedText";
+import { NamedTitle } from "@/NamedText";
 import { namedParts, nameText, shownName } from "@/names";
 import { Panel } from "@/Panel";
 import { XRayToggle } from "@/Preview";
@@ -53,7 +53,9 @@ export function LandedCard(props: {
         </Avatar.Root>
         <Card.Group className="min-w-0 flex-[1_1_280px]">
           <Card.Title className="wrap-anywhere">
-            <NamedText parts={namedParts(title, context.wallet, landed.before, landed.addresses)} />
+            <NamedTitle
+              parts={namedParts(title, context.wallet, landed.before, landed.addresses)}
+            />
           </Card.Title>
           <Card.Description>
             {[promises, ...aboveMinimum(landed, context)].join(" · ")}
