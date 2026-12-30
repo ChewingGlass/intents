@@ -11,7 +11,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use intents_engine::Chain;
-use intents_spec::registry::labels::{check_label_for_address, Labels, OWN_LABEL, OWN_SCOPE_LABEL};
+use intents_spec::registry::labels::{check_label_for_address, imitates_own_label, Labels, OWN_LABEL, OWN_SCOPE_LABEL};
 use intents_spec::Address;
 
 use crate::template::{printed_text, quoted};
@@ -110,13 +110,16 @@ impl<C: Chain> Values<'_, '_, C> {
     }
 
     /// The registry reads a book that only it writes, and `add_labels` checked each label with
-    /// `check_label_for_address` for the book's owner. So onchain a book label needs no second check.
-    /// Offchain a book comes from an RPC or from a sample.
+    /// `check_label_for_address` for the book's owner. A book from before an own label was reserved
+    /// can hold one, so onchain an entry that imitates an own label is no label. Offchain a book
+    /// comes from an RPC or from a sample, so each label gets the whole check.
     fn book_label(&self, address: &Address) -> Option<&str> {
         let book = self.names.book?;
         let label = book.label_of(address)?;
-        let checked =
-            cfg!(target_os = "solana") || check_label_for_address(address, label, Some(&book.header.owner)).is_ok();
+        let checked = match cfg!(target_os = "solana") {
+            true => !imitates_own_label(address, label, &book.header.owner),
+            false => check_label_for_address(address, label, Some(&book.header.owner)).is_ok(),
+        };
 
         checked.then_some(label)
     }

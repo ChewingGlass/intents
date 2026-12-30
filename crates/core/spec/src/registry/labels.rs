@@ -43,6 +43,14 @@ pub fn is_own_label(label: &str) -> bool {
 
     vault || same_label(label, OWN_LABEL)
 }
+
+/// Whether a stored `label` of `address` reads as an own label that it is not: `my scope` for any
+/// address, or an own label ([`is_own_label`]) for an address other than the book's `owner`. A book
+/// written before such a label was reserved can hold one, and a reader treats it as no label.
+pub fn imitates_own_label(address: &Address, label: &str, owner: &Address) -> bool {
+    same_label(label, OWN_SCOPE_LABEL) || (is_own_label(label) && address != owner)
+}
+
 pub const MAX_LABEL_LEN: usize = 30;
 pub const MAX_KIND_LEN: usize = 31;
 /// The most entries of a list. An add checks every label for one that it takes, which costs about
@@ -399,6 +407,22 @@ mod tests {
 
         for label in ["Vault", "Vault ", "Vault x", "Vaults 1", "Vault 1a"] {
             assert!(!is_own_label(label), "{label}");
+        }
+    }
+
+    /// Each label that `imitates_own_label` finds is one that `check_label_for_address` refuses.
+    #[test]
+    fn a_stored_own_label_of_another_address_imitates_one() {
+        let [owner, other] = [Address([1; 32]), Address([2; 32])];
+
+        assert!(imitates_own_label(&owner, "My Scope", &owner));
+        assert!(imitates_own_label(&other, "my vault", &owner));
+        assert!(imitates_own_label(&other, "Vault 3", &owner));
+        assert!(!imitates_own_label(&owner, "my vault", &owner));
+        assert!(!imitates_own_label(&other, "Treasury", &owner));
+
+        for (address, label) in [(owner, "My Scope"), (other, "my vault"), (other, "Vault 3")] {
+            assert!(check_label_for_address(&address, label, Some(&owner)).is_err(), "{label}");
         }
     }
 

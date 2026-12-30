@@ -1050,8 +1050,11 @@ such an entry of an older book as its address, and never prints an implementatio
 of the principal under the registry. These names need no book entry, no write and no rent, and they
 cannot go stale. Each one stands alone, as a book label does. The registry passes the own scope
 that it checked, so it derives no address again. A client derives the scope from the principal
-(`OwnAccounts::of`). `check_label` refuses `my scope` for every address, so no book entry imitates
-it. A scope that is not the principal's own, such as a followed scope or a scope that the principal
+(`OwnAccounts::of`). `check_label` refuses `my scope` for every address, so no new book entry
+imitates it. An older book can hold one. The registry treats `my scope`, and an own label of an
+address other than the owner, as no label (`imitates_own_label`), so both sides print that address
+and the owner can remove the entry. The compare costs about 40 CU for each book label that a text
+prints. A scope that is not the principal's own, such as a followed scope or a scope that the principal
 is the authority of, prints its book label or its address. A text with no principal has no own
 labels.
 
