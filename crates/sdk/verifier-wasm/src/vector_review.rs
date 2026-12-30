@@ -10,8 +10,8 @@ use base64::Engine as _;
 use intents_check_call::vector::{VectorPrograms, VectorWallet};
 use intents_engine::{Payers, SignerKind};
 use intents_planner::{
-    clock_unix_seconds, json::base58, render_review_call, AccountMap, LandedCall, LandedCallStep, Transaction,
-    CLOCK_SYSVAR, SYSVAR_OWNER,
+    clock_unix_seconds, json::base58, render_review_call, AccountMap, LandedCall, LandedCallStep, Reviewer,
+    Transaction, CLOCK_SYSVAR, SYSVAR_OWNER,
 };
 use intents_registry_client::labels_address;
 use intents_render::{bundle_text, MessagePart, RelayLine, RentLine, StepText};
@@ -274,7 +274,7 @@ impl VectorReview<'_> {
             return Err("the check uses another label book than the wallet's".to_owned());
         }
 
-        let rendered = match render_review_call(&call.without_rent(), &self.accounts()) {
+        let rendered = match render_review_call(&call.without_rent(), &self.accounts(), Reviewer::of(&[system])) {
             Ok(LandedCallStep::Fetch(addresses)) => return Ok(Bound::Fetch(self.input.missing(addresses))),
             Ok(LandedCallStep::Done(rendered)) => rendered,
             Err(failure) => return Err(error(failure)),

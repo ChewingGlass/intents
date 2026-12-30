@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 use intents_chain::{CachedRpc, Freshness};
 use intents_compiler::{decompile_intent_without_nested, IntentDocumentBytes, Organizations};
-use intents_planner::{render_landed_call, AccountMap, LandedCall, LandedCallStep, Name, RenderedCall};
+use intents_planner::{render_landed_call, AccountMap, LandedCall, LandedCallStep, Name, RenderedCall, Reviewer};
 use intents_spec::wire::DocumentKind;
 use intents_spec::{Address, Implementation, Interface};
 
@@ -51,7 +51,8 @@ pub async fn render_page(
         missing = Vec::new();
 
         for (page, result) in calls.iter().zip(results.iter_mut()).filter(|(_, result)| result.is_none()) {
-            match render_landed_call(&page.call, &accounts, display_names) {
+            let principal: Vec<Address> = page.call.principal().into_iter().collect();
+            match render_landed_call(&page.call, &accounts, display_names, Reviewer::of(&principal)) {
                 Ok(LandedCallStep::Fetch(addresses)) => missing.extend(addresses),
                 Ok(LandedCallStep::Done(rendered)) => *result = Some(Ok(*rendered)),
                 Err(error) => *result = Some(Err(error.to_string())),
@@ -114,7 +115,8 @@ pub(super) fn as_signed(
         return Ok(rendered);
     }
 
-    match render_landed_call(&call.without_book(), accounts, names) {
+    let principal: Vec<Address> = call.principal().into_iter().collect();
+    match render_landed_call(&call.without_book(), accounts, names, Reviewer::of(&principal)) {
         Ok(LandedCallStep::Done(rendered)) => Ok(*rendered),
         Ok(LandedCallStep::Fetch(_)) | Err(_) => {
             Err("the text cannot render without the labels of today's book".to_owned())

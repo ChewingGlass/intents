@@ -5,7 +5,8 @@
 use std::fmt;
 
 use intents_planner::{
-    estimated_fee, verify_transaction, AccountMap, Transaction, VerifiedIntent, VerifiedTransaction, VerifyStep,
+    estimated_fee, verify_transaction, AccountMap, Reviewer, Transaction, VerifiedIntent, VerifiedTransaction,
+    VerifyStep,
 };
 use intents_spec::Address;
 
@@ -97,8 +98,9 @@ impl Client {
         message: &[u8],
         expected: &str,
         known: &[&[u8]],
+        reviewer: Reviewer<'_>,
     ) -> Result<ProvenTransaction, ClientError> {
-        let verified = self.inspect_signing_message(message, known)?;
+        let verified = self.inspect_signing_message(message, known, reviewer)?;
 
         ProvenTransaction::new(verified, expected).map_err(ClientError::Unproven)
     }
@@ -106,18 +108,29 @@ impl Client {
     /// The plan message that `message` proves, and the instructions that no segment holds, for a
     /// caller that reports them. It refuses nothing. `known` holds the intents that the signer
     /// knows, such as its plan's, which the message of a private intent renders from. Each message
-    /// prints the labels of the book that its `execute` names.
-    pub fn inspect_message(&self, message: &[u8], known: &[&[u8]]) -> Result<VerifiedTransaction, ClientError> {
+    /// prints the labels of the book that its `execute` names, and the own labels of a principal
+    /// that `reviewer` holds.
+    pub fn inspect_message(
+        &self,
+        message: &[u8],
+        known: &[&[u8]],
+        reviewer: Reviewer<'_>,
+    ) -> Result<VerifiedTransaction, ClientError> {
         let wire = WireMessage::parse(message)?;
 
-        Ok(VerificationAccounts::Single(&self.rpc).inspect_message(&wire, known)?.verified)
+        Ok(VerificationAccounts::Single(&self.rpc).inspect_message(&wire, known, reviewer)?.verified)
     }
 
     /// Reads the transaction's verification inputs from both signing RPC providers.
-    pub fn inspect_signing_message(&self, message: &[u8], known: &[&[u8]]) -> Result<VerifiedTransaction, ClientError> {
+    pub fn inspect_signing_message(
+        &self,
+        message: &[u8],
+        known: &[&[u8]],
+        reviewer: Reviewer<'_>,
+    ) -> Result<VerifiedTransaction, ClientError> {
         let wire = WireMessage::parse(message)?;
 
-        Ok(self.inspect_signing_transaction(&wire, known)?.verified)
+        Ok(self.inspect_signing_transaction(&wire, known, reviewer)?.verified)
     }
 
     /// Returns the transaction and its review from the same corroborated account reads.
@@ -125,15 +138,21 @@ impl Client {
         &self,
         wire: &WireMessage,
         known: &[&[u8]],
+        reviewer: Reviewer<'_>,
     ) -> Result<SigningInspection, ClientError> {
-        VerificationAccounts::for_signing(self)?.inspect_message(wire, known)
+        VerificationAccounts::for_signing(self)?.inspect_message(wire, known, reviewer)
     }
 
-    pub fn inspect(&self, transaction: &Transaction, known: &[&[u8]]) -> Result<VerifiedTransaction, ClientError> {
+    pub fn inspect(
+        &self,
+        transaction: &Transaction,
+        known: &[&[u8]],
+        reviewer: Reviewer<'_>,
+    ) -> Result<VerifiedTransaction, ClientError> {
         let signatures = u64::try_from(transaction.signers().len()).unwrap_or(u64::MAX);
         let fee = estimated_fee(signatures, transaction.priority_fee_lamports);
 
-        VerificationAccounts::Single(&self.rpc).verify_with_fee(transaction, known, fee)
+        VerificationAccounts::Single(&self.rpc).verify_with_fee(transaction, known, fee, reviewer)
     }
 
     /// The transaction of `message`, with the addresses of its lookup tables read over RPC.
@@ -148,10 +167,15 @@ impl Client {
 }
 
 impl VerificationAccounts<'_> {
-    fn inspect_message(&self, wire: &WireMessage, known: &[&[u8]]) -> Result<SigningInspection, ClientError> {
+    fn inspect_message(
+        &self,
+        wire: &WireMessage,
+        known: &[&[u8]],
+        reviewer: Reviewer<'_>,
+    ) -> Result<SigningInspection, ClientError> {
         let transaction = wire.decode(&self.lookup_tables(&wire.lookup_tables())?)?;
         let fee = wire.estimated_fee(transaction.priority_fee_lamports);
-        let verified = self.verify_with_fee(&transaction, known, fee)?;
+        let verified = self.verify_with_fee(&transaction, known, fee, reviewer)?;
 
         Ok(SigningInspection { transaction, verified })
     }
@@ -161,11 +185,12 @@ impl VerificationAccounts<'_> {
         transaction: &Transaction,
         known: &[&[u8]],
         fee: u64,
+        reviewer: Reviewer<'_>,
     ) -> Result<VerifiedTransaction, ClientError> {
         let mut accounts = AccountMap::default();
 
         for _ in 0..MAX_FETCH_ROUNDS {
-            match verify_transaction(transaction, &accounts, known, fee)? {
+            match verify_transaction(transaction, &accounts, known, fee, reviewer)? {
                 VerifyStep::Fetch(addresses) => accounts.insert_fetched(&addresses, self.read(&addresses)?),
                 VerifyStep::Done(verified) => return Ok(*verified),
             }

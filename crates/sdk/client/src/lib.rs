@@ -11,7 +11,8 @@
 //! let prepared = client.prepare(request)?;
 //! let compiled = prepared.compiled.as_ref().ok_or(intents_client::ClientError::Decode("no message".into()))?;
 //! let known: Vec<&[u8]> = prepared.plan.intents.iter().map(|intent| intent.intent.as_slice()).collect();
-//! client.verify_message(compiled.message.bytes(), &prepared.plan.message, &known)?;
+//! let reviewer = intents_planner::Reviewer::of(&[]);
+//! client.verify_message(compiled.message.bytes(), &prepared.plan.message, &known, reviewer)?;
 //! # Ok(())
 //! # }
 //! ```

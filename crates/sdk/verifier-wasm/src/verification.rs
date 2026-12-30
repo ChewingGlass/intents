@@ -2,7 +2,7 @@ use serde_json::{json, Value};
 
 use intents_message::{LookupTable, WireMessage};
 use intents_planner::json::{base58, verified_json};
-use intents_planner::{AccountMap, Transaction, VerifiedTransaction, VerifyStep};
+use intents_planner::{AccountMap, Reviewer, Transaction, VerifiedTransaction, VerifyStep};
 use intents_spec::Address;
 
 use crate::{Input, InputError};
@@ -77,10 +77,16 @@ pub fn step(input: &Input) -> Result<Step, StepError> {
         DecodedMessage::Transaction(decoded) => decoded,
     };
 
-    verify_decoded(input, &decoded, &input.intents)
+    verify_decoded(input, &decoded, &input.intents, Reviewer::NOBODY)
 }
 
-pub(crate) fn verify_decoded(input: &Input, decoded: &Decoded, known: &[Vec<u8>]) -> Result<Step, StepError> {
+/// The verified transaction, whose text prints the own labels of a principal that `reviewer` holds.
+pub(crate) fn verify_decoded(
+    input: &Input,
+    decoded: &Decoded,
+    known: &[Vec<u8>],
+    reviewer: Reviewer<'_>,
+) -> Result<Step, StepError> {
     let mut accounts = AccountMap::default();
     let (addresses, fetched): (Vec<Address>, Vec<_>) = input.accounts.iter().cloned().unzip();
     accounts.insert_fetched(&addresses, fetched);
@@ -88,7 +94,7 @@ pub(crate) fn verify_decoded(input: &Input, decoded: &Decoded, known: &[Vec<u8>]
     let known: Vec<&[u8]> = known.iter().map(Vec::as_slice).collect();
     let fee = decoded.wire.estimated_fee(decoded.transaction.priority_fee_lamports);
 
-    match intents_planner::verify_transaction(&decoded.transaction, &accounts, &known, fee)
+    match intents_planner::verify_transaction(&decoded.transaction, &accounts, &known, fee, reviewer)
         .map_err(StepError::Verify)?
     {
         VerifyStep::Fetch(addresses) => Ok(Step::Fetch(addresses)),

@@ -5,7 +5,8 @@ use intents_chain::{CachedRpc, Freshness};
 use intents_client::message::{read_transaction, LookupTable, WireMessage};
 use intents_client::{json as plan_json, remote};
 use intents_planner::{
-    verify_transaction, AccountMap, ProviderSignature, RemoteAnswer, VerifiedProvider, VerifiedTransaction, VerifyStep,
+    verify_transaction, AccountMap, ProviderSignature, RemoteAnswer, Reviewer, VerifiedProvider, VerifiedTransaction,
+    VerifyStep,
 };
 use intents_spec::Address;
 use serde_json::{json, Value};
@@ -26,11 +27,20 @@ pub async fn verify(service: &Service, body: &crate::requests::planning::VerifyR
     let presigned = presigned(&encoded)?;
 
     let known = plan_json::known_intents(encoded.get("intents")).map_err(ServiceError::invalid_request)?;
+    let reviewer = body
+        .reviewer
+        .iter()
+        .map(|text| {
+            intents_planner::json::from_base58(text)
+                .ok_or_else(|| ServiceError::invalid_request("`reviewer` holds base58 addresses"))
+        })
+        .collect::<Result<Vec<Address>, _>>()?;
 
     if presigned.is_empty() {
         let transaction = message.decode(&tables)?;
+        let verified = verified(chain, &transaction, &known, Reviewer::of(&reviewer)).await?;
 
-        return Ok(plan_json::verified(&verified(chain, &transaction, &known).await?, expected));
+        return Ok(plan_json::verified(&verified, expected));
     }
 
     let request = body
@@ -92,12 +102,13 @@ async fn verified(
     chain: &CachedRpc,
     transaction: &intents_planner::Transaction,
     known: &[Vec<u8>],
+    reviewer: Reviewer<'_>,
 ) -> Result<VerifiedTransaction, ServiceError> {
     let mut accounts = AccountMap::default();
     let known: Vec<&[u8]> = known.iter().map(Vec::as_slice).collect();
 
     for _ in 0..MAX_VERIFY_ROUNDS {
-        match verify_transaction(transaction, &accounts, &known, transaction.fee())? {
+        match verify_transaction(transaction, &accounts, &known, transaction.fee(), reviewer)? {
             VerifyStep::Fetch(addresses) => {
                 let fetched = chain.accounts(&addresses, Freshness::Live).await?;
                 accounts.insert_fetched(&addresses, fetched);

@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 
 use anchor_v2_testing::{Message, VersionedMessage, VersionedTransaction};
 use intents_planner::{
-    render_landed_call, Account, AccountMap, IntentDocuments, LandedCall, LandedCallStep, PlanRequest,
+    render_landed_call, Account, AccountMap, IntentDocuments, LandedCall, LandedCallStep, PlanRequest, Reviewer,
 };
 use intents_spec::invocation::direct_args::CheckDirectView;
 use serde_json::{json, Value};
@@ -205,7 +205,8 @@ fn rendered_accounts(svm: &LiteSVM, calls: &[(Vec<u8>, Vec<intents_spec::Address
         let mut accounts = AccountMap::default();
 
         for _ in 0..MAX_ROUNDS {
-            match render_landed_call(&call, &accounts, &[]).unwrap() {
+            let principal: Vec<_> = call.principal().into_iter().collect();
+            match render_landed_call(&call, &accounts, &[], Reviewer::of(&principal)).unwrap() {
                 LandedCallStep::Done(_) => break,
                 LandedCallStep::Fetch(addresses) => {
                     let fetched: Vec<Option<Account>> = addresses

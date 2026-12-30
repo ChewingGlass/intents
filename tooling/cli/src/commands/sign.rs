@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use intents_client::{json, plan_request, Client, Keypair, MessageVersion, Signer, WireMessage};
 use intents_planner::wire::PlanJson;
-use intents_planner::{Budget, Estimates, ProviderSignature, Transaction, VerifiedTransaction};
+use intents_planner::{Budget, Estimates, ProviderSignature, Reviewer, Transaction, VerifiedTransaction};
 use intents_spec::Address;
 
 use crate::args::{address, keypair, Rpc};
@@ -213,7 +213,8 @@ struct ReviewPolicy<'a> {
 fn reviewed(plan: PlanFile, client: &Client, policy: &ReviewPolicy<'_>) -> Result<Reviewed, CliError> {
     if plan.presigned.is_empty() {
         let known: Vec<&[u8]> = plan.intents.iter().map(Vec::as_slice).collect();
-        let verified = client.inspect_signing_message(&plan.compiled, &known)?;
+        let reviewer: Vec<Address> = policy.reviewer.into_iter().collect();
+        let verified = client.inspect_signing_message(&plan.compiled, &known, Reviewer::of(&reviewer))?;
         check_reviewing_book(&plan, &verified, policy.reviewer)?;
         let outcome = report(&plan, &verified);
 

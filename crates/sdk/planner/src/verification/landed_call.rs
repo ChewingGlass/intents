@@ -18,8 +18,8 @@ use crate::{AccountMeta, PlanError};
 use super::decode::{account, decode_step, decode_steps, document, full_intent, StepPayers};
 use super::message::{own_names, part, Labeled};
 use super::{
-    CallBook, DecodedVerify, Part, RecipeAccounts, VerifyError, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION,
-    RENT_PAYER,
+    CallBook, DecodedVerify, Part, RecipeAccounts, Reviewer, VerifyError, FEE_PAYER, IMPLEMENTATION_VERSION,
+    INTERFACE_VERSION, RENT_PAYER,
 };
 
 /// One step of a landed `execute`, with the book that the call names.
@@ -113,6 +113,11 @@ impl<'d> LandedCall<'d> {
         self.step.rent_cap
     }
 
+    /// The principal that the call's `execute` or direct op names.
+    pub fn principal(&self) -> Option<Address> {
+        self.step.book.principal
+    }
+
     pub fn book(&self) -> Option<Address> {
         self.step.book.book
     }
@@ -146,15 +151,20 @@ pub fn render_landed_call<C: Chain>(
     call: &LandedCall<'_>,
     chain: &C,
     display_names: &[Name],
+    reviewer: Reviewer<'_>,
 ) -> Result<LandedCallStep, VerifyError> {
-    render_call(call, chain, Presentation::History(display_names))
+    render_call(call, chain, Presentation::History(display_names), reviewer)
 }
 
 /// Renders a step that has not run, with the implementation's accounts from the chain.
-pub fn render_review_call<C: Chain>(call: &LandedCall<'_>, chain: &C) -> Result<LandedCallStep, VerifyError> {
+pub fn render_review_call<C: Chain>(
+    call: &LandedCall<'_>,
+    chain: &C,
+    reviewer: Reviewer<'_>,
+) -> Result<LandedCallStep, VerifyError> {
     let derived = LandedCall { step: DecodedVerify { recipe_accounts: RecipeAccounts::Derived, ..call.step.clone() } };
 
-    render_call(&derived, chain, Presentation::Owner)
+    render_call(&derived, chain, Presentation::Owner, reviewer)
 }
 
 #[derive(Clone, Copy)]
@@ -167,13 +177,14 @@ fn render_call<C: Chain>(
     call: &LandedCall<'_>,
     chain: &C,
     presentation: Presentation<'_>,
+    reviewer: Reviewer<'_>,
 ) -> Result<LandedCallStep, VerifyError> {
     let verify = &call.step;
     let [fee, rent] = [FEE_PAYER, RENT_PAYER].map(|index| account(verify, index));
     let (fee, rent) = (fee?, rent?);
     let payers = Payers { fee: &fee, rent: &rent };
     let signers: Vec<Address> = verify.accounts.iter().map(|meta| meta.address).collect();
-    let labeled = Labeled::of(&verify.book, &signers);
+    let labeled = Labeled::of(&verify.book, &signers, reviewer);
     let whole = full_intent(verify, chain, &[])?;
     let whole = whole.as_deref();
 

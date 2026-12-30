@@ -12,7 +12,9 @@ use serde_json::{json, Value};
 use intents_client::message::WireMessage;
 use std::collections::HashMap;
 
-use intents_planner::{supplied_instructions, Instruction, ShieldedSpend, VerifiedTransaction, REGISTRY_PROGRAM};
+use intents_planner::{
+    supplied_instructions, Instruction, Reviewer, ShieldedSpend, VerifiedTransaction, REGISTRY_PROGRAM,
+};
 use intents_privacy_rings::pool_program;
 use intents_spec::{Address, EXECUTE};
 
@@ -82,7 +84,8 @@ impl Wallet {
         book: Option<&Address>,
     ) -> Result<Approved, WalletError> {
         let known: Vec<&[u8]> = known.iter().map(Vec::as_slice).collect();
-        let inspection = self.client.inspect_signing_transaction(wire, &known)?;
+        let held = self.keys.addresses();
+        let inspection = self.client.inspect_signing_transaction(wire, &known, Reviewer::of(&held))?;
         let transaction = inspection.transaction();
         let fee = FeeDebit::from_message(wire, transaction)?;
         let verified = inspection.verified();

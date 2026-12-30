@@ -9,8 +9,8 @@ use intents_render::MessagePart;
 use super::decode::{account, decode_all, full_intent, indexed_instructions};
 use super::message::{part, Labeled};
 use super::{
-    DecodedVerify, Part, Rendered, VerifiedIntent, VerifiedTransaction, VerifyError, VerifyStep, RECIPE_ACCOUNTS,
-    RENT_PAYER,
+    DecodedVerify, Part, Rendered, Reviewer, VerifiedIntent, VerifiedTransaction, VerifyError, VerifyStep,
+    RECIPE_ACCOUNTS, RENT_PAYER,
 };
 
 /// Verifies `transaction` against `chain`, which holds the accounts that earlier steps asked for.
@@ -18,14 +18,15 @@ use super::{
 /// intent goes onchain with its private inputs blanked, so the message renders from the one of
 /// `known` that blanks to the onchain bytes. Each message prints the labels of the book that its
 /// `execute` names, as the planner renders them (`crate::labels`), and states `fee_lamports` as the
-/// network fee.
+/// network fee. The own labels name a principal only when `reviewer` holds it.
 pub fn verify_transaction<C: Chain>(
     transaction: &Transaction,
     chain: &C,
     known: &[&[u8]],
     fee_lamports: u64,
+    reviewer: Reviewer<'_>,
 ) -> Result<VerifyStep, VerifyError> {
-    TransactionReview::parse(transaction)?.verify(chain, known, fee_lamports)
+    TransactionReview::parse(transaction)?.verify(chain, known, fee_lamports, reviewer)
 }
 
 struct TransactionReview<'t> {
@@ -64,7 +65,13 @@ impl<'t> TransactionReview<'t> {
         Ok(Self { transaction, verifies, rent_payer })
     }
 
-    fn verify<C: Chain>(self, chain: &C, known: &[&[u8]], fee_lamports: u64) -> Result<VerifyStep, VerifyError> {
+    fn verify<C: Chain>(
+        self,
+        chain: &C,
+        known: &[&[u8]],
+        fee_lamports: u64,
+        reviewer: Reviewer<'_>,
+    ) -> Result<VerifyStep, VerifyError> {
         let payers = Payers { fee: &self.transaction.fee_payer, rent: &self.rent_payer };
         let signers = self.transaction.signers();
         let resolved = self
@@ -77,7 +84,7 @@ impl<'t> TransactionReview<'t> {
             .map(|ResolvedVerify { verify, intent }| {
                 let whole = intent.as_deref();
 
-                part(verify, whole, payers, chain, Labeled::of(&verify.book, &signers))
+                part(verify, whole, payers, chain, Labeled::of(&verify.book, &signers, reviewer))
                     .map(|part| CheckedPart { verify, part })
             })
             .collect::<Result<Vec<_>, _>>()?;

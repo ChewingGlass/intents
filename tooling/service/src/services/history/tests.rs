@@ -25,7 +25,7 @@ use tower::ServiceExt as _;
 use base64::Engine as _;
 use intents_check_call::vector::VectorPrograms;
 use intents_client::json::{base58, from_base58};
-use intents_planner::{render_landed_call, Account, AccountMap, LandedCall, LandedCallStep, RenderedCall};
+use intents_planner::{render_landed_call, Account, AccountMap, LandedCall, LandedCallStep, RenderedCall, Reviewer};
 use intents_registry_client::find_program_address;
 use intents_spec::chain::cluster::Cluster;
 use intents_spec::Address;
@@ -112,7 +112,8 @@ fn recorded_from(call: &LandedCall<'_>, recording: &str) -> Recorded {
     let mut accounts = AccountMap::default();
 
     for _ in 0..=MAX_RENDER_ROUNDS {
-        match render_landed_call(call, &accounts, &[]).unwrap() {
+        let principal: Vec<Address> = call.principal().into_iter().collect();
+        match render_landed_call(call, &accounts, &[], Reviewer::of(&principal)).unwrap() {
             LandedCallStep::Done(rendered) => return Recorded { rendered: *rendered, accounts },
             LandedCallStep::Fetch(addresses) => {
                 let unrecorded: Vec<String> =

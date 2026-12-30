@@ -2,7 +2,7 @@ use base64::Engine as _;
 use intents_engine::{blank_private_inputs, Payers};
 use intents_planner::{
     json::{base58, from_base58, from_hex},
-    passed_steps, Instruction, PassedStep, REGISTRY_PROGRAM,
+    passed_steps, Instruction, PassedStep, Reviewer, REGISTRY_PROGRAM,
 };
 use intents_spec::{Address, Implementation, Intent, Interface, Versioned, EXECUTE};
 use serde_json::{json, Value};
@@ -59,7 +59,8 @@ pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Resul
     let allowed = requested_signers(input, &requested, payers)?;
     let known: Vec<Vec<u8>> = requested.into_iter().map(|whole| whole.bytes).collect();
 
-    match verify_decoded(input, decoded, &known).map_err(error)? {
+    // The local request names no principal, so the text prints no own label (`Reviewer::NOBODY`).
+    match verify_decoded(input, decoded, &known, Reviewer::NOBODY).map_err(error)? {
         Step::Fetch(addresses) => Ok(Review::Fetch(addresses)),
         Step::Verified(verified) if verified.books.iter().any(|named| Some(*named) != book) => {
             Err("the transaction names another label book than the request".to_owned())

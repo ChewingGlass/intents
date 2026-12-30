@@ -5,8 +5,8 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use intents_planner::{Plan, VerifyError};
-use intents_program_testing::{definitions, prepare_intents, verify};
+use intents_planner::{Plan, Reviewer, VerifyError};
+use intents_program_testing::{definitions, prepare_intents, verify, verify_reviewed};
 use intents_spec::invocation::execute_args::{ExecuteArgsView, StepView};
 use registry::RegistryError;
 
@@ -53,6 +53,26 @@ fn plan(setup: &Setup, amounts: &[u64]) -> Result<Plan, Failure> {
         .collect::<Result<Vec<_>, _>>()?;
 
     prepare_intents(&setup.svm, &documents.iter().collect::<Vec<_>>()).map_err(|error| failure(format!("{error}")))
+}
+
+/// The `execute` names `from` as its principal. The text prints it as `my vault` only for a reviewer
+/// who holds it, and for anyone else as its address, with or without a book.
+#[test]
+fn the_own_label_names_the_principal_only_for_a_reviewer_who_holds_it() {
+    let setup = setup().unwrap();
+    let plan = plan(&setup, &[SOL]).unwrap();
+    let [from, other] = [setup.from.pubkey(), setup.fee_payer.pubkey()].map(|key| spec_address(&key));
+    let read = |reviewer: &[intents_spec::Address]| {
+        verify_reviewed(&setup.svm, &plan.transaction, &[], Reviewer::of(reviewer)).unwrap().message
+    };
+
+    let own = read(&[from]);
+    assert!(own.contains("from \"my vault\" to "), "{own}");
+
+    for reviewer in [&[other][..], &[]] {
+        let message = read(reviewer);
+        assert!(!message.contains("my vault") && message.contains(&setup.from.pubkey().to_string()), "{message}");
+    }
 }
 
 #[test]

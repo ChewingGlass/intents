@@ -12,7 +12,7 @@
 use intents_spec::Address;
 
 use crate::shielded::ShieldedSpend;
-use intents_render::MessagePart;
+use intents_render::{MessagePart, OwnAccounts};
 
 mod chained;
 mod decode;
@@ -94,6 +94,28 @@ struct DecodedVerify<'t> {
 struct CallBook {
     book: Option<Address>,
     principal: Option<Address>,
+}
+
+/// The accounts of the person who reads a text, such as a signer and the system wallet that it
+/// signs for. A text prints the own labels of its call's principal only when the reader holds the
+/// principal, so no review prints `my vault` for an account of another party.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Reviewer<'r> {
+    accounts: &'r [Address],
+}
+
+impl<'r> Reviewer<'r> {
+    /// A reader for whom a text prints no own label.
+    pub const NOBODY: Reviewer<'static> = Reviewer { accounts: &[] };
+
+    pub fn of(accounts: &'r [Address]) -> Self {
+        Self { accounts }
+    }
+
+    /// The own accounts of `principal`, when the reader holds it.
+    fn own(&self, principal: Option<&Address>) -> Option<OwnAccounts> {
+        principal.filter(|principal| self.accounts.contains(principal)).copied().and_then(OwnAccounts::of)
+    }
 }
 
 /// Where the addresses of the implementation's accounts come from.

@@ -7,35 +7,37 @@ use crate::labels::own_book;
 use crate::nested::{NestedText, NestingStep};
 use crate::shielded::{self};
 use crate::PlanError;
-use intents_render::{Column, MessagePart, Name, Names, OutputValues, OwnAccounts, Values};
+use intents_render::{Column, MessagePart, Name, Names, OutputValues, Values};
 
 use super::decode::{account, decode, document, indexed_instructions, versions};
 use super::{
-    CallBook, DecodedVerify, Part, RecipeAccounts, Rendered, ShieldedPart, VerifyError, IMPLEMENTATION_VERSION,
-    INTERFACE_VERSION, RECIPE_ACCOUNTS, RENT_PAYER,
+    CallBook, DecodedVerify, Part, RecipeAccounts, Rendered, Reviewer, ShieldedPart, VerifyError,
+    IMPLEMENTATION_VERSION, INTERFACE_VERSION, RECIPE_ACCOUNTS, RENT_PAYER,
 };
-/// The book that the call names, and the accounts that may own it: the call's principal, as the
-/// registry requires, or each signer of a call with no principal.
+/// The book that the call names, the accounts that may own it, and who reads the text. A book's
+/// owner is the call's principal, as the registry requires, or a signer of a call with no principal.
 #[derive(Clone, Copy)]
 pub(super) struct Labeled<'l> {
     book: Option<&'l Address>,
     owners: &'l [Address],
     principal: Option<&'l Address>,
+    reviewer: Reviewer<'l>,
 }
 
 impl<'l> Labeled<'l> {
-    pub(super) fn of(call: &'l CallBook, signers: &'l [Address]) -> Self {
+    pub(super) fn of(call: &'l CallBook, signers: &'l [Address], reviewer: Reviewer<'l>) -> Self {
         let owners = match &call.principal {
             Some(principal) => core::slice::from_ref(principal),
             None => signers,
         };
 
-        Self { book: call.book.as_ref(), owners, principal: call.principal.as_ref() }
+        Self { book: call.book.as_ref(), owners, principal: call.principal.as_ref(), reviewer }
     }
 
-    /// The names that the registry renders the call's text with.
+    /// The names that the call's text prints for the reviewer. The own labels name the principal
+    /// only when the reviewer holds it.
     pub(super) fn names<'c, C: Chain>(&self, chain: &'c C, derived: &'c [Name]) -> Result<Names<'c>, VerifyError> {
-        let own = self.principal.copied().and_then(OwnAccounts::of);
+        let own = self.reviewer.own(self.principal);
 
         Ok(Names { book: own_book(chain, self.book, self.owners)?, own, derived })
     }

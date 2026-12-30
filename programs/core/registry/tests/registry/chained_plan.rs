@@ -8,7 +8,7 @@
 
 use anchor_v2_testing::Signer;
 use intents_planner::{
-    render_landed_call, AccountMap, AccountMeta, Instruction, LandedCall, LandedCallStep, Plan, PlanRequest,
+    render_landed_call, AccountMap, AccountMeta, Instruction, LandedCall, LandedCallStep, Plan, PlanRequest, Reviewer,
 };
 use intents_program_testing::{fetch, prepare_request, Documents};
 use intents_render::{bundle_text, MessagePart, StepText};
@@ -99,7 +99,8 @@ fn landed_parts(wallets: &Wallets, execute: &Instruction) -> Vec<MessagePart> {
     calls
         .iter()
         .map(|call| loop {
-            match render_landed_call(&call.without_rent(), &chain, &[]).unwrap() {
+            let principal: Vec<_> = call.principal().into_iter().collect();
+            match render_landed_call(&call.without_rent(), &chain, &[], Reviewer::of(&principal)).unwrap() {
                 LandedCallStep::Done(rendered) => break rendered.part,
                 LandedCallStep::Fetch(missing) => {
                     let fetched = missing.iter().map(|address| fetch(&wallets.svm, address)).collect();

@@ -74,6 +74,10 @@ pub(crate) struct VerifyRequest {
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub labels: Option<LabelChoice>,
     pub request: Option<PlanRequest>,
+    /// The accounts of the signer who reads the text, in base58. The text prints the own labels of
+    /// a principal only when it is one of them.
+    #[serde(default)]
+    pub reviewer: Vec<String>,
 }
 
 #[derive(Deserialize, Serialize)]
