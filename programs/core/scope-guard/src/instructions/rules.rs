@@ -133,6 +133,14 @@ impl InterfaceTimingArgs {
     }
 }
 
+/// The `stored` rules, with room for the one rule that a single-rule step may add.
+fn with_room_for_one<T: Copy>(stored: &[T]) -> Vec<T> {
+    let mut rules = Vec::with_capacity(stored.len().saturating_add(1));
+    rules.extend_from_slice(stored);
+
+    rules
+}
+
 pub fn unlisted(code: u8) -> Result<Unlisted> {
     Unlisted::try_from(code).map_err(|_| GuardError::BadConfig.into())
 }
@@ -157,8 +165,8 @@ impl RuleSet {
 
         Ok(Self {
             unlisted: config.unlisted().map_err(error)?,
-            mints: config.mints().map_err(error)?.to_vec(),
-            timings: config.timings().map_err(error)?.to_vec(),
+            mints: with_room_for_one(config.mints().map_err(error)?),
+            timings: with_room_for_one(config.timings().map_err(error)?),
         })
     }
 
