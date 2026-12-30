@@ -22,8 +22,12 @@ vi.mock("@/devnet/command-service", async () => ({
 vi.mock("@/devnet/session-context", () => ({
   useSession: () => ({
     owner: { address: "Owner" },
-    wallet: { address: "Vector", vault: "Vault" },
+    wallet: { address: "Vector", vault: "Vault", scope: { address: "Scope" } },
   }),
+}));
+vi.mock("@/devnet/label-delay", async (original) => ({
+  ...(await original<typeof import("@/devnet/label-delay")>()),
+  useLabelDelay: () => undefined,
 }));
 vi.mock("@/devnet/intent", () => ({
   planIntents: (...input: unknown[]) => calls.planIntents(...input),
