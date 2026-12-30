@@ -423,6 +423,26 @@ mod tests {
         assert_eq!(written(&[closes], false, &[], &before, &[held, wallet(10 + RENT)]), Err(GuardError::Violated));
     }
 
+    /// Each owner receives the lamports of the accounts of its own that a `closes` postcondition
+    /// closes, and no more.
+    #[test]
+    fn each_owner_receives_the_lamports_of_its_own_closed_account() {
+        let closes = [
+            Condition::Closes { from: &HOLDER, mint: &HELD_MINT },
+            Condition::Closes { from: &OTHER, mint: &HELD_MINT },
+        ];
+        let (held, others) = (token_of(HELD_MINT, HOLDER, 7), token_of(HELD_MINT, OTHER, 7));
+        let token = |address, data| GuardedAccount { address, owner: &TOKEN_PROGRAM, lamports: RENT, data };
+        let closed = |address| GuardedAccount { address, owner: &SYSTEM_PROGRAM, lamports: 0, data: &[] };
+        let wallet = |address, lamports| GuardedAccount { address, owner: &SYSTEM_PROGRAM, lamports, data: &[] };
+        let (first, second) = (Address([5; 32]), Address([6; 32]));
+        let before = [token(&first, &held), token(&second, &others), wallet(&HOLDER, 10), wallet(&OTHER, 10)];
+        let after = |holder, other| [closed(&first), closed(&second), wallet(&HOLDER, holder), wallet(&OTHER, other)];
+
+        assert_eq!(written(&closes, false, &[], &before, &after(10 + RENT, 10 + RENT)), Ok(()));
+        assert_eq!(written(&closes, false, &[], &before, &after(10 + 2 * RENT, 10)), Err(GuardError::Violated));
+    }
+
     /// An inflow to an owner with no account of the mint reaches a new associated token account of
     /// that owner, mint and program, with at least the inflow, no close authority and no delegate.
     #[test]
