@@ -18,12 +18,13 @@ use intents_spec::registry::guard::{
 use intents_spec::registry::guard_hook::{executor_seeds, EXECUTOR_SEED};
 use intents_spec::registry::scope_rule;
 use intents_spec::{AccountRole, Versioned};
-use pinocchio::cpi::{invoke_signed_with_slice, invoke_with_slice, Seed, Signer as Seeds};
-use pinocchio::instruction::{InstructionAccount, InstructionView};
+use pinocchio::cpi::{Seed, Signer as Seeds};
+use pinocchio::instruction::InstructionAccount;
 
 use crate::error::RegistryError;
 use crate::instruction::{GuardCancel, GuardCancelByVersion, GuardSchedule};
 use crate::state::spec_address;
+use crate::verify::cpi::{self, CpiAccount};
 use crate::verify::refused;
 use crate::verify::span::SpanInstruction;
 
@@ -37,17 +38,13 @@ impl GuardExecutor<'_> {
     /// Calls the guard with `data`: the executor as a signer, then `accounts` in their roles. The
     /// registry writes `data` itself, so no caller can make the executor sign a hook.
     pub fn call(&self, accounts: &[(&AccountView, AccountRole)], data: &[u8]) -> Result<()> {
-        let views: Vec<&AccountView> =
-            core::iter::once(self.executor).chain(accounts.iter().map(|(view, _)| *view)).collect();
-        let roles = core::iter::once(AccountRole::ReadonlySigner).chain(accounts.iter().map(|(_, role)| *role));
-        let metas: Vec<InstructionAccount<'_>> = views
-            .iter()
-            .zip(roles)
-            .map(|(view, role)| InstructionAccount::new(view.address(), role.writable(), role.signer()))
-            .collect();
-        let instruction = InstructionView { program_id: self.guard.address(), data, accounts: &metas };
+        let roles = core::iter::once((self.executor, AccountRole::ReadonlySigner)).chain(accounts.iter().copied());
+        let accounts = roles.map(|(view, role)| CpiAccount {
+            view,
+            meta: InstructionAccount::new(view.address(), role.writable(), role.signer()),
+        });
 
-        invoke_with_slice(&instruction, &views)
+        cpi::invoke_signed(self.guard.address(), data, accounts, &[])
     }
 }
 
@@ -74,11 +71,16 @@ impl CallExecutor {
         Ok(Some(Self { address: Address::new_from_array(found.address.0), guard, bump: found.bump }))
     }
 
-    pub fn invoke(&self, instruction: &InstructionView<'_, '_, '_, '_>, views: &[&AccountView]) -> Result<()> {
+    pub fn invoke<'v>(
+        &self,
+        program: &Address,
+        data: &[u8],
+        accounts: impl Iterator<Item = CpiAccount<'v>>,
+    ) -> Result<()> {
         let bump = [self.bump];
         let seeds = [Seed::from(EXECUTOR_SEED), Seed::from(self.guard.as_ref()), Seed::from(&bump)];
 
-        invoke_signed_with_slice(instruction, views, &[Seeds::from(&seeds)])
+        cpi::invoke_signed(program, data, accounts, &[Seeds::from(&seeds)])
     }
 }
 

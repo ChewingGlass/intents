@@ -16,8 +16,8 @@ use intents_spec::builder::{
     RESULT_ACCOUNT_LEN,
 };
 use intents_spec::AccountV1;
-use pinocchio::cpi::{get_return_data, invoke_with_slice};
-use pinocchio::instruction::{InstructionAccount, InstructionView};
+use pinocchio::cpi::get_return_data;
+use pinocchio::instruction::InstructionAccount;
 
 use crate::error::RegistryError;
 use crate::state::builder_deployment::{check_deployment, deployed_slot};
@@ -25,6 +25,7 @@ use crate::state::index::ReleaseCutoff;
 use crate::state::spec_address;
 use crate::verify::build::BuildSource;
 use crate::verify::chain::PassedAccounts;
+use crate::verify::cpi::{self, CpiAccount};
 use crate::verify::registry::ResolvedRecipe;
 use crate::verify::span::{SpanAccount, SpanInstruction};
 use crate::verify::step::InstructionAccounts;
@@ -261,10 +262,9 @@ impl<'a> BuilderCall<'a> {
             false => InstructionAccount::readonly(view.address()),
         };
 
-        let metas: Vec<InstructionAccount<'_>> = self.accounts.iter().copied().map(role).collect();
-        let instruction = InstructionView { program_id: &self.program, data: &self.data, accounts: &metas };
+        let accounts = self.accounts.iter().map(|view| CpiAccount { view, meta: role(view) });
 
-        invoke_with_slice(&instruction, &self.accounts)
+        cpi::invoke_signed(&self.program, &self.data, accounts, &[])
     }
 
     /// The `BuiltV1` in `account`, at the place that `pointer` names. The builder must own the

@@ -16,13 +16,14 @@ use intents_spec::registry::guard_hook::{
 use intents_spec::registry::scope::GuardTarget;
 use intents_spec::wire::{PodU64, Reserved};
 use intents_spec::{AccountRole, Address as SpecAddress, IntentVersions, NameHasher};
-use pinocchio::cpi::{invoke_signed_with_slice, Seed, Signer};
-use pinocchio::instruction::{InstructionAccount, InstructionView};
+use pinocchio::cpi::{Seed, Signer};
+use pinocchio::instruction::InstructionAccount;
 
 use crate::error::RegistryError;
 use crate::instructions::{ExecuteArgs, GuardArgs, StepArgs};
 use crate::state::spec_address;
 use crate::verify::collect_sized;
+use crate::verify::cpi::{self, CpiAccount};
 use crate::verify::registry::StepVersions;
 use crate::verify::scope::Governing;
 use crate::verify::step::{step_accounts, Lookup};
@@ -116,19 +117,17 @@ impl GuardHooks {
 impl HookAccounts {
     fn invoke(&self, guard: &HookedGuard, data: &[u8]) -> Result<()> {
         let head = [&guard.executor, &self.scope, &guard.config, &guard.counter, &self.principal];
-        let views: Vec<&AccountView> = head.into_iter().chain(&self.tracked).chain(&guard.tail).collect();
+        let views = head.into_iter().chain(&self.tracked).chain(&guard.tail);
         let roles = HEAD_ROLES.into_iter().chain(core::iter::repeat(AccountRole::Readonly));
-        let metas: Vec<InstructionAccount<'_>> = views
-            .iter()
-            .zip(roles)
-            .map(|(view, role)| InstructionAccount::new(view.address(), role.writable(), role.signer()))
-            .collect();
-        let instruction = InstructionView { program_id: guard.program.address(), data, accounts: &metas };
+        let accounts = views.zip(roles).map(|(view, role)| CpiAccount {
+            view,
+            meta: InstructionAccount::new(view.address(), role.writable(), role.signer()),
+        });
 
         let bump = [guard.executor_bump];
         let seeds = [Seed::from(EXECUTOR_SEED), Seed::from(guard.program.address().as_ref()), Seed::from(&bump)];
 
-        invoke_signed_with_slice(&instruction, &views, &[Signer::from(&seeds)])
+        cpi::invoke_signed(guard.program.address(), data, accounts, &[Signer::from(&seeds)])
     }
 }
 

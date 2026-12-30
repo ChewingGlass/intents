@@ -22,8 +22,7 @@ use anchor_lang::prelude::*;
 use intents_engine::{PresentSigner, SignerKind};
 use intents_guards::{guarded_accounts, Snapshot};
 use intents_spec::{Address as SpecAddress, Runs};
-use pinocchio::cpi::invoke_with_slice;
-use pinocchio::instruction::{InstructionAccount, InstructionView};
+use pinocchio::instruction::InstructionAccount;
 
 use crate::error::RegistryError;
 use crate::instructions::{Execute, ExecuteArgs, StepArgs, OWN_SCOPE};
@@ -35,6 +34,7 @@ use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::{
     ChainedInputs, ChainedMask, MeasuredOutput, SourceOutput, StepOutput, UnmeasuredOutput, UnspentOutputs,
 };
+use crate::verify::cpi::{self, CpiAccount};
 use crate::verify::guard_calls;
 use crate::verify::guard_hooks::{GuardHooks, HookedBundle};
 use crate::verify::guards::{evaluate, snapshot, BorrowedAccounts};
@@ -227,21 +227,16 @@ impl PreparedStep {
 fn invoke(call: &SpanInstruction<'_>) -> Result<()> {
     let executor = guard_calls::CallExecutor::of(call)?;
     let signs = |address: &Address| executor.as_ref().is_some_and(|executor| executor.address == *address);
-    let metas: Vec<InstructionAccount<'_>> = call
-        .accounts
-        .iter()
-        .map(|account| {
-            let address = account.key.address();
+    let accounts = call.accounts.iter().map(|account| {
+        let address = account.key.address();
+        let meta = InstructionAccount::new(address, account.role.writable(), account.role.signer() || signs(address));
 
-            InstructionAccount::new(address, account.role.writable(), account.role.signer() || signs(address))
-        })
-        .collect();
-    let views: Vec<&AccountView> = call.accounts.iter().map(|account| &account.key).collect();
-    let instruction = InstructionView { program_id: call.program.address(), data: &call.data, accounts: &metas };
+        CpiAccount { view: &account.key, meta }
+    });
 
-    match executor {
-        Some(executor) => executor.invoke(&instruction, &views),
-        None => invoke_with_slice(&instruction, &views),
+    match &executor {
+        Some(executor) => executor.invoke(call.program.address(), &call.data, accounts),
+        None => cpi::invoke_signed(call.program.address(), &call.data, accounts, &[]),
     }
 }
 
