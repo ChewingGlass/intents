@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { base58 } from "@intents/client/encoding";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -48,11 +49,17 @@ const intent = {
 const wallet = {
   vault: "Vault",
   holdings: [],
-  offered: { definitions: new Map([["solana.org/guard.cancelSchedule", {}]]) },
+  offered: {
+    definitions: new Map([
+      ["solana.org/guard.cancelSchedule", {}],
+      ["solana.org/guard.cancelByVersion", {}],
+    ]),
+  },
 } as unknown as WalletState;
 
-const schedule = (entries: GuardSchedule["entries"]): GuardSchedule => ({
+const schedule = (entries: GuardSchedule["entries"], guarded = true): GuardSchedule => ({
   scope: "Own",
+  guarded,
   timings: [{ interfaceKey: "labels", delaySeconds: HOUR, cooldownSeconds: 0 }],
   entries,
   cooldowns: [],
@@ -96,15 +103,46 @@ it("says when a waiting action is ready, with no end", () => {
   expect(within(list).queryByRole("button", { name: "Run" })).toBeNull();
 });
 
-it("warns of an action that the page cannot read, and offers no button", () => {
-  state.schedule = schedule([{ action: "AAEC", at: NOW - HOUR }]);
-  state.actions = new Map([["AAEC", "unreadable"]]);
+/// The base64 of an action whose interface version is 32 bytes of 1 and implementation version 32 bytes of 2.
+const UNREAD = btoa(String.fromCharCode(...new Array(32).fill(1), ...new Array(32).fill(2), 7));
+
+it("warns of an action that the page cannot read, and cancels it by its versions", () => {
+  state.schedule = schedule([{ action: UNREAD, at: NOW - HOUR }]);
+  state.actions = new Map([[UNREAD, "unreadable"]]);
   shown();
 
   const list = screen.getByRole("list", { name: "Waiting" });
   expect(list.textContent).toContain("A scheduled action that this wallet cannot read");
-  expect(list.textContent).toContain("If you did not schedule it, remove the delay or the guard.");
-  expect(within(list).queryAllByRole("button")).toEqual([]);
+  expect(list.textContent).toContain("Cancel removes every waiting action of its versions.");
+  expect(within(list).queryByRole("button", { name: "Run" })).toBeNull();
+
+  fireEvent.click(within(list).getByRole("button", { name: "Cancel" }));
+  const review = JSON.parse(screen.getByRole("status", { name: "Review" }).textContent ?? "");
+  expect(review.intents).toEqual([
+    {
+      interface: "solana.org/guard.cancelByVersion@^1",
+      implementation: "solana.org/intents.guard.cancelByVersion@^1",
+      inputs: {
+        authority: "Vault",
+        scope: "Own",
+        wallet: "Vault",
+        interfaceVersion: base58(new Uint8Array(32).fill(1)),
+        implementationVersion: base58(new Uint8Array(32).fill(2)),
+      },
+    },
+  ]);
+});
+
+it("shows the entries of a counter that no guard applies now, and says so", () => {
+  state.schedule = schedule([{ action: "AAEC", at: NOW - HOUR }], false);
+  state.actions = new Map([["AAEC", { intent, interfaceKey: "labels" }]]);
+  shown();
+
+  const section = screen.getByRole("region", { name: "Waiting" });
+  expect(section.textContent).toContain(
+    "No guard of this bunker's scope applies these waiting actions now."
+  );
+  expect(within(section).getByRole("button", { name: "Cancel" })).toBeDefined();
 });
 
 it("shows nothing when no action waits", () => {

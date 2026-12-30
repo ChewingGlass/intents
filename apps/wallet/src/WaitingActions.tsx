@@ -28,8 +28,10 @@ import { useSession } from "@/devnet/session-context";
 import { useChainNowMs } from "@/devnet/use-chain-now";
 import { actionDisplay } from "@/model/action-display";
 import {
+  actionVersions,
   type ReadAction,
   type ScheduledAction,
+  type ScheduleEntry,
   type WaitingRow,
   waitingRows,
 } from "@/model/guard-schedule";
@@ -45,6 +47,7 @@ interface Review {
 }
 
 const CANCEL_SCHEDULE = "solana.org/guard.cancelSchedule";
+const CANCEL_BY_VERSION = "solana.org/guard.cancelByVersion";
 
 /// The `guard.cancelSchedule` intent that removes the schedule of `action`. The text shows the
 /// action. The bunker signs it as the wallet of the schedule, and the counter returns its rent.
@@ -54,17 +57,29 @@ const cancelIntent = (vault: string, scope: string, action: IntentRequest): Inte
   inputs: { authority: vault, scope, wallet: vault, action },
 });
 
+/// The `guard.cancelByVersion` intent that removes each schedule of the version accounts of `entry`.
+/// The text names the two accounts, so it stays true for an action that the page cannot read.
+const cancelByVersionIntent = (
+  vault: string,
+  scope: string,
+  entry: ScheduleEntry
+): IntentRequest => ({
+  interface: `${CANCEL_BY_VERSION}@^1`,
+  implementation: "solana.org/intents.guard.cancelByVersion@^1",
+  inputs: { authority: vault, scope, wallet: vault, ...actionVersions(entry) },
+});
+
 const cancelChangeIntent = (vault: string, scope: string): IntentRequest => ({
   interface: "solana.org/scope.cancelChange@^1",
   implementation: "solana.org/intents.scope.cancelChange@^1",
   inputs: { authority: vault, scope },
 });
 
-/// Why this bunker cannot cancel a schedule, or `null` when it can.
-const cancelBlocked = (wallet: WalletState): string | null =>
-  wallet.offered?.definitions.has(CANCEL_SCHEDULE) === true
+/// Why this bunker cannot cancel a schedule with `definition`, or `null` when it can.
+const cancelBlocked = (wallet: WalletState, definition: string): string | null =>
+  wallet.offered?.definitions.has(definition) === true
     ? null
-    : "This registry does not publish guard.cancelSchedule yet, so a wait cannot be cancelled here.";
+    : `This registry does not publish ${definition.replace("solana.org/", "")} yet, so this wait cannot be cancelled here.`;
 
 /// The action in words: the display of its interface with its inputs, or its interface's id when the
 /// page does not offer the interface.
@@ -96,7 +111,7 @@ function rowText(row: WaitingRow, wallet: WalletState): { title: string; detail:
           row.ready.kind === "at"
             ? `Ready at ${timeText(row.ready.readyAt)}.`
             : `Ready between ${timeText(row.ready.first)} and ${timeText(row.ready.last)}, by the delay of its action.`
-        } It runs only if you sign the same action again. This page cannot show it, so it cannot cancel it. If you did not schedule it, remove the delay or the guard.`,
+        } It runs only if you sign the same action again. This page cannot show it. Cancel removes every waiting action of its versions.`,
       };
     default:
       return row satisfies never;
@@ -133,11 +148,12 @@ export function WaitingActions(props: { wallet: WalletState; onLanded: (landed: 
   const rows = schedule === null ? [] : waitingRows(schedule, actions, now);
   if (rows.length === 0 && pending === null) return null;
 
-  const blocked = schedule === null ? null : cancelBlocked(props.wallet);
+  const blocked = schedule === null ? null : cancelBlocked(props.wallet, CANCEL_SCHEDULE);
   const context: RowContext = {
     vault,
     scope: schedule?.scope ?? "",
     blocked,
+    unreadableBlocked: cancelBlocked(props.wallet, CANCEL_BY_VERSION),
     onReview: setReview,
     displayOf: (action) => displayOf(action, props.wallet),
   };
@@ -170,6 +186,12 @@ export function WaitingActions(props: { wallet: WalletState; onLanded: (landed: 
       </List.Root>
       {blocked !== null && rows.some((row) => row.kind === "known") && (
         <p className="type-body-xs text-subtle">{blocked}</p>
+      )}
+      {schedule !== null && !schedule.guarded && rows.length > 0 && (
+        <p className="type-body-xs text-subtle">
+          No guard of this bunker's scope applies these waiting actions now. They count again if the
+          guard comes back, so cancel the ones that you do not want.
+        </p>
       )}
     </section>
   );
@@ -206,13 +228,32 @@ interface RowContext {
   vault: string;
   scope: string;
   blocked: string | null;
+  unreadableBlocked: string | null;
   onReview: (review: Review) => void;
   displayOf: (action: ScheduledAction) => string;
 }
 
 function rowButtons(row: WaitingRow, context: RowContext): ReactNode {
   const key = rowKey(row);
-  if (row.kind === "unreadable") return null;
+  if (row.kind === "unreadable") {
+    const cancel = {
+      key,
+      intents: [cancelByVersionIntent(context.vault, context.scope, row.entry)],
+      landed: "Cancelled the waiting actions of one version",
+    };
+
+    return (
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={context.unreadableBlocked !== null}
+        title={context.unreadableBlocked ?? undefined}
+        onClick={() => context.onReview(cancel)}
+      >
+        Cancel
+      </Button>
+    );
+  }
 
   const cancel = {
     key,

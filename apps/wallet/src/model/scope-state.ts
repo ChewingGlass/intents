@@ -301,7 +301,12 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
 const GUARD_PREFIX = "guard.";
 /// The guard actions that change its config. A registration, a schedule and its cancel leave the config.
 const GUARD_CONFIG_EDITS = [...GUARD_RULE_SETS, "guard.removeOutflowLimit", "guard.removeDelay"];
-const GUARD_OTHER = ["guard.register", "guard.schedule", "guard.cancelSchedule"];
+const GUARD_OTHER = [
+  "guard.register",
+  "guard.schedule",
+  "guard.cancelSchedule",
+  "guard.cancelByVersion",
+];
 const SCOPE_PREFIX = "scope.";
 
 /// The name of the intent's interface without its publisher and version, such as `scope.widen`.

@@ -134,28 +134,46 @@ async function governingScope(own: string): Promise<ScopeView> {
   return scope.follows === null ? scope : readScope(scope.follows);
 }
 
-/// The schedules of `vault` under the scope guard of its governing scope, or `null` when that scope
-/// names no scope guard or holds no config.
-export async function readGuardSchedule(
-  ownScope: string,
-  vault: string
-): Promise<GuardSchedule | null> {
-  const scope = await governingScope(ownScope);
-  if (!scope.guards.some(({ program }) => program === SCOPE_GUARD_PROGRAM)) return null;
+const namesTheGuard = (scope: ScopeView) =>
+  scope.guards.some(({ program }) => program === SCOPE_GUARD_PROGRAM);
 
+/// The config and the counter of `vault` under `scope`, or `null` when neither exists.
+async function scheduleOf(scope: ScopeView, vault: string): Promise<GuardSchedule | null> {
+  const guarded = namesTheGuard(scope);
   const [configAddress, counterAddress] = await Promise.all([
     guardConfigAddress(scope.address),
     guardCounterAddress(scope.address, vault),
   ]);
   const [config, counter] = await Promise.all([
-    readAccount(configAddress),
+    guarded ? readAccount(configAddress) : null,
     readAccount(counterAddress),
   ]);
-  if (config === null) return null;
+  if (config === null && counter === null) return null;
 
   const held = counter === null ? { entries: [], cooldowns: [] } : parseGuardCounter(counter);
+  const timings = config === null ? [] : parseGuardConfig(config).timings;
 
-  return { scope: scope.address, timings: parseGuardConfig(config).timings, ...held };
+  return { scope: scope.address, guarded: config !== null, timings, ...held };
+}
+
+/// The schedules of `vault` under the scope guard of its governing scope, or `null` when that scope
+/// names no scope guard, so no delay applies.
+export async function readGuardSchedule(
+  ownScope: string,
+  vault: string
+): Promise<GuardSchedule | null> {
+  const scope = await governingScope(ownScope);
+
+  return namesTheGuard(scope) ? scheduleOf(scope, vault) : null;
+}
+
+/// What waits in the counter of `vault` under its governing scope. A counter keeps its entries when
+/// the scope stops naming the guard, so the waiting list still shows them, with no timing.
+export async function readWaitingSchedule(
+  ownScope: string,
+  vault: string
+): Promise<GuardSchedule | null> {
+  return scheduleOf(await governingScope(ownScope), vault);
 }
 
 export const guardScheduleKey = (vault: string) => ["guard-schedule", vault] as const;
@@ -163,7 +181,7 @@ export const guardScheduleKey = (vault: string) => ["guard-schedule", vault] as 
 export function useGuardSchedule(ownScope: string, vault: string) {
   return useQuery({
     queryKey: guardScheduleKey(vault),
-    queryFn: () => readGuardSchedule(ownScope, vault),
+    queryFn: () => readWaitingSchedule(ownScope, vault),
   });
 }
 

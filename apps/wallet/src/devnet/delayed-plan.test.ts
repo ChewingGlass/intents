@@ -30,6 +30,7 @@ const label = {
 
 const schedule = (overrides: Partial<GuardSchedule> = {}): GuardSchedule => ({
   scope: "own",
+  guarded: true,
   timings: [{ interfaceKey: "labels", delaySeconds: HOUR, cooldownSeconds: 0 }],
   entries: [],
   cooldowns: [],

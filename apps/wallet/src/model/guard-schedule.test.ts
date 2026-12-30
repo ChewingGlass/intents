@@ -15,6 +15,7 @@ const YEAR = 365 * 24 * HOUR;
 
 const schedule = (overrides: Partial<GuardSchedule> = {}): GuardSchedule => ({
   scope: "scope",
+  guarded: true,
   timings: [
     { interfaceKey: "labels", delaySeconds: HOUR, cooldownSeconds: 0 },
     { interfaceKey: "sends", delaySeconds: 24 * HOUR, cooldownSeconds: 600 },

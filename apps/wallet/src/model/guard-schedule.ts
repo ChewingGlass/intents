@@ -3,6 +3,7 @@
 // The verifier reads an action back as an intent (`devnet/scheduled-actions.ts`), and the waiting
 // list shows it.
 
+import { base58, fromBase64 } from "@intents/client/encoding";
 import type { IntentRequest } from "@intents/command/fill/prepare";
 import type { GuardStep } from "@intents/verifier";
 
@@ -25,6 +26,9 @@ export interface CooldownStamp {
 export interface GuardSchedule {
   /// The scope whose guard config and counter these are.
   scope: string;
+  /// Whether the scope names the scope guard now. The counter keeps its entries while no guard
+  /// applies them, and they count again when the guard comes back.
+  guarded: boolean;
   timings: readonly GuardTiming[];
   /// The schedules in the order that they were made. A schedule has no end.
   entries: readonly ScheduleEntry[];
@@ -140,6 +144,21 @@ function rowTime(row: WaitingRow): number {
     default:
       return row satisfies never;
   }
+}
+
+/// The version accounts that a stored action starts with, which a cancel by version names.
+export interface ActionVersions {
+  interfaceVersion: string;
+  implementationVersion: string;
+}
+
+export function actionVersions(entry: ScheduleEntry): ActionVersions {
+  const action = fromBase64(entry.action);
+
+  return {
+    interfaceVersion: base58(action.subarray(0, 32)),
+    implementationVersion: base58(action.subarray(32, 64)),
+  };
 }
 
 /// "This bunker waits 24 hours before it runs this action."
