@@ -4,6 +4,8 @@
 
 import type { ImplementationDefinition, ListedImplementation } from "@intents/client/service";
 
+import { type Catalog, shortTitleOf, titleOf } from "@/model/publisher-catalog";
+
 /// The programs whose accounts the guard measures or that hold none of the wallet's value: the
 /// native programs, the token programs, and the registry, Vector and guard programs of the cluster.
 export function measuredPrograms(cluster: readonly string[]): ReadonlySet<string> {
@@ -92,13 +94,33 @@ export function unguardedIntents(
   });
 }
 
-/// The warning that a guarded scope shows, or `null` when the guard limits every intent of the
-/// scope. It names at most `shown` intents.
-export function unguardedWarning(intents: readonly UnguardedIntent[], shown = 5): string | null {
-  if (intents.length === 0) return null;
+/// The actions of `intents` by their short titles, each once. An implementation that the catalog
+/// does not list, such as a read, shows by its name.
+export function unguardedTitles(
+  intents: readonly UnguardedIntent[],
+  catalog: Catalog | undefined
+): string[] {
+  const shortTitles = new Map(
+    (catalog?.actions ?? []).flatMap((action) =>
+      action.providers.map((provider) => [provider.candidate.id, shortTitleOf(action)] as const)
+    )
+  );
 
-  const names = intents.slice(0, shown).map((intent) => intent.implementation);
-  const more = intents.length > shown ? `, and ${intents.length - shown} more` : "";
+  return [
+    ...new Set(
+      intents.map(
+        (intent) => shortTitles.get(intent.implementation) ?? titleOf(intent.implementation, null)
+      )
+    ),
+  ].sort();
+}
 
-  return `The guard does not limit ${names.join(", ")}${more}. They write to accounts that the guard cannot measure, so it does not count the value there. Value that one of them moves into a counted account also offsets a loss from that account in the same transaction.`;
+/// The warning that a guarded scope shows for the actions of `titles`, or `null` when the guard
+/// limits every action of the scope.
+export function unguardedWarning(titles: readonly string[]): string | null {
+  if (titles.length === 0) return null;
+
+  return titles.length === 1
+    ? "The guard does not limit 1 action. It writes to accounts that the guard cannot measure, so the guard does not count the value there. Value that it moves into a counted account also offsets a loss from that account in the same transaction."
+    : `The guard does not limit ${titles.length} actions. They write to accounts that the guard cannot measure, so it does not count the value there. Value that one of them moves into a counted account also offsets a loss from that account in the same transaction.`;
 }

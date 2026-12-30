@@ -117,6 +117,10 @@ export function titleOf(id: string, definition: InterfaceDefinition | null): str
     .trim();
 }
 
+/// The words of an action's title before its first value, such as "Send" for "Send … to …".
+export const shortTitleOf = (action: CatalogAction): string =>
+  action.title.split("…")[0]?.trim() || action.family;
+
 const approvedOf = (
   listed: ListedImplementation
 ): listed is ListedImplementation & {

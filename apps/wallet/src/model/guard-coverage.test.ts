@@ -5,6 +5,7 @@ import {
   admittedBy,
   measuredPrograms,
   unguardedIntents,
+  unguardedTitles,
   unguardedWarning,
   writtenPrograms,
 } from "@/model/guard-coverage";
@@ -113,13 +114,57 @@ describe("unguardedIntents", () => {
 });
 
 describe("unguardedWarning", () => {
-  it("is null when the guard limits every intent", () => {
+  it("is null when the guard limits every action", () => {
     expect(unguardedWarning([])).toBeNull();
   });
 
-  it("names the first intents and counts the rest", () => {
-    const intents = ["a", "b", "c"].map((implementation) => ({ implementation, programs: [] }));
+  it("counts the actions", () => {
+    expect(unguardedWarning(["Approve", "Execute"])).toMatch(
+      /^The guard does not limit 2 actions\./
+    );
+    expect(unguardedWarning(["Approve"])).toMatch(/^The guard does not limit 1 action\. It writes/);
+  });
+});
 
-    expect(unguardedWarning(intents, 2)).toMatch(/does not limit a, b, and 1 more\./);
+describe("unguardedTitles", () => {
+  const provider = (id: string) => ({
+    candidate: {
+      id,
+      version: "1.0.0",
+      interfaceId: "solana.org/multisig.approve",
+      interfaceMajor: 1,
+    },
+    publisher: "solana.org",
+    name: id,
+    restrictions: null,
+  });
+  const catalog = {
+    publishers: [],
+    defaults: null,
+    actions: [
+      {
+        id: "solana.org/multisig.approve",
+        publisher: "solana.org",
+        major: 1,
+        title: "Approve … of multisig …",
+        family: "Multisigs",
+        approveNewVersions: false,
+        providers: [
+          provider("solana.org/squads.v4.approve"),
+          provider("solana.org/squads.v3.approve"),
+        ],
+        definition: null,
+      },
+    ],
+  };
+
+  it("names each action once by its short title, and an unlisted one by its name", () => {
+    const intents = [
+      "solana.org/squads.v4.approve",
+      "solana.org/squads.v3.approve",
+      "a/token.balance",
+    ].map((implementation) => ({ implementation, programs: [] }));
+
+    expect(unguardedTitles(intents, catalog)).toEqual(["Approve", "Token balance"]);
   });
 });

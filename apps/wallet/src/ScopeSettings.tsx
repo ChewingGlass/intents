@@ -1,18 +1,20 @@
 // The guards of a scope with their caps, read from devnet, the warning about what a guard cannot
 // measure, and the warning callout of the scope pages.
 
-import type { GuardTarget } from "@intents/client/vector-create-review";
+import { type GuardTarget, SCOPE_GUARD_PROGRAM } from "@intents/client/vector-create-review";
 import { RiAlertFill } from "@remixicon/react";
 import { Address } from "@solana/ui/address";
 import { Alert } from "@solana/ui/alert";
+import { Collapsible } from "@solana/ui/collapsible";
 import { List } from "@solana/ui/list";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { useCatalog } from "@/devnet/catalog";
 import { describeUnknown } from "@/devnet/errors";
 import { unguardedIntentsOf } from "@/devnet/guard-coverage";
 import type { ScopeView } from "@/devnet/scope";
 import { readGuardTexts } from "@/devnet/scope-guard";
-import { unguardedWarning } from "@/model/guard-coverage";
+import { unguardedTitles, unguardedWarning } from "@/model/guard-coverage";
 
 interface SettingsProps {
   label: string;
@@ -53,10 +55,39 @@ function Guard({ guard }: { guard: GuardTarget }) {
   return (
     <List.Item>
       <span className="min-w-0 flex-1 wrap-anywhere type-body-sm">
-        Guard <Address value={guard.program} /> with its config <Address value={guard.config} />.
-        <SubtleLines lines={lines} />
+        {guard.program === SCOPE_GUARD_PROGRAM ? (
+          <>
+            <span className="block">Spending guard</span>
+            <SubtleLines lines={lines} />
+            <Collapsible.Root>
+              <Collapsible.Trigger className="type-body-xs">Guard accounts</Collapsible.Trigger>
+              <Collapsible.Panel>
+                <GuardAccounts guard={guard} />
+              </Collapsible.Panel>
+            </Collapsible.Root>
+          </>
+        ) : (
+          <>
+            <span className="block">Unknown guard</span>
+            <GuardAccounts guard={guard} />
+            <SubtleLines lines={lines} />
+          </>
+        )}
       </span>
     </List.Item>
+  );
+}
+
+function GuardAccounts({ guard }: { guard: GuardTarget }) {
+  return (
+    <span className="block type-body-xs text-subtle">
+      <span className="block">
+        Program <Address value={guard.program} />
+      </span>
+      <span className="block">
+        Config <Address value={guard.config} />
+      </span>
+    </span>
   );
 }
 
@@ -67,16 +98,29 @@ export function GuardCoverage(props: { rules: readonly string[] }) {
     queryFn: () => unguardedIntentsOf(props.rules),
     retry: false,
   });
-  const warning = read.data === undefined ? null : unguardedWarning(read.data);
+  const catalog = useCatalog().data;
+  const titles = read.data === undefined ? [] : unguardedTitles(read.data, catalog);
+  const warning = unguardedWarning(titles);
+  if (warning === null) return null;
 
-  return warning === null ? null : <Warning>{warning}</Warning>;
+  return (
+    <Warning>
+      {warning}
+      <Collapsible.Root>
+        <Collapsible.Trigger className="type-body-xs">Which actions</Collapsible.Trigger>
+        <Collapsible.Panel>
+          <span className="block wrap-anywhere">{titles.join(", ")}.</span>
+        </Collapsible.Panel>
+      </Collapsible.Root>
+    </Warning>
+  );
 }
 
 export function Warning(props: { children: ReactNode }) {
   return (
     <Alert.Root tone="warning">
       <RiAlertFill aria-hidden />
-      <Alert.Description>{props.children}</Alert.Description>
+      <Alert.Description render={<div />}>{props.children}</Alert.Description>
     </Alert.Root>
   );
 }
