@@ -172,10 +172,10 @@
     }
   },
   "solana.org/guard.delayAction": {
-    "version": "2.1.0",
-    "sha256": "1eeee5b767ed4335b9321a96961ab6713a205c78d3aaad84c3fd5032eb3ad961",
+    "version": "3.0.0",
+    "sha256": "ed93147bfb5587aef14579ad0f58d5cb5ee1a9ba88d42a4b5e67d48594d417a4",
     "implements": "",
-    "facets": "2c626ac249889bd4aa33290a425a3cb5352f30d29d0c3b8db1af4b1580837ff4",
+    "facets": "74f9319d0da0d2976b435b2bf3232568cda8a8cc97b9e1c2c2f5898e792f7e42",
     "layout": {
       "flags": 0,
       "inputs": [
@@ -292,10 +292,10 @@
     }
   },
   "solana.org/guard.removeDelay": {
-    "version": "1.1.0",
-    "sha256": "eb86f42ebbfcea46c635d980893c8a741bc3affccd1835706e1b8dd1bc7d4c30",
+    "version": "2.0.0",
+    "sha256": "4c9f4580f314d4990e45d6595bcdbf97165f7ad1c28cf258ee7eff87787d9b1d",
     "implements": "",
-    "facets": "d1ebb08d8e7035afbee74ad59b302e021636af788835de3605f3831f754de037",
+    "facets": "ec2ba90ca26f9d2ee3ff2cfcfe60a06e3333f63440d0a354306c645fd5155bdc",
     "layout": {
       "flags": 0,
       "inputs": [
@@ -444,10 +444,10 @@
     }
   },
   "solana.org/intents.guard.delayAction": {
-    "version": "2.1.0",
-    "sha256": "b5e8e20a155f0167ee36a2df5561002188e3b533bf2795b763cbdb9b0ab8a8b5",
-    "implements": "solana.org/guard.delayAction@^2.1",
-    "facets": "c6602813ea1a18a18e33fa0b757a812808c6138a8118ab548b5e30909d9d77fc",
+    "version": "3.0.0",
+    "sha256": "4207289dcaade4e7308e2265768b2eef5f9bf6e1f4c2def21bd26a9fdf324330",
+    "implements": "solana.org/guard.delayAction@^3",
+    "facets": "d339bb3ea7ac79b8c6a4d9018f4366f153a67269c57080871bc0c529ec29e96e",
     "layout": {
       "recipe": "7ebd496608e13140",
       "postConditions": [
@@ -480,10 +480,10 @@
     }
   },
   "solana.org/intents.guard.removeDelay": {
-    "version": "1.1.0",
-    "sha256": "c91cc1ced34b2b29600644235c5d61f482703bfc7e879f85b89a2248b998bcb1",
-    "implements": "solana.org/guard.removeDelay@^1.1",
-    "facets": "f7b9ac7bb97be47e17763a5a8b73b4dea0f6f29a1f3e2706aae2d05951e1ff45",
+    "version": "2.0.0",
+    "sha256": "c5ef05d40ec826b85b14483e8c4d774b9c6ad3f3263fab816b978372f6e8acab",
+    "implements": "solana.org/guard.removeDelay@^2",
+    "facets": "bc717cd9c6442b1e0c1759fad87e4bafe1954017ea7c6c617cb77b5fbf510b24",
     "layout": {
       "recipe": "cb42a4209f7f3818",
       "postConditions": [

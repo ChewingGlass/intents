@@ -58,6 +58,34 @@ const NAMED = new Map<string, readonly NamedValue[]>([
   ],
 ]);
 
+/// The interfaces of two organizations, and the majors of each, for the slots of a wait.
+const INTERFACE_NAMES: readonly NamedValue[] = [
+  ["solana.org", "labels.add", "Label … as …"],
+  ["solana.org", "token.transfer", "Send … to …"],
+  ["chewing.glass", "token.mint", "Mint …"],
+].map(([organization = "", name = "", label = ""]) => ({
+  name,
+  label,
+  value: name,
+  detail: organization,
+  requires: [{ kind: "registry.organization", value: organization }],
+}));
+const INTERFACE_MAJORS: readonly NamedValue[] = [
+  ["solana.org", "token.transfer", "2"],
+  ["solana.org", "token.transfer", "1"],
+  ["solana.org", "labels.add", "1"],
+].map(([organization = "", name = "", major = ""]) => ({
+  name: major,
+  value: major,
+  detail: name,
+  requires: [
+    { kind: "registry.organization", value: organization },
+    { kind: "registry.interface.name", value: name },
+  ],
+}));
+NAMED.set("registry.interface.name", INTERFACE_NAMES);
+NAMED.set("registry.interface.major", INTERFACE_MAJORS);
+
 const base = testContext({ ownScope: SCOPE });
 const context = testContext({ ownScope: SCOPE }, { kind: "wallet" }, new Map(), [], {
   ...base.offered,
@@ -199,6 +227,26 @@ describe("closed sets", () => {
   it("lists every action of the scope for the word scope", () => {
     const words = hint("scope").items.map((item) => item.word);
     expect(words).toEqual(expect.arrayContaining(["freeze this bunker", "set lock", "block"]));
+  });
+});
+
+describe("the interface of a wait", () => {
+  const wait = "wait 30 seconds before each";
+
+  it("offers the interfaces of the organization that the command names, by their titles", () => {
+    expect(rows(`${wait} solana.org action `)).toEqual(["Label … as …", "Send … to …"]);
+    expect(rows(`${wait} chewing.glass action `)).toEqual(["Mint …"]);
+    expect(hint(`${wait} solana.org action `).items[0]?.insert).toBe("labels.add major ");
+  });
+
+  it("offers the published majors of the named interface, the head's first", () => {
+    expect(rows(`${wait} solana.org action token.transfer major `)).toEqual(["2", "1"]);
+    expect(rows(`${wait} solana.org action labels.add major `)).toEqual(["1"]);
+    expect(read(`${wait} solana.org action token.transfer major 2`).values).toMatchObject({
+      organization: "solana.org",
+      action: "token.transfer",
+      major: "2",
+    });
   });
 });
 

@@ -2,12 +2,12 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/guard.removeDelay",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
       "solana.org/intents.guard.removeDelay": [
-        "1.0.0"
+        "2.0.0"
       ]
     }
   },
@@ -28,15 +28,17 @@
     },
     {
       "name": "action",
-      "type": "string"
+      "type": "string",
+      "labelKind": "registry.interface.name"
     },
     {
       "name": "major",
-      "type": "u16"
+      "type": "u16",
+      "labelKind": "registry.interface.major"
     }
   ],
   "outputs": [],
-  "display": "Remove the delay of {inputs.action} major {inputs.major} of {inputs.organization} under scope {inputs.scope}",
+  "display": "Remove the delay of {inputs.organization} action {inputs.action} major {inputs.major} under scope {inputs.scope}",
   "keywords": [
     "scope",
     "guard",
@@ -60,7 +62,7 @@
         "action": "token.transfer",
         "major": "1"
       },
-      "sentence": "Remove the delay of token.transfer major 1 of solana.org under scope 9WzD…AWWM"
+      "sentence": "Remove the delay of solana.org action token.transfer major 1 under scope 9WzD…AWWM"
     }
   ]
 }

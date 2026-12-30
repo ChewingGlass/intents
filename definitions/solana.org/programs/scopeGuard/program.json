@@ -355,7 +355,7 @@
         "cooldownSeconds": "instructions.setTiming.data.args.cooldown",
         "wallet": "instructions.register.accounts.wallet"
       },
-      "implements": "solana.org/guard.delayAction@^2.1",
+      "implements": "solana.org/guard.delayAction@^3",
       "message": "under scope {inputs.scope}, as {inputs.authority}: each {inputs.action} major {inputs.major} of {inputs.organization} runs only {inputs.delaySeconds} seconds after its schedule, and {inputs.cooldownSeconds} seconds after the last; the guard then binds each wallet that the scope governs; create the counter of {inputs.wallet} if missing",
       "postConditions": [
         {
@@ -376,7 +376,7 @@
         "action": "data.interface.name",
         "major": "data.interface.major"
       },
-      "implements": "solana.org/guard.removeDelay@^1.1",
+      "implements": "solana.org/guard.removeDelay@^2",
       "message": "remove the delay and the cooldown of {inputs.action} major {inputs.major} of {inputs.organization} from scope {inputs.scope} as {inputs.authority}",
       "postConditions": [
         {

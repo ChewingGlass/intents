@@ -871,7 +871,7 @@ fn a_schedule_whose_call_names_more_than_16_accounts_is_signed_by_the_executor()
 #[test]
 fn a_schedule_of_an_action_that_the_scope_denies_is_refused() {
     let mut one = OneStep::with_rules(&[
-        "interface:solana.org/guard.delayAction@^2",
+        "interface:solana.org/guard.delayAction@^3",
         "interface:solana.org/guard.schedule@^2",
         "interface:solana.org/guard.cancelSchedule@^1",
     ]);
@@ -1348,7 +1348,7 @@ fn cancel_by_version_inputs(one: &OneStep, action: &[u8]) -> String {
 #[test]
 fn an_action_that_the_scope_blocks_can_still_be_cancelled() {
     let mut one = OneStep::with_rules(&[
-        "interface:solana.org/guard.delayAction@^2",
+        "interface:solana.org/guard.delayAction@^3",
         "interface:solana.org/guard.schedule@^2",
         "interface:solana.org/guard.cancelSchedule@^1",
         "interface:solana.org/token.transfer@^1",

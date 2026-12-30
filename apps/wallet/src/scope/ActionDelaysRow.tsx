@@ -11,22 +11,25 @@ import { guardAction } from "./commands";
 import { SettingRow } from "./SettingRow";
 import { useScopePage } from "./scope-page-context";
 
-/// Each action of `catalog` as a noun, by its scope key.
+/// Each published major of each action of `catalog` as a noun, by its scope key. A major other than
+/// the head's names its number, because a wait applies to one major.
 function useActionKeys(catalog: Catalog | undefined) {
-  const actions = catalog?.actions ?? [];
+  const majors = (catalog?.actions ?? []).flatMap((action) =>
+    action.majors.map((major) => ({
+      range: `${action.id}@^${major}`,
+      noun: major === action.major ? actionNoun(action) : `${actionNoun(action)} at major ${major}`,
+    }))
+  );
 
   return useQuery({
-    queryKey: ["interface-keys", actions.map((action) => `${action.id}@^${action.major}`)],
+    queryKey: ["interface-keys", majors.map((major) => major.range)],
     queryFn: async () =>
       new Map(
         await Promise.all(
-          actions.map(
-            async (action) =>
-              [await interfaceKeyOf(`${action.id}@^${action.major}`), actionNoun(action)] as const
-          )
+          majors.map(async ({ range, noun }) => [await interfaceKeyOf(range), noun] as const)
         )
       ),
-    enabled: actions.length > 0,
+    enabled: majors.length > 0,
     staleTime: Number.POSITIVE_INFINITY,
   }).data;
 }

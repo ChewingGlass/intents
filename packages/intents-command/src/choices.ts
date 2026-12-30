@@ -303,6 +303,30 @@ function scopeRuleChoices(slot: SlotContext): Choice[] {
       }));
 }
 
+/// The named values of `step`'s label kind that the other slots of the command allow
+/// (`NamedValue.requires`).
+function namedChoices(step: SlotStep, slot: SlotContext): Choice[] {
+  const slots = slotsOf(slot.action);
+  const holds = ({ kind, value }: { kind: string; value: string }) => {
+    const other = slots.find((candidate) => candidate.type.labelKind === kind);
+    const typed = other === undefined ? "" : (slot.values[other.key] ?? "");
+
+    return (
+      other === undefined || typed === "" || resolvedValue(choicesFor(other, slot), typed) === value
+    );
+  };
+
+  return namedValues(step.type.labelKind, slot.context.offered)
+    .filter((named) => (named.requires ?? []).every(holds))
+    .map(({ name, value, detail, label }) => ({
+      key: name,
+      names: label === undefined ? [value] : [value, label],
+      label: label ?? name,
+      detail,
+      value,
+    }));
+}
+
 export function choicesFor(step: SlotStep, slot: SlotContext): Choice[] {
   const { kind, labelKind } = step.type;
 
@@ -317,6 +341,8 @@ export function choicesFor(step: SlotStep, slot: SlotContext): Choice[] {
         ...heldChoices(step, slot),
       ];
     case "integer":
+      if (namedValues(labelKind, slot.context.offered).length > 0) return namedChoices(step, slot);
+
       return liveEntries(labelKind, {
         ...liveContext(slot.context, slot.acting, slot.action),
         verb: proposalVerb(slot.action, slot.context.offered),
@@ -328,13 +354,7 @@ export function choicesFor(step: SlotStep, slot: SlotContext): Choice[] {
     case "string":
       if (labelKind === SCOPE_RULE_KIND) return scopeRuleChoices(slot);
 
-      return namedValues(labelKind, slot.context.offered).map(({ name, value, detail, label }) => ({
-        key: name,
-        names: label === undefined ? [value] : [value, label],
-        label: label ?? name,
-        detail,
-        value,
-      }));
+      return namedChoices(step, slot);
     case "intent":
       return [];
   }

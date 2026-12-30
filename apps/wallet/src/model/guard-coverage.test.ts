@@ -168,6 +168,7 @@ describe("unguardedTitles", () => {
         id: "solana.org/multisig.approve",
         publisher: "solana.org",
         major: 1,
+        majors: [1],
         title: "Approve … of multisig …",
         family: "Multisigs",
         approveNewVersions: false,

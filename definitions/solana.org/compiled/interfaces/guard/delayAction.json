@@ -2,12 +2,12 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/guard.delayAction",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
       "solana.org/intents.guard.delayAction": [
-        "2.0.0"
+        "3.0.0"
       ]
     }
   },
@@ -33,12 +33,13 @@
     },
     {
       "name": "action",
-      "type": "string"
+      "type": "string",
+      "labelKind": "registry.interface.name"
     },
     {
       "name": "major",
       "type": "u16",
-      "default": "1"
+      "labelKind": "registry.interface.major"
     },
     {
       "name": "delaySeconds",
@@ -53,7 +54,7 @@
     }
   ],
   "outputs": [],
-  "display": "Wait {inputs.delaySeconds} seconds before each {inputs.action} of {inputs.organization} under scope {inputs.scope}",
+  "display": "Wait {inputs.delaySeconds} seconds before each {inputs.organization} action {inputs.action} major {inputs.major} under scope {inputs.scope}",
   "keywords": [
     "scope",
     "guard",
@@ -75,9 +76,10 @@
         "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
         "organization": "solana.org",
         "action": "labels.add",
-        "delaySeconds": "3600"
+        "delaySeconds": "3600",
+        "major": "1"
       },
-      "sentence": "Wait 3600 seconds before each labels.add of solana.org under scope 9WzD…AWWM"
+      "sentence": "Wait 3600 seconds before each solana.org action labels.add major 1 under scope 9WzD…AWWM"
     }
   ]
 }

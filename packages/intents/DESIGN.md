@@ -2148,7 +2148,12 @@ rule set. `set_mint_rule`, `remove_mint_rule`, `set_timing`, `remove_timing` and
 one rule against the stored set, because 32 caps and 32 timings do not fit in one transaction. A
 timing names its interface by the organization's name, the interface's name and its major version.
 The guard derives the organization's registry account and hashes the three to the key of the
-interface's scope rule. A frozen scope keeps its config. A `narrowOnly` scope, and an editable scope
+interface's scope rule. `guard.delayAction` 3 and `guard.removeDelay` 2 take the three as inputs, and
+the major has no default, because a timing at a major that no version uses binds nothing. The wallet
+offers the organizations, the names of the chosen organization's interfaces by title
+(`registry.interface.name`), and the published majors of the chosen interface, the head's first
+(`registry.interface.major`). A named value states the slot values that it needs
+(`NamedValue.requires`). A frozen scope keeps its config. A `narrowOnly` scope, and an editable scope
 with a loosening delay whose guard names the config, only narrow it: no cap rises, no window
 shortens, no delay or cooldown shortens, and `unlisted` does not move to `Unlimited`. Under
 `Refuse`, a removed cap narrows, because the mint then loses nothing.

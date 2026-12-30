@@ -13,6 +13,10 @@ export interface NamedValue {
   detail: string;
   /// What the list shows in place of `name`, which a command can also type.
   label?: string;
+  /// The value applies only when each slot of the action with one of these label kinds holds the
+  /// stated value, such as an interface name under the organization that the command names. A
+  /// slot that holds nothing yet keeps every value.
+  requires?: readonly { kind: string; value: string }[];
 }
 
 const SCOPE_LOCKS: readonly NamedValue[] = [

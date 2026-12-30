@@ -2,9 +2,9 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "solana.org/intents.guard.removeDelay",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/guard.removeDelay@^1.1",
+  "implements": "solana.org/guard.removeDelay@^2",
   "restrictions": "notStated",
   "message": "remove the delay and the cooldown of {inputs.action} major {inputs.major} of {inputs.organization} from scope {inputs.scope} as {inputs.authority}",
   "recipe": {

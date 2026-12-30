@@ -38,6 +38,8 @@ export interface CatalogAction {
   id: string;
   publisher: string;
   major: number;
+  /// Each major that a version not removed has, the head's major first.
+  majors: readonly number[];
   /// The action in plain words, such as "Send … to …".
   title: string;
   /// The group of the action, such as "Tokens".
@@ -184,6 +186,17 @@ function providersOf(listing: Registry, documents: CatalogDocuments): CatalogPro
   });
 }
 
+/// Each major of the versions of `listed` that are not removed, the shown version's major first and
+/// then the newest first.
+function majorsOf(listed: Registry["interfaces"][number]): number[] {
+  const kept = listed.versions
+    .filter((entry) => !entry.removed)
+    .map((entry) => majorOf(entry.version));
+  const shown = listed.shown === null ? [] : [majorOf(listed.shown)];
+
+  return [...new Set([...shown, ...kept.sort((one, other) => other - one)])];
+}
+
 /// The catalog of `listing`. An interface without an approved implementation, and a read
 /// interface, offer no action, so the catalog leaves them out.
 export function catalogOf(listing: Registry, documents: CatalogDocuments): Catalog {
@@ -198,6 +211,7 @@ export function catalogOf(listing: Registry, documents: CatalogDocuments): Catal
         id: listed.id,
         publisher: organizationOf(listed.id),
         major: majorOf(listed.shown),
+        majors: majorsOf(listed),
         title: titleOf(listed.id, definition),
         family: familyOf(listed.id),
         approveNewVersions: listed.approveNewVersions,

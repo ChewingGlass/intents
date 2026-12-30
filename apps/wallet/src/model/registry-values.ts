@@ -12,6 +12,10 @@ import { type Catalog, type CatalogAction, familiesText } from "@/model/publishe
 export const PUBLISHER_KIND = "registry.organization";
 export const ACTION_KIND = "registry.interface";
 export const PROVIDER_KIND = "registry.implementation";
+/// The name of an interface of the organization that the command names, such as `labels.add`.
+export const INTERFACE_NAME_KIND = "registry.interface.name";
+/// A published major of the interface that the command names.
+export const INTERFACE_MAJOR_KIND = "registry.interface.major";
 /// A send with the input that names its recipient, such as `solana.org/token.transfer@^1 to`.
 export const RECIPIENT_KIND = "registry.payout.recipient";
 /// A send with the inputs of its amount and its mint, such as `… amount mint`.
@@ -97,6 +101,30 @@ function actionValues(catalog: Catalog): NamedValue[] {
   ];
 }
 
+/// Each action's name under its publisher, by its title.
+const interfaceNameValues = (catalog: Catalog): NamedValue[] =>
+  catalog.actions.map((action) => ({
+    name: nameOf(action.id),
+    label: action.title,
+    value: nameOf(action.id),
+    detail: `${action.publisher} · ${action.family}`,
+    requires: [{ kind: PUBLISHER_KIND, value: action.publisher }],
+  }));
+
+/// Each published major of each action, the head's first.
+const interfaceMajorValues = (catalog: Catalog): NamedValue[] =>
+  catalog.actions.flatMap((action) =>
+    action.majors.map((major) => ({
+      name: String(major),
+      value: String(major),
+      detail: major === action.major ? `the major of ${action.title}` : "an older major",
+      requires: [
+        { kind: PUBLISHER_KIND, value: action.publisher },
+        { kind: INTERFACE_NAME_KIND, value: nameOf(action.id) },
+      ],
+    }))
+  );
+
 export function registryValues(catalog: Catalog): Map<string, readonly NamedValue[]> {
   const providers = catalog.actions.flatMap((action) =>
     action.providers.map((provider) => ({ action, provider }))
@@ -113,6 +141,8 @@ export function registryValues(catalog: Catalog): Map<string, readonly NamedValu
       })),
     ],
     [ACTION_KIND, actionValues(catalog)],
+    [INTERFACE_NAME_KIND, interfaceNameValues(catalog)],
+    [INTERFACE_MAJOR_KIND, interfaceMajorValues(catalog)],
     [
       RECIPIENT_KIND,
       payoutValues(catalog, (payout) => [payout.recipient], "every action that pays out"),
