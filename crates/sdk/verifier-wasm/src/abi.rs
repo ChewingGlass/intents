@@ -2,6 +2,7 @@ use std::sync::{Mutex, PoisonError};
 
 use crate::address::program_address_json_answer;
 use crate::amounts::intent_amounts_json;
+use crate::guard_steps::guard_steps_json;
 use crate::landed::landed_json_answer;
 use crate::registry_interface::registry_interface_json;
 use crate::relay::vector_relay_json_answer;
@@ -63,6 +64,15 @@ pub extern "C" fn signing_review() -> usize {
 #[no_mangle]
 pub extern "C" fn registry_interface() -> usize {
     let answer = registry_interface_json(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
+    write_output(answer)
+}
+
+/// The digest and the interface key of each intent of a request, which a scope guard's delay names.
+/// The input has the layout above, and its message is JSON.
+#[allow(unsafe_code, reason = "a WebAssembly export needs `#[no_mangle]`")]
+#[no_mangle]
+pub extern "C" fn guard_steps() -> usize {
+    let answer = guard_steps_json(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
     write_output(answer)
 }
 

@@ -22,4 +22,4 @@ export type {
   VerifyStep,
 } from "#/types";
 export type { VectorTextReviewRequest } from "#/vector-text-review";
-export { type IntentAmountsRequest, Verifier } from "#/verifier";
+export { type GuardStepsRequest, type IntentAmountsRequest, Verifier } from "#/verifier";

@@ -63,6 +63,7 @@ test("the rebuilt module preserves its exports and the public verifier API", asy
     "program_address",
     "registry_interface",
     "intent_amounts",
+    "guard_steps",
     "vector_signed_message",
     "vector_wallet",
     "output",
@@ -82,6 +83,23 @@ test("the rebuilt module preserves its exports and the public verifier API", asy
       "https://rpc.example"
     ),
     (error: unknown) => error instanceof VerifyError && error.code === "intentAmounts"
+  );
+  await assert.rejects(
+    verifier.guardSteps(
+      {
+        intents: [
+          {
+            interface: "test/interface@^1",
+            implementation: "test/implementation@1.0.0",
+            inputs: {},
+          },
+        ],
+        feePayer: owner,
+        rentPayer: owner,
+      },
+      "https://rpc.example"
+    ),
+    (error: unknown) => error instanceof VerifyError && error.code === "guardSteps"
   );
 });
 

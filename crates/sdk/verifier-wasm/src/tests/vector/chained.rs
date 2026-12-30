@@ -166,3 +166,41 @@ fn each_step_has_the_digest_that_the_guard_schedules() {
     assert_ne!(first, step_digest::<Sha256Hasher>(&compiled[1].bytes, &documents(1), &[]));
     assert_eq!(answer["reviewed"]["guardSteps"], json!([named(first, 0), named(second, 1)]), "{answer}");
 }
+
+/// A request alone, whose intents name exact versions, answers the digests that the review of its
+/// prepared transaction answers. So a wallet knows the digest of a step before the service can
+/// prepare it.
+#[test]
+fn a_request_with_exact_versions_has_the_digests_of_its_review() {
+    let fixture = flow(None);
+    let reviewed = fixture.review(&fixture.request);
+    let system = fixture.system;
+    let exact = |mut intent: Value, interface: &str, implementation: &str| {
+        intent["interface"] = json!(interface);
+        intent["implementation"] = json!(implementation);
+        intent
+    };
+    let intents = [
+        exact(pull(system), "solana.org/test.pull@1.0.0", "solana.org/test-pull-sol@1.0.0"),
+        exact(
+            transfer_of_the_pull(system),
+            "solana.org/token.transfer@1.1.0",
+            "solana.org/system.token.transfer@1.0.3",
+        ),
+    ];
+    let request = json!({ "intents": intents, "feePayer": base58(&FEE_PAYER), "rentPayer": base58(&system) });
+    let mut chain = fixture.chain.clone();
+    let mut answer = Value::Null;
+    for _ in 0..8 {
+        answer = crate::guard_steps::guard_steps_json(&encoded(request.to_string().as_bytes(), &chain));
+        let Some(fetch) = answer["fetch"].as_array() else { break };
+        chain.extend(fetch.iter().map(|address| (from_base58(address.as_str().unwrap()).unwrap(), None)));
+    }
+
+    assert_eq!(answer["guardSteps"], reviewed["reviewed"]["guardSteps"], "{answer}");
+
+    let mut ranged = request.clone();
+    ranged["intents"][0]["interface"] = json!("solana.org/test.pull@^1");
+    let refused = crate::guard_steps::guard_steps_json(&encoded(ranged.to_string().as_bytes(), &chain));
+    assert_eq!(refused["error"]["code"], "guardSteps", "{refused}");
+}

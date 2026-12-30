@@ -24,8 +24,8 @@ fn intent_amounts(input: &Input) -> Result<AmountReview, String> {
     let request: Value = serde_json::from_slice(&input.message).map_err(error)?;
     let payer = address(&request, "payer")?;
     let intent = request.get("intent").ok_or("the request has no intent")?;
-    let interface = AmountVersion::of(intent, "interface", DocumentKind::Interface)?;
-    let implementation = AmountVersion::of(intent, "implementation", DocumentKind::Implementation)?;
+    let interface = ExactVersion::of(intent, "interface", DocumentKind::Interface)?;
+    let implementation = ExactVersion::of(intent, "implementation", DocumentKind::Implementation)?;
     let versions = VersionAddresses { interface: interface.address, implementation: implementation.address };
     let missing = input.missing(versions.all());
     if !missing.is_empty() {
@@ -54,14 +54,15 @@ fn intent_amounts(input: &Input) -> Result<AmountReview, String> {
     base_unit_request(input, &catalog, &plan_source(core::slice::from_ref(intent), payers), payers)
 }
 
-struct AmountVersion {
-    organization: String,
-    id: DocumentIdV1,
-    address: Address,
+/// A document that a request names by its exact version, and the address of its version account.
+pub(crate) struct ExactVersion {
+    pub(crate) organization: String,
+    pub(crate) id: DocumentIdV1,
+    pub(crate) address: Address,
 }
 
-impl AmountVersion {
-    fn of(intent: &Value, key: &str, kind: DocumentKind) -> Result<Self, String> {
+impl ExactVersion {
+    pub(crate) fn of(intent: &Value, key: &str, kind: DocumentKind) -> Result<Self, String> {
         let reference = text(intent, key)?;
         let range = IdRange::parse(reference)?;
         if !range.exact || format!("{}@{}", range.id, range.lowest) != reference {
@@ -130,8 +131,8 @@ mod tests {
             "inputs": { "owner": payer, "vault": RESERVE, "asset": ASSET,
                 "amount": "1000000", "minShares": { "decimal": "0.95" } },
         });
-        let interface = AmountVersion::of(&intent, "interface", DocumentKind::Interface).unwrap();
-        let implementation = AmountVersion::of(&intent, "implementation", DocumentKind::Implementation).unwrap();
+        let interface = ExactVersion::of(&intent, "interface", DocumentKind::Interface).unwrap();
+        let implementation = ExactVersion::of(&intent, "implementation", DocumentKind::Implementation).unwrap();
         let mut catalog = Catalog::default()
             .with_publisher("solana.org", interface.id.publisher)
             .with_publisher("chewing.glass", implementation.id.publisher)

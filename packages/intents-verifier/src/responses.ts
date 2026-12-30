@@ -243,6 +243,14 @@ export function parseIntentAmounts(
   throw new VerifyError("badOutput", "the verifier returned invalid intent inputs");
 }
 
+export function parseGuardSteps(value: unknown): { fetch: string[] } | { guardSteps: GuardStep[] } {
+  const response = answer(value);
+  if (strings(response.fetch)) return { fetch: response.fetch };
+  if (Array.isArray(response.guardSteps) && response.guardSteps.every(guardStep))
+    return { guardSteps: response.guardSteps };
+  throw new VerifyError("badOutput", "the verifier returned invalid guard steps");
+}
+
 export function parseProgramAddress(value: unknown): string {
   const response = answer(value);
 

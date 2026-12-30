@@ -3,6 +3,7 @@ import { VerifyError } from "#/error";
 import { type ProvenTransaction, provenTransaction } from "#/proven";
 import { ApprovedRelayTransaction } from "#/relay";
 import {
+  parseGuardSteps,
   parseIntentAmounts,
   parseLanded,
   parseProgramAddress,
@@ -17,6 +18,7 @@ import { ReviewedTransaction, type SigningReviewRequest } from "#/signing-review
 import { SigningAccounts, type SigningRpc } from "#/signing-rpc";
 import type {
   Account,
+  GuardStep,
   LandedIntentInput,
   LandedIntentOutputs,
   ReviewedVectorText,
@@ -36,6 +38,14 @@ export interface IntentAmountsRequest {
   interface: string;
   implementation: string;
   inputs: Record<string, unknown>;
+}
+
+/// Intents with exact versions, and the payers that the text names: the fee payer and the system
+/// wallet that pays the rent.
+export interface GuardStepsRequest {
+  intents: readonly IntentAmountsRequest[];
+  feePayer: string;
+  rentPayer: string;
 }
 
 export class Verifier {
@@ -122,6 +132,24 @@ export class Verifier {
       (addresses) => getMultipleAccounts(rpc, addresses),
       MAX_ROUNDS,
       () => new VerifyError("intentAmounts", "the intent amounts need more account reads")
+    );
+  }
+
+  /// The digest that `guard.schedule` names and the interface key of each intent of `request`, for a
+  /// step that the service cannot prepare before its schedule. Each intent names exact versions.
+  guardSteps(request: GuardStepsRequest, rpc: string): Promise<GuardStep[]> {
+    const input = new TextEncoder().encode(JSON.stringify(request));
+
+    return fetchRounds(
+      (accounts) => {
+        const step = parseGuardSteps(
+          this.#module.call(encodeInput(input, accounts, []), "guardSteps")
+        );
+        return "guardSteps" in step ? { answer: step.guardSteps } : step;
+      },
+      (addresses) => getMultipleAccounts(rpc, addresses),
+      MAX_ROUNDS,
+      () => new VerifyError("guardSteps", "the guard digests need more account reads")
     );
   }
 

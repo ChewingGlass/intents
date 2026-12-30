@@ -7,6 +7,7 @@ const ENTRIES = [
   "signingReview",
   "registryInterface",
   "intentAmounts",
+  "guardSteps",
   "programAddress",
   "vectorRelay",
   "vectorSignedMessage",
