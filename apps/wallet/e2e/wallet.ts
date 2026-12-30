@@ -108,6 +108,8 @@ export interface WalletPage {
   page: Page;
   /// The console errors and uncaught exceptions since the page opened.
   errors: string[];
+  /// Opens a page of the wallet with an empty command bar. The bar keeps its text across pages,
+  /// so a case would otherwise type after the text of an earlier case.
   open: (hash: string) => Promise<void>;
   command: Locator;
   type: (text: string) => Promise<void>;
@@ -168,6 +170,7 @@ export const test = base.extend<{ wallet: WalletPage }, { walletContext: Browser
       open: async (hash) => {
         await page.goto(`${KEY_ORIGIN}/${hash}`);
         await expect(command).toBeVisible();
+        if ((await command.inputValue()) !== "") await command.fill("");
       },
       type: async (text) => {
         await command.click();
