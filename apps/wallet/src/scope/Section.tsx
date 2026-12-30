@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 export function Section(props: { title: string; state: ReactNode; children?: ReactNode }) {
   return (
     <section aria-label={props.title} className="flex min-w-0 flex-col gap-xs">
-      <h2 className="type-heading-xs text-strong">{props.title}</h2>
+      <h2 className="type-body-lg-strong text-strong">{props.title}</h2>
       <p className="type-body-sm text-subtle wrap-anywhere">{props.state}</p>
       {props.children}
     </section>

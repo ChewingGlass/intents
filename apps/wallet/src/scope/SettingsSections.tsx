@@ -73,7 +73,7 @@ export function TimingSection() {
         <SettingRow
           title="Wait before allowing more"
           value={own.loosenDelayHours === 0 ? "Off" : hours(own.loosenDelayHours)}
-          protects="Stops a thief with your key from allowing more at once. You get time to cancel."
+          protects="If someone steals your key, they must wait this long before this bunker allows anything new. You can cancel in that time."
           locked={locked}
           starts={[{ label: "Change the wait", command: setting("setLoosenDelay") }]}
         />
