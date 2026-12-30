@@ -157,6 +157,7 @@ const Submitted = z.object({
   signatureBufferMessages: z.array(z.string()).default([]),
   closeMessageBytes: z.string().optional(),
   coSigners: z.array(z.string()).default([]),
+  setupMessages: z.array(z.string()).default([]),
 });
 
 /// How a route names the owner. An Ed25519 owner is its base58 key. An ML-DSA-44 owner is the base64
@@ -399,6 +400,9 @@ export interface SubmittedText {
   closeMessageBytes: string | null;
   /// The keys of new accounts that sign a relayed message beside Kora. The page checks them.
   coSigners: string[];
+  /// Messages that only the fee payer signs, which land before `messageBytes`, such as a stake
+  /// pool's epoch update.
+  setupMessages: string[];
 }
 
 export async function submitText(
@@ -418,6 +422,7 @@ export async function submitText(
     signatureBufferMessages: sent.signatureBufferMessages,
     closeMessageBytes: sent.closeMessageBytes ?? null,
     coSigners: sent.coSigners,
+    setupMessages: sent.setupMessages,
   };
 }
 

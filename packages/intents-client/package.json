@@ -35,7 +35,8 @@
     "./vector-setup-review": "./src/vector-setup-review.ts",
     "./vector-signature-buffer-review": "./src/vector-signature-buffer-review.ts",
     "./vector-submit-review": "./src/vector-submit-review.ts",
-    "./vector-follow-setup": "./src/vector-follow-setup.ts"
+    "./vector-follow-setup": "./src/vector-follow-setup.ts",
+    "./fee-payer-setup-review": "./src/fee-payer-setup-review.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

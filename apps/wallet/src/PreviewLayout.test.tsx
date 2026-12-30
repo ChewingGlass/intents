@@ -43,6 +43,7 @@ function plannedFor(intents: readonly IntentRequest[]): Planned {
   return {
     intents,
     preview: {
+      alsoRuns: [],
       chained: intents.map(() => []),
       measuredMints: [],
       heldBack: [],
@@ -107,6 +108,23 @@ describe("the preview below md", () => {
     const shown = await preview();
 
     expect(within(shown).getByRole("list", { name: "Fees and terms" })).toBeTruthy();
+  });
+});
+
+describe("what runs without the owner's signature", () => {
+  it("shows the stake pool's update that lands before the text", async () => {
+    const update =
+      "Updates the stake pool for this epoch first, which the fee payer pays: 1 transaction.";
+    calls.planIntents.mockImplementation(async (intents: IntentRequest[]) => {
+      const planned = plannedFor(intents);
+      planned.preview.alsoRuns = [update];
+
+      return planned;
+    });
+
+    const notes = within(await preview()).getByRole("list", { name: "What this changes" });
+
+    expect(notes.textContent).toBe(`Also runs without your signature: ${update}`);
   });
 });
 

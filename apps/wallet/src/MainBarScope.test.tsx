@@ -95,6 +95,7 @@ function plannedFor(intents: readonly IntentRequest[]): Planned {
     intents,
     preview: {
       chained: intents.map(() => []),
+      alsoRuns: [],
       measuredMints: [],
       heldBack: [],
       implementations: [],

@@ -56,7 +56,14 @@ function plannedFor(intents: readonly IntentRequest[], book: readonly LabeledAdd
 
   return {
     intents,
-    preview: { chained: [], measuredMints: [], heldBack: [], implementations: [], builders: [] },
+    preview: {
+      alsoRuns: [],
+      chained: [],
+      measuredMints: [],
+      heldBack: [],
+      implementations: [],
+      builders: [],
+    },
     text: {
       text: lines.join("\n"),
       display: lines,

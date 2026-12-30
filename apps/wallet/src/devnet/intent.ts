@@ -6,6 +6,7 @@
 // signature buffer of a relayed text that does not hold the owner's signature inline.
 
 import { base58, fromBase64, toBase64 } from "@intents/client/encoding";
+import { reviewFeePayerSetup, SetupRefused } from "@intents/client/fee-payer-setup-review";
 import type { KeptOutput } from "@intents/client/service";
 import { signerAddresses, unsignedTransaction } from "@intents/client/transaction-layout";
 import type { ExpectedInstruction } from "@intents/client/vector-create-review";
@@ -470,20 +471,48 @@ export async function landUnrelayed(
     throw error;
   }
 
+  const setup = reviewedSetup(submitted.setupMessages, feePayerOf(session.owner));
   if (payer !== undefined)
-    return landSubmitted(payer, await reviewedBuffer(payer, signed, submitted), messageBytes);
+    return landSubmitted(
+      payer,
+      await reviewedBuffer(payer, signed, submitted),
+      messageBytes,
+      setup
+    );
 
-  return [await sendDirect(session, fromBase64(messageBytes))];
+  const landedSetup: string[] = [];
+  for (const message of setup) landedSetup.push(await sendDirect(session, fromBase64(message)));
+
+  return [...landedSetup, await sendDirect(session, fromBase64(messageBytes))];
 }
 
-/// Lands an ML-DSA-44 owner's messages: the signature buffer, then the Verify, then the close of
-/// the buffer. Answers the signatures with the Verify last, because callers read the last one.
+/// The service's setup messages, once the page finds that they cost `payer` only their fees.
+function reviewedSetup(messages: readonly string[], payer: string): readonly string[] {
+  try {
+    reviewFeePayerSetup(messages, payer);
+  } catch (error) {
+    if (error instanceof SetupRefused)
+      return fail({
+        kind: "wallet",
+        reason: `The wallet refused the transaction: ${error.message}`,
+      });
+
+    throw error;
+  }
+
+  return messages;
+}
+
+/// Lands an ML-DSA-44 owner's messages: the setup, the signature buffer, then the Verify, then the
+/// close of the buffer. Answers the signatures with the Verify last, because callers read the last
+/// one.
 async function landSubmitted(
   payer: Payer,
   buffer: BufferMessages,
-  verifyMessage: string
+  verifyMessage: string,
+  setup: readonly string[]
 ): Promise<string[]> {
-  const before = buffer.fill;
+  const before = [...setup, ...buffer.fill];
   const landed = await landAsPayer(payer, [...before, verifyMessage, ...buffer.close]);
   const verify = landed[before.length];
   if (verify === undefined) return fail({ kind: "wallet", reason: "The Verify did not land." });

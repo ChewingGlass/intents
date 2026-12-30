@@ -9,6 +9,7 @@ import { useState } from "react";
 import { type Landed, landedOnDevnet } from "@/data";
 import { isPreviewExpired } from "@/devnet/errors";
 import type { Planned } from "@/devnet/intent";
+import { alsoRunsNotes } from "@/model/also-runs";
 import { canSign, changedLines } from "@/model/validity";
 import { rememberSigned } from "@/model/version-notices";
 import { OneWayNotice } from "@/OneWayWarning";
@@ -96,11 +97,9 @@ export function TextReview<Text extends ReviewedText>(props: Props<Text>) {
             : null
         }
       />
-      {preview.alsoRuns.length > 0 && (
-        <Card.Description>
-          The transaction also runs, without your signature: {preview.alsoRuns.join(" ")}
-        </Card.Description>
-      )}
+      {alsoRunsNotes(preview.alsoRuns).map((note) => (
+        <Card.Description key={note}>{note}</Card.Description>
+      ))}
       {!(signing.isError && !lapsed) && notices}
       {signing.isError && !lapsed && (
         <>

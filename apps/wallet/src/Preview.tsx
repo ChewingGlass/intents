@@ -24,6 +24,7 @@ import { type ReactNode, useId, useState } from "react";
 import type { WalletState } from "@/data";
 import { useRentExemption } from "@/devnet/queries";
 import { actionWarning } from "@/model/action-warning";
+import { alsoRunsNotes } from "@/model/also-runs";
 import { configProposalWarning } from "@/model/config-proposal";
 import { typedTitle } from "@/model/display-title";
 import type { Bound, Movement } from "@/model/movements";
@@ -355,7 +356,7 @@ export function CommandPreview(props: {
 
       <PreviewNotices
         facts={preview.planned.preview}
-        notes={scopeLines(preview)}
+        notes={[...scopeLines(preview), ...alsoRunsNotes(preview.planned.preview.alsoRuns)]}
         dangers={preview.planned.dangers ?? []}
       />
 
