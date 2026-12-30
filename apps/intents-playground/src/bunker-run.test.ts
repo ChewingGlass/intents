@@ -42,6 +42,7 @@ const prepared: PreparedText = {
     feePayer: "owner",
     commitment: "commitment",
     serviceChosen: { issuedAt: 0, expiresAt: 1, relayLamports: null },
+    guardSteps: [],
   },
   setup: [],
 };
