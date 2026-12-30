@@ -275,8 +275,9 @@ fn set_max_message_age_names_the_age_that_it_replaces() {
         .run("setMaxMessageAge", &format!(r#"{{"authority":"{vault}","scope":"{scope}","seconds":"120"}}"#))
         .unwrap();
 
-    assert!(text.contains("to 120 seconds") && text.contains("in place of 300 seconds"), "{text}");
-    assert!(text.contains("a longer age replaces any waiting change and needs a second signature"), "{text}");
+    assert!(text.contains("120 seconds after it is issued") && text.contains("in place of 300 seconds"), "{text}");
+    assert!(text.contains("an older message cannot run"), "{text}");
+    assert!(text.contains("a longer expiry replaces any waiting change and needs a second signature"), "{text}");
     assert_eq!(changes.stored(&scope).unwrap().header.maximum_age.get(), 120);
 }
 
