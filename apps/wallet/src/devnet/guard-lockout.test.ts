@@ -73,6 +73,20 @@ describe("a guard on the bunker's own scope", () => {
     expect(ownGuardProblem([other], ready)).toContain("only the scope guard");
   });
 
+  it("reads a SOL cap that the command bar states as a decimal amount", () => {
+    const decimal = (amount: string) =>
+      intent("guard.limitOutflow", { scope: "Own", mint: SOL, amount: { decimal: amount } });
+
+    expect(ownGuardProblem([decimal("0.5")], ready)).toBeNull();
+    expect(ownGuardProblem([decimal("0.001")], ready)).toContain("0.01 SOL");
+    expect(
+      ownGuardProblem(
+        [intent("guard.limitOutflow", { scope: "Own", mint: SOL, amount: {} })],
+        ready
+      )
+    ).toContain("0.01 SOL");
+  });
+
   it("keeps a SOL cap that pays the relay fees", () => {
     expect(ownGuardProblem([limit(MIN_OWN_SOL_CAP_LAMPORTS - 1n)], ready)).toContain("0.01 SOL");
     expect(ownGuardProblem([limit(1n, "Token")], ready)).toBeNull();

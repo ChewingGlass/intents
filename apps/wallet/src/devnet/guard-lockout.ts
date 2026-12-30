@@ -14,6 +14,7 @@ import { readAccount } from "@/devnet/rpc";
 import { type GuardConfig, parseGuardConfig } from "@/devnet/scope-guard";
 import { programAddress } from "@/devnet/verifier";
 import { GUARD_RULE_SETS } from "@/model/scope-state";
+import { lamportsOf } from "@/model/sol-amount";
 import { SOL_MINT } from "@/tokens";
 
 /// The least SOL cap that the page lets a bunker set on its own guard. The guard counts the relay
@@ -79,12 +80,24 @@ function addGuardProblem(intents: readonly IntentRequest[], state: OwnGuardState
   return null;
 }
 
+/// The lamports of a SOL cap: a decimal amount as the command bar states it, or base units as text.
+/// An amount in another form is `null`, which the cap check reads as too low.
+function solLamports(amount: unknown): bigint | null {
+  if (typeof amount === "string" && /^\d+$/.test(amount)) return BigInt(amount);
+
+  const decimal =
+    typeof amount === "object" && amount !== null && "decimal" in amount ? amount.decimal : null;
+  const lamports = typeof decimal === "string" ? lamportsOf(decimal) : null;
+
+  return lamports === null ? null : BigInt(lamports);
+}
+
 function solCapProblem(intents: readonly IntentRequest[], state: OwnGuardState): string | null {
   const own = intents.filter(({ inputs }) => inputs.scope === state.scope);
   const lowered = own
     .filter(runs("guard.limitOutflow"))
     .filter(({ inputs }) => inputs.mint === SOL_MINT)
-    .some(({ inputs }) => BigInt(String(inputs.amount ?? "0")) < MIN_OWN_SOL_CAP_LAMPORTS);
+    .some(({ inputs }) => (solLamports(inputs.amount) ?? 0n) < MIN_OWN_SOL_CAP_LAMPORTS);
   const removesSol = own
     .filter(runs("guard.removeOutflowLimit"))
     .some(({ inputs }) => inputs.mint === SOL_MINT && state.stored?.unlisted === "refuse");
