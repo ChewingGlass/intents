@@ -7,8 +7,7 @@ import { SOL_MINT } from "@/tokens";
 const sol = (units: string): Holding[] => [
   { mint: SOL_MINT, symbol: "SOL", name: "Solana", decimals: 9, amount: 0, units },
 ];
-const TEXT =
-  "cancel the schedule\n\nRelay: 0.000005 SOL to A3oZgzSpuCm6sKnGWpURQc8vLdxrWGmWRVg4S9cVhWPx\n";
+const TEXT = "cancel the schedule\n\nRelay: 0.000005 SOL to relay\n";
 
 describe("cancelRefund", () => {
   it("adds the relay fee back to the change in SOL", () => {

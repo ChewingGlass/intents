@@ -18,7 +18,7 @@ const landing = {
   cancelsSchedule: true,
   signature: "3UwgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAtpH2",
   before: sol("32256950"),
-  text: "cancel the schedule\n\nRelay: 0.000005 SOL to A3oZgzSpuCm6sKnGWpURQc8vLdxrWGmWRVg4S9cVhWPx\n",
+  text: "cancel the schedule\n\nRelay: 0.000005 SOL to relay\n",
 };
 const walletWith = (holdings: Holding[]) =>
   ({ holdings, book: [], multisigs: [] }) as unknown as WalletState;
