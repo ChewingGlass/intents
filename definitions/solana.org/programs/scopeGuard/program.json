@@ -24,6 +24,9 @@
       },
       "accounts": {
         "guard": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+        "executor": {
+          "signer": false
+        },
         "counter": {
           "pda": {
             "instruction": "scopeGuard.register",
@@ -60,6 +63,9 @@
       },
       "accounts": {
         "guard": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+        "executor": {
+          "signer": false
+        },
         "counter": {
           "pda": {
             "instruction": "scopeGuard.register",
@@ -96,6 +102,9 @@
       },
       "accounts": {
         "guard": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+        "executor": {
+          "signer": false
+        },
         "counter": {
           "pda": {
             "instruction": "scopeGuard.register",

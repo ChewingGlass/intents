@@ -2196,7 +2196,9 @@ a cluster that holds no old guard account. The ship deploy refuses while one exi
    executor's signature, and only `execute` signs as it. It signs one such call in a step, only in a
    step of the solana.org interface of that call, and only when the action of a schedule or a cancel
    is the step's stated action (`GuardCallDiffers`). So no step and no other transaction adds or
-   removes an entry that a signed text does not show, in any counter.
+   removes an entry that a signed text does not show, in any counter. The static recipes of these
+   calls in `programs/scopeGuard/program.json` set the executor to `"signer": false`, because the
+   built instruction names it as a plain account and `execute` adds the signature after its checks.
 7. The run is the action's own text. The registry checks the scope, the limits, the version age and
    the guard's caps again when it runs, because the scope or the balances can change in the wait.
    The schedule's own text runs through the caps too, and it moves no value but rent.

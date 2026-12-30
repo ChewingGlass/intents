@@ -436,6 +436,7 @@
         },
         {
           "name": "executor",
+          "signer": true,
           "pda": {
             "seeds": [
               {
@@ -501,6 +502,7 @@
         },
         {
           "name": "executor",
+          "signer": true,
           "pda": {
             "seeds": [
               {
@@ -568,6 +570,7 @@
         },
         {
           "name": "executor",
+          "signer": true,
           "pda": {
             "seeds": [
               {
@@ -1967,8 +1970,8 @@
     },
     {
       "code": 6043,
-      "name": "WrongLabelHint",
-      "msg": "A label hint names no entry of the list for that address, or names an address twice"
+      "name": "WrongLabelBook",
+      "msg": "The label book is not the own book of the step's principal"
     },
     {
       "code": 6044,
@@ -2199,6 +2202,16 @@
       "code": 6089,
       "name": "GuardCallDiffers",
       "msg": "A step calls a guard's schedule or cancel more than once, outside the interface of that call, or with another action than it states"
+    },
+    {
+      "code": 6090,
+      "name": "TooManyScopeEntries",
+      "msg": "The scope holds the most entries that it can. Remove one first"
+    },
+    {
+      "code": 6091,
+      "name": "LabelBookFull",
+      "msg": "The label book holds the most labels it can. Remove one first"
     }
   ],
   "types": [
@@ -2962,13 +2975,39 @@
             }
           },
           {
-            "name": "labels",
+            "name": "book",
             "type": {
-              "option": {
-                "defined": {
-                  "name": "LabelHints"
-                }
-              }
+              "option": "pubkey"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "EntryName",
+      "docs": [
+        "A stored entry: its key, which a binary search finds, and the SHA-256 of the whole entry, which",
+        "picks one of the entries of that key."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "key",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
             }
           }
         ]
@@ -3086,16 +3125,13 @@
             }
           },
           {
-            "name": "labels",
+            "name": "book",
             "docs": [
-              "The text checks read its entries. `execute` reads only its book, for an `in label book` limit."
+              "The principal's own label book. The text checks print its labels, and `execute` reads it only",
+              "for an `in label book` limit."
             ],
             "type": {
-              "option": {
-                "defined": {
-                  "name": "LabelHints"
-                }
-              }
+              "option": "pubkey"
             }
           }
         ]
@@ -3269,51 +3305,6 @@
       }
     },
     {
-      "name": "LabelEntryIndex",
-      "docs": [
-        "The position of an entry in a label book."
-      ],
-      "type": {
-        "kind": "struct",
-        "fields": [
-          {
-            "name": "le_bytes",
-            "type": {
-              "array": [
-                "u8",
-                2
-              ]
-            }
-          }
-        ]
-      }
-    },
-    {
-      "name": "LabelHints",
-      "docs": [
-        "The signer's label book and the entries of it that the text prints."
-      ],
-      "type": {
-        "kind": "struct",
-        "fields": [
-          {
-            "name": "book",
-            "type": "pubkey"
-          },
-          {
-            "name": "entries",
-            "type": {
-              "vec": {
-                "defined": {
-                  "name": "LabelEntryIndex"
-                }
-              }
-            }
-          }
-        ]
-      }
-    },
-    {
       "name": "LabelsAdditionV1",
       "type": {
         "kind": "struct",
@@ -3408,10 +3399,9 @@
             "name": "remove",
             "type": {
               "vec": {
-                "array": [
-                  "u8",
-                  32
-                ]
+                "defined": {
+                  "name": "EntryName"
+                }
               }
             }
           },
@@ -4124,12 +4114,11 @@
         "kind": "struct",
         "fields": [
           {
-            "name": "entry_hash",
+            "name": "entry",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "defined": {
+                "name": "EntryName"
+              }
             }
           },
           {

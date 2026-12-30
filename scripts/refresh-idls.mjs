@@ -1,6 +1,6 @@
 // Fetches the IDL of each vendored program and updates it when its SHA-256 changed:
 //
-//     node scripts/refresh-idls.mjs [--root definitions] [--rpc <url>] [--compile]
+//     node scripts/refresh-idls.mjs [--root definitions] [--rpc <url>] [--built] [--compile]
 //     node scripts/refresh-idls.mjs --check [--root definitions]
 //
 // Each `definitions/<organization>/idls/fetched/<idl>/source.json` names the origin of an IDL
@@ -20,10 +20,12 @@
 // A new `source.json` states `"sha256": ""`, and the refresh vendors its file.
 //
 // `tree.upgrade` upgrades a Codama v1 tree, and `tree.importer` imports a legacy Anchor or Shank IDL.
-// Both write `tree.json`. A `convert` step needs `anchor idl convert`, so the script only names the
+// Both write `tree.json`, with the Codama packages that the root `package.json` pins. A `convert` step needs `anchor idl convert`, so the script only names the
 // program. The script prints each file that it wrote. With `--compile`, it then runs
 // `intents compile` and `intents compile --check`, which fail with the resolver's refusal when a
-// program file no longer resolves. The fetched IDL is data: nothing runs it.
+// program file no longer resolves. The fetched IDL is data: nothing runs it. `--built` refreshes only
+// the folders of `idls/built`, which read no network. The script writes no file until every source
+// is read, so a failed source leaves the tree as it was.
 //
 // `--check` reads nothing from the network and writes nothing. It fails when a file of an IDL
 // folder does not have the SHA-256 that its `source.json` records, which a hand edit causes, or
@@ -215,36 +217,38 @@ export function check(root) {
   return { checked: found.length, problems: found.flatMap(folderProblems) };
 }
 
-/// Writes a changed IDL, its tree and its source file, and returns the paths that it wrote.
-async function refreshSource(origins, path) {
+/// The files of a changed IDL, its tree and its source file, each as a path and its contents.
+async function refreshedFiles(origins, path) {
   const source = JSON.parse(readFileSync(path, "utf8"));
   const found = await fetched(origins, path, source);
   if (!found || sha256(found.bytes) === source.sha256) return [];
 
   const folder = dirname(path);
-  const vendored = join(folder, vendoredName(source));
-  writeFileSync(vendored, found.bytes);
   source.sha256 = sha256(found.bytes);
   if (found.url) source.fetch.url = found.url;
 
-  const treePath = join(folder, "tree.json");
+  const vendored = { path: join(folder, vendoredName(source)), contents: found.bytes };
+  const trees = [];
   if (source.tree) {
     const text = `${JSON.stringify(await tree(source, found.bytes), null, 2)}\n`;
-    writeFileSync(treePath, text);
+    trees.push({ path: join(folder, "tree.json"), contents: text });
     source.tree.sha256 = sha256(text);
   }
 
-  writeFileSync(path, `${JSON.stringify(source, null, 2)}\n`);
   if (source.convert) console.log(`${folder}: run ${source.convert.tool} on upstream.json`);
 
-  return [path, vendored, ...(source.tree ? [treePath] : [])];
+  return [{ path, contents: `${JSON.stringify(source, null, 2)}\n` }, vendored, ...trees];
 }
 
-/// Refreshes each source under `root` in turn, and returns the paths that it wrote.
-export async function refresh(root, origins = ORIGINS) {
-  const written = [];
-  for (const { path } of sources(root)) written.push(...(await refreshSource(origins, path)));
-  return written;
+/// Refreshes each source under `root`, of every kind or only `kind`, and returns the paths that it
+/// wrote.
+export async function refresh(root, origins = ORIGINS, kind = undefined) {
+  const changed = [];
+  for (const { path } of sources(root).filter((source) => kind === undefined || source.kind === kind))
+    changed.push(...(await refreshedFiles(origins, path)));
+
+  for (const { path, contents } of changed) writeFileSync(path, contents);
+  return changed.map(({ path }) => path);
 }
 
 function compile() {
@@ -260,6 +264,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       rpc: { type: "string", default: ORIGINS.rpc },
       compile: { type: "boolean", default: false },
       check: { type: "boolean", default: false },
+      built: { type: "boolean", default: false },
     },
   });
 
@@ -270,7 +275,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(problems.length === 0 ? 0 : 1);
   }
 
-  const written = await refresh(values.root, { ...ORIGINS, rpc: values.rpc });
+  const kind = values.built ? "built" : undefined;
+  const written = await refresh(values.root, { ...ORIGINS, rpc: values.rpc }, kind);
   for (const path of written) console.log(`changed: ${path}`);
   if (values.compile && written.length > 0) compile();
 }

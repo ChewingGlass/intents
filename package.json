@@ -5,6 +5,10 @@
   "scripts": {
     "e2e": "e2e/run-all.sh"
   },
+  "devDependencies": {
+    "@codama/nodes-from-anchor": "2.0.0-rc.1",
+    "@codama/upgrade": "2.0.0-rc.1"
+  },
   "engines": {
     "node": ">=24.22.1",
     "pnpm": ">=10.16.0"
