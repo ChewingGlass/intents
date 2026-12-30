@@ -160,6 +160,22 @@ impl OneStep {
         Ok(text)
     }
 
+    /// Publishes the test documents `documents` as `name` and `implementation`, so the catalog of each
+    /// later plan holds them too.
+    fn publish_extra(
+        &mut self,
+        name: &str,
+        implementation: &str,
+        documents: (&'static str, &'static str),
+    ) -> Result<(), Failure> {
+        let mut compiled = catalog(&self.setup.published.organization);
+        let interface_doc = compiled.compile_interface(documents.0).map_err(compile_error)?.bytes.clone();
+        let implementation_doc = compiled.compile_implementation(documents.1).map_err(compile_error)?.bytes.clone();
+        self.extra.push(documents);
+
+        self.publish_as(name, implementation, &interface_doc, &implementation_doc)
+    }
+
     fn publish_as(&mut self, name: &str, named: &str, interface: &[u8], implementation: &[u8]) -> Result<(), Failure> {
         let setup = &mut self.setup;
         let organization = &setup.published.organization;
@@ -891,6 +907,47 @@ fn measure_a_delayed_send_by_the_number_of_waiting_schedules() {
         let units = one.send_sol(TENTH_SOL).unwrap().compute_units_consumed;
         println!("MEASURE delayed SOL send, {waiting} waiting: {units} CU; its schedule text {schedule_units} CU");
     }
+}
+
+/// A test interface with one output, and a static implementation whose message prints it.
+const OUTPUT_NOTE: (&str, &str) =
+    (include_str!("guard/output-note-interface.json"), include_str!("guard/output-note-system.json"));
+
+/// A schedule's text cannot print an output that the client chose, because no stored `execute`
+/// checks it later. The nested call holds the intent alone, and its text prints each output as not
+/// measured yet. A nested call that states an output is refused.
+#[test]
+fn a_schedule_prints_the_outputs_of_its_action_as_unmeasured() {
+    let (mut one, _) = delayed_send();
+    one.publish_extra("test.outputNote", "test.outputNoteSystem", OUTPUT_NOTE).unwrap();
+    let (scope, vault, recipient) = (one.own_scope(), one.vault(), one.setup.recipient);
+    let schedule = format!(
+        r#"{{"wallet":"{vault}","scope":"{scope}","action":{{"interface":"solana.org/test.outputNote@^1","implementation":"solana.org/test.outputNoteSystem@^1","inputs":{{"wallet":"{vault}","to":"{recipient}"}}}}}}"#
+    );
+    let plan = one.plan("schedule", &schedule).unwrap();
+    let outputs = [7u8; 32];
+    let stated = |step: StepView<'_>| -> Vec<u8> {
+        let call = intents_spec::invocation::nested_call::NestedCallView::parse(step.nested_calls).unwrap();
+        let data = call.data.strip_prefix(&intents_spec::EXECUTE[..]).unwrap();
+        let args = intents_spec::invocation::execute_args::ExecuteArgsView::parse(data).unwrap();
+        let steps = args.steps.iter().map(|nested| StepView { outputs: &outputs, ..*nested }).collect();
+        let data =
+            intents_spec::invocation::execute_args::ExecuteArgsView { steps, ..args }.instruction_data().unwrap();
+        intents_spec::invocation::nested_call::NestedCallView { data: &data, accounts: &[] }.bytes().unwrap()
+    };
+    let step = |plan: &Plan| {
+        let position = plan.intents[0].verify.unwrap();
+        let data = plan.transaction.instructions[position].data.strip_prefix(&intents_spec::EXECUTE[..]).unwrap();
+        let args = intents_spec::invocation::execute_args::ExecuteArgsView::parse(data).unwrap();
+        stated(args.steps[0])
+    };
+    let with_outputs = step(&plan);
+    let tampered = crate::intents::with_steps(&plan, |step| StepView { nested_calls: &with_outputs, ..step }).unwrap();
+
+    let refused = one.sign_and_send(&tampered).unwrap_err();
+    assert!(refused.is(RegistryError::NestedCallDiffers), "{refused}");
+    let text = one.sign_and_send(&plan).unwrap();
+    assert!(text.contains(&format!("note (measured when it runs) for {recipient}")), "{text}");
 }
 
 /// A delay or a cooldown on an action that only cancels or tightens would let a thief with the owner's

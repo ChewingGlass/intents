@@ -1,0 +1,31 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/test.outputNote",
+  "version": "1.0.0",
+  "inputs": [
+    {
+      "name": "wallet",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "to",
+      "type": "address"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "note",
+      "type": "address"
+    }
+  ],
+  "display": "Note for {inputs.to}",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.wallet}"
+      }
+    }
+  ]
+}
