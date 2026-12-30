@@ -6,12 +6,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useGuardSchedule } from "@/devnet/guard-schedule";
 import { interfaceKeyOf } from "@/devnet/verifier";
 import { durationWords } from "@/model/duration";
-import type { Catalog } from "@/model/publisher-catalog";
+import { actionNoun, type Catalog } from "@/model/publisher-catalog";
 import { guardAction } from "./commands";
 import { SettingRow } from "./SettingRow";
 import { useScopePage } from "./scope-page-context";
 
-/// The title of each action of `catalog`, by its scope key.
+/// Each action of `catalog` as a noun, by its scope key.
 function useActionKeys(catalog: Catalog | undefined) {
   const actions = catalog?.actions ?? [];
 
@@ -22,7 +22,7 @@ function useActionKeys(catalog: Catalog | undefined) {
         await Promise.all(
           actions.map(
             async (action) =>
-              [await interfaceKeyOf(`${action.id}@^${action.major}`), action.title] as const
+              [await interfaceKeyOf(`${action.id}@^${action.major}`), actionNoun(action)] as const
           )
         )
       ),
@@ -34,12 +34,14 @@ function useActionKeys(catalog: Catalog | undefined) {
 export function ActionDelaysRow(props: { locked: string | null }) {
   const page = useScopePage();
   const schedule = useGuardSchedule(page.own.address, page.wallet.vault).data;
-  const titles = useActionKeys(page.catalog);
+  const nouns = useActionKeys(page.catalog);
   const delays = (schedule?.timings ?? []).filter((timing) => timing.delaySeconds > 0);
-  const named = delays.map(
-    (timing) =>
-      `${titles?.get(timing.interfaceKey) ?? "An action that this page does not know"} waits ${durationWords(timing.delaySeconds)}`
-  );
+  const named = delays.map((timing) => {
+    const noun = nouns?.get(timing.interfaceKey);
+    const subject = noun === undefined ? "An action that this page does not know" : `Each ${noun}`;
+
+    return `${subject} waits ${durationWords(timing.delaySeconds)}`;
+  });
 
   return (
     <SettingRow

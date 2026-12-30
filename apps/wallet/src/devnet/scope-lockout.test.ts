@@ -269,7 +269,9 @@ describe("the check of a planned text", () => {
       });
 
     const { notes } = await checkScopeText([wait(3600)], session);
-    expect(notes?.lines).toContainEqual(expect.stringMatching(/will then wait 1 hour each time/));
+    expect(notes?.lines).toContainEqual(
+      expect.stringMatching(/will then wait 1 hour: you schedule it/)
+    );
     await expect(checkScopeText([wait(30 * 24 * 3600)], session)).rejects.toMatchObject({
       failure: { reason: expect.stringContaining("shorter than 30 days") },
     });

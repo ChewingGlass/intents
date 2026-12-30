@@ -124,6 +124,13 @@ export function titleOf(id: string, definition: InterfaceDefinition | null): str
 export const shortTitleOf = (action: CatalogAction): string =>
   action.title.split("…")[0]?.trim() || action.family;
 
+/// The action as a noun inside a sentence, such as "send" in "Each send waits 1 hour.".
+export const actionNoun = (action: CatalogAction): string => {
+  const short = shortTitleOf(action);
+
+  return `${short.charAt(0).toLowerCase()}${short.slice(1)}`;
+};
+
 const approvedOf = (
   listed: ListedImplementation
 ): listed is ListedImplementation & {

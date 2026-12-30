@@ -6,7 +6,7 @@
 import type { IntentRequest } from "@intents/command/fill/prepare";
 
 import { durationWords } from "@/model/duration";
-import type { Catalog, CatalogAction } from "@/model/publisher-catalog";
+import { actionNoun, type Catalog, type CatalogAction } from "@/model/publisher-catalog";
 import { runsFreely } from "@/model/scope-reach";
 import type { ScopeState } from "@/model/scope-state";
 
@@ -63,8 +63,14 @@ function delaysAfter(existing: readonly NamedDelay[], intents: readonly IntentRe
   return { added, all: [...kept, ...added].filter((delay) => delay.delaySeconds > 0) };
 }
 
-const titleOf = (catalog: Catalog, id: string) =>
-  catalog.actions.find((action) => action.id === id)?.title ?? id;
+/// The action of `id` as a noun, or its id when the catalog does not list it.
+const nounOf = (catalog: Catalog, id: string) => {
+  const action = catalog.actions.find((one) => one.id === id);
+
+  return action === undefined ? id : actionNoun(action);
+};
+
+const withArticle = (noun: string) => `${/^[aeiou]/i.test(noun) ? "An" : "A"} ${noun}`;
 
 /// What the delays after `intents` mean under `after`, the own scope that the text leaves.
 export function delayFindings(
@@ -74,7 +80,7 @@ export function delayFindings(
   catalog: Catalog
 ): DelayFindings {
   const { added, all } = delaysAfter(existing, intents);
-  const title = (id: string) => titleOf(catalog, id);
+  const noun = (id: string) => nounOf(catalog, id);
   const tooLong = added.find((delay) => delay.delaySeconds >= LONGEST_SECONDS);
   // A catalog that does not list guard.schedule says nothing about it, so it refuses nothing.
   const knowsSchedule = catalog.actions.some((action) => action.id === SCHEDULE);
@@ -85,7 +91,7 @@ export function delayFindings(
 
     return reason === null
       ? []
-      : [`${title(delay.id)} cannot wait: ${reason}. A wait would stop it for good.`];
+      : [`${withArticle(noun(delay.id))} cannot wait: ${reason}. A wait would stop it for good.`];
   });
 
   const problems = [
@@ -96,7 +102,7 @@ export function delayFindings(
         ]),
     ...(unschedulable
       ? [
-          `After this, the scope does not allow guard.schedule, which starts each wait. ${all.map((delay) => title(delay.id)).join(", ")} could never run again.`,
+          `After this, the scope does not allow guard.schedule, which starts each wait. These actions could never run again: ${all.map((delay) => noun(delay.id)).join(", ")}.`,
         ]
       : []),
     ...unstated,
@@ -109,11 +115,11 @@ export function delayFindings(
       .filter((delay) => delay.delaySeconds > 0)
       .map(
         (delay) =>
-          `${title(delay.id)} will then wait ${durationWords(delay.delaySeconds)} each time: you schedule it, wait, then sign it again.`
+          `Each ${noun(delay.id)} will then wait ${durationWords(delay.delaySeconds)}: you schedule it, wait, then sign it again.`
       ),
     ...raised.map(
       (delay) =>
-        `A longer wait restarts each waiting ${title(delay.id)}: cancel it and schedule it again.`
+        `A longer wait restarts each waiting ${noun(delay.id)}: cancel it and schedule it again.`
     ),
   ];
   const dangers =

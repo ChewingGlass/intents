@@ -62,9 +62,7 @@ describe("delayFindings", () => {
 
     expect(found.problems).toEqual([]);
     expect(found.notes).toEqual([
-      expect.stringMatching(
-        /will then wait 1 hour each time: you schedule it, wait, then sign it again/
-      ),
+      "Each name will then wait 1 hour: you schedule it, wait, then sign it again.",
     ]);
     expect(found.dangers).toEqual([]);
   });
@@ -75,7 +73,7 @@ describe("delayFindings", () => {
       delayFindings([delay("labels.add", seconds)], existing, state(), catalog).notes;
 
     expect(notes(2 * HOUR)).toContainEqual(
-      expect.stringMatching(/A longer wait restarts each waiting/)
+      "A longer wait restarts each waiting name: cancel it and schedule it again."
     );
     expect(notes(HOUR / 2)).toHaveLength(1);
   });
@@ -91,7 +89,7 @@ describe("delayFindings", () => {
     const noSchedule = state({ allows: [] as unknown as ScopeState["allows"] });
 
     expect(delayFindings([delay("labels.add", HOUR)], [], noSchedule, catalog).problems).toEqual([
-      expect.stringMatching(/does not allow guard.schedule.*could never run again/),
+      expect.stringMatching(/does not allow guard.schedule.*could never run again: name\.$/),
     ]);
     expect(delayFindings([delay("labels.add", HOUR)], [], noSchedule, CATALOG).problems).toEqual(
       []
