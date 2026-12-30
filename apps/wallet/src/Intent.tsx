@@ -58,6 +58,7 @@ import { PHONE_QUERY, useMediaQuery } from "./media";
 import { CommandPreview } from "./Preview";
 import { LABELS_ADD, PublicLabels } from "./PublicLabels";
 import type { PlacedRoute } from "./RouteList";
+import { ResumePrompt, RunFirstPrompt } from "./RunFirstPrompt";
 import { NO_READINGS, type Readings, useFlowReadings } from "./readings";
 import { NotAllowedHint, PublisherTie } from "./ScopeHint";
 import { type ContextOf, useStepPlanner } from "./StepPlanner";
@@ -212,6 +213,8 @@ function useCommand(props: Props) {
   const [readings, setReadings] = useState<Readings>(NO_READINGS);
   const placedFits = useRef(new Set<string>());
   const [route, setRoute] = useState<PlacedRoute | null>(null);
+  /// The refused command that waits for the action that runs first.
+  const [resume, setResume] = useState<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const contextOf = useContextOf(props);
   const context = contextOf(earlier, readings);
@@ -284,6 +287,18 @@ function useCommand(props: Props) {
     if (next !== "") landings.clearLanded();
   };
 
+  const runFirst = (next: Placement) => {
+    setResume(split.command.trim());
+    place(next);
+  };
+  const resumed =
+    resume === null
+      ? null
+      : () => {
+          setResume(null);
+          place({ text: `${resume} `, caret: resume.length + 1 });
+        };
+
   const { history, landed } = landings;
   return {
     text,
@@ -301,6 +316,9 @@ function useCommand(props: Props) {
     route,
     earlier,
     leaveSteps,
+    runFirst,
+    resume,
+    resumed,
   };
 }
 
@@ -433,6 +451,9 @@ export function IntentPanel(props: Props) {
                 onXRay={command.landed.definition === null ? null : toggleXRay}
               />
               <LandedLabels landed={command.landed} context={context} onLanded={props.onLanded} />
+              {command.resume !== null && command.resumed !== null && (
+                <ResumePrompt command={command.resume} onResume={command.resumed} />
+              )}
             </>
           ) : null
         }
@@ -466,6 +487,16 @@ export function IntentPanel(props: Props) {
       {parsed.action?.id === LABELS_ADD && props.onLabelsPage !== true && <PublicLabels />}
 
       {source !== null && <XRay source={source} wallet={props.wallet} onClose={closeXRay} />}
+
+      {flow.phase === "draft" &&
+        flow.preview.kind === "failed" &&
+        flow.preview.runFirst !== null && (
+          <RunFirstPrompt
+            runFirst={flow.preview.runFirst}
+            context={context}
+            onRun={command.runFirst}
+          />
+        )}
 
       {parsed.action === null && <NotAllowedHint text={command.text} context={context} />}
 

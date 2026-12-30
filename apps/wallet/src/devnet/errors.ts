@@ -1,6 +1,8 @@
 // Every way a devnet call fails. `DevnetError` carries one failure, and `describe` must name each
 // kind, so a new kind with no message breaks the build.
 
+import type { RunFirst } from "@intents/command/run-first";
+
 /// A builder's refusal, such as the Squads builder's `unchecked`, with its code and its message.
 export interface BuilderRefusal {
   code: string;
@@ -20,6 +22,8 @@ export type DevnetFailure =
       logs: readonly string[];
       /** The builder's own refusal, when a builder refused the plan. */
       refusal: BuilderRefusal | null;
+      /** The action that the person runs first, when the refusal names one. */
+      runFirst?: RunFirst;
     }
   | { kind: "wallet"; reason: string }
   /** `address` holds too little SOL. `need` is a sentence that says what it needs the SOL for. */
@@ -40,6 +44,7 @@ export const BRANCHING_SERVICE_CODES = [
   "previewExpired",
   "relayUnavailable",
   "cancelUnpaid",
+  "runFirst",
 ] as const;
 
 type BranchingServiceCode = (typeof BRANCHING_SERVICE_CODES)[number];
@@ -205,4 +210,11 @@ export function addressToFund(error: unknown): string | null {
 /// Any failure as text.
 export function describeUnknown(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/// The action that `error` asks the person to run first, or `null` when it asks for none.
+export function runFirstOf(error: unknown): RunFirst | null {
+  return error instanceof DevnetError && error.failure.kind === "service"
+    ? (error.failure.runFirst ?? null)
+    : null;
 }

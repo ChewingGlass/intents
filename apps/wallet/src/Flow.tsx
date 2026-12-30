@@ -21,6 +21,7 @@ import type { Parsed } from "@intents/command/parse";
 import { type Probes, probeKey } from "@intents/command/probes";
 import { checked, isComplete } from "@intents/command/problems";
 import { commandQuoteKey, NO_QUOTES, type Quotes } from "@intents/command/quotes";
+import type { RunFirst } from "@intents/command/run-first";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -28,7 +29,13 @@ import { bookFingerprint, sendingSignedWithBook } from "@/devnet/book-change";
 import { commandService } from "@/devnet/command-service";
 import { type ExplorerLink, explorerLinks } from "@/devnet/config";
 import { rememberCreated } from "@/devnet/created";
-import { describeUnknown, failedTransaction, isPreviewExpired } from "@/devnet/errors";
+import {
+  DevnetError,
+  describeUnknown,
+  failedTransaction,
+  isPreviewExpired,
+  runFirstOf,
+} from "@/devnet/errors";
 import { type Planned, planIntents, type Ran, run, signPlanned } from "@/devnet/intent";
 import { useDebounced } from "@/devnet/queries";
 import { afterScopeText } from "@/devnet/scope-landing";
@@ -81,7 +88,7 @@ export type Preview =
       matched: MatchesCall;
       bookAtPlan: string;
     }
-  | { kind: "failed"; message: string; links: ExplorerLink[] };
+  | { kind: "failed"; message: string; links: ExplorerLink[]; runFirst: RunFirst | null };
 
 export type ReadyPreview = Extract<Preview, { kind: "ready" }>;
 
@@ -307,13 +314,20 @@ function useProbes(parsed: Parsed, context: CommandContext, draft: boolean): Pro
 /// version can be the fix.
 function failedPreview(error: unknown, ran?: Planned): Extract<Preview, { kind: "failed" }> {
   const heldBack = (ran?.preview.heldBack ?? []).map(heldBackNotice);
+  const runFirst = runFirstOf(error);
+  // The prompt under the bar names the action, so the message keeps the builder's own sentence.
+  const said = runFirst !== null && error instanceof DevnetError ? refusalMessage(error) : null;
 
   return {
     kind: "failed",
-    message: [describeUnknown(error), ...heldBack].join(" "),
+    message: [said ?? describeUnknown(error), ...heldBack].join(" "),
     links: explorerLinks(failedTransaction(error)),
+    runFirst,
   };
 }
+
+const refusalMessage = (error: DevnetError): string | null =>
+  error.failure.kind === "service" ? (error.failure.refusal?.message ?? null) : null;
 
 /// The steps of the plan. The earlier steps keep their movements, and the command in the box adds its
 /// own, with the mints that the plan states for its measured outputs.

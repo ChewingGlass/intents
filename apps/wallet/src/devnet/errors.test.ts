@@ -28,7 +28,12 @@ suite("the service errors that the wallet branches on", () => {
     ({ kind: "service", code, message, findings: [], logs: [], refusal: null }) as const;
 
   it("lists the codes that the service sets", () => {
-    expect(BRANCHING_SERVICE_CODES).toEqual(["previewExpired", "relayUnavailable", "cancelUnpaid"]);
+    expect(BRANCHING_SERVICE_CODES).toEqual([
+      "previewExpired",
+      "relayUnavailable",
+      "cancelUnpaid",
+      "runFirst",
+    ]);
   });
 
   it("reads an expired preview from the code, not from the message", () => {

@@ -15,6 +15,9 @@ const Details = z.object({
   logs: z.array(z.string()).optional(),
   message: z.string().optional(),
   refusal: z.object({ code: z.string(), message: z.string() }).optional(),
+  runFirst: z
+    .object({ interface: z.string(), inputs: z.record(z.string(), z.string()), times: z.number() })
+    .optional(),
 });
 
 export async function serviceCall<T>(call: () => Promise<T>): Promise<T> {
@@ -33,10 +36,16 @@ export async function serviceCall<T>(call: () => Promise<T>): Promise<T> {
 
     const simulated = details.success ? (details.data.message ?? null) : null;
     const refusal = details.success ? (details.data.refusal ?? null) : null;
+    const runFirst = details.success ? details.data.runFirst : undefined;
+    const failure = {
+      kind: "service",
+      code: error.code,
+      message: error.message,
+      findings,
+      logs,
+      refusal,
+    } as const;
 
-    return fail(
-      { kind: "service", code: error.code, message: error.message, findings, logs, refusal },
-      simulated
-    );
+    return fail(runFirst === undefined ? failure : { ...failure, runFirst }, simulated);
   }
 }
