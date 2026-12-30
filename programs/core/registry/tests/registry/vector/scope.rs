@@ -482,3 +482,16 @@ fn a_narrowing_names_each_entry_of_one_key_by_its_hash() {
     assert_eq!(caps, [HALF_SOL, SOL, 3 * SOL]);
     assert!(kept.windows(2).all(|pair| pair[0].compare(&pair[1]).is_lt()));
 }
+
+/// The cost of a send that the sixth allow entry of its key permits. Each entry before it reads the
+/// same limited inputs.
+#[test]
+fn measure_a_send_past_five_entries_of_its_key() {
+    let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let scope = Scopes::new();
+    scope.create(&mut setup, [256, 512, 768, 1024, 1280, SOL].map(capped).into(), 300).unwrap();
+    install(&mut setup, Keypair::new(), scope.key).unwrap();
+    let sent = sol_send(&mut setup, SOL).unwrap();
+
+    println!("MEASURE send past five entries of its key: {} CU", sent.compute_units_consumed);
+}

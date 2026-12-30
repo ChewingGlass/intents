@@ -189,7 +189,7 @@ fn own_scope_address(principal: &SpecAddress) -> Result<SpecAddress> {
 pub fn check(scope: &ScopeAccount, recipe: &Recipe<'_>, chained: ChainedMask, book: &LabelBook<'_>) -> Result<()> {
     let implementation = recipe.implementation();
     let private = recipe.private_inputs().map_err(|_| RegistryError::OutOfScope)?;
-    let step = ScopedStep { recipe, unknown: private.union(chained.0), book };
+    let mut step = ScopedStep { recipe, unknown: private.union(chained.0), book, input_keys: Vec::new() };
     let keys = || candidate_keys::<ProgramHasher>(implementation.id(), recipe.interface().id());
 
     let entries = scope.as_slice();
@@ -218,11 +218,13 @@ struct ScopedStep<'s> {
     recipe: &'s Recipe<'s>,
     unknown: IndexSet<Inputs>,
     book: &'s LabelBook<'s>,
+    /// The SHA-256 of the first input names, in input order. A limit hashes a name once for the step.
+    input_keys: Vec<[u8; 32]>,
 }
 
 impl ScopedStep<'_> {
     /// Fails unless an allow entry of one of `keys` holds for the step.
-    fn permitted(&self, allows: &[ScopeEntry], keys: impl Iterator<Item = [u8; 32]>) -> Result<()> {
+    fn permitted(&mut self, allows: &[ScopeEntry], keys: impl Iterator<Item = [u8; 32]>) -> Result<()> {
         for key in keys {
             for allow in with_key(allows, key) {
                 if self.holds(allow)? {
@@ -235,50 +237,52 @@ impl ScopedStep<'_> {
     }
 
     /// Whether the step holds the limits of `entry`. A deny never holds.
-    fn holds(&self, entry: &ScopeEntry) -> Result<bool> {
+    fn holds(&mut self, entry: &ScopeEntry) -> Result<bool> {
         match entry.form().map_err(|_| RegistryError::InvalidScope)? {
-            EntryForm::Allow(limits) | EntryForm::Limit(limits) => {
-                matches(limits, self.recipe, self.unknown, self.book)
-            }
+            EntryForm::Allow(limits) | EntryForm::Limit(limits) => self.matches(limits),
             EntryForm::Deny => Ok(false),
         }
     }
-}
 
-/// Each input name is hashed once, and each limit is checked against the input that it names. A
-/// limit that names no input fails the entry.
-fn matches(
-    limits: &[ScopeLimit],
-    recipe: &Recipe<'_>,
-    unknown: IndexSet<Inputs>,
-    book: &LabelBook<'_>,
-) -> Result<bool> {
-    if limits.is_empty() {
-        return Ok(true);
-    }
+    /// Each limit is checked against the input that it names. A limit that names no input fails the
+    /// entry.
+    fn matches(&mut self, limits: &[ScopeLimit]) -> Result<bool> {
+        if limits.is_empty() {
+            return Ok(true);
+        }
 
-    let interface = recipe.interface();
-    let Ok(inputs) = interface.inputs() else { return Ok(false) };
-    let mut limits_found: usize = 0;
+        let interface = self.recipe.interface();
+        let Ok(inputs) = interface.inputs() else { return Ok(false) };
+        let mut limits_found: usize = 0;
 
-    for (index, input) in (0u8..).zip(inputs) {
-        let Ok(name) = interface.text(input.name) else { return Ok(false) };
-        let key = anchor_lang::sha256(name);
+        for (index, input) in (0u8..).zip(inputs) {
+            let key = match self.input_keys.get(usize::from(index)) {
+                Some(key) => *key,
+                None => {
+                    let Ok(name) = interface.text(input.name) else { return Ok(false) };
+                    let key = anchor_lang::sha256(name);
+                    self.input_keys.push(key);
 
-        for limit in limits.iter().filter(|limit| limit.input == key) {
-            limits_found = limits_found.saturating_add(1);
+                    key
+                }
+            };
 
-            if !holds_limit(recipe, FoundInput { index, input }, limit, limits, unknown, book)? {
-                return Ok(false);
+            for limit in limits.iter().filter(|limit| limit.input == key) {
+                limits_found = limits_found.saturating_add(1);
+
+                let found = FoundInput { index, input };
+                if !holds_limit(self.recipe, found, limit, limits, self.unknown, self.book)? {
+                    return Ok(false);
+                }
+            }
+
+            if limits_found == limits.len() {
+                return Ok(true);
             }
         }
 
-        if limits_found == limits.len() {
-            return Ok(true);
-        }
+        Ok(false)
     }
-
-    Ok(false)
 }
 
 fn holds_limit(
