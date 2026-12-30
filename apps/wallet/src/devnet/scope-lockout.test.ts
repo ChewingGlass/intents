@@ -137,13 +137,14 @@ describe("the check of a planned text", () => {
     amount: "10000000",
   });
 
-  it("runs a first cap on the own scope as one step, and warns about any follower", async () => {
+  it("runs a first cap on the own scope as one step, and notes what a follower then needs", async () => {
     await expect(checkScopeLockout([ownCap], session)).resolves.toBeNull();
 
-    const { dangers } = await checkScopeText([ownCap], session);
-    expect(dangers).toEqual([
-      expect.stringContaining("If another bunker follows this bunker's scope"),
-    ]);
+    const { dangers, notes } = await checkScopeText([ownCap], session);
+    expect(dangers).toEqual([]);
+    expect(notes?.lines).toContainEqual(
+      expect.stringContaining("A bunker that follows this scope then needs its own guard counter")
+    );
   });
 
   it("warns that every follower of a shared scope needs its own counter", async () => {

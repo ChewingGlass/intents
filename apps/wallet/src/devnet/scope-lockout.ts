@@ -194,7 +194,7 @@ export async function checkScopeText(
   if (guards.length === 0 && !intents.some(touchesOwn(session))) return UNCHANGED;
 
   const scope = await readScope(own);
-  const dangers = await guardRuleWarnings(intents, session);
+  const guardWarnings = await guardRuleWarnings(intents, session);
   const followedGuards = guards.filter(({ inputs }) => inputs.scope === scope.follows);
   if (followedGuards.length > 0 && (await addsFollowedGuard(followedGuards, scope.follows)))
     fail({
@@ -255,10 +255,16 @@ export async function checkScopeText(
   if (delayProblem !== undefined) fail({ kind: "wallet", reason: delayProblem });
 
   const notes = scopeNotes(before, intents, catalog, rent);
+  const guardNotes = guardWarnings.notes;
   return {
     oneWay: outcome?.kind === "oneWay" ? { outcome, bunker } : null,
-    notes: notes === null ? null : { ...notes, lines: [...notes.lines, ...delays.notes] },
-    dangers: [...dangers, ...delays.dangers],
+    notes:
+      notes === null
+        ? guardNotes.length === 0
+          ? null
+          : { lines: guardNotes, waiting: null, turnsGuardOn: false }
+        : { ...notes, lines: [...notes.lines, ...delays.notes, ...guardNotes] },
+    dangers: [...guardWarnings.dangers, ...delays.dangers],
   };
 }
 

@@ -50,14 +50,22 @@ export async function withGuardWallets(
 const namesScopeGuard = (scope: ScopeView) =>
   scope.guards.some(({ program }) => program === SCOPE_GUARD_PROGRAM);
 
+/// What turning a scope's guard on means for the scope's other wallets. No account lists the
+/// followers of a scope, so the note for the bunker's own scope is neutral. A rule on another scope
+/// warns in the danger tone, because that scope governs other bunkers.
+export interface GuardRuleWarnings {
+  dangers: string[];
+  notes: string[];
+}
+
 /// Refuses each guard rule that the registry would refuse, and answers the warnings of each rule
 /// that turns a scope's guard on: every other wallet of that scope then needs its own counter.
 export async function guardRuleWarnings(
   intents: readonly IntentRequest[],
   session: Session
-): Promise<string[]> {
+): Promise<GuardRuleWarnings> {
   const scopes = await ruledScopes(intents);
-  const warnings = await Promise.all(
+  const turnedOn = await Promise.all(
     [...scopes.values()].map(async (scope) => {
       const config = await guardConfigAddress(scope.address);
       const named = scope.guards.find(({ program }) => program === SCOPE_GUARD_PROGRAM);
@@ -74,17 +82,22 @@ export async function guardRuleWarnings(
           reason: `This scope follows the scope at ${scope.follows}, whose guards decide what its wallet can do. A guard of its own does nothing while it follows. Stop following first.`,
         });
 
-      return namesScopeGuard(scope) ? [] : [turnOnWarning(scope, session)];
+      return namesScopeGuard(scope) ? [] : [scope];
     })
   );
+  const scopesTurnedOn = turnedOn.flat();
+  const own = (scope: ScopeView) => scope.address === session.wallet.scope.address;
 
-  return warnings.flat();
+  return {
+    dangers: scopesTurnedOn.filter((scope) => !own(scope)).map(otherScopeWarning),
+    notes: scopesTurnedOn.some(own) ? [OWN_SCOPE_NOTE] : [],
+  };
 }
 
-function turnOnWarning(scope: ScopeView, session: Session): string {
-  if (scope.address === session.wallet.scope.address)
-    return "If another bunker follows this bunker's scope, the guard runs for it too, and each of its texts fails until it has its own guard counter. This text creates the counter of this bunker only.";
+const OWN_SCOPE_NOTE =
+  "A bunker that follows this scope then needs its own guard counter, or its texts fail. This text creates the counter of this bunker only.";
 
+function otherScopeWarning(scope: ScopeView): string {
   const counted =
     scope.kind === "own"
       ? "This text creates the counter of the bunker whose own scope this is."
