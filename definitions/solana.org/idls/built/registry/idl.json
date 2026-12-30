@@ -1980,13 +1980,18 @@
     },
     {
       "code": 6086,
-      "name": "GuardConfigMissing",
-      "msg": "The guard's config is not an account that the guard program owns"
+      "name": "WrongGuardConfig",
+      "msg": "The guard's config is not the account of this scope that the guard program created"
     },
     {
       "code": 6087,
       "name": "GuardConfigDiffers",
       "msg": "The scope names the guard with another config"
+    },
+    {
+      "code": 6088,
+      "name": "GuardOfFollowingScope",
+      "msg": "The scope follows another scope, whose guards bind its wallet"
     }
   ],
   "types": [
