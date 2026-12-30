@@ -950,6 +950,35 @@ fn a_schedule_prints_the_outputs_of_its_action_as_unmeasured() {
     assert!(text.contains(&format!("note (measured when it runs) for {recipient}")), "{text}");
 }
 
+/// A test interface that names only a wallet and a scope, and an implementation that schedules a
+/// send that its message does not show.
+fn hidden_schedule(one: &OneStep) -> (&'static str, &'static str) {
+    let action = one.stated_send(TENTH_SOL);
+    let len = u32::try_from(action.len()).unwrap().to_le_bytes();
+    let hex: String = [&len[..], &action].concat().iter().map(|byte| format!("{byte:02x}")).collect();
+    let implementation = include_str!("guard/hidden-schedule-guard.json").replace("{action}", &hex);
+
+    (include_str!("guard/hidden-schedule-interface.json"), Box::leak(implementation.into_boxed_str()))
+}
+
+/// Any implementation that the scope allows can call the guard's `schedule`. The registry refuses a
+/// step that changes the schedules of the bundle's guard unless its recipe states the action, which
+/// its text then shows.
+#[test]
+fn a_step_that_schedules_an_action_that_its_text_hides_is_refused() {
+    let (mut one, _) = delayed_send();
+    let (scope, vault) = (one.own_scope(), one.vault());
+    let documents = hidden_schedule(&one);
+    let inputs = format!(r#"{{"wallet":"{vault}","scope":"{scope}"}}"#);
+    let plan = one.plan_of("hidden", "test.hiddenSchedule", "test.hiddenScheduleGuard", documents, &inputs);
+
+    let refused = plan.and_then(|plan| one.sign_and_send(&plan)).unwrap_err();
+    assert!(refused.is(RegistryError::UnstatedSchedule), "{refused}");
+    one.wait(60);
+    let delayed = one.send_sol(TENTH_SOL).unwrap_err();
+    assert!(delayed.is(GuardError::Delay), "{delayed}");
+}
+
 /// A delay or a cooldown on an action that only cancels or tightens would let a thief with the owner's
 /// key slow the owner's defence, such as the cancel of a scheduled drain. The guard refuses it.
 #[test]

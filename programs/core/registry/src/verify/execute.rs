@@ -35,7 +35,6 @@ use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::{
     ChainedInputs, ChainedMask, MeasuredOutput, SourceOutput, StepOutput, UnmeasuredOutput, UnspentOutputs,
 };
-use crate::verify::check_unexpired;
 use crate::verify::guard_hooks::{GuardHooks, HookedBundle};
 use crate::verify::guards::{evaluate, snapshot, BorrowedAccounts};
 use crate::verify::nested::{self, NestedRules};
@@ -44,6 +43,7 @@ use crate::verify::registry::ResolvedRecipe;
 use crate::verify::scope::{self, Binding, Governing, LabelBook, OwnScope};
 use crate::verify::span::{self, RunningCalls, SpanInstruction};
 use crate::verify::step::{check_new_accounts, LoadedStep, Lookup};
+use crate::verify::{check_unexpired, refused};
 
 pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs<'_>) -> Result<()> {
     check_unexpired(args.expires_at)?;
@@ -61,7 +61,7 @@ pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs
     let mut measured = UnspentOutputs::new(&args.steps);
     for (position, step) in args.steps.iter().enumerate() {
         let links = StepLinks { chained_inputs: measured.take(step)?, read_outputs: measured.read_outputs(position) };
-        measured.add(check_step(&lookup, step, &links, &bundle)?.run()?);
+        measured.add(check_step(&lookup, step, &links, &bundle)?.run(bundle.hooks())?);
     }
 
     bundle.hooks().map_or(Ok(()), GuardHooks::after)?;
@@ -201,12 +201,19 @@ struct PreparedStep {
     evaluated: Vec<AccountView>,
     /// How many accounts of `evaluated` are guarded: the accounts that the calls can write.
     guarded: usize,
+    /// Whether the recipe states an intent, which the text of a signed message shows.
+    states_intent: bool,
 }
 
 impl PreparedStep {
-    /// The value of each output that a later step reads.
-    fn run(self) -> Result<Vec<MeasuredOutput<u128>>> {
+    /// The value of each output that a later step reads. Only a step that states its action may
+    /// change the schedules in a counter of `hooks`, so a schedule's action is always one that the
+    /// owner saw.
+    fn run(self, hooks: Option<&GuardHooks>) -> Result<Vec<MeasuredOutput<u128>>> {
+        let lengths = hooks.map(GuardHooks::counter_lengths);
         self.calls.iter().try_for_each(invoke)?;
+        let unchanged = hooks.map(GuardHooks::counter_lengths) == lengths;
+        require!(unchanged || self.states_intent, RegistryError::UnstatedSchedule);
 
         let borrowed = BorrowedAccounts::of(&self.evaluated)?;
         let after = borrowed.guarded();
@@ -268,14 +275,21 @@ fn check_step(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundl
         StepBuild::Supplied => source.supplied(recipe, loaded.accounts.own)?,
     };
     nested::check(recipe, step.outputs, &loaded.accounts.nested, NestedRules::Executed, &bundle.cutoff)?;
+    let states_intent = recipe.stated_intent().map_err(refused)?.is_some();
 
     let topped_up = result_account.map_or(0, |account| account.topped_up);
     let rent_cap = step.rent_cap.checked_sub(topped_up).ok_or(RegistryError::RentCapExceeded)?;
     let result_address = result_account.map(|account| spec_address(account.view.address()));
     let executors = bundle.hooks().into_iter().flat_map(GuardHooks::executors);
     let reserved: Vec<SpecAddress> = executors.chain(result_address).collect();
-    let step_span =
-        StepSpan { resolved: &resolved, lookup, rent_cap, reserved: &reserved, read_outputs: &links.read_outputs };
+    let step_span = StepSpan {
+        resolved: &resolved,
+        lookup,
+        rent_cap,
+        reserved: &reserved,
+        read_outputs: &links.read_outputs,
+        states_intent,
+    };
 
     step_span.prepare(built, step.outputs)
 }
@@ -288,6 +302,7 @@ struct StepSpan<'c, 'r> {
     /// The executor PDAs of the bundle and the step's result account.
     reserved: &'c [SpecAddress],
     read_outputs: &'c [StepOutput],
+    states_intent: bool,
 }
 
 impl StepSpan<'_, '_> {
@@ -313,7 +328,9 @@ impl StepSpan<'_, '_> {
         let read_outputs = self.unmeasured_outputs(outputs, &evaluated)?;
         let calls = built.instructions.into_iter().map(SpanInstruction::into_owned).collect();
 
-        Ok(PreparedStep { calls, snapshot, read_outputs, evaluated, guarded: guarded_count })
+        let states_intent = self.states_intent;
+
+        Ok(PreparedStep { calls, snapshot, read_outputs, evaluated, guarded: guarded_count, states_intent })
     }
 
     fn unmeasured_outputs(&self, outputs: &[u8], evaluated: &[AccountView]) -> Result<Vec<UnmeasuredOutput>> {
