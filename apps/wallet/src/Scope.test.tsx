@@ -272,9 +272,22 @@ describe("the scope page's bar", () => {
       "Limit sends to …",
       "Let at most … leave every …",
     ]);
-    fireEvent.click(screen.getByRole("button", { name: "Only allow sends, scope changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Only allow sends and scope changes" }));
 
     expect(barText()).toBe('only allow sends, "scope changes"');
+  });
+
+  it("keeps the plumbing actions out of the ideas", async () => {
+    renderScopePage();
+    await settle();
+    const ideas = screen.getByLabelText("Ideas");
+    const more = within(ideas).queryByRole("button", { name: /^More/ });
+    if (more !== null) fireEvent.click(more);
+    const chips = within(ideas)
+      .getAllByRole("button")
+      .map((chip) => chip.textContent ?? "");
+
+    expect(chips.filter((chip) => /^Add …|guard counter|^Narrow|guard …/.test(chip))).toEqual([]);
   });
 
   it("explains a goal that is not possible yet", async () => {

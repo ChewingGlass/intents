@@ -30,9 +30,10 @@ export const ideaTitle = (action: Action): string =>
       .replace(/…(\s+…)+/g, "…")
   );
 
-/// A written command as a chip says it: without quotes, and with "…" where a blank stays.
+/// A written command as a chip says it: without quotes, with "…" where a blank stays, and with
+/// "and" before the last item of a list. The bar parses only commas, so the written command keeps them.
 const placedTitle = (placement: Placement): string => {
-  const text = placement.text.replaceAll('"', "");
+  const text = placement.text.replaceAll('"', "").replace(/, ([^,]*)$/, " and $1");
   return capitalized(/\s$/.test(text) ? `${text.trim()} …` : text.trim());
 };
 
@@ -54,6 +55,17 @@ const LAST: readonly string[] = [
   "solana.org/scope.setAuthority",
   "solana.org/scope.follow",
 ];
+
+/// The steps that a story or the wallet takes for the owner, such as the guard counter that a
+/// spending cap starts. They stay in the bar for a person who types them.
+const PLUMBING: ReadonlySet<string> = new Set([
+  "solana.org/guard.register",
+  "solana.org/guard.schedule",
+  "solana.org/scope.addGuard",
+  "solana.org/scope.removeGuard",
+  "solana.org/scope.widen",
+  "solana.org/scope.narrow",
+]);
 
 const placeOf = (action: Action) => {
   const first = FIRST.indexOf(action.id);
@@ -79,7 +91,8 @@ export function ScopeIdeas(props: {
   context: CommandContext;
 }) {
   const [more, setMore] = useState(false);
-  const ideas = ordered(props.actions).map((action) => {
+  const goals = props.actions.filter((action) => !PLUMBING.has(action.id));
+  const ideas = ordered(goals).map((action) => {
     const request = IDEA_COMMANDS[action.id];
     const placed = request === undefined ? null : placementOf(request, props.context);
     return {
