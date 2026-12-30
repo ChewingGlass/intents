@@ -1,7 +1,7 @@
 // The delays of the scope guard as the wallet reads them. A timing rule names an interface by its
-// scope key, and the counter holds each schedule by the digest of the action that it lets run. The
-// schedule's transaction holds the action (`devnet/scheduled-actions.ts`), and the waiting list joins
-// the two.
+// scope key. The counter holds each scheduled action itself: its version accounts, then its intent.
+// The verifier reads an action back as an intent (`devnet/scheduled-actions.ts`), and the waiting
+// list shows it.
 
 import type { IntentRequest } from "@intents/command/fill/prepare";
 import type { GuardStep } from "@intents/verifier";
@@ -9,11 +9,10 @@ import type { GuardStep } from "@intents/verifier";
 import type { GuardTiming } from "@/devnet/scope-guard";
 import { durationWords } from "@/model/duration";
 
-/// One live slot of the counter. Times are Unix seconds.
-export interface ScheduleSlot {
-  digest: string;
+/// One schedule of the counter: the stated action in base64, and its start in Unix seconds.
+export interface ScheduleEntry {
+  action: string;
   at: number;
-  expiresAt: number;
 }
 
 /// The last run of a timed interface, which its cooldown counts from.
@@ -27,55 +26,46 @@ export interface GuardSchedule {
   /// The scope whose guard config and counter these are.
   scope: string;
   timings: readonly GuardTiming[];
-  /// The slots that hold a schedule, expired ones included.
-  slots: readonly ScheduleSlot[];
+  /// The schedules in the order that they were made. A schedule has no end.
+  entries: readonly ScheduleEntry[];
   cooldowns: readonly CooldownStamp[];
-  /// The number of slots of the counter.
-  capacity: number;
 }
 
 /// A scheduled action as its schedule states it: the intent at exact versions with inputs in base
 /// units, and the scope key of its interface, which names its delay.
 export interface ScheduledAction {
-  digest: string;
   intent: IntentRequest;
   interfaceKey: string;
 }
+
+/// What the page reads of one stored action: the action, or `unreadable` when the verifier cannot
+/// read it back.
+export type ReadAction = ScheduledAction | "unreadable";
 
 /// Where one step stands against the guard's delay.
 export type StepWait =
   | { kind: "undelayed" }
   | { kind: "unscheduled"; delaySeconds: number }
-  | { kind: "waiting"; delaySeconds: number; readyAt: number; expiresAt: number }
-  | { kind: "ready"; delaySeconds: number; readyAt: number; expiresAt: number }
-  /// The schedule ends before its delay passes, so it can never run. Only a cancel or its end frees it.
-  | { kind: "stranded"; delaySeconds: number; readyAt: number; expiresAt: number };
+  /// The step reads an earlier step, so no schedule can state it.
+  | { kind: "unschedulable"; delaySeconds: number }
+  | { kind: "waiting"; delaySeconds: number; readyAt: number }
+  | { kind: "ready"; delaySeconds: number; readyAt: number };
 
 export const delayOf = (schedule: GuardSchedule, interfaceKey: string): number =>
   schedule.timings.find((timing) => timing.interfaceKey === interfaceKey)?.delaySeconds ?? 0;
-
-export const liveSlots = (schedule: GuardSchedule, nowSeconds: number): ScheduleSlot[] =>
-  schedule.slots.filter((slot) => slot.expiresAt > nowSeconds);
 
 /// Where `step` stands, as the guard's before hook decides it.
 export function stepWait(schedule: GuardSchedule, step: GuardStep, nowSeconds: number): StepWait {
   const delaySeconds = delayOf(schedule, step.interfaceKey);
   if (delaySeconds === 0) return { kind: "undelayed" };
+  if (step.action === null) return { kind: "unschedulable", delaySeconds };
 
-  const slot = liveSlots(schedule, nowSeconds).find(({ digest }) => digest === step.digest);
-  if (slot === undefined) return { kind: "unscheduled", delaySeconds };
+  const entry = schedule.entries.find(({ action }) => action === step.action);
+  if (entry === undefined) return { kind: "unscheduled", delaySeconds };
 
-  const window = { delaySeconds, readyAt: slot.at + delaySeconds, expiresAt: slot.expiresAt };
-  if (window.readyAt >= window.expiresAt) return { kind: "stranded", ...window };
-
-  return nowSeconds < window.readyAt
-    ? { kind: "waiting", ...window }
-    : { kind: "ready", ...window };
+  const readyAt = entry.at + delaySeconds;
+  return { kind: nowSeconds < readyAt ? "waiting" : "ready", delaySeconds, readyAt };
 }
-
-/// Whether a new schedule finds a slot: a free one or an expired one.
-export const hasFreeSlot = (schedule: GuardSchedule, nowSeconds: number): boolean =>
-  liveSlots(schedule, nowSeconds).length < schedule.capacity;
 
 /// When the cooldown of `interfaceKey` lets it run again, or `null` when it can run now.
 export function cooldownEnd(
@@ -91,51 +81,53 @@ export function cooldownEnd(
   return end > nowSeconds ? end : null;
 }
 
-/// When an action that this browser does not know is ready: one time when every delay of the
-/// config is the same, else the first and the last time that a delay of the config allows.
+/// When an action that the page cannot read is ready: one time when every delay of the config is
+/// the same, else the first and the last time that a delay of the config allows.
 export type UnknownReady =
   | { kind: "at"; readyAt: number }
   | { kind: "between"; first: number; last: number };
 
-export function unknownReady(schedule: GuardSchedule, slot: ScheduleSlot): UnknownReady {
+export function unknownReady(schedule: GuardSchedule, entry: ScheduleEntry): UnknownReady {
   const delays = schedule.timings.map((timing) => timing.delaySeconds).filter((delay) => delay > 0);
-  const first = slot.at + (delays.length === 0 ? 0 : Math.min(...delays));
-  const last = slot.at + (delays.length === 0 ? 0 : Math.max(...delays));
+  const first = entry.at + (delays.length === 0 ? 0 : Math.min(...delays));
+  const last = entry.at + (delays.length === 0 ? 0 : Math.max(...delays));
 
   return first === last ? { kind: "at", readyAt: first } : { kind: "between", first, last };
 }
 
-/// One row of the waiting list.
+/// One row of the waiting list. An action that the page has not read yet shows no row.
 export type WaitingRow =
-  | { kind: "known"; slot: ScheduleSlot; action: ScheduledAction; readyAt: number; ready: boolean }
-  | { kind: "unknown"; slot: ScheduleSlot; ready: UnknownReady }
-  /// A schedule that ended before its action ran. Its slot is free for a new schedule.
-  | { kind: "expired"; slot: ScheduleSlot; action: ScheduledAction };
+  | {
+      kind: "known";
+      entry: ScheduleEntry;
+      action: ScheduledAction;
+      readyAt: number;
+      ready: boolean;
+    }
+  | { kind: "unreadable"; entry: ScheduleEntry; ready: UnknownReady };
 
 function rowOf(
   schedule: GuardSchedule,
-  slot: ScheduleSlot,
-  action: ScheduledAction | undefined,
+  entry: ScheduleEntry,
+  read: ReadAction | undefined,
   now: number
-) {
-  if (slot.expiresAt <= now)
-    return action === undefined ? [] : [{ kind: "expired" as const, slot, action }];
-  if (action === undefined)
-    return [{ kind: "unknown" as const, slot, ready: unknownReady(schedule, slot) }];
+): WaitingRow[] {
+  if (read === undefined) return [];
+  if (read === "unreadable")
+    return [{ kind: "unreadable", entry, ready: unknownReady(schedule, entry) }];
 
-  const readyAt = slot.at + delayOf(schedule, action.interfaceKey);
-  return [{ kind: "known" as const, slot, action, readyAt, ready: now >= readyAt }];
+  const readyAt = entry.at + delayOf(schedule, read.interfaceKey);
+  return [{ kind: "known", entry, action: read, readyAt, ready: now >= readyAt }];
 }
 
-/// Each slot of the counter with the action that its schedule states, sorted by the time that it is
-/// ready. An ended schedule shows only when its action is known, so it can be scheduled again.
+/// Each schedule of the counter with the action that it states, sorted by the time that it is ready.
 export function waitingRows(
   schedule: GuardSchedule,
-  actions: ReadonlyMap<string, ScheduledAction>,
+  actions: ReadonlyMap<string, ReadAction>,
   nowSeconds: number
 ): WaitingRow[] {
-  return schedule.slots
-    .flatMap((slot): WaitingRow[] => rowOf(schedule, slot, actions.get(slot.digest), nowSeconds))
+  return schedule.entries
+    .flatMap((entry) => rowOf(schedule, entry, actions.get(entry.action), nowSeconds))
     .sort((one, other) => rowTime(one) - rowTime(other));
 }
 
@@ -143,10 +135,8 @@ function rowTime(row: WaitingRow): number {
   switch (row.kind) {
     case "known":
       return row.readyAt;
-    case "unknown":
+    case "unreadable":
       return row.ready.kind === "at" ? row.ready.readyAt : row.ready.first;
-    case "expired":
-      return row.slot.expiresAt;
     default:
       return row satisfies never;
   }

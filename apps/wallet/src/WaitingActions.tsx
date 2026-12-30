@@ -5,6 +5,7 @@
 import type { IntentRequest } from "@intents/command/fill/prepare";
 import { displayTitle } from "@intents/command/model/display-words";
 import { SOL_DECIMALS } from "@intents/command/model/holdings";
+import { RiErrorWarningFill } from "@remixicon/react";
 import { Button } from "@solana/ui/button";
 import { List } from "@solana/ui/list";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,7 +28,7 @@ import { useSession } from "@/devnet/session-context";
 import { useChainNowMs } from "@/devnet/use-chain-now";
 import { actionDisplay } from "@/model/action-display";
 import {
-  type GuardSchedule,
+  type ReadAction,
   type ScheduledAction,
   type WaitingRow,
   waitingRows,
@@ -45,11 +46,12 @@ interface Review {
 
 const CANCEL_SCHEDULE = "solana.org/guard.cancelSchedule";
 
-/// The `guard.cancelSchedule` intent that frees the slot of `digest`. The scope authority signs it.
-const cancelIntent = (vault: string, scope: string, digest: string): IntentRequest => ({
+/// The `guard.cancelSchedule` intent that removes the schedule of `action`. The text shows the
+/// action. The bunker signs it as the wallet of the schedule, and the counter returns its rent.
+const cancelIntent = (vault: string, scope: string, action: IntentRequest): IntentRequest => ({
   interface: `${CANCEL_SCHEDULE}@^1`,
   implementation: "solana.org/intents.guard.cancelSchedule@^1",
-  inputs: { authority: vault, scope, wallet: vault, digest },
+  inputs: { authority: vault, scope, wallet: vault, action },
 });
 
 const cancelChangeIntent = (vault: string, scope: string): IntentRequest => ({
@@ -59,18 +61,10 @@ const cancelChangeIntent = (vault: string, scope: string): IntentRequest => ({
 });
 
 /// Why this bunker cannot cancel a schedule, or `null` when it can.
-function cancelBlocked(
-  wallet: WalletState,
-  schedule: GuardSchedule,
-  own: ScopeView
-): string | null {
-  if (schedule.scope !== own.address || own.authority !== wallet.vault)
-    return "Only the authority of the scope that governs this bunker can cancel it.";
-
-  return wallet.offered?.definitions.has(CANCEL_SCHEDULE) === true
+const cancelBlocked = (wallet: WalletState): string | null =>
+  wallet.offered?.definitions.has(CANCEL_SCHEDULE) === true
     ? null
-    : "This registry does not publish guard.cancelSchedule yet, so a wait cannot be cancelled here. A schedule ends on its own 30 days after it starts.";
-}
+    : "This registry does not publish guard.cancelSchedule yet, so a wait cannot be cancelled here.";
 
 /// The action in words: the display of its interface with its inputs, or its interface's id when the
 /// page does not offer the interface.
@@ -92,29 +86,24 @@ function rowText(row: WaitingRow, wallet: WalletState): { title: string; detail:
       return {
         title: displayOf(row.action, wallet),
         detail: row.ready
-          ? `Ready. It can run until ${timeText(row.slot.expiresAt)}.`
-          : `Ready at ${timeText(row.readyAt)}. It can run until ${timeText(row.slot.expiresAt)}.`,
+          ? "Ready. It runs when you sign it."
+          : `Ready at ${timeText(row.readyAt)}.`,
       };
-    case "unknown":
+    case "unreadable":
       return {
-        title: "An action scheduled elsewhere",
+        title: "A scheduled action that this wallet cannot read",
         detail: `${
           row.ready.kind === "at"
             ? `Ready at ${timeText(row.ready.readyAt)}.`
             : `Ready between ${timeText(row.ready.first)} and ${timeText(row.ready.last)}, by the delay of its action.`
-        } It can run until ${timeText(row.slot.expiresAt)}. The page found no transaction that states it, so to run it, type the same action again.`,
-      };
-    case "expired":
-      return {
-        title: displayOf(row.action, wallet),
-        detail: `Its schedule ended at ${timeText(row.slot.expiresAt)} before it ran. Schedule it again to start a new wait.`,
+        } It runs only if you sign the same action again. This page cannot show it, so it cannot cancel it. If you did not schedule it, remove the delay or the guard.`,
       };
     default:
       return row satisfies never;
   }
 }
 
-const rowKey = (row: WaitingRow) => row.slot.digest;
+const rowKey = (row: WaitingRow) => row.entry.action;
 
 /// The chain's reads that the list joins: the guard's schedules and the own scope's waiting change.
 function useWaitingReads() {
@@ -140,12 +129,11 @@ export function WaitingActions(props: { wallet: WalletState; onLanded: (landed: 
   const { vault, schedule, own, pending } = useWaitingReads();
   const now = Math.floor((useChainNowMs(schedule !== null) ?? Date.now()) / 1000);
   const [review, setReview] = useState<Review | null>(null);
-  const actions = useScheduledActions(schedule, vault).data ?? new Map<string, ScheduledAction>();
+  const actions = useScheduledActions(schedule).data ?? new Map<string, ReadAction>();
   const rows = schedule === null ? [] : waitingRows(schedule, actions, now);
   if (rows.length === 0 && pending === null) return null;
 
-  const blocked =
-    schedule === null || own === undefined ? null : cancelBlocked(props.wallet, schedule, own);
+  const blocked = schedule === null ? null : cancelBlocked(props.wallet);
   const context: RowContext = {
     vault,
     scope: schedule?.scope ?? "",
@@ -180,7 +168,7 @@ export function WaitingActions(props: { wallet: WalletState; onLanded: (landed: 
           />
         ))}
       </List.Root>
-      {blocked !== null && rows.some((row) => row.kind !== "expired") && (
+      {blocked !== null && rows.some((row) => row.kind === "known") && (
         <p className="type-body-xs text-subtle">{blocked}</p>
       )}
     </section>
@@ -198,7 +186,12 @@ function RowItem(props: {
   return (
     <List.Item>
       <List.Content>
-        <List.Title className="wrap-anywhere">{namedText(title, props.wallet)}</List.Title>
+        <List.Title className="wrap-anywhere">
+          {props.row.kind === "unreadable" && (
+            <RiErrorWarningFill aria-hidden className="mr-2xs inline size-4 text-warning" />
+          )}
+          {namedText(title, props.wallet)}
+        </List.Title>
         <List.Description className="wrap-anywhere max-md:whitespace-normal">
           {detail}
         </List.Description>
@@ -219,31 +212,17 @@ interface RowContext {
 
 function rowButtons(row: WaitingRow, context: RowContext): ReactNode {
   const key = rowKey(row);
-  if (row.kind === "expired")
-    return (
-      <Button
-        size="sm"
-        onClick={() =>
-          context.onReview({
-            key,
-            intents: [row.action.intent],
-            landed: `Waiting: ${context.displayOf(row.action)}`,
-          })
-        }
-      >
-        Schedule again
-      </Button>
-    );
+  if (row.kind === "unreadable") return null;
 
   const cancel = {
     key,
-    intents: [cancelIntent(context.vault, context.scope, row.slot.digest)],
-    landed: "Cancelled a waiting action",
+    intents: [cancelIntent(context.vault, context.scope, row.action.intent)],
+    landed: `Cancelled: ${context.displayOf(row.action)}`,
   };
 
   return (
     <div className="flex gap-2xs">
-      {row.kind === "known" && row.ready && (
+      {row.ready && (
         <Button
           size="sm"
           onClick={() =>

@@ -1,12 +1,12 @@
 // What the guard's delays mean after a text: whether each delayed action can still run, and what a
-// new delay costs. A delayed action needs `guard.schedule`. A change that allows more runs twice under
-// the loosening delay, and each run needs its own schedule, so a guard delay of two loosening delays or
-// more never lets the second run come in time.
+// new delay costs. A delayed action runs only after `guard.schedule` states it, so the scope must
+// allow that interface, and a schedule must be able to state the action. A change that allows more
+// runs twice, and its pending change stays ready for 30 days at least, so any wait of the guard fits.
 
 import type { IntentRequest } from "@intents/command/fill/prepare";
 
 import { durationWords } from "@/model/duration";
-import type { Catalog } from "@/model/publisher-catalog";
+import type { Catalog, CatalogAction } from "@/model/publisher-catalog";
 import { runsFreely } from "@/model/scope-reach";
 import type { ScopeState } from "@/model/scope-state";
 
@@ -25,21 +25,23 @@ export interface DelayFindings {
 
 const SCHEDULE = "solana.org/guard.schedule";
 const LONGEST_SECONDS = 30 * 24 * 60 * 60;
-const SECONDS_PER_HOUR = 3600;
 
-/// The changes that wait for the scope's loosening delay, so each runs twice.
-const LOOSENINGS = [
-  "solana.org/scope.widen",
-  "solana.org/scope.story.allowPublisher",
-  "solana.org/scope.story.allowAction",
-  "solana.org/scope.story.allowProvider",
-  "solana.org/scope.story.stopFollowing",
-  "solana.org/scope.follow",
-  "solana.org/scope.setAuthority",
-  "solana.org/scope.setLoosenDelay",
-  "solana.org/scope.setMaxMessageAge",
-  "solana.org/scope.setMinimumVersionAge",
-];
+/// Why no schedule can state an intent of `action`, or `null` when one can. The registry renders a
+/// scheduled action in the text of its schedule, and nothing runs it until the owner signs it again.
+export function unschedulableReason(action: CatalogAction): string | null {
+  const inputs = action.definition?.inputs ?? [];
+  if (inputs.some((input) => input.type === "intent"))
+    return "it states another action, and a scheduled action cannot hold one";
+  if (inputs.some((input) => JSON.stringify(input.display ?? {}).includes("{outputs.")))
+    return "its amounts use values that only its run measures";
+  if (
+    action.providers.length > 0 &&
+    action.providers.every((provider) => provider.schedulable === false)
+  )
+    return "each of its providers builds it outside the registry or runs it directly, so no schedule can show it";
+
+  return null;
+}
 
 const runs = (name: string) => (intent: IntentRequest) =>
   intent.interface.startsWith(`solana.org/${name}@`);
@@ -64,16 +66,6 @@ function delaysAfter(existing: readonly NamedDelay[], intents: readonly IntentRe
 const titleOf = (catalog: Catalog, id: string) =>
   catalog.actions.find((action) => action.id === id)?.title ?? id;
 
-function strandedLoosening(delays: readonly NamedDelay[], after: ScopeState): NamedDelay | null {
-  const loosen = after.loosenDelayHours * SECONDS_PER_HOUR;
-  if (loosen === 0) return null;
-
-  return (
-    delays.find(({ id, delaySeconds }) => LOOSENINGS.includes(id) && delaySeconds >= 2 * loosen) ??
-    null
-  );
-}
-
 /// What the delays after `intents` mean under `after`, the own scope that the text leaves.
 export function delayFindings(
   intents: readonly IntentRequest[],
@@ -87,22 +79,27 @@ export function delayFindings(
   // A catalog that does not list guard.schedule says nothing about it, so it refuses nothing.
   const knowsSchedule = catalog.actions.some((action) => action.id === SCHEDULE);
   const unschedulable = knowsSchedule && all.length > 0 && !runsFreely(after, catalog, SCHEDULE);
-  const stranded = strandedLoosening(all, after);
+  const unstated = added.flatMap((delay) => {
+    const action = catalog.actions.find((one) => one.id === delay.id);
+    const reason = action === undefined ? null : unschedulableReason(action);
+
+    return reason === null
+      ? []
+      : [`${title(delay.id)} cannot wait: ${reason}. A wait would stop it for good.`];
+  });
 
   const problems = [
     ...(tooLong === undefined
       ? []
-      : ["A wait must be shorter than 30 days, because a schedule lasts at most 30 days."]),
+      : [
+          "A wait must be shorter than 30 days, so that a change of the scope that waits can still finish.",
+        ]),
     ...(unschedulable
       ? [
           `After this, the scope does not allow guard.schedule, which starts each wait. ${all.map((delay) => title(delay.id)).join(", ")} could never run again.`,
         ]
       : []),
-    ...(stranded === null
-      ? []
-      : [
-          `${title(stranded.id)} could never finish. It allows more, so it runs twice, the second time within ${durationWords(after.loosenDelayHours * SECONDS_PER_HOUR)} after its first wait. A wait of ${durationWords(stranded.delaySeconds)} before each run is too long for that.`,
-        ]),
+    ...unstated,
   ];
   const notes = added
     .filter((delay) => delay.delaySeconds > 0)

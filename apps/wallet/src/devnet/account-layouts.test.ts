@@ -3,7 +3,7 @@
 // tests, and the Clock from a mainnet dump. A layout that moves fails here, not in front of a person.
 
 import { readFileSync } from "node:fs";
-import { base58, fromBase64 } from "@intents/client/encoding";
+import { base58, fromBase64, toBase64 } from "@intents/client/encoding";
 import { SCOPE_GUARD_PROGRAM } from "@intents/client/vector-create-review";
 import { describe, expect, it } from "vitest";
 
@@ -103,21 +103,29 @@ describe("the counter account of the scope guard", () => {
   it("reads the schedules and the cooldowns that the Rust test wrote", () => {
     const data = bytesOfHex("fixtures/accounts/scope-guard-counter.hex");
 
+    const action = (byte: number, intent: number[]) =>
+      toBase64(Uint8Array.from([...new Uint8Array(64).fill(byte), ...intent]));
+
     expect(parseGuardCounter({ owner: SCOPE_GUARD_PROGRAM, data })).toEqual({
-      capacity: 16,
-      slots: [
-        { digest: address(5), at: 1000, expiresAt: 2_593_000 },
-        { digest: address(6), at: 2000, expiresAt: 2060 },
+      entries: [
+        { action: action(5, [7, 7]), at: 1000 },
+        { action: action(6, [8]), at: 2000 },
       ],
       cooldowns: [{ interfaceKey: address(4), at: 1500 }],
     });
   });
 
-  it("refuses a counter of another version", () => {
+  it("refuses a counter of another version, and a schedule cut short", () => {
     const data = bytesOfHex("fixtures/accounts/scope-guard-counter.hex");
-    data[28] = 9;
+    const versioned = data.slice();
+    versioned[28] = 9;
+    const cut = data.slice(0, data.length - 1);
+    new DataView(cut.buffer).setUint32(16, cut.length - 20, true);
 
-    expect(() => parseGuardCounter({ owner: SCOPE_GUARD_PROGRAM, data })).toThrow(/counter/);
+    expect(() => parseGuardCounter({ owner: SCOPE_GUARD_PROGRAM, data: versioned })).toThrow(
+      /counter/
+    );
+    expect(() => parseGuardCounter({ owner: SCOPE_GUARD_PROGRAM, data: cut })).toThrow(/counter/);
   });
 });
 

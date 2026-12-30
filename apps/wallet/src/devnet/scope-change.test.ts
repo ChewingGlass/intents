@@ -3,7 +3,12 @@ import { base58, toBase64 } from "@intents/client/encoding";
 import { describe, expect, it } from "vitest";
 
 import { REGISTRY } from "./registry-labels";
-import { GUARD_TIMING_LIMIT_SECONDS, changeWindow, parsePendingChange, readinessAt } from "./scope-change";
+import {
+  changeWindow,
+  GUARD_TIMING_LIMIT_SECONDS,
+  parsePendingChange,
+  readinessAt,
+} from "./scope-change";
 
 function changeAccount(digestByte: number): Uint8Array {
   const bytes = new Uint8Array(56);

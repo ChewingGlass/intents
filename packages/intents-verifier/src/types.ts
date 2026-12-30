@@ -100,11 +100,12 @@ export interface ReviewedVectorText {
   guardSteps: GuardStep[];
 }
 
-/// The digest that `guard.schedule` names for a step, and the scope key of the step's interface,
-/// which a timing rule of the guard's config names. Both are base58.
+/// The scope key of a step's interface in base58, which a timing rule of the guard's config names,
+/// and the action that a schedule of the step states in base64: its version accounts, then its
+/// intent. A step that reads an earlier step has no action, because no schedule can state it.
 export interface GuardStep {
-  digest: string;
   interfaceKey: string;
+  action: string | null;
 }
 
 export type VectorTextReviewStep = { fetch: string[] } | { reviewed: ReviewedVectorText };

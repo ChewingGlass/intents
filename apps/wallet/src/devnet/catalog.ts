@@ -4,7 +4,7 @@
 // implementation document that does not load leaves its part out. The interface documents decide
 // which actions pay out, so a catalog without them is refused.
 
-import type { Registry } from "@intents/client/service";
+import type { ImplementationDefinition, Registry } from "@intents/client/service";
 import { useQuery } from "@tanstack/react-query";
 
 import { service } from "@/devnet/config";
@@ -14,7 +14,13 @@ import { type Catalog, catalogOf, type PublisherProfile } from "@/model/publishe
 
 export const CATALOG_KEY = ["scope-catalog"] as const;
 
-type Implemented = [string, { implements: string }];
+type Implemented = [string, { implements: string; schedulable: boolean }];
+
+/// A schedule's text renders the action, which only a static or program recipe that runs through
+/// `execute` builds again later.
+const schedulable = (document: ImplementationDefinition): boolean =>
+  (document.recipe.kind === "static" || document.recipe.kind === "program") &&
+  !("runs" in document && document.runs === "direct");
 
 async function implementsOf(listing: Registry): Promise<Implemented[]> {
   const read = await Promise.all(
@@ -22,7 +28,12 @@ async function implementsOf(listing: Registry): Promise<Implemented[]> {
       listed.approved && listed.shown !== null
         ? [
             implementationDocument(listed.id, listed.shown)
-              .then((document): Implemented => [listed.id, { implements: document.implements }])
+              .then(
+                (document): Implemented => [
+                  listed.id,
+                  { implements: document.implements, schedulable: schedulable(document) },
+                ]
+              )
               .catch(() => null),
           ]
         : []

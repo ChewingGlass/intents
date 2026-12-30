@@ -9,7 +9,11 @@ const NOW = 1_000_000;
 const read = vi.fn<() => Promise<GuardSchedule | null>>();
 vi.mock("@/devnet/guard-schedule", () => ({ readGuardSchedule: () => read() }));
 
-const steps = vi.fn(async () => [{ digest: "digest", interfaceKey: "labels" }]);
+const steps = vi.fn(
+  async (): Promise<{ action: string | null; interfaceKey: string }[]> => [
+    { action: "AAEC", interfaceKey: "labels" },
+  ]
+);
 vi.mock("@/devnet/verifier", () => ({ guardStepsOf: () => steps() }));
 
 vi.mock("@/devnet/chain-clock", () => ({ chainOrWallNowMs: () => NOW * 1000 }));
@@ -27,9 +31,8 @@ const label = {
 const schedule = (overrides: Partial<GuardSchedule> = {}): GuardSchedule => ({
   scope: "own",
   timings: [{ interfaceKey: "labels", delaySeconds: HOUR, cooldownSeconds: 0 }],
-  slots: [],
+  entries: [],
   cooldowns: [],
-  capacity: 16,
   ...overrides,
 });
 
@@ -41,21 +44,21 @@ describe("delayCheck", () => {
 
     expect(await delayCheck([label], session, 0)).toEqual({
       kind: "schedule",
-      action: { intents: [label], digest: "digest", delaySeconds: HOUR, scope: "own" },
+      action: { intents: [label], delaySeconds: HOUR, scope: "own" },
     });
   });
 
   it("runs an action whose wait passed, and refuses one that still waits", async () => {
     const { delayCheck } = await import("@/devnet/delayed-plan");
-    const slot = (at: number) => [{ digest: "digest", at, expiresAt: at + 30 * 24 * HOUR }];
+    const entry = (at: number) => [{ action: "AAEC", at }];
 
-    read.mockResolvedValue(schedule({ slots: slot(NOW - HOUR) }));
-    expect(await delayCheck([label], session, 0)).toMatchObject({
+    read.mockResolvedValue(schedule({ entries: entry(NOW - 365 * 24 * HOUR) }));
+    expect(await delayCheck([label], session, 0)).toEqual({
       kind: "ready",
-      waited: { digest: "digest", delaySeconds: HOUR },
+      waited: { delaySeconds: HOUR },
     });
 
-    read.mockResolvedValue(schedule({ slots: slot(NOW - 60) }));
+    read.mockResolvedValue(schedule({ entries: entry(NOW - 60) }));
     await expect(delayCheck([label], session, 0)).rejects.toThrow(
       /This action is scheduled. It is ready at/
     );
@@ -69,13 +72,10 @@ describe("delayCheck", () => {
     );
     await expect(delayCheck([label], session, 1)).rejects.toThrow(/new key/);
 
-    const full = Array.from({ length: 16 }, (_, at) => ({
-      digest: `d${at}`,
-      at: NOW,
-      expiresAt: NOW + HOUR,
-    }));
-    read.mockResolvedValue(schedule({ slots: full }));
-    await expect(delayCheck([label], session, 0)).rejects.toThrow(/All 16 schedule slots/);
+    steps.mockResolvedValueOnce([{ action: null, interfaceKey: "labels" }]);
+    await expect(delayCheck([label], session, 0)).rejects.toThrow(
+      /uses the result of an earlier step/
+    );
   });
 
   it("checks nothing without a delay, a guard or exact versions", async () => {
@@ -90,7 +90,7 @@ describe("delayCheck", () => {
     expect(await delayCheck([ranged], session, 0)).toEqual({ kind: "none" });
     expect(steps).not.toHaveBeenCalled();
 
-    steps.mockResolvedValueOnce([{ digest: "digest", interfaceKey: "sends" }]);
+    steps.mockResolvedValueOnce([{ action: "AAEC", interfaceKey: "sends" }]);
     expect(await delayCheck([label], session, 0)).toEqual({ kind: "none" });
   });
 });

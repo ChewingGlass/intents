@@ -145,7 +145,7 @@ function unnamedRows(found: readonly Found[], context: UnnamedContext): UnnamedA
 export function unnamedOf(preview: PlannedNames, context: UnnamedContext): UnnamedAddress[] {
   const { naming, offered } = context;
   const { text } = preview.planned;
-  // A schedule's text prints only the action's digest, which is no address to name.
+  // A schedule's text prints the action's own text, so the action's inputs are what it names.
   const intents = preview.planned.delayed?.intents ?? preview.planned.intents;
   if (naming === null || intents.some((intent) => withoutVersion(intent.interface) === naming))
     return [];

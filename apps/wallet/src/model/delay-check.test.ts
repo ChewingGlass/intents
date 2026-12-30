@@ -69,7 +69,7 @@ describe("delayFindings", () => {
     expect(found.dangers).toEqual([]);
   });
 
-  it("refuses a wait of 30 days or more, which no schedule outlives", () => {
+  it("refuses a wait of 30 days or more, which a waiting scope change might not meet", () => {
     const found = delayFindings([delay("labels.add", 30 * 24 * HOUR)], [], state(), catalog);
 
     expect(found.problems).toEqual([expect.stringMatching(/shorter than 30 days/)]);
@@ -91,18 +91,38 @@ describe("delayFindings", () => {
     );
   });
 
-  it("refuses a delay on a loosening that its second run could never meet", () => {
-    const delayed = state({ loosenDelayHours: 24 });
+  it("lets a loosening wait as long as any other action", () => {
+    const delayed = state({ loosenDelayHours: 1 });
 
-    expect(delayFindings([delay("scope.widen", 48 * HOUR)], [], delayed, catalog).problems).toEqual(
-      [expect.stringMatching(/could never finish/)]
-    );
-    expect(delayFindings([delay("scope.widen", 47 * HOUR)], [], delayed, catalog).problems).toEqual(
-      []
-    );
-    expect(delayFindings([delay("scope.widen", 48 * HOUR)], [], state(), catalog).problems).toEqual(
-      []
-    );
+    expect(
+      delayFindings([delay("scope.widen", 29 * 24 * HOUR)], [], delayed, catalog).problems
+    ).toEqual([]);
+  });
+
+  it("refuses a wait on an action that no schedule can state", () => {
+    const label = catalog.actions.find((action) => action.id === LABELS_ADD);
+    if (label === undefined) throw new Error("the test catalog lacks labels.add");
+    const direct = label.providers.map((provider) => ({ ...provider, schedulable: false }));
+    const withAction = (action: typeof label): Catalog => ({
+      ...catalog,
+      actions: catalog.actions.map((one) => (one.id === LABELS_ADD ? action : one)),
+    });
+    const refused = (action: typeof label) =>
+      delayFindings([delay("labels.add", HOUR)], [], state(), withAction(action)).problems;
+    const definition = label.definition;
+    if (definition === null) throw new Error("the test catalog lacks the labels.add document");
+    const stating = {
+      ...definition,
+      inputs: [...definition.inputs, { name: "action", type: "intent" }],
+    };
+
+    expect(refused({ ...label, providers: direct })).toEqual([
+      expect.stringMatching(/cannot wait: each of its providers builds it outside the registry/),
+    ]);
+    expect(refused({ ...label, definition: stating })).toEqual([
+      expect.stringMatching(/cannot wait: it states another action/),
+    ]);
+    expect(refused(label)).toEqual([]);
   });
 
   it("warns that a scope that only allows less keeps each wait for ever", () => {

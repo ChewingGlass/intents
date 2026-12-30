@@ -4,8 +4,6 @@
 import { RiTimerLine } from "@remixicon/react";
 import { Alert } from "@solana/ui/alert";
 
-import { timeText } from "@/devnet/delayed-plan";
-import { SCHEDULE_WINDOW_SECONDS } from "@/devnet/guard-schedule";
 import type { Planned } from "@/devnet/intent";
 import { durationWords } from "@/model/duration";
 import { waitSentence } from "@/model/guard-schedule";
@@ -20,8 +18,7 @@ export function DelayNotice(props: { planned: Planned; action: string }) {
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <Alert.Title>This action waited {durationWords(waited.delaySeconds)}</Alert.Title>
           <Alert.Description>
-            Its wait is over, so it runs when you sign. It can run until{" "}
-            {timeText(waited.expiresAt)}.
+            Its wait is over, so it runs when you sign. The run uses up its schedule.
           </Alert.Description>
         </div>
       </Alert.Root>
@@ -40,9 +37,8 @@ export function DelayNotice(props: { planned: Planned; action: string }) {
           </span>
           <span className="wrap-anywhere">
             The message that you sign holds this exact action, and the wait counts only for it.
-            After the wait, it runs only when you sign it again, within{" "}
-            {durationWords(SCHEDULE_WINDOW_SECONDS)} of this schedule. Every device of this bunker
-            shows it under Waiting.
+            After the wait, it runs only when you sign it again. The schedule stays until the action
+            runs or you cancel it. Every device of this bunker shows it under Waiting.
           </span>
         </Alert.Description>
       </div>

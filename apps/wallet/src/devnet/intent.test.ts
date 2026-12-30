@@ -123,9 +123,9 @@ describe("plan", () => {
 });
 
 describe("a delayed action", () => {
-  const action = { intents: [intent], digest: "digest", delaySeconds: 3600, scope: "followed" };
+  const action = { intents: [intent], delaySeconds: 3600, scope: "followed" };
 
-  it("plans the schedule of its digest in its place", async () => {
+  it("plans the schedule of the action in its place", async () => {
     const { plan } = await import("@/devnet/intent");
     review.mockResolvedValue(REVIEWED);
     delayCheck.mockResolvedValueOnce({ kind: "schedule", action });
@@ -146,7 +146,7 @@ describe("a delayed action", () => {
   it("runs as itself once its wait passed", async () => {
     const { plan } = await import("@/devnet/intent");
     review.mockResolvedValue(REVIEWED);
-    const waited = { digest: "digest", delaySeconds: 3600, expiresAt: 9 };
+    const waited = { delaySeconds: 3600 };
     delayCheck.mockResolvedValueOnce({ kind: "ready", waited });
 
     const planned = await plan(intent, session, []);

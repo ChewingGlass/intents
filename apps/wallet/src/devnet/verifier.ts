@@ -132,13 +132,13 @@ export async function readRegistryInterfaces(
   return (await verifier()).registryInterfaces(references, organizations, RPC_URL);
 }
 
-/// The digest that `guard.schedule` names and the interface key of each intent, computed in the
+/// The interface key of each intent and the action that a schedule of it states, computed in the
 /// page from the version accounts, so the service does not choose what a schedule names.
 export async function guardStepsOf(request: GuardStepsRequest): Promise<GuardStep[]> {
   return (await verifier()).guardSteps(request, RPC_URL);
 }
 
-/// The action that a schedule states, from its stated value in base64, with its digest.
+/// The action that a schedule states, from its stated value in base64.
 export async function statedActionOf(action: string): Promise<StatedAction> {
   return (await verifier()).statedAction(action, RPC_URL);
 }

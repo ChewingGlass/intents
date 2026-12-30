@@ -138,8 +138,8 @@ export class Verifier {
     );
   }
 
-  /// The digest that `guard.schedule` names and the interface key of each intent of `request`, for a
-  /// step that the service cannot prepare before its schedule. Each intent names exact versions.
+  /// The interface key of each intent of `request`, and the action that a schedule of it states, for
+  /// a step that the service cannot prepare before its schedule. Each intent names exact versions.
   guardSteps(request: GuardStepsRequest, rpc: string): Promise<GuardStep[]> {
     const input = new TextEncoder().encode(JSON.stringify(request));
 
@@ -152,7 +152,7 @@ export class Verifier {
       },
       (addresses) => getMultipleAccounts(rpc, addresses),
       MAX_ROUNDS,
-      () => new VerifyError("guardSteps", "the guard digests need more account reads")
+      () => new VerifyError("guardSteps", "the guard steps need more account reads")
     );
   }
 
@@ -165,8 +165,8 @@ export class Verifier {
     return parseLanded(this.#module.call(input, "landed"));
   }
 
-  /// The action that a schedule states, from the stated value in base64 that its instruction carries,
-  /// with the digest that the guard records for it.
+  /// The action that a schedule states, from the stated value in base64 that the guard's counter
+  /// holds.
   statedAction(action: string, rpc: string): Promise<StatedAction> {
     const input = new TextEncoder().encode(JSON.stringify({ action }));
 

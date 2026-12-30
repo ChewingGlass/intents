@@ -28,6 +28,9 @@ export interface CatalogProvider {
   name: string;
   /// `null` when the listing did not read the shown version.
   restrictions: Restrictions | null;
+  /// Whether a schedule can state its intents: a static or program recipe that runs through
+  /// `execute`. Unknown when the page did not read the implementation's document.
+  schedulable?: boolean;
 }
 
 /// One interface that has an approved implementation.
@@ -66,8 +69,8 @@ export interface Catalog {
 /// The documents that the page has loaded, by id without a version.
 export interface CatalogDocuments {
   interfaces: ReadonlyMap<string, InterfaceDefinition>;
-  /// The `implements` reference of each implementation.
-  implementations: ReadonlyMap<string, { implements: string }>;
+  /// The `implements` reference of each implementation, and whether a schedule can state its intents.
+  implementations: ReadonlyMap<string, { implements: string; schedulable?: boolean }>;
   profiles?: ReadonlyMap<string, PublisherProfile>;
 }
 
@@ -169,6 +172,7 @@ function providersOf(listing: Registry, documents: CatalogDocuments): CatalogPro
       publisher: organizationOf(listed.id),
       name: providerName(listed, profile),
       restrictions: listed.restrictions,
+      ...(document?.schedulable === undefined ? {} : { schedulable: document.schedulable }),
     };
   });
 }

@@ -1,8 +1,8 @@
-// The guard's timing rules and this bunker's counter (`counter_layout.txt` in the spec crate). The
-// counter holds each schedule's digest and times. The schedule's transaction holds its action
-// (`scheduled-actions.ts`).
+// The guard's timing rules and this bunker's counter (`counter_layout.txt` and `schedule.rs` in the
+// spec crate). The counter document holds the cooldown stamps. The scheduled actions follow it, each
+// one a head and then the stated action.
 
-import { base58, fromBase58 } from "@intents/client/encoding";
+import { base58, fromBase58, toBase64 } from "@intents/client/encoding";
 import type { PageAccount } from "@intents/client/page-account";
 import { SCOPE_GUARD_PROGRAM } from "@intents/client/vector-create-review";
 import { useQuery } from "@tanstack/react-query";
@@ -15,7 +15,7 @@ import { readScope, type ScopeView } from "@/devnet/scope";
 import { parseGuardConfig } from "@/devnet/scope-guard";
 import { interfaceKeyOf, programAddress } from "@/devnet/verifier";
 import type { NamedDelay } from "@/model/delay-check";
-import type { CooldownStamp, GuardSchedule, ScheduleSlot } from "@/model/guard-schedule";
+import type { CooldownStamp, GuardSchedule, ScheduleEntry } from "@/model/guard-schedule";
 import type { Catalog } from "@/model/publisher-catalog";
 
 /// The Anchor discriminator of `CounterV2`.
@@ -24,21 +24,23 @@ const TAIL_LENGTH_OFFSET = 16;
 const DOCUMENT_OFFSET = 20;
 const DOCUMENT_MAGIC = Uint8Array.of(0x49, 0x4e, 0x54, 0x4e);
 const DOCUMENT_KIND_OFFSET = 5;
+const DOCUMENT_BODY_LENGTH_OFFSET = 6;
+const DOCUMENT_HEADER_LENGTH = 8;
 const GUARD_COUNTER_KIND = 6;
 const COUNTER_VERSION_OFFSET = 8;
 const COUNTER_VERSION = 2;
 const COOLDOWNS_TABLE_OFFSET = 121;
-const SCHEDULED_TABLE_OFFSET = 124;
 const TABLE_REFERENCE_LENGTH = 3;
 const STAMP_LENGTH = 40;
-const SCHEDULED_LENGTH = 48;
 const KEY_LENGTH = 32;
+/// `ScheduleHeadV1`: the schedule time, the length of the action, then six zero bytes.
+const SCHEDULE_HEAD_LENGTH = 16;
+const ACTION_LENGTH_OFFSET = 8;
 
-/// What the counter holds of the schedules and the cooldowns. Free slots are left out.
+/// What the counter holds of the schedules and the cooldowns. Free cooldown slots are left out.
 export interface GuardCounterSchedules {
-  slots: ScheduleSlot[];
+  entries: ScheduleEntry[];
   cooldowns: CooldownStamp[];
-  capacity: number;
 }
 
 function malformed(): never {
@@ -64,36 +66,54 @@ function entries(document: Uint8Array, at: number, entryLength: number): Uint8Ar
 
 const seconds = (entry: Uint8Array, at: number) => Number(dataView(entry).getBigUint64(at, true));
 
+/// The scheduled actions after the counter document, in order. Each is a head and then the action.
+function scheduleEntries(bytes: Uint8Array): ScheduleEntry[] {
+  const found: ScheduleEntry[] = [];
+  let at = 0;
+  while (at < bytes.length) {
+    const head = bytes.subarray(at, at + SCHEDULE_HEAD_LENGTH);
+    if (head.length < SCHEDULE_HEAD_LENGTH || !isFree(head.subarray(ACTION_LENGTH_OFFSET + 2)))
+      return malformed();
+
+    const end = at + SCHEDULE_HEAD_LENGTH + dataView(head).getUint16(ACTION_LENGTH_OFFSET, true);
+    if (end > bytes.length) return malformed();
+
+    found.push({
+      at: seconds(head, 0),
+      action: toBase64(bytes.subarray(at + SCHEDULE_HEAD_LENGTH, end)),
+    });
+    at = end;
+  }
+
+  return found;
+}
+
 export function parseGuardCounter({ owner, data }: PageAccount): GuardCounterSchedules {
   if (
     owner !== SCOPE_GUARD_PROGRAM ||
-    data.length < DOCUMENT_OFFSET ||
+    data.length < DOCUMENT_OFFSET + DOCUMENT_HEADER_LENGTH ||
     !hasPrefix(data, COUNTER_TAG) ||
     dataView(data).getUint32(TAIL_LENGTH_OFFSET, true) !== data.length - DOCUMENT_OFFSET
   )
     return malformed();
 
-  const document = data.subarray(DOCUMENT_OFFSET);
+  const tail = data.subarray(DOCUMENT_OFFSET);
+  const documentLength =
+    DOCUMENT_HEADER_LENGTH + dataView(tail).getUint16(DOCUMENT_BODY_LENGTH_OFFSET, true);
+  const document = tail.subarray(0, documentLength);
   if (
-    document.length < SCHEDULED_TABLE_OFFSET + TABLE_REFERENCE_LENGTH ||
+    document.length < documentLength ||
+    document.length < COOLDOWNS_TABLE_OFFSET + TABLE_REFERENCE_LENGTH ||
     !hasPrefix(document, DOCUMENT_MAGIC) ||
     document[DOCUMENT_KIND_OFFSET] !== GUARD_COUNTER_KIND ||
     document[COUNTER_VERSION_OFFSET] !== COUNTER_VERSION
   )
     return malformed();
 
-  const scheduled = entries(document, SCHEDULED_TABLE_OFFSET, SCHEDULED_LENGTH);
   const stamps = entries(document, COOLDOWNS_TABLE_OFFSET, STAMP_LENGTH);
 
   return {
-    capacity: scheduled.length,
-    slots: scheduled
-      .filter((entry) => !isFree(entry.subarray(0, KEY_LENGTH)))
-      .map((entry) => ({
-        digest: base58(entry.subarray(0, KEY_LENGTH)),
-        at: seconds(entry, KEY_LENGTH),
-        expiresAt: seconds(entry, KEY_LENGTH + 8),
-      })),
+    entries: scheduleEntries(tail.subarray(documentLength)),
     cooldowns: stamps
       .filter((entry) => !isFree(entry.subarray(0, KEY_LENGTH)))
       .map((entry) => ({
@@ -133,8 +153,7 @@ export async function readGuardSchedule(
   ]);
   if (config === null) return null;
 
-  const held =
-    counter === null ? { slots: [], cooldowns: [], capacity: 0 } : parseGuardCounter(counter);
+  const held = counter === null ? { entries: [], cooldowns: [] } : parseGuardCounter(counter);
 
   return { scope: scope.address, timings: parseGuardConfig(config).timings, ...held };
 }
@@ -147,9 +166,6 @@ export function useGuardSchedule(ownScope: string, vault: string) {
     queryFn: () => readGuardSchedule(ownScope, vault),
   });
 }
-
-/// The window that `guard.schedule` asks for: none, so the guard gives the longest, 30 days.
-export const SCHEDULE_WINDOW_SECONDS = 30 * 24 * 60 * 60;
 
 /// The delays of `schedule`, each named by the catalog action whose scope key it holds. A delay of
 /// an action that the catalog does not list keeps its key as its id.

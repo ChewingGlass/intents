@@ -161,7 +161,9 @@ function serviceChoices(value: unknown): value is VectorServiceChoices {
 }
 
 const guardStep = (value: unknown): value is GuardStep =>
-  record(value) && typeof value.digest === "string" && typeof value.interfaceKey === "string";
+  record(value) &&
+  typeof value.interfaceKey === "string" &&
+  (value.action === null || typeof value.action === "string");
 
 export function parseVectorTextReview(value: unknown): VectorTextReviewStep {
   const response = answer(value);
@@ -251,23 +253,21 @@ export function parseGuardSteps(value: unknown): { fetch: string[] } | { guardSt
   throw new VerifyError("badOutput", "the verifier returned invalid guard steps");
 }
 
-/// A schedule's stated action read back: its intent at exact versions and its digest.
+/// A schedule's stated action read back: its intent at exact versions.
 export interface StatedAction {
   intent: { interface: string; implementation: string; inputs: Record<string, unknown> };
-  digest: string;
 }
 
 export function parseStatedAction(value: unknown): { fetch: string[] } | { stated: StatedAction } {
   const response = answer(value);
   if (strings(response.fetch)) return { fetch: response.fetch };
 
-  const { intent, digest } = response;
+  const { intent } = response;
   if (
     record(intent) &&
     typeof intent.interface === "string" &&
     typeof intent.implementation === "string" &&
-    record(intent.inputs) &&
-    typeof digest === "string"
+    record(intent.inputs)
   )
     return {
       stated: {
@@ -276,7 +276,6 @@ export function parseStatedAction(value: unknown): { fetch: string[] } | { state
           implementation: intent.implementation,
           inputs: intent.inputs,
         },
-        digest,
       },
     };
 
