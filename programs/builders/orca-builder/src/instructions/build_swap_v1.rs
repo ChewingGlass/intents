@@ -100,7 +100,7 @@ fn build_swap(build: &mut Build<'_>, accounts: &BuildSwapV1, request: &SwapReque
         u8::try_from(tick_arrays.len().saturating_sub(MAIN_TICK_ARRAYS)).map_err(|_| BuildError::TooLarge)?;
     let data = swap_data(request.amount, request.min_output, direction, supplemental);
     let metas = swap.metas(build, &tick_arrays)?;
-    build.instruction_with_data(&WHIRLPOOL_PROGRAM, metas, data)?;
+    build.instruction(&WHIRLPOOL_PROGRAM, &metas, &data)?;
 
     Ok(build.close_wrapped([swap.input.holding(), swap.output.holding()])?)
 }
@@ -130,11 +130,7 @@ impl Swap<'_> {
     /// The accounts of `swap_v2`, in the order of `orca_whirlpools_client::instructions::SwapV2`,
     /// then the tick arrays after the first three as supplemental tick arrays. A window at the edge
     /// of the range repeats its last array to fill the three.
-    fn metas<'t>(
-        &self,
-        build: &mut Build<'_>,
-        tick_arrays: &'t [Address],
-    ) -> core::result::Result<impl Iterator<Item = Meta> + 't, Stop> {
+    fn metas(&self, build: &mut Build<'_>, tick_arrays: &[Address]) -> core::result::Result<Vec<Meta>, Stop> {
         let last = tick_arrays.last().ok_or(ProgramError::InvalidAccountData)?;
         let main = |index: usize| tick_arrays.get(index).unwrap_or(last);
         let oracle = build.program_address(&[b"oracle", self.pool.as_ref()], &WHIRLPOOL_PROGRAM)?;
@@ -162,7 +158,7 @@ impl Swap<'_> {
         ];
         let supplemental = tick_arrays.iter().skip(MAIN_TICK_ARRAYS).map(Meta::writable);
 
-        Ok(fixed.into_iter().chain(supplemental))
+        Ok(fixed.into_iter().chain(supplemental).collect())
     }
 
     /// The tick arrays of the window around the anchor. The anchor is the array that holds the price when the plan is made, which the build states, so `execute` names the
