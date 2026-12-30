@@ -48,7 +48,7 @@ pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Resul
     let principal = spec_address(&args.principal);
     let own_scope = *OWN_SCOPE.of(lookup.remaining).ok_or(RegistryError::ScopeMissing)?;
     let stated = OwnScope::stated(&principal, own_scope)?;
-    let own = OwnAccounts::new(principal, spec_address(own_scope.address()));
+    let own = stated.as_ref().ok_or(RegistryError::ScopeMissing)?.own_accounts()?;
     let binding = scope::binding(stated, |address| lookup.view(address))?;
     let governing = binding.governing()?;
     let window = text::window(execute.issued_at, execute.expires_at, governing.maximum_age()?)?;

@@ -12,6 +12,7 @@ use alloc::vec::Vec;
 
 use intents_engine::Chain;
 use intents_spec::registry::labels::{check_label_for_address, imitates_own_label, Labels, OWN_LABEL, OWN_SCOPE_LABEL};
+use intents_spec::registry::scope::{ScopeHeader, ScopeKind};
 use intents_spec::Address;
 
 use crate::template::{printed_text, quoted};
@@ -44,10 +45,13 @@ pub struct OwnAccounts {
 }
 
 impl OwnAccounts {
-    /// `scope` must be the scope at `own_scope_seeds(principal)` under the registry. The registry
-    /// passes the own scope that it checked, so it derives no address again.
-    pub fn new(principal: Address, scope: Address) -> Self {
-        Self { principal, scope }
+    /// The accounts of the own scope at `address`, whose header the caller read from the registry's
+    /// scope account there. Only `create_own_scope` writes `ScopeKind::Own`, at the PDA of its
+    /// creator, so another scope names no own accounts. The registry derives no address again.
+    pub fn of_own_scope(address: Address, header: &ScopeHeader) -> Option<Self> {
+        let own = header.kind() == Ok(ScopeKind::Own);
+
+        own.then_some(Self { principal: header.creator, scope: address })
     }
 
     /// The accounts of `principal`, with its own scope derived.
@@ -72,6 +76,47 @@ impl OwnAccounts {
     }
 }
 
+/// How a text names an address: a label of the book or an own label alone, or a derived name
+/// beside the address.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Named<'n> {
+    Alone(&'n str),
+    Beside(&'n str),
+}
+
+impl<'r> Names<'r> {
+    pub(crate) fn of(&self, address: &Address) -> Option<Named<'r>> {
+        let own_label = || self.own.and_then(|own| own.label(address));
+        if let Some(label) = self.book_label(address).or_else(own_label) {
+            return Some(Named::Alone(label));
+        }
+
+        self.derived_name(address).map(|name| Named::Beside(&name.label))
+    }
+
+    /// The registry reads a book that only it writes, and `add_labels` checked each label with
+    /// `check_label_for_address` for the book's owner. A book from before an own label was reserved
+    /// can hold one, so onchain an entry that imitates an own label is no label. Offchain a book
+    /// comes from an RPC or from a sample, so each label gets the whole check.
+    fn book_label(&self, address: &Address) -> Option<&'r str> {
+        let book = self.book?;
+        let label = book.label_of(address)?;
+        let checked = match cfg!(target_os = "solana") {
+            true => !imitates_own_label(address, label, &book.header.owner),
+            false => check_label_for_address(address, label, Some(&book.header.owner)).is_ok(),
+        };
+
+        checked.then_some(label)
+    }
+
+    /// A derived label comes from a template, so it is checked as a label of no book.
+    fn derived_name(&self, address: &Address) -> Option<&'r Name> {
+        self.derived
+            .iter()
+            .find(|name| name.address == *address && check_label_for_address(address, &name.label, None).is_ok())
+    }
+}
+
 impl<C: Chain> Values<'_, '_, C> {
     /// The names of the recipe's implementation, each label rendered with the intent's inputs. The
     /// recipe must be resolved.
@@ -90,45 +135,107 @@ impl<C: Chain> Values<'_, '_, C> {
             .collect()
     }
 
-    /// How the text names `address`, when a name holds it: a label of the signer's book or an own
-    /// label alone, and any other label beside the address.
+    /// How the text names `address`, when a name holds it ([`Names::of`]).
     pub(crate) fn named(&self, address: &Address, column: Column) -> Option<String> {
-        let own_label = || self.names.own.and_then(|own| own.label(address));
-        if let Some(label) = self.book_label(address).or_else(own_label) {
-            return Some(match column {
-                Column::Message => printed_text(label),
-                Column::Display => label.to_owned(),
-            });
-        }
-
-        let name = self.derived_name(address)?;
-
-        Some(match column {
-            Column::Message => [base58(address).as_str(), " (", &quoted(&name.label), ")"].concat(),
-            Column::Display => format!("{} ({:?})", base58(address), name.label),
+        Some(match (self.names.of(address)?, column) {
+            (Named::Alone(label), Column::Message) => printed_text(label),
+            (Named::Alone(label), Column::Display) => label.to_owned(),
+            (Named::Beside(label), Column::Message) => [base58(address).as_str(), " (", &quoted(label), ")"].concat(),
+            (Named::Beside(label), Column::Display) => format!("{} ({:?})", base58(address), label),
         })
     }
+}
 
-    /// The registry reads a book that only it writes, and `add_labels` checked each label with
-    /// `check_label_for_address` for the book's owner. A book from before an own label was reserved
-    /// can hold one, so onchain an entry that imitates an own label is no label. Offchain a book
-    /// comes from an RPC or from a sample, so each label gets the whole check.
-    fn book_label(&self, address: &Address) -> Option<&str> {
-        let book = self.names.book?;
-        let label = book.label_of(address)?;
-        let checked = match cfg!(target_os = "solana") {
-            true => !imitates_own_label(address, label, &book.header.owner),
-            false => check_label_for_address(address, label, Some(&book.header.owner)).is_ok(),
-        };
+#[cfg(test)]
+mod tests {
+    use alloc::vec;
 
-        checked.then_some(label)
+    use intents_spec::registry::labels::{label_taken, LabelV1, LabelsHeaderV1};
+    use intents_spec::wire::Index;
+    use proptest::prelude::*;
+
+    use super::*;
+
+    fn address(byte: u8) -> Address {
+        Address([byte; 32])
     }
 
-    /// A derived label comes from a template, so it is checked as a label of no book.
-    fn derived_name(&self, address: &Address) -> Option<&Name> {
-        self.names
-            .derived
-            .iter()
-            .find(|name| name.address == *address && check_label_for_address(address, &name.label, None).is_ok())
+    /// Short labels that often repeat, and the reserved and own labels.
+    fn label() -> impl Strategy<Value = String> {
+        let reserved = ["my vault", "My Scope", "Vault 1", "SOL", "none"].map(str::to_owned);
+
+        prop_oneof!["[ab ]{1,3}", proptest::sample::select(reserved.to_vec())]
+    }
+
+    /// The entries that an add of the registry takes for the book of `owner`, in the order of the add:
+    /// each label passes `check_label_for_address`, and the book holds each address and label once.
+    fn book_entries(owner: &Address, wanted: Vec<(u8, String)>) -> Vec<LabelV1> {
+        let mut entries: Vec<LabelV1> = wanted.into_iter().fold(Vec::new(), |mut entries, (byte, label)| {
+            let held = entries.iter().map(|entry: &LabelV1| (entry.address, entry.label().unwrap_or_default()));
+            let fresh = !entries.iter().any(|entry| entry.address == address(byte));
+
+            if fresh && !label_taken(held, &address(byte), &label) {
+                entries.extend(LabelV1::new(owner, address(byte), Index::new(0), &label).ok());
+            }
+
+            entries
+        });
+        entries.sort_by_key(|entry| entry.address.0);
+
+        entries
+    }
+
+    fn printed(names: &Names<'_>, of: &Address) -> String {
+        match names.of(of) {
+            Some(Named::Alone(label)) => printed_text(label),
+            Some(Named::Beside(label)) => [base58(of).as_str(), " (", &quoted(label), ")"].concat(),
+            None => base58(of),
+        }
+    }
+
+    proptest! {
+        /// No two addresses print the same, over a book that the registry accepts, own accounts of a
+        /// principal and another scope, and any derived names.
+        #[test]
+        fn no_two_addresses_print_the_same(
+            wanted in proptest::collection::vec((0u8..8, label()), 0..8),
+            derived in proptest::collection::vec((0u8..8, label()), 0..4),
+            principal in 0u8..8,
+            scope in 0u8..8,
+        ) {
+            prop_assume!(principal != scope);
+            let owner = address(principal);
+            let entries = book_entries(&owner, wanted);
+            let header = LabelsHeaderV1 { authority: owner, owner, ..LabelsHeaderV1::default() };
+            let derived: Vec<Name> = derived.into_iter().map(|(byte, label)| Name { address: address(byte), label }).collect();
+            let names = Names {
+                book: Some(Labels { header: &header, kinds: &[], entries: &entries }),
+                own: Some(OwnAccounts { principal: owner, scope: address(scope) }),
+                derived: &derived,
+            };
+            let texts: Vec<String> = (0u8..10).map(|byte| printed(&names, &address(byte))).collect();
+
+            let mut unique = texts.clone();
+            unique.sort();
+            unique.dedup();
+
+            prop_assert_eq!(unique.len(), texts.len(), "{:?}", texts);
+        }
+    }
+
+    #[test]
+    fn a_book_label_wins_over_an_own_label() {
+        let owner = address(1);
+        let entries = book_entries(&owner, vec![(1, "Bunker 0".to_owned()), (2, "Main rules".to_owned())]);
+        let header = LabelsHeaderV1 { authority: owner, owner, ..LabelsHeaderV1::default() };
+        let names = Names {
+            book: Some(Labels { header: &header, kinds: &[], entries: &entries }),
+            own: Some(OwnAccounts { principal: owner, scope: address(2) }),
+            derived: &[],
+        };
+
+        assert_eq!(names.of(&owner), Some(Named::Alone("Bunker 0")));
+        assert_eq!(names.of(&address(2)), Some(Named::Alone("Main rules")));
+        assert_eq!(Names { book: None, ..names }.of(&address(2)), Some(Named::Alone(OWN_SCOPE_LABEL)));
     }
 }

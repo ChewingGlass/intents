@@ -7,6 +7,7 @@ use intents_spec::{BaseType, Interface, ValueRef, ValueType};
 use anchor_lang::prelude::*;
 use intents_builder::account::is_uninitialized;
 use intents_engine::Recipe;
+use intents_render::OwnAccounts;
 use intents_spec::invocation::cursor::ByteCursor;
 use intents_spec::registry::labels::OWN_BOOK_NAME_HASH;
 use intents_spec::registry::scope::{
@@ -168,8 +169,11 @@ impl OwnScope {
         }
     }
 
-    pub fn address(&self) -> SpecAddress {
-        spec_address(self.0.address())
+    /// The principal and this scope, which a text prints by their own labels.
+    pub fn own_accounts(&self) -> Result<OwnAccounts> {
+        let own = OwnAccounts::of_own_scope(spec_address(self.0.address()), &self.0);
+
+        Ok(own.ok_or(RegistryError::ScopeMissing)?)
     }
 
     fn check(principal: &SpecAddress, account: AccountView) -> Result<Self> {

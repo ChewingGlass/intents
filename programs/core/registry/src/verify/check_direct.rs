@@ -41,7 +41,7 @@ pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Resul
 
     let principal = spec_address(&args.principal);
     let own_scope = OwnScope::at_its_address(&principal, |address| find(passed, address))?;
-    let own_scope_address = own_scope.as_ref().map(OwnScope::address).ok_or(RegistryError::ScopeMissing)?;
+    let own = own_scope.as_ref().ok_or(RegistryError::ScopeMissing)?.own_accounts()?;
     let binding = scope::binding(own_scope, |address| find(passed, address))?;
     let governing = binding.governing()?;
     let guarded = match binding {
@@ -56,7 +56,7 @@ pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Resul
         step: &direct.step,
         scope: governing.scope(),
         cutoff: governing.cutoff(),
-        own: OwnAccounts::new(principal, own_scope_address),
+        own,
         authority,
         rent_payer: calls.rent_payer(&authority),
         guarded,

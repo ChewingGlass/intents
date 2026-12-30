@@ -5,6 +5,8 @@ use intents_engine::{EngineError, Payers, Recipe, Resolution};
 use intents_render::{Column, Name, Names, OwnAccounts, Values};
 use intents_spec::chain::token::{ACCOUNT_TYPE_MINT, TOKEN_2022_PROGRAM, TOKEN_ACCOUNT_LEN};
 use intents_spec::registry::labels::{KindV1, LabelV1, Labels, LabelsHeaderV1, LABELS_DISCRIMINATOR};
+use intents_spec::registry::scope::{ScopeHeader, ScopeKind};
+use intents_spec::wire::Checked;
 use intents_spec::Address;
 
 use crate::test_support::{account, chain, Compiled};
@@ -101,12 +103,20 @@ fn a_label_of_the_signers_book_prints_in_place_of_its_address() {
     );
 }
 
+/// The own accounts of `FROM`, with `TO` standing for its own scope.
+fn own_of_from_at_to() -> Option<OwnAccounts> {
+    let header =
+        ScopeHeader { creator: account(FROM), kind: Checked::new(ScopeKind::Own), ..bytemuck::Zeroable::zeroed() };
+
+    OwnAccounts::of_own_scope(account(TO), &header)
+}
+
 /// The principal and its own scope print as their own labels, in place of their addresses, unless the
-/// book labels them. `TO` stands for the own scope here.
+/// book labels them.
 #[test]
 fn the_principal_and_its_own_scope_print_as_own_labels() {
     let mut chain = chain_with_mint(mint(&[]));
-    let own = Some(OwnAccounts::new(account(FROM), account(TO)));
+    let own = own_of_from_at_to();
 
     assert_eq!(
         message(TRANSFER, "null", &chain, Names { book: None, own, derived: &[] }).unwrap(),
@@ -114,13 +124,23 @@ fn the_principal_and_its_own_scope_print_as_own_labels() {
     );
 
     let book_address = intents_registry_client::labels_address(&account(FROM), "").unwrap();
-    chain.insert_fetched(&[book_address], vec![Some(book(&[(FROM, "Bunker 0")]))]);
+    chain.insert_fetched(&[book_address], vec![Some(book(&[(FROM, "Bunker 0"), (TO, "Main rules")]))]);
     let book = crate::labels::own_book(&chain, Some(&book_address), &[account(FROM)]).unwrap();
 
     assert_eq!(
         message(TRANSFER, "null", &chain, Names { book, own, derived: &[] }).unwrap(),
-        format!(r#"transfer 100 {MINT} from "Bunker 0" to "my scope""#)
+        format!(r#"transfer 100 {MINT} from "Bunker 0" to "Main rules""#)
     );
+}
+
+/// A scope of another kind names no own accounts, so it never prints as `my scope`.
+#[test]
+fn only_an_own_scope_names_own_accounts() {
+    let header =
+        ScopeHeader { creator: account(FROM), kind: Checked::new(ScopeKind::Indexed), ..bytemuck::Zeroable::zeroed() };
+
+    assert_eq!(OwnAccounts::of_own_scope(account(TO), &header), None);
+    assert!(own_of_from_at_to().is_some());
 }
 
 /// A scope that is not the principal's own prints its address.

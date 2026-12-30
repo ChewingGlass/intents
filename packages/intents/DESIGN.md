@@ -1048,9 +1048,10 @@ such an entry of an older book as its address, and never prints an implementatio
 **Own labels.** A bundle's text prints the principal as `my vault` and the principal's own scope as
 `my scope`, when the book holds no label for them. The own scope is the scope at `own_scope_seeds`
 of the principal under the registry. These names need no book entry, no write and no rent, and they
-cannot go stale. Each one stands alone, as a book label does. The registry passes the own scope
-that it checked, so it derives no address again. A client derives the scope from the principal
-(`OwnAccounts::of`). `check_label` refuses `my scope` for every address, so no new book entry
+cannot go stale. Each one stands alone, as a book label does. The registry builds them from the
+`OwnScope` witness (`OwnAccounts::of_own_scope`), which takes only a scope of kind `Own`, so it
+derives no address again. A client derives the scope from the principal (`OwnAccounts::of`). An
+offchain review prints the own labels only when the reviewer holds the principal (`Reviewer`). `check_label` refuses `my scope` for every address, so no new book entry
 imitates it. An older book can hold one. The registry treats `my scope`, and an own label of an
 address other than the owner, as no label (`imitates_own_label`), so both sides print that address
 and the owner can remove the entry. The compare costs about 40 CU for each book label that a text

@@ -243,6 +243,24 @@ fn check_render_refuses_a_text_longer_than_return_data() {
     assert!(failed.is(RegistryError::TextTooLong), "{failed}");
 }
 
+/// Only the principal's own scope names the accounts that a text prints as `my vault` and `my scope`.
+/// Another wallet's own scope, the principal's indexed scope and an empty account off the PDA fail.
+#[test]
+fn check_render_takes_only_the_principals_own_scope() {
+    let mut rendered = Rendered::new();
+    let terms = rendered.terms();
+    let other = funded(&mut rendered.setup.svm, SOL).unwrap().pubkey();
+    own_scope::create(&mut rendered.setup.svm, &rendered.setup.fee_payer, &other).unwrap();
+    let indexed = crate::execute::create_indexed_scope(&mut rendered.setup.svm, &rendered.setup.from).unwrap();
+
+    for stand_in in [own_scope::address(&other), indexed, Keypair::new().pubkey()] {
+        let plan = crate::execute::with_own_scope_under(&rendered.setup, &stand_in, &terms).unwrap();
+        let failed = rendered.check(&plan, BundleForm::Steps, "text").unwrap_err();
+
+        assert!(failed.is(RegistryError::ScopeMissing), "{stand_in}: {failed}");
+    }
+}
+
 /// A principal with no scope fails closed, even though `execute` would run its bundle.
 #[test]
 fn check_render_refuses_a_principal_without_a_scope() {
