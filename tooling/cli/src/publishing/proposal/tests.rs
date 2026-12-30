@@ -165,7 +165,9 @@ fn the_flip_upgrades_and_writes_the_idl_in_the_stored_format_after_the_refusals(
     let program = from_base58("stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH").unwrap();
     let recorded = base64(&std::fs::read_to_string(root().join("fixtures/drift/oreStake.metadata.base64")).unwrap());
     let idl_format = StoredFormat::read(&program, &recorded).unwrap();
-    let upgrade = ProgramUpgrade { program, buffer: Address([5; 32]), idl_buffer: Address([6; 32]), idl_format };
+    let idl_rent = IdlRent { rent_to_add: 0, returns_spare_rent: false };
+    let upgrade =
+        ProgramUpgrade { program, buffer: Address([5; 32]), idl_buffer: Address([6; 32]), idl_format, idl_rent };
     let landing = LandingVault { multisig: MULTISIG, member: MEMBER, first_index: 0, upgrade: Some(upgrade) };
     let change = change_to_current(&catalog, "solana.org/splToken.transfer", "solana.org/token.transfer");
 
@@ -187,6 +189,68 @@ fn the_flip_upgrades_and_writes_the_idl_in_the_stored_format_after_the_refusals(
     assert_eq!(set_data.data, [&[SET_DATA][..], &recorded[83..86], &[DIRECT]].concat());
     assert_eq!(set_data.accounts.first().map(|meta| meta.address), Some(metadata));
     assert!(StoredFormat::read(&Address([7; 32]), &recorded).is_err());
+}
+
+/// The Rent sysvar's data at the rate of mainnet before SIMD-0194.
+fn rent_sysvar() -> Vec<u8> {
+    [&3_480u64.to_le_bytes()[..], &2f64.to_le_bytes(), &[50]].concat()
+}
+
+/// A metadata account that holds `idl_len` bytes and the rent of them, and a buffer of `buffer_len`
+/// bytes after its header.
+fn idl_rent(idl_len: usize, buffer_len: usize) -> Result<IdlRent, CliError> {
+    let data = vec![0; METADATA_HEADER.checked_add(idl_len).unwrap()];
+    let lamports = intents_engine::rent_exempt_minimum(&rent_sysvar(), u64::try_from(data.len()).unwrap()).unwrap();
+    let metadata = Account { owner: PROGRAM_METADATA, lamports, data };
+
+    IdlRent::read(&metadata, &vec![1; METADATA_HEADER.checked_add(buffer_len).unwrap()], &rent_sysvar())
+}
+
+#[test]
+fn a_larger_idl_takes_the_rent_of_its_growth_and_a_smaller_one_returns_its_spare_rent() {
+    assert_eq!(idl_rent(3, 1_003), Ok(IdlRent { rent_to_add: 6_960_000, returns_spare_rent: false }));
+    assert_eq!(idl_rent(3, 3), Ok(IdlRent { rent_to_add: 0, returns_spare_rent: false }));
+    assert_eq!(idl_rent(3, 1), Ok(IdlRent { rent_to_add: 0, returns_spare_rent: true }));
+    assert_eq!(idl_rent(3, MAX_GROWTH.checked_add(3).unwrap()).map(|rent| rent.rent_to_add), Ok(71_270_400));
+}
+
+#[test]
+fn an_empty_idl_and_a_growth_past_the_realloc_limit_are_refused() {
+    assert!(idl_rent(3, 0).is_err());
+    assert!(idl_rent(3, MAX_GROWTH.checked_add(4).unwrap()).unwrap_err().to_string().contains("extend"));
+}
+
+/// The vault adds the rent of a larger IDL before `SetData`, and takes back spare rent after it.
+#[test]
+fn the_flip_funds_a_larger_idl_and_trims_a_smaller_one() {
+    let catalog = catalog();
+    let accounts = HashMap::new();
+    let program = from_base58("stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH").unwrap();
+    let recorded = base64(&std::fs::read_to_string(root().join("fixtures/drift/oreStake.metadata.base64")).unwrap());
+    let idl_format = StoredFormat::read(&program, &recorded).unwrap();
+    let metadata = crate::commands::drift::metadata_address(&program).unwrap();
+    let change = change_to_current(&catalog, "solana.org/splToken.transfer", "solana.org/token.transfer");
+    let flip = |idl_rent: IdlRent| {
+        let upgrade =
+            ProgramUpgrade { program, buffer: Address([5; 32]), idl_buffer: Address([6; 32]), idl_format, idl_rent };
+        let landing = LandingVault { multisig: MULTISIG, member: MEMBER, first_index: 0, upgrade: Some(upgrade) };
+        let proposals = sync(&catalog, &accounts).landing_proposals(std::slice::from_ref(&change), &landing).unwrap();
+
+        proposals.phases.into_iter().find(|phase| phase.name == PhaseName::Flip).unwrap().inner
+    };
+
+    let funded = flip(IdlRent { rent_to_add: 6_960_000, returns_spare_rent: false });
+    let [_, _, fund, set_data, ..] = funded.as_slice() else { panic!("a fund before the set") };
+    assert_eq!(fund.program, SYSTEM_PROGRAM);
+    assert_eq!(fund.data, [&2u32.to_le_bytes()[..], &6_960_000u64.to_le_bytes()].concat());
+    assert_eq!(fund.accounts.get(1).map(|meta| meta.address), Some(metadata));
+    assert_eq!(set_data.data.first(), Some(&SET_DATA));
+
+    let trimmed = flip(IdlRent { rent_to_add: 0, returns_spare_rent: true });
+    let [_, _, set_data, trim, ..] = trimmed.as_slice() else { panic!("a trim after the set") };
+    assert_eq!(set_data.data.first(), Some(&SET_DATA));
+    assert_eq!((trim.program, trim.data.as_slice()), (PROGRAM_METADATA, &[TRIM][..]));
+    assert_eq!(trim.accounts.get(4).map(|meta| meta.address), Some(intents_squads::vault_address(&MULTISIG).unwrap()));
 }
 
 /// Changes of `solana.org` implementations of `solana.org` interfaces, from `1.0.0`.

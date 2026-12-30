@@ -10,7 +10,8 @@ use serde_json::{json, Value};
 
 use intents_client::json::base58;
 use intents_compiler::{parse_version, Id};
-use intents_planner::{AccountMeta, Instruction};
+use intents_engine::payers::SYSTEM_PROGRAM;
+use intents_planner::{Account, AccountMeta, Instruction};
 use intents_registry_client::{self as registry, RegistryInstruction, UPGRADEABLE_LOADER};
 use intents_spec::wire::DocumentKind;
 use intents_spec::{AccountRole, Address};
@@ -27,6 +28,13 @@ const METADATA_ACCOUNT: u8 = 2;
 /// `SetData` with the `direct` data source, which copies the bytes of the buffer.
 const SET_DATA: u8 = 3;
 const DIRECT: u8 = 0;
+const TRIM: u8 = 5;
+const SYSTEM_TRANSFER: u32 = 2;
+/// A Program Metadata account's header, before the stored bytes.
+const METADATA_HEADER: usize = 96;
+/// The runtime grows an account by at most this under one top-level instruction, such as the
+/// vault transaction's execute.
+const MAX_GROWTH: usize = 10_240;
 
 /// The multisig whose vault is the registry authority, and the member who proposes.
 pub struct LandingVault {
@@ -44,6 +52,43 @@ pub struct ProgramUpgrade {
     pub buffer: Address,
     pub idl_buffer: Address,
     pub idl_format: StoredFormat,
+    pub idl_rent: IdlRent,
+}
+
+/// The rent change of the IDL write. `SetData` adds no lamports, so the vault adds the rent of a
+/// larger IDL first. After a smaller IDL, `Trim` returns the spare rent to the vault.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IdlRent {
+    rent_to_add: u64,
+    returns_spare_rent: bool,
+}
+
+impl IdlRent {
+    /// The rent change of writing the IDL of `buffer` to `metadata`, by the Rent sysvar's data.
+    pub fn read(metadata: &Account, buffer: &[u8], rent_sysvar: &[u8]) -> Result<Self, CliError> {
+        let idl_len = buffer.len().checked_sub(METADATA_HEADER).ok_or("the IDL buffer is shorter than its header")?;
+
+        if idl_len == 0 {
+            return Err("the IDL buffer holds no IDL".into());
+        }
+
+        // A buffer's header and a metadata account's header have one length.
+        let new_len = buffer.len();
+        if new_len.saturating_sub(metadata.data.len()) > MAX_GROWTH {
+            return Err(format!(
+                "the IDL grows the IDL account by more than {MAX_GROWTH} bytes, the most that one transaction can add. \
+                 Extend the IDL account with Program Metadata's extend first"
+            )
+            .into());
+        }
+
+        let minimum = intents_engine::rent_exempt_minimum(rent_sysvar, u64::try_from(new_len)?)?;
+
+        Ok(Self {
+            rent_to_add: minimum.saturating_sub(metadata.lamports),
+            returns_spare_rent: metadata.lamports > minimum,
+        })
+    }
 }
 
 /// The encoding, compression and format bytes of the canonical `idl` account. `SetData` writes them
@@ -294,7 +339,8 @@ impl PublishPlan<'_> {
         self.approval(&interface, &index_of(DocumentKind::Interface, &interface)?, implementation)
     }
 
-    /// `Upgrade` of the upgradeable loader, then `SetData` of the program's canonical IDL account.
+    /// `Upgrade` of the upgradeable loader, then `SetData` of the program's canonical IDL account with
+    /// the rent change of [`IdlRent`].
     fn upgrade(&self, upgrade: &ProgramUpgrade) -> Result<Vec<Instruction>, CliError> {
         let program_data = registry::builder_program_data_address(&upgrade.program)?;
         let meta = |address: Address, role: AccountRole| AccountMeta { address, role };
@@ -313,6 +359,11 @@ impl PublishPlan<'_> {
 
         let metadata = crate::commands::drift::metadata_address(&upgrade.program)?;
         let format = upgrade.idl_format;
+        let fund = Instruction {
+            program: SYSTEM_PROGRAM,
+            accounts: vec![meta(self.authority, AccountRole::WritableSigner), meta(metadata, AccountRole::Writable)],
+            data: [&SYSTEM_TRANSFER.to_le_bytes()[..], &upgrade.idl_rent.rent_to_add.to_le_bytes()].concat(),
+        };
         let set_data = Instruction {
             program: PROGRAM_METADATA,
             accounts: vec![
@@ -324,8 +375,28 @@ impl PublishPlan<'_> {
             ],
             data: vec![SET_DATA, format.encoding, format.compression, format.format, DIRECT],
         };
+        let trim = Instruction {
+            program: PROGRAM_METADATA,
+            accounts: vec![
+                meta(metadata, AccountRole::Writable),
+                meta(self.authority, AccountRole::ReadonlySigner),
+                meta(upgrade.program, AccountRole::Readonly),
+                meta(program_data, AccountRole::Readonly),
+                meta(self.authority, AccountRole::Writable),
+                meta(intents_engine::RENT_SYSVAR, AccountRole::Readonly),
+            ],
+            data: vec![TRIM],
+        };
 
-        Ok(vec![loader_upgrade, set_data])
+        let IdlRent { rent_to_add, returns_spare_rent } = upgrade.idl_rent;
+        let instructions = [
+            Some(loader_upgrade),
+            (rent_to_add > 0).then_some(fund),
+            Some(set_data),
+            returns_spare_rent.then_some(trim),
+        ];
+
+        Ok(instructions.into_iter().flatten().collect())
     }
 }
 

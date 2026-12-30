@@ -11,7 +11,7 @@ use intents_spec::Address;
 use crate::args::{address, rpc_url};
 use crate::commands::drift::metadata_address;
 use crate::error::CliError;
-use crate::publishing::proposal::{LandingVault, ProgramUpgrade, StoredFormat};
+use crate::publishing::proposal::{IdlRent, LandingVault, ProgramUpgrade, StoredFormat};
 use crate::publishing::PublishPlan;
 use crate::registry::read_accounts;
 
@@ -170,12 +170,16 @@ fn program_upgrade(args: &ProposalArgs, client: &intents_client::Client) -> Resu
     };
 
     let metadata = metadata_address(&program)?;
-    let account = read_accounts(client, vec![metadata])?.remove(&metadata).ok_or(
+    let mut accounts = read_accounts(client, vec![metadata, idl_buffer, intents_engine::RENT_SYSVAR])?;
+    let account = accounts.remove(&metadata).ok_or(
         "the program has no canonical Program Metadata IDL account. A first release creates it before the landing",
     )?;
     let idl_format = StoredFormat::read(&program, &account.data)?;
+    let buffer_data = accounts.remove(&idl_buffer).ok_or("the IDL buffer does not exist")?.data;
+    let rent_sysvar = accounts.remove(&intents_engine::RENT_SYSVAR).ok_or("the cluster returned no Rent sysvar")?;
+    let idl_rent = IdlRent::read(&account, &buffer_data, &rent_sysvar.data)?;
 
-    Ok(Some(ProgramUpgrade { program, buffer, idl_buffer, idl_format }))
+    Ok(Some(ProgramUpgrade { program, buffer, idl_buffer, idl_format, idl_rent }))
 }
 
 pub fn run(args: &CompileArgs) -> Result<Outcome, CliError> {
