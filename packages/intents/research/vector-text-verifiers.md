@@ -658,8 +658,8 @@ pub struct ScopeLimit {
   inputs.
   - **Config** at `["guard", scope]`, shared by every account that names the scope. **Counters** at
     `["breaker", scope, account]`.
-  - **Delay**: an intent with a delay runs only after a `guard.schedule` intent names its digest,
-    and the delay has passed.
+  - **Delay**: an intent with a delay runs only after a `guard.schedule` intent states it, and the
+    delay has passed.
   - **Cooldown**: the shortest time between two runs of one interface.
   - **Circuit breaker**: the loss of each mint in a window that decays linearly, as an amount or a
     percent. This is the logic of Helium's circuit breaker, without Helium code. `guard.before`

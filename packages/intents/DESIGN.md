@@ -1974,7 +1974,7 @@ Every change to a bunker is an intent that the owner signs and that the current 
 | `scope.setMinimumVersionAge` | `solana.org/intents.scope.setMinimumVersionAge` | The authority | The minimum version age in seconds and the minimum builder age in slots (4.7.7) |
 | `scope.cancelChange` | `solana.org/intents.scope.cancelChange` | The authority | Clears the pending loosening or new authority |
 | `guard.schedule` | `solana.org/intents.guard.schedule` | System wallet | Starts the delay of the action that it states (4.7.5, Schedules) |
-| `guard.cancelSchedule` | `solana.org/intents.guard.cancelSchedule` | The authority | Frees the schedule of a digest (4.7.5, Schedules) |
+| `guard.cancelSchedule` | `solana.org/intents.guard.cancelSchedule` | The scope authority or the wallet | Removes the schedule of the action that it states (4.7.5, Schedules) |
 | `guard.limitOutflow`, `guard.removeOutflowLimit` | `solana.org/intents.guard.*` | The authority | Sets or removes the cap of one mint in the scope guard's config (4.7.5). A rule that it sets also turns the guard on |
 | `guard.blockUnlistedTokens`, `guard.allowUnlistedTokens` | `solana.org/intents.guard.*` | The authority | Sets what a mint without a cap may lose, and turns the guard on |
 | `guard.delayAction`, `guard.removeDelay` | `solana.org/intents.guard.*` | The authority | Sets or removes the delay and the cooldown of one interface. A delay that it sets also turns the guard on |
@@ -2043,7 +2043,8 @@ The guard adds the checks that need state. `scope-guard` is the first program th
 guard interface.
 
 1. `execute` calls `guard_before` ahead of the first step. The claim names the scope, the principal, each
-   step's interface, implementation and intent digest, the relay fee, and every writable account.
+   step's interface and implementation with their version accounts, the relay fee, and every writable
+   account. It carries each step's arguments, so the guard reads the step's intent.
 2. `execute` calls `guard_after` behind the last step, which counts the loss of the call. The relay fee
    moves after this hook, and the guard counts it from the claim.
 3. A PDA of the registry signs both hooks, so no other program can send a claim. The registry
@@ -2054,7 +2055,7 @@ guard interface.
 
 | Check | Rule |
 | :-- | :-- |
-| Delay | An intent with a delay runs only after a `guard.schedule` intent states it and the delay has passed. The schedule records the intent's digest (Schedules, below). |
+| Delay | An intent with a delay runs only after a `guard.schedule` intent states it and the delay has passed. The counter stores the stated action (Schedules, below). |
 | Cooldown | The shortest time between two runs of one interface |
 | Circuit breaker | The loss of each mint in a window that decays linearly, as an amount or basis points of the measured starting holdings. The config's `unlisted` policy sets what a mint without a cap may lose. `Refuse` permits zero loss and needs a cap for SOL, which pays the fees. `Unlimited` permits any loss. |
 | Authority changes | An approved delegate counts as a loss of its allowance. An owner or close authority that moves away counts as a loss of the whole balance, and so does an `Assign` of the system wallet. |
@@ -2077,13 +2078,14 @@ declared account kinds, and an implementation that states no `invokesOnly` count
 
 The config is at `["guard", scope]`, and the counter at `["breaker", scope, account]`. Both hold a
 spec document after an 8-byte Anchor header: `GuardConfigDoc` and `GuardCounterDoc`
-(`crates/core/spec/src/registry/guard`). The hooks read and write them in place, with no resize,
-allocation or table copy.
+(`crates/core/spec/src/registry/guard`). The hooks read and write the documents in place, with no
+allocation or table copy. The counter's scheduled actions follow its document, and only they resize
+the counter.
 
 | Account | Tables | Size |
 | :-- | :-- | :-- |
 | Config | Up to 32 mint caps and 32 interface timings, each sorted by key. A hook finds a rule by binary search. | 80 bytes and 48 for each cap and 40 for each timing |
-| Counter | 64 holdings, 32 debts, 32 cooldowns and 16 scheduled digests, at fixed capacity. The held debts and the used cooldowns fill a prefix, so a scan stops at the first free slot. | 10,126 bytes, inside the 10,240 bytes of one account creation |
+| Counter | 64 holdings, 32 debts and 32 cooldowns, at fixed capacity. The held debts and the used cooldowns fill a prefix, so a scan stops at the first free slot. Then one entry for each scheduled action: a 16-byte head and the action. | 9,365 bytes with no schedule. Each schedule adds 16 bytes and its action: 225 bytes in all for a SOL send. |
 
 Only the scope's authority changes the config, under the scope's lock. `configure` writes a whole
 rule set. `set_mint_rule`, `remove_mint_rule`, `set_timing`, `remove_timing` and `set_unlisted` change
@@ -2104,11 +2106,12 @@ nothing while its text says that it limits:
 
 | Rule | Reason |
 | :-- | :-- |
-| A delay and a cooldown are shorter than 30 days | A schedule lives at most 30 days, so a longer delay could never pass |
+| A delay and a cooldown are shorter than 30 days | A pending scope change stays ready for 30 days at least, so its second run can always meet the guard's timing |
 | A SOL cap is an amount of at least 0.01 SOL | Each call pays its relay fee and its rent in SOL |
 | `Refuse` needs a SOL cap | As above |
 | `guard.schedule` takes no delay | A delayed intent could then never be scheduled |
-| `scope.removeGuard` takes no delay and no cooldown | Each removal would wait for a schedule, and with a loosening delay D a cooldown of 2D lets the waiting removal expire before its second signature runs |
+| `scope.removeGuard` takes no delay and no cooldown | Each removal would wait for a schedule, so a thief with the owner's key could slow the owner's defence |
+| An action that only cancels or tightens takes no delay and no cooldown | A thief with the owner's key could set a long one, then schedule a drain, and the owner could not cancel in time. The list is `DEFENCE_INTERFACE_KEYS` in `intents_spec::registry::guard`. |
 
 A write refuses only a timing that it adds or changes, and a stored timing with a problem binds no
 narrowing, so any lock but `frozen` lets a write remove it.
@@ -2119,45 +2122,47 @@ the old accounts, and the guard cannot load them. A bunker whose scope names an 
 run `scope.removeGuard`, because that text runs through the guard's hooks. Deploy this guard only to
 a cluster that holds no old guard account. The ship deploy refuses while one exists.
 
-**Schedules.** A delayed step runs once for each schedule of its digest.
+**Schedules.** A delayed step runs once for each schedule of its action.
 
-1. The digest of a step is `step_digest` (`intents_spec::registry::guard_hook`): the SHA-256 of the
-   version accounts of its interface and implementation, the intent, then each chained input with
-   the digest of its source step. A version account sits at the address of its document's id, so a
-   new version of either document is another digest.
-2. `guard.schedule` 2 states the action as an `intent` input, as a multisig proposal does. The
+1. `guard.schedule` 2 states the action as an `intent` input, as a multisig proposal does. The
    registry renders the action's own text in the text that the owner signs, checks the action
-   against the scope and the approvals, and requires the nested call to be the stated intent
-   (`NestedRules::Rendered`). The guard's `schedule` takes the same stated value, refuses one whose
-   intent does not parse whole, and records its SHA-256. That is the step digest of the action with
-   no chained input. So the signed text and the recorded digest are one action, and no text names a
-   bare digest.
-3. A schedule states one intent, so a step that reads an earlier output never meets a schedule. A
-   delayed interface runs only as a step of its own.
-4. The schedule lives in one of the counter's 16 slots from its signature to its end, which is 30
-   days later, the longest window (`GUARD_SCHEDULE_WINDOW_SECONDS`). The step can run from the delay
-   after the schedule until the end. A run clears the slot, so each schedule runs once. An ended slot
-   stays in the counter until a schedule reuses it, and a schedule of a digest that holds a live slot
-   fails with `AlreadyScheduled`. A table of 16 live slots fails with `ScheduleFull`.
-5. The scope authority frees a slot with `guard.cancelSchedule`, which names the digest. A follower
-   cannot cancel a schedule under the scope that it follows.
-6. The run is the action's own text. The registry checks the scope, the limits, the version age and
+   against the scope and the approvals, and requires the nested call to be the stated intent and
+   nothing else (`NestedRules::Rendered`). No stored `execute` follows a schedule, so nothing checks
+   the outputs of the nested call later. The text prints each output of the action as "(measured
+   when it runs)", and an action whose amount or address reads an output cannot be scheduled.
+2. The guard's `schedule` takes the same stated value: the version accounts of the action's
+   interface and implementation, then its intent, which must parse whole. It appends an entry to the
+   counter: a `ScheduleHeadV1` with the time and the length, then the value
+   (`intents_spec::registry::guard::schedule`). The text's rent payer funds the new bytes after the
+   counter's spare rent, and the `Rent:` line bounds them. A schedule of an action that waits
+   already fails with `AlreadyScheduled`. Rent bounds the number of schedules. No slot table does.
+3. The before hook compares each step with the entries: the version accounts that the claim names,
+   then the intent of the step's arguments. A version account sits at the address of its document's
+   id, so a new version of either document is another action. No hash of an action crosses an
+   interface. A step that reads an earlier step holds a zero in place of each chained amount, so it
+   matches no entry, and a delayed interface runs only as a step of its own.
+4. A schedule has no end. The step can run from the delay after the schedule. A run removes its
+   matching entry whatever the rules say, so a schedule cannot meet a delay that a later rule sets
+   again. The hook moves the later entries up and shrinks the counter. A step of an interface that
+   no rule can delay (`delayable`) skips the walk, so a long list cannot slow the owner's defence.
+5. The scope authority or the wallet removes an entry with `guard.cancelSchedule`, which states the
+   action, so its text shows what it cancels. The cancel returns the counter's spare rent to the
+   wallet. A run frees its entry inside a hook, which cannot write the wallet, so that rent stays in
+   the counter. The next schedule spends it first, and anyone can return it with `release`.
+6. Any implementation that the scope allows can call the guard. So `execute` measures the length of
+   each guard counter of the bundle around each step, and refuses a step that changes it unless its
+   recipe states an intent, which its text shows (`UnstatedSchedule`).
+7. The run is the action's own text. The registry checks the scope, the limits, the version age and
    the guard's caps again when it runs, because the scope or the balances can change in the wait.
-   The schedule's own text runs through the caps too, and it moves no value.
-7. No account stores the action. The schedule's transaction holds it as the stated value of the
-   guard's instruction, and that instruction writes the counter. The wallet reads the counter's
-   transactions, reads each stated value back (`statedAction` in `@intents/verifier`), and joins it
-   with the counter's slots. So each device of the bunker shows the same waiting actions, and the
-   schedule costs no rent. A schedule older than the history that an RPC serves shows as an action
-   scheduled elsewhere, which the owner runs by typing the same action again.
-8. A direct op runs no guard hook, so a delay on it does nothing.
+   The schedule's own text runs through the caps too, and it moves no value but rent.
+8. The counter holds the actions, so every device of the bunker reads the same waiting list from the
+   chain. The wallet reads each action back as an intent (`statedAction` in `@intents/verifier`).
+9. A direct op runs no guard hook, so a delay on it does nothing. The wallet refuses a delay on an
+   action that no schedule can state.
 
 A delay on a change that allows more meets the loosening delay `L` of the scope. The change runs
-twice, and its second run must land within `L` after it is ready. Each run needs its own schedule,
-and the second schedule can start only after the first run. So a delay or a cooldown of `2L` or more
-never lets the change finish, and the guard config cannot then shorten that delay, because the
-loosening delay holds the config to narrowing. Only `scope.removeGuard` then frees the change. The
-wallet refuses such a delay. The guard accepts it, which is an open finding below.
+twice, and each run needs its own schedule. A pending change stays ready for `L`, and at least 30
+days, and every guard timing is shorter. So the second run always lands in time.
 
 The `solana.org/guard.*` actions configure the guard from a signed text, one rule each:
 `limitOutflow`, `removeOutflowLimit`, `blockUnlistedTokens`, `allowUnlistedTokens`, `delayAction`,
@@ -2186,7 +2191,7 @@ authority, and its own vault for a shared scope. It warns that every follower of
 counter, because no account lists the followers of a scope. Anyone may send a plain `register`.
 The service and the page add one before each text of a wallet that its binding scope guards and
 that lacks its counter, and before a follow. The fee payer pays its rent, the rent of a
-10,136-byte account, and a relayed text that needs one is refused with that advice.
+9,365-byte account, and a relayed text that needs one is refused with that advice.
 
 The scope keeps out the Vector definitions unless its authority adds them, so a guarded wallet
 cannot migrate away from its guard.
@@ -2199,7 +2204,6 @@ cannot migrate away from its guard.
 | The breaker charges the net change of each counted account over the span. A step that moves value from an account that the breaker does not measure into a counted account offsets a later loss of that account. Accepted: the wallet warns about each intent that the guard does not limit. | Medium |
 | A percent cap uses the starting balance of the span's accounts, not of the whole wallet | Low |
 | `CloseNonce` drains a nonce account without a counted loss | Low |
-| A delay or a cooldown of at least twice the loosening delay on a change that allows more keeps that change from finishing until `scope.removeGuard` runs. Under `narrowOnly`, `scope.setAuthority` then never finishes. The fix is a config check that reads the scope's loosening delay, or a scope change window of at least a guard delay. | Low |
 
 #### 4.7.6 Owner signers on mainnet
 
@@ -2577,7 +2581,7 @@ pub struct ImplementationDocV1 {
 `IntentDocV1` holds the option flags and each input in borsh: the interface's inputs, then the
 implementation's. It names no document. A step passes the interface version and the implementation
 version as accounts, and a reader takes the ids from those documents. The header stays, because its
-spec version gates which reader reads the intent, and a guard's step digest relies on its length. Every part of a recipe is a plain field of the fixed
+spec version gates which reader reads the intent, and a guard compares a scheduled action with it. Every part of a recipe is a plain field of the fixed
 part. A table that the recipe does not use is empty, and the shielded part is zero unless the
 recipe is shielded, so a document has one encoding. `const` assertions pin the size of each fixed
 part, 167 bytes for an interface and 375 for an implementation, and its offsets.
