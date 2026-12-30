@@ -15,6 +15,7 @@ mod closing;
 mod configuration;
 mod cost;
 mod cost_pins;
+mod cpi_accounts;
 mod empty_signer;
 mod execute;
 mod fixture;

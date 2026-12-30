@@ -14,7 +14,7 @@ use intents_planner::AccountMeta;
 use intents_program_testing::{definitions, Documents};
 use intents_spec::registry::guard::schedule::ScheduleHeadV1;
 use intents_spec::registry::guard::{GuardCounter, GuardCounterDoc};
-use intents_spec::registry::guard_hook::EXECUTOR_SEED;
+use intents_spec::registry::guard_hook::{BeforeClaim, GuardStepV3, EXECUTOR_SEED, GUARD_BEFORE_V3};
 use intents_spec::wire::PodU32;
 use intents_spec::{AccountRole, Implementation, Interface};
 use registry::RegistryError;
@@ -225,6 +225,60 @@ fn execute_runs_each_guard_before_and_after_the_steps() {
         (Ok(scope_guard::CallPhase::Idle), 1, slot)
     );
     assert_eq!(lamports(&guarded.setup.svm, &guarded.setup.to.pubkey()), AMOUNT);
+}
+
+/// `execute` takes the fee payer, the rent payer and System before its remaining accounts.
+const EXECUTE_FIXED_ACCOUNTS: usize = 3;
+
+/// The before hook carries the claim that `execute` reads from the bundle: the principal, the
+/// governing scope and the relay fee, each step's version accounts and ids, the step args that the
+/// bundle hash covers, and the hash of each writable remaining account but the principal and the
+/// counter.
+#[test]
+fn the_before_hook_claims_the_bundle_that_execute_runs() {
+    let mut guarded = Guarded::new(&[cap(Address::default(), 100 * SOL)]);
+    let terms = guarded.terms(Some(RELAY_FEE));
+    let step = guarded.setup.step("system.token.transfer", &system_program(), AMOUNT).unwrap();
+    let [_, _, interface_version, implementation_version] = step.fixed;
+    let interface = *Interface::parse(&step.documents.interface).unwrap().id();
+    let implementation = *Implementation::parse(&step.documents.implementation).unwrap().id();
+    let bundle = guarded.setup.bundle_with(&[step], &terms).unwrap();
+    let signers = [&guarded.setup.fee_payer, &guarded.setup.from];
+    let sent = crate::svm::send_plan(&mut guarded.setup.svm, &bundle, &signers).unwrap();
+
+    let hooks: Vec<Vec<u8>> =
+        sent.inner_instructions.iter().flatten().map(|inner| inner.instruction.data.clone()).collect();
+    let before = hooks.iter().find(|data| data.starts_with(&GUARD_BEFORE_V3)).unwrap();
+    let claim = BeforeClaim::parse(before).unwrap();
+    let head = claim.head();
+    assert_eq!((head.step_count, head.tail_count, head.relay_fee.get()), (1, 0, RELAY_FEE),);
+    assert_eq!([head.principal, head.scope], [&guarded.setup.from.pubkey(), &guarded.scope].map(spec_address));
+
+    let execute =
+        bundle.transaction.instructions.iter().find(|call| call.data.starts_with(&intents_spec::EXECUTE)).unwrap();
+    let excluded = [&guarded.setup.from.pubkey(), &guarded.counter].map(spec_address);
+    let mut tracked: Vec<intents_spec::Address> = Vec::new();
+    for meta in execute.accounts.iter().skip(EXECUTE_FIXED_ACCOUNTS) {
+        if meta.role.writable() && !excluded.contains(&meta.address) && !tracked.contains(&meta.address) {
+            tracked.push(meta.address);
+        }
+    }
+
+    let addresses: Vec<u8> = tracked.iter().flat_map(|address| address.0).collect();
+    assert!(tracked.contains(&spec_address(&guarded.setup.to.pubkey())));
+    assert_eq!(usize::from(head.tracked_count), tracked.len());
+    assert_eq!(head.tracked_hash, anchor_lang::solana_program::hash::hash(&addresses).to_bytes());
+
+    let [step] = claim.steps().collect::<Vec<_>>().try_into().unwrap();
+    let versions = intents_spec::IntentVersions {
+        interface: spec_address(&interface_version),
+        implementation: spec_address(&implementation_version),
+    };
+    assert_eq!(*step.documents, GuardStepV3 { versions, interface, implementation });
+    let args_len = u16::try_from(step.args.len()).unwrap().to_le_bytes();
+    let step_args = [&args_len[..], step.args].concat();
+    assert_eq!(head.bundle_hash, anchor_lang::solana_program::hash::hash(&step_args).to_bytes());
+    assert!(execute.data.windows(step.args.len()).any(|window| window == step.args));
 }
 
 /// The cap is the transfer and the relay fee. The after hook counts the fee once, so the bundle

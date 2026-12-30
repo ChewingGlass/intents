@@ -2,6 +2,7 @@
 //! [`EXTRA_ACCOUNT`], as a real builder asks for accounts that depend on data, such as the accounts
 //! of a transfer hook. The second round returns a System transfer of `amount` from `from` to `to`.
 //! An amount of zero is refused. `record_v1` writes a value that a measured field reads.
+//! `log_accounts_v1` logs each account that a call passes it.
 
 use anchor_lang::prelude::*;
 
@@ -49,6 +50,15 @@ pub mod test_builder {
 
     pub fn note_v1(_ctx: &mut Context<NoteV1>) -> Result<()> {
         Ok(())
+    }
+
+    pub fn log_accounts_v1(ctx: &mut Context<LogAccountsV1>) -> Result<()> {
+        instructions::log_accounts::log_accounts(ctx)
+    }
+
+    /// One call of `log_accounts_v1` that names `from` and `to` in turn, `count` times in all.
+    pub fn build_logged_call_v1(ctx: &mut Context<BuildTransferV1>, args: BuildLoggedCallV1Args<'_>) -> Result<()> {
+        instructions::log_accounts::build_logged_call(ctx, args)
     }
 
     /// Writes `value` to the authority's record, an account that the tests create.

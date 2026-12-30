@@ -825,6 +825,45 @@ fn a_schedule_renders_its_action_and_lets_only_that_action_run_after_the_wait() 
     assert!(again.is(GuardError::Delay), "{again}");
 }
 
+/// The schedule implementation, renamed `intents.guard.scheduleWide` at 1.0.0, whose registry call also names
+/// `extra` readonly accounts after its own.
+fn wide_schedule(extra: usize) -> &'static str {
+    let (_, schedule) = guard_documents("schedule").unwrap();
+    let mut document: serde_json::Value = serde_json::from_str(schedule).unwrap();
+    let names: Vec<String> = (0..extra).map(|at| format!("extra{at}")).collect();
+    let declared = names.iter().zip(0x40u8..).map(
+        |(name, seed)| serde_json::json!({ "name": name, "address": Address::new_from_array([seed; 32]).to_string() }),
+    );
+
+    document["id"] = "solana.org/intents.guard.scheduleWide".into();
+    document["version"] = "1.0.0".into();
+    document["recipe"]["accounts"].as_array_mut().unwrap().extend(declared);
+    document["recipe"]["instructions"][0]["accounts"].as_array_mut().unwrap().extend(names.into_iter().map(Into::into));
+
+    Box::leak(document.to_string().into_boxed_str())
+}
+
+/// A guard call of more than 16 accounts passes its accounts from the stack list of 40 slots. The
+/// executor still signs it, so the guard stores the schedule, and the send runs after its wait.
+#[test]
+fn a_schedule_whose_call_names_more_than_16_accounts_is_signed_by_the_executor() {
+    const EXTRA: usize = 12;
+    const SCHEDULE_ACCOUNTS: usize = 7;
+    const _: () = assert!(SCHEDULE_ACCOUNTS + EXTRA > 16);
+
+    let (mut one, schedule) = delayed_send();
+    let (interface, _) = guard_documents("schedule").unwrap();
+    let documents = (interface, wide_schedule(EXTRA));
+    let plan =
+        one.plan_of("scheduleWide", "guard.schedule", "intents.guard.scheduleWide", documents, &schedule).unwrap();
+    one.sign_and_send(&plan).unwrap();
+
+    let early = one.send_sol(TENTH_SOL).unwrap_err();
+    assert!(early.is(GuardError::Delay), "{early}");
+    one.wait(60);
+    one.send_sol(TENTH_SOL).unwrap();
+}
+
 /// The registry checks the stated action against the scope when the schedule is signed, as it
 /// checks a multisig vote on a stored send. A scope that does not allow sends refuses the schedule.
 #[test]

@@ -60,3 +60,121 @@ pub fn data<C: Chain>(built: &BuiltInstruction<'_, C>) -> Result<Vec<u8>> {
 
     Ok(data)
 }
+
+#[cfg(test)]
+mod tests {
+    use intents_compiler::Catalog;
+    use intents_engine::{NoAccounts, Payers};
+    use intents_spec::Address as SpecAddress;
+
+    use super::*;
+    use crate::error::RegistryError;
+
+    const FIRST: SpecAddress = SpecAddress([3; 32]);
+    const SECOND: SpecAddress = SpecAddress([4; 32]);
+    const OTHER: SpecAddress = SpecAddress([9; 32]);
+    const PAYER: SpecAddress = SpecAddress([1; 32]);
+
+    /// Compiled documents of an interface with `outputs`, and of a static recipe that binds the
+    /// outputs that `bound` names to its accounts.
+    struct Compiled {
+        interface: Vec<u8>,
+        implementation: Vec<u8>,
+        intent: Vec<u8>,
+    }
+
+    impl Compiled {
+        fn new(outputs: &str, bound: &str) -> Self {
+            let mut catalog = Catalog::default().with_publisher("solana.org", SpecAddress([8; 32]));
+            let interface = format!(
+                r#"{{ "spec": "intents@1", "kind": "interface", "id": "solana.org/test.outputs", "version": "1.0.0",
+                     "inputs": [{{ "name": "first", "type": "address" }}, {{ "name": "second", "type": "address" }}],
+                     "outputs": [{outputs}], "display": "Name {{inputs.first}} and {{inputs.second}}" }}"#
+            );
+            let implementation = format!(
+                r#"{{ "spec": "intents@1", "kind": "implementation", "id": "solana.org/test.outputs.static",
+                     "version": "1.0.0", "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+                     "implements": "solana.org/test.outputs@^1",
+                     "message": "name {{inputs.first}} and {{inputs.second}}",
+                     "recipe": {{ "kind": "static",
+                       "accounts": [{{ "name": "first", "address": "{{inputs.first}}" }},
+                                    {{ "name": "second", "address": "{{inputs.second}}" }}],
+                       "instructions": [{{ "program": "11111111111111111111111111111111", "accounts": ["first", "second"],
+                                          "data": [{{ "value": "00", "encoding": "hex" }}] }}],
+                       "outputs": {{ {bound} }} }} }}"#
+            );
+            let intent = format!(
+                r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/test.outputs@^1",
+                     "implementation": "solana.org/test.outputs.static@^1",
+                     "inputs": {{ "first": "{}", "second": "{}" }} }}"#,
+                Address::new_from_array(FIRST.0),
+                Address::new_from_array(SECOND.0),
+            );
+
+            let interface = catalog.compile_interface(&interface).unwrap().bytes.clone();
+            let implementation = catalog.compile_implementation(&implementation).unwrap().bytes.clone();
+            let intent = catalog.compile_intent(&intent).unwrap().bytes;
+
+            Self { interface, implementation, intent }
+        }
+
+        /// Whether `stated` matches the outputs of the resolved recipe.
+        fn matches(&self, stated: &[u8]) -> Result<bool> {
+            let payers = Payers { fee: &PAYER, rent: &PAYER };
+            let mut recipe = Recipe::parse(&self.interface, &self.implementation, &self.intent, payers).unwrap();
+            recipe.resolve(&NoAccounts).unwrap();
+
+            outputs_match(&recipe, stated)
+        }
+    }
+
+    const TWO_OUTPUTS: &str = r#"{ "name": "one", "type": "address" }, { "name": "two", "type": "address" }"#;
+    const BOTH_BOUND: &str = r#""one": "first", "two": "second""#;
+
+    fn stated(chunks: &[SpecAddress], tail: &[u8]) -> Vec<u8> {
+        chunks.iter().flat_map(|address| address.0).chain(tail.iter().copied()).collect()
+    }
+
+    #[test]
+    fn the_stated_outputs_match_only_each_bound_address_in_order() {
+        let compiled = Compiled::new(TWO_OUTPUTS, BOTH_BOUND);
+
+        assert!(compiled.matches(&stated(&[FIRST, SECOND], &[])).unwrap());
+        assert!(!compiled.matches(&stated(&[SECOND, FIRST], &[])).unwrap());
+        assert!(!compiled.matches(&stated(&[FIRST, OTHER], &[])).unwrap());
+        assert!(!compiled.matches(&stated(&[OTHER, SECOND], &[])).unwrap());
+    }
+
+    #[test]
+    fn fewer_or_more_chunks_or_a_partial_chunk_do_not_match() {
+        let compiled = Compiled::new(TWO_OUTPUTS, BOTH_BOUND);
+
+        assert!(!compiled.matches(&stated(&[FIRST], &[])).unwrap());
+        assert!(!compiled.matches(&stated(&[], &[])).unwrap());
+        assert!(!compiled.matches(&stated(&[FIRST, SECOND, OTHER], &[])).unwrap());
+        assert!(!compiled.matches(&stated(&[FIRST, SECOND], &[0; 5])).unwrap());
+        assert!(!compiled.matches(&stated(&[FIRST], &SECOND.0[..31])).unwrap());
+    }
+
+    #[test]
+    fn a_recipe_of_no_outputs_matches_only_empty_outputs() {
+        let compiled = Compiled::new("", "");
+
+        assert!(compiled.matches(&[]).unwrap());
+        assert!(!compiled.matches(&stated(&[FIRST], &[])).unwrap());
+        assert!(!compiled.matches(&[0; 5]).unwrap());
+    }
+
+    /// Every address resolves before the result, so an output that the recipe cannot resolve fails
+    /// even after an earlier output differs.
+    #[test]
+    fn a_refused_address_fails_after_a_mismatch() {
+        let optional = r#"{ "name": "one", "type": "address" }, { "name": "two", "type": "u64", "optional": true }"#;
+        let compiled = Compiled::new(optional, r#""one": "first""#);
+
+        let refused = |stated: &[u8]| compiled.matches(stated).err() == Some(RegistryError::RecipeRefused.into());
+
+        assert!(refused(&stated(&[OTHER, SECOND], &[])));
+        assert!(refused(&stated(&[FIRST, SECOND], &[])));
+    }
+}
