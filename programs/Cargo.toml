@@ -83,6 +83,9 @@ overflow-checks = true
 [profile.release.package.intents-squads]
 overflow-checks = true
 
+[profile.release.package.intents-stake-pool]
+overflow-checks = true
+
 [profile.release.package.intents-vector-text]
 overflow-checks = true
 

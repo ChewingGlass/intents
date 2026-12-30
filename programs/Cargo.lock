@@ -2081,6 +2081,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "intents-stake-pool"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "intents-engine",
+ "intents-planner",
+ "intents-spec",
+ "solana-address 2.7.0",
+]
+
+[[package]]
 name = "intents-vector-text"
 version = "0.1.0"
 dependencies = [
@@ -5337,6 +5348,8 @@ dependencies = [
  "intents-builder",
  "intents-planner",
  "intents-program-testing",
+ "intents-spec",
+ "intents-stake-pool",
  "pinocchio",
  "solana-account",
  "solana-address 2.7.0",

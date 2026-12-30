@@ -1,6 +1,8 @@
 //! The planner against `build_pool_deposit_v1` in LiteSVM, over the mainnet SPL stake pool program
 //! and devnet's Jito pool at one slot. The pool was updated in epoch `UPDATED_EPOCH`. A test sets
 //! the clock to that epoch for a current pool, and to the next epoch for a pool whose update is due.
+//! The update of a long validator list runs first as `intents_stake_pool::epoch_update`, which the
+//! service sends before a Vector text.
 
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
@@ -40,6 +42,9 @@ const LAST_UPDATE_EPOCH: usize = 274;
 const LIST_LEN: usize = 5;
 const LIST_HEADER: usize = 9;
 const ENTRY: usize = 73;
+const TRANSIENT_SEED: usize = 24;
+const VALIDATOR_SEED: usize = 36;
+const VOTE: usize = 41;
 const TOKEN_AMOUNT: usize = 64;
 
 const UPDATE_VALIDATOR_LIST_BALANCE: u8 = 6;
@@ -231,6 +236,123 @@ fn a_zero_amount_is_refused() {
     let refusal = Refusal::Common(Common::ZeroAmount);
     let expected = PlanError::Refused { code: refusal.text().code.into(), message: refusal.text().message.into() };
     assert_eq!(result.err(), Some(expected));
+}
+
+/// More validators than the 23 whose update fits one transaction with the deposit.
+const LONG_LIST: usize = 40;
+
+/// Grows the pool's list to `count` validators. Each new one has a new vote address, and a stake
+/// account with the stake of the first validator.
+fn with_validators(svm: &mut LiteSVM, count: usize) -> Result<(), String> {
+    let mut list = svm.get_account(&VALIDATOR_LIST).ok_or("no validator list")?;
+    let first = list.data.get(LIST_HEADER..LIST_HEADER + ENTRY).ok_or("no first validator")?.to_vec();
+    let stake = svm.get_account(&validator_stake(&first)?).ok_or("no stake account of the first validator")?;
+    let added = (VALIDATORS..count).map(|_| new_entry(&first)).collect::<Result<Vec<_>, _>>()?;
+
+    for entry in &added {
+        svm.set_account(validator_stake(entry)?, stake.clone()).map_err(debug)?;
+    }
+
+    let start = LIST_HEADER + VALIDATORS * ENTRY;
+    let end = added.iter().map(Vec::len).try_fold(start, usize::checked_add).ok_or("the list overflows")?;
+    list.data.resize(list.data.len().max(end), 0);
+    list.data.get_mut(start..end).ok_or("no room in the list")?.copy_from_slice(&added.concat());
+    let len = u32::try_from(count).map_err(debug)?;
+    list.data.get_mut(LIST_LEN..LIST_LEN + 4).ok_or("no list length")?.copy_from_slice(&len.to_le_bytes());
+
+    svm.set_account(VALIDATOR_LIST, list).map_err(debug)
+}
+
+/// A copy of `first` with a new vote address and no seed suffixes.
+fn new_entry(first: &[u8]) -> Result<Vec<u8>, String> {
+    let mut entry = first.to_vec();
+    entry.get_mut(TRANSIENT_SEED..TRANSIENT_SEED + 8).ok_or("no transient seed")?.fill(0);
+    entry.get_mut(VALIDATOR_SEED..VALIDATOR_SEED + 4).ok_or("no validator seed")?.fill(0);
+    entry.get_mut(VOTE..VOTE + 32).ok_or("no vote address")?.copy_from_slice(Address::new_unique().as_ref());
+
+    Ok(entry)
+}
+
+/// The validator stake account of a list entry.
+fn validator_stake(entry: &[u8]) -> Result<Address, String> {
+    let vote = entry.get(VOTE..VOTE + 32).ok_or("no vote address")?;
+    let seed = entry.get(VALIDATOR_SEED..VALIDATOR_SEED + 4).ok_or("no validator seed")?;
+    let seeds: Vec<&[u8]> = [vote, POOL.as_ref()].into_iter().chain((seed != [0; 4]).then_some(seed)).collect();
+
+    Ok(Address::find_program_address(&seeds, &STAKE_POOL_PROGRAM).0)
+}
+
+fn spec_address(address: &Address) -> intents_spec::Address {
+    intents_spec::Address(address.to_bytes())
+}
+
+/// The pool's epoch update in the transactions that the service sends before a deposit.
+fn update_transactions(setup: &Setup) -> Result<Vec<intents_planner::Transaction>, String> {
+    let pool = setup.svm.get_account(&POOL).ok_or("no pool")?;
+    let list = setup.svm.get_account(&VALIDATOR_LIST).ok_or("no validator list")?;
+    let accounts =
+        intents_stake_pool::PoolAccounts { address: spec_address(&POOL), pool: &pool.data, validator_list: &list.data };
+
+    intents_stake_pool::epoch_update(&accounts, spec_address(&setup.fee_payer.pubkey())).map_err(debug)
+}
+
+/// Sends each update transaction that the fee payer alone signs, and answers the compute units of
+/// each.
+#[allow(clippy::print_stdout, reason = "a measurement prints its result")]
+fn run_update(setup: &mut Setup) -> Result<Vec<u64>, String> {
+    let transactions = update_transactions(setup)?;
+    let mut units = Vec::new();
+
+    for transaction in &transactions {
+        transaction.check_fit().map_err(debug)?;
+        let instructions = &transaction.instructions;
+        let landed = send_instructions(&mut setup.svm, &transaction.fee_payer, instructions, &[&setup.fee_payer])
+            .map_err(debug)?;
+        println!("update: {} instructions, {} accounts", instructions.len(), transaction.accounts().len());
+        units.push(landed.compute_units_consumed);
+        setup.svm.expire_blockhash();
+    }
+
+    Ok(units)
+}
+
+#[test]
+fn a_long_validator_list_updates_first_and_the_deposit_runs_alone() {
+    let mut setup = setup(UPDATED_EPOCH + 1).unwrap();
+    with_validators(&mut setup.svm, LONG_LIST).unwrap();
+    let refusal = Refusal::PoolUpdateTooLarge;
+    let refused = PlanError::Refused { code: refusal.text().code.into(), message: refusal.text().message.into() };
+    assert_eq!(plan(&setup).err(), Some(debug(refused)));
+
+    let units = run_update(&mut setup).unwrap();
+    println!("update of {LONG_LIST} validators: {units:?} compute units");
+    assert_eq!(units.len(), 2);
+    assert_eq!(u64_at(&setup.svm, &POOL, LAST_UPDATE_EPOCH), Some(UPDATED_EPOCH + 1));
+
+    let plan = plan(&setup).unwrap();
+    assert_eq!(calls(&plan), deposit_calls());
+
+    let min_out = quote(&setup.svm).unwrap();
+    send(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.owner]).map_err(debug).unwrap();
+    assert!(owner_pool_tokens(&setup).unwrap() >= min_out);
+}
+
+/// Another party runs the update first. The service's update transactions still land, and the
+/// deposit after them runs alone.
+#[test]
+fn an_update_that_another_party_ran_first_still_lands() {
+    let mut setup = setup(UPDATED_EPOCH + 1).unwrap();
+    with_validators(&mut setup.svm, LONG_LIST).unwrap();
+    run_update(&mut setup).unwrap();
+    let supply = u64_at(&setup.svm, &POOL, POOL_TOKEN_SUPPLY);
+
+    run_update(&mut setup).unwrap();
+    assert_eq!(u64_at(&setup.svm, &POOL, POOL_TOKEN_SUPPLY), supply);
+
+    let plan = plan(&setup).unwrap();
+    assert_eq!(calls(&plan), deposit_calls());
+    send(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.owner]).map_err(debug).unwrap();
+    assert!(owner_pool_tokens(&setup).unwrap() > 0);
 }
 
 fn debug(error: impl core::fmt::Debug) -> String {

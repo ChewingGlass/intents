@@ -1,0 +1,18 @@
+[package]
+name = "intents-stake-pool"
+description = "The epoch update of an SPL stake pool, as transactions that only a fee payer signs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bytemuck.workspace = true
+intents-engine.workspace = true
+intents-planner.workspace = true
+intents-spec.workspace = true
+solana-address.workspace = true
+
+[lints]
+workspace = true

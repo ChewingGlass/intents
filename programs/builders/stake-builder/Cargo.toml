@@ -29,6 +29,8 @@ solana-stake-interface = { version = "=4.4.0", features = ["sysvar"] }
 intents-builder = { path = "../../../crates/core/builder", features = ["pin"] }
 anchor-v2-testing.workspace = true
 intents-planner = { path = "../../../crates/sdk/planner" }
+intents-spec.workspace = true
+intents-stake-pool = { path = "../../../crates/builders/stake-pool" }
 intents-program-testing = { path = "../../../crates/testing/program-testing" }
 solana-account = "=4.7.0"
 solana-address = { version = "=2.7.0", features = ["curve25519", "decode"] }

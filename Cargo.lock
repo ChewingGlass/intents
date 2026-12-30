@@ -2937,6 +2937,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "intents-stake-pool"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "intents-engine",
+ "intents-planner",
+ "intents-spec",
+ "solana-address 2.7.0",
+]
+
+[[package]]
 name = "intents-test-provider"
 version = "0.1.0"
 dependencies = [
