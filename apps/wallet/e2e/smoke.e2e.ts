@@ -1,12 +1,16 @@
 import { randomBytes } from "node:crypto";
 import { base58 } from "@intents/client/encoding";
-import { RECIPIENT_LABEL, VAULT_LABEL } from "./seed";
+import { RECIPIENT_LABEL, stakeAsFunder, VAULT_LABEL } from "./seed";
 import type { WalletPage } from "./wallet";
-import { addressesIn, expect, test } from "./wallet";
+import { addressesIn, expect, smokeEnvironment, test } from "./wallet";
 
 const RECIPIENT = RECIPIENT_LABEL;
 const KAMINO_DEPOSIT_SOL = "0.001";
 const ORCA_SWAP_SOL = "0.001";
+// biome-ignore lint/security/noSecrets: a public stake pool address.
+const JITO_POOL = "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb";
+const STAKE_LAMPORTS = 1_000_000n;
+const STAKE = "liquid stake 0.001 sol in jito";
 const SEND = `send 0.001 sol to ${RECIPIENT}`;
 /// The signed text names its document first, and its relay and validity after the intent.
 const METADATA = /^(Relay|Network|Nonce|Valid|Commitment)/;
@@ -327,6 +331,36 @@ test("an Orca swap of SOL for devUSDC lands on devnet (spends 0.002 devnet SOL)"
 
   await wallet.open("#wallet");
   await expect(page.getByRole("list", { name: "Holdings" })).toContainText("devUSDC");
+  expect(wallet.errors).toEqual([]);
+});
+
+// When devnet's Jito pool needs its epoch update, the update does not fit the text's transaction,
+// and the relay does not pay for it. So the seed's funder first pays a stake without the relay, and
+// the service lands a due update before it. The test key signs no transactions, so the page's own
+// path for the update has unit tests only.
+test("a liquid stake in Jito lands on devnet after the pool's epoch update (spends 0.002 devnet SOL and a token account's rent)", async ({
+  wallet,
+}) => {
+  skipUnlessSpending();
+  test.setTimeout(360_000);
+  const { page, command } = wallet;
+  await wallet.open("#wallet");
+  const updates = await stakeAsFunder(page, smokeEnvironment(), JITO_POOL, STAKE_LAMPORTS);
+  test.info().annotations.push({ type: "pool update", description: `${updates} transactions` });
+
+  await wallet.open("#wallet");
+  await wallet.type(STAKE);
+  const slots = page.getByRole("list", { name: "Slots" });
+  await expect(slots.getByRole("button", { name: /^pool Jito/ })).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(command).toHaveValue(`${STAKE} `);
+  await acceptQuote(wallet, /^min out \d/);
+  await expect(command).toHaveValue(new RegExp(`^${STAKE} min out \\d[\\d.]* $`));
+  await wallet.ready();
+  await expect(await wallet.land()).toContainText("JitoSOL");
+
+  await wallet.open("#wallet");
+  await expect(page.getByRole("list", { name: "Holdings" })).toContainText("JitoSOL");
   expect(wallet.errors).toEqual([]);
 });
 
