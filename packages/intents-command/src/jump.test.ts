@@ -148,6 +148,20 @@ describe("acceptedPlacement", () => {
   });
 });
 
+describe("accepting a keyword row", () => {
+  it("starts the action's phrase from the keyword lend, with no value in a slot", () => {
+    const typed = "lend ";
+    const hint = hintAt(typed, typed.length, context);
+    const tab = tabInsert({ hint, highlight: FIRST, listShown: true }) ?? "";
+    const keyed = replacedText(typed, hint, tab);
+    const clicked = acceptedRow(typed, hint, hint.items[0]?.insert ?? "", context).placement;
+
+    expect(keyed).toEqual({ text: "deposit ", caret: 8 });
+    expect(clicked).toEqual({ text: "deposit ", caret: 8, slot: "amount" });
+    expect(parse(wordsOf(clicked.text), context).values).toEqual({});
+  });
+});
+
 describe("accepting a value of a list slot", () => {
   const book = [
     { name: "bob", address: BOB, kind: "person" },
