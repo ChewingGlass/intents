@@ -185,8 +185,8 @@ export function useGuardSchedule(ownScope: string, vault: string) {
   });
 }
 
-/// The delays of `schedule`, each named by the catalog action whose scope key it holds. A delay of
-/// an action that the catalog does not list keeps its key as its id.
+/// The delays of `schedule`, each named by the catalog action and the published major whose scope
+/// key it holds. A delay that the catalog does not list keeps its key as its id.
 export async function namedDelays(
   schedule: GuardSchedule,
   catalog: Catalog
@@ -195,14 +195,22 @@ export async function namedDelays(
   if (timed.length === 0) return [];
 
   const keyed = await Promise.all(
-    catalog.actions.map(async (action) => ({
-      id: action.id,
-      key: await interfaceKeyOf(`${action.id}@^${action.major}`),
-    }))
+    catalog.actions.flatMap((action) =>
+      action.majors.map(async (major) => ({
+        id: action.id,
+        major,
+        key: await interfaceKeyOf(`${action.id}@^${major}`),
+      }))
+    )
   );
 
-  return timed.map((timing) => ({
-    id: keyed.find(({ key }) => key === timing.interfaceKey)?.id ?? timing.interfaceKey,
-    delaySeconds: timing.delaySeconds,
-  }));
+  return timed.map((timing) => {
+    const found = keyed.find(({ key }) => key === timing.interfaceKey);
+
+    return {
+      id: found?.id ?? timing.interfaceKey,
+      major: found?.major ?? null,
+      delaySeconds: timing.delaySeconds,
+    };
+  });
 }

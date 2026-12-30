@@ -38,22 +38,22 @@ const state = (overrides: Partial<ScopeState> = {}): ScopeState => ({
   ...overrides,
 });
 
-const delay = (action: string, seconds: number): IntentRequest => ({
-  interface: "solana.org/guard.delayAction@2.0.0",
-  implementation: "solana.org/intents.guard.delayAction@2.0.0",
+const delay = (action: string, seconds: number, major = "1"): IntentRequest => ({
+  interface: "solana.org/guard.delayAction@3.0.0",
+  implementation: "solana.org/intents.guard.delayAction@3.0.0",
   inputs: {
     scope: "Own",
     organization: "solana.org",
     action,
-    major: "1",
+    major,
     delaySeconds: String(seconds),
   },
 });
 
-const removal = (action: string): IntentRequest => ({
-  interface: "solana.org/guard.removeDelay@1.1.0",
-  implementation: "solana.org/intents.guard.removeDelay@1.1.0",
-  inputs: { scope: "Own", organization: "solana.org", action, major: "1" },
+const removal = (action: string, major = "1"): IntentRequest => ({
+  interface: "solana.org/guard.removeDelay@2.0.0",
+  implementation: "solana.org/intents.guard.removeDelay@2.0.0",
+  inputs: { scope: "Own", organization: "solana.org", action, major },
 });
 
 describe("delayFindings", () => {
@@ -68,7 +68,7 @@ describe("delayFindings", () => {
   });
 
   it("says that a longer wait restarts the waiting actions of its kind", () => {
-    const existing: NamedDelay[] = [{ id: LABELS_ADD, delaySeconds: HOUR }];
+    const existing: NamedDelay[] = [{ id: LABELS_ADD, major: 1, delaySeconds: HOUR }];
     const notes = (seconds: number) =>
       delayFindings([delay("labels.add", seconds)], existing, state(), catalog).notes;
 
@@ -85,7 +85,7 @@ describe("delayFindings", () => {
   });
 
   it("refuses a scope that cannot schedule a delayed action", () => {
-    const existing: NamedDelay[] = [{ id: LABELS_ADD, delaySeconds: HOUR }];
+    const existing: NamedDelay[] = [{ id: LABELS_ADD, major: 1, delaySeconds: HOUR }];
     const noSchedule = state({ allows: [] as unknown as ScopeState["allows"] });
 
     expect(delayFindings([delay("labels.add", HOUR)], [], noSchedule, catalog).problems).toEqual([
@@ -98,6 +98,27 @@ describe("delayFindings", () => {
     expect(delayFindings([removal("labels.add")], existing, noSchedule, catalog).problems).toEqual(
       []
     );
+  });
+
+  it("keeps the delay of each major apart", () => {
+    const existing: NamedDelay[] = [
+      { id: LABELS_ADD, major: 1, delaySeconds: HOUR },
+      { id: LABELS_ADD, major: 2, delaySeconds: HOUR },
+    ];
+    const noSchedule = state({ allows: [] as unknown as ScopeState["allows"] });
+    const problems = (intents: IntentRequest[]) =>
+      delayFindings(intents, existing, noSchedule, catalog).problems;
+
+    expect(problems([removal("labels.add", "2")])).toEqual([
+      expect.stringMatching(/could never run again: name\.$/),
+    ]);
+    expect(problems([removal("labels.add", "1")])).toEqual([
+      expect.stringMatching(/could never run again: name at major 2\.$/),
+    ]);
+    expect(problems([removal("labels.add", "1"), removal("labels.add", "2")])).toEqual([]);
+    expect(delayFindings([delay("labels.add", HOUR, "2")], [], state(), catalog).notes).toEqual([
+      "Each name at major 2 will then wait 1 hour: you schedule it, wait, then sign it again.",
+    ]);
   });
 
   it("lets a loosening wait as long as any other action", () => {
