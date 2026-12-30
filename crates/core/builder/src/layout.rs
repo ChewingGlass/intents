@@ -3,6 +3,7 @@
 //! return data.
 
 use alloc::vec::Vec;
+use core::borrow::Borrow;
 
 use bytemuck::bytes_of;
 use intents_spec::builder::{
@@ -54,11 +55,11 @@ impl Section {
     }
 
     /// `metas` reserves the list of accounts at the lower bound of its size.
-    pub(crate) fn push<'m>(
+    pub(crate) fn push<M: Borrow<Meta>>(
         &mut self,
         passed: &impl PassedPositions,
         program: &Address,
-        metas: impl IntoIterator<Item = &'m Meta>,
+        metas: impl IntoIterator<Item = M>,
         data: Vec<u8>,
     ) -> Result<(), BuildError> {
         self.count = self.count.checked_add(1).ok_or(BuildError::TooLarge)?;
@@ -67,6 +68,7 @@ impl Section {
         let mut accounts = Vec::with_capacity(metas.size_hint().0);
 
         for meta in metas {
+            let meta = meta.borrow();
             accounts.push(IndexedMeta { account: self.index(passed, meta.address())?, role: meta.role() });
         }
 
@@ -295,12 +297,12 @@ mod tests {
     #[test]
     fn a_signer_signs_at_each_entry_of_its_address() {
         let mut section = Section::new(Vec::new());
-        section.push(&Passed, &PROGRAM, &[Meta::readonly(&OWNER)], Vec::new()).unwrap();
+        section.push(&Passed, &PROGRAM, [Meta::readonly(&OWNER)], Vec::new()).unwrap();
         section
             .push(
                 &Passed,
                 &PROGRAM,
-                &[Meta::writable_signer(&OWNER), Meta::writable(&OTHER), Meta::readonly(&OWNER)],
+                [Meta::writable_signer(&OWNER), Meta::writable(&OTHER), Meta::readonly(&OWNER)],
                 Vec::new(),
             )
             .unwrap();
@@ -321,7 +323,7 @@ mod tests {
     #[test]
     fn the_rent_payer_is_its_slot_and_does_not_sign_where_its_address_is_named() {
         let mut section = Section::new(Vec::new());
-        section.push(&Passed, &PROGRAM, &[Meta::rent_payer(), Meta::readonly(&OWNER)], Vec::new()).unwrap();
+        section.push(&Passed, &PROGRAM, [Meta::rent_payer(), Meta::readonly(&OWNER)], Vec::new()).unwrap();
 
         assert_eq!(roles(&section), [(3, AccountRole::WritableSigner), (1, AccountRole::Readonly)]);
     }
@@ -331,8 +333,8 @@ mod tests {
         let unknown = Address::new_from_array([8; 32]);
         let mut section = Section::new(alloc::vec![PassedAccountIndex::new(2)]);
         let first = [Meta::writable(&OTHER), Meta::rent_payer(), Meta::readonly(&unknown)];
-        section.push(&Passed, &PROGRAM, &first, alloc::vec![12, 0]).unwrap();
-        section.push(&Passed, &unknown, &[Meta::signer(&OWNER)], Vec::new()).unwrap();
+        section.push(&Passed, &PROGRAM, first, alloc::vec![12, 0]).unwrap();
+        section.push(&Passed, &unknown, [Meta::signer(&OWNER)], Vec::new()).unwrap();
 
         let expected =
             [&[1, 1, 0, 1, 0, 1, 7, 254][..], &[8; 32], &[2, 0, 3, 2, 0, 2, 3, 3, 3, 4, 0, 12, 0], &[4, 1, 0, 0, 1, 2]]
@@ -344,7 +346,7 @@ mod tests {
     #[test]
     fn a_built_result_names_an_account_by_its_index_and_any_other_address_inline() {
         let mut section = Section::new(Vec::new());
-        section.push(&Passed, &PROGRAM, &[Meta::writable(&OTHER), Meta::rent_payer()], alloc::vec![12, 0]).unwrap();
+        section.push(&Passed, &PROGRAM, [Meta::writable(&OTHER), Meta::rent_payer()], alloc::vec![12, 0]).unwrap();
         let bytes = built_bytes(&section, &[7], &[254]);
         let built = Built::parse(&bytes).unwrap();
         let instruction = { built.instructions }.next().unwrap().unwrap();
@@ -356,7 +358,7 @@ mod tests {
 
         let unknown = Address::new_from_array([8; 32]);
         let mut inline = Section::new(Vec::new());
-        inline.push(&Passed, &unknown, &[Meta::readonly(&unknown), Meta::readonly(&OTHER)], Vec::new()).unwrap();
+        inline.push(&Passed, &unknown, [Meta::readonly(&unknown), Meta::readonly(&OTHER)], Vec::new()).unwrap();
         let bytes = built_bytes(&inline, &[], &[]);
         let built = Built::parse(&bytes).unwrap();
         let instruction = { built.instructions }.next().unwrap().unwrap();

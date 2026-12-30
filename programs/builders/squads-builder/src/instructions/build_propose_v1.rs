@@ -110,7 +110,7 @@ impl Proposed<'_> {
             Meta::readonly(&SYSTEM),
         ];
 
-        build.instruction_with_data(&SQUADS, &create, message.storing_data)?;
+        build.instruction_with_data(&SQUADS, create, message.storing_data)?;
         build.instruction(&SQUADS, &proposal, &proposal_data)?;
 
         Ok(message.checks)

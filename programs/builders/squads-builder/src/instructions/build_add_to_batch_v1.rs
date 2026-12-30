@@ -146,7 +146,7 @@ impl Addition<'_> {
             Meta::readonly(&SYSTEM),
         ];
 
-        build.instruction_with_data(&SQUADS, &metas, message.storing_data)?;
+        build.instruction_with_data(&SQUADS, metas, message.storing_data)?;
 
         Ok(message.checks)
     }

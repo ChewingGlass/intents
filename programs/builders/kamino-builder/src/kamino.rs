@@ -1,8 +1,6 @@
 //! The Kamino programs, and the conversions to the `solana-pubkey` 2 keys and the
 //! `solana-instruction` 2 instructions of the interface crates. Both convert through 32-byte arrays.
 
-use alloc::vec::Vec;
-
 use intents_builder::outputs;
 use intents_builder::{AccountRole, Build, BuildError, Meta};
 use pinocchio::address::Address;
@@ -27,11 +25,11 @@ pub(crate) fn address(pubkey: &Pubkey) -> Address {
     Address::new_from_array(pubkey.to_bytes())
 }
 
-/// Adds an instruction of an interface crate to the build.
-pub(crate) fn push(build: &mut Build<'_>, instruction: &Instruction) -> Result<(), BuildError> {
-    let accounts: Vec<Meta> = instruction.accounts.iter().map(meta).collect();
+/// Adds an instruction of an interface crate to the build, which keeps its data.
+pub(crate) fn push(build: &mut Build<'_>, instruction: Instruction) -> Result<(), BuildError> {
+    let accounts = instruction.accounts.iter().map(meta);
 
-    build.instruction(&address(&instruction.program_id), &accounts, &instruction.data)
+    build.instruction_with_data(&address(&instruction.program_id), accounts, instruction.data)
 }
 
 fn meta(account: &AccountMeta) -> Meta {

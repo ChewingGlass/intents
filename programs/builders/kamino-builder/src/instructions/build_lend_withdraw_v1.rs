@@ -67,8 +67,8 @@ fn build_withdrawal(
     }
 
     let destination = liquidity.account(accounts.owner_asset_account.address());
-    kamino::push(build, &lend::refresh(pubkey(accounts.reserve.address()), reserve))?;
-    kamino::push(build, &lend::redeem(accounts, destination, reserve, withdrawal.shares))?;
+    kamino::push(build, lend::refresh(pubkey(accounts.reserve.address()), reserve))?;
+    kamino::push(build, lend::redeem(accounts, destination, reserve, withdrawal.shares))?;
 
     build.close_wrapped([&liquidity])?;
 

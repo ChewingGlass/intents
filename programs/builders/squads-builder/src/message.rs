@@ -206,7 +206,6 @@ impl<'d> LoadedMessage<'d> {
                     accounts.push(key(index)?);
                 }
 
-
                 Ok(LoadedInstruction { program: key(&instruction.program)?.address, accounts, data: instruction.data })
             })
             .collect()
@@ -229,7 +228,10 @@ impl<'d> LoadedMessage<'d> {
         let tables = self.tables.iter().map(|table| meta(table, AccountRole::Readonly));
         let keys = self.keys.table_order().map(|key| meta(&key.address, AccountRole::new(key.role.writable(), false)));
 
-        Ok(tables.chain(keys).collect())
+        let mut metas = Vec::with_capacity(self.tables.len().saturating_add(self.keys.keys().len()));
+        metas.extend(tables.chain(keys));
+
+        Ok(metas)
     }
 }
 

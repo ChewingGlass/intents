@@ -1,4 +1,5 @@
 use alloc::vec::Vec;
+use core::borrow::Borrow;
 
 use anchor_lang::wincode::config::serialize_into;
 use anchor_lang::{AnchorSerialize, Context, TryAccounts, BORSH_CONFIG};
@@ -238,10 +239,10 @@ impl<'a> Build<'a> {
 
     /// [`Build::instruction`] that keeps `data`, so long data costs no second copy. `accounts` can
     /// join several lists without a copy of them.
-    pub fn instruction_with_data<'m>(
+    pub fn instruction_with_data<M: Borrow<Meta>>(
         &mut self,
         program: &Address,
-        accounts: impl IntoIterator<Item = &'m Meta>,
+        accounts: impl IntoIterator<Item = M>,
         data: Vec<u8>,
     ) -> Result<(), BuildError> {
         if !self.requested.is_empty() {

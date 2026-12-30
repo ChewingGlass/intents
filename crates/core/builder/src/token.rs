@@ -265,17 +265,17 @@ impl Build<'_> {
             Meta::writable(transfer.destination),
             Meta::signer(transfer.authority),
         ];
-        let accounts: alloc::vec::Vec<Meta> = base.into_iter().chain(transfer.extra_accounts.iter().copied()).collect();
+        let accounts = base.iter().chain(transfer.extra_accounts);
         let data = [&[TRANSFER_CHECKED][..], &transfer.amount.to_le_bytes(), &[transfer.decimals]].concat();
 
-        self.instruction(transfer.token_program, &accounts, &data)
+        self.instruction_with_data(transfer.token_program, accounts, data)
     }
 
     /// A memo of the Memo program v2, signed by `signers`.
     pub fn memo(&mut self, signers: &[&Address], text: &[u8]) -> Result<(), BuildError> {
-        let accounts: alloc::vec::Vec<Meta> = signers.iter().map(|signer| Meta::signer(signer)).collect();
+        let accounts = signers.iter().map(|signer| Meta::signer(signer));
 
-        self.instruction(&crate::programs::MEMO, &accounts, text)
+        self.instruction_with_data(&crate::programs::MEMO, accounts, text.to_vec())
     }
 }
 

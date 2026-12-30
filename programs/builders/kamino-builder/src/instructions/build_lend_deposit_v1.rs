@@ -65,8 +65,8 @@ fn build_deposit(
     build.open_paying_holding(&liquidity, deposit.amount)?;
 
     let source = liquidity.account(accounts.owner_asset_account.address());
-    kamino::push(build, &lend::refresh(pubkey(accounts.reserve.address()), reserve))?;
-    kamino::push(build, &lend::deposit(accounts, source, reserve, deposit.amount))?;
+    kamino::push(build, lend::refresh(pubkey(accounts.reserve.address()), reserve))?;
+    kamino::push(build, lend::deposit(accounts, source, reserve, deposit.amount))?;
 
     build.close_wrapped([&liquidity])?;
 

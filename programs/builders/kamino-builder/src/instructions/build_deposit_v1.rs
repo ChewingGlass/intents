@@ -63,7 +63,7 @@ fn build_deposit(
         &TOKEN,
     )?;
 
-    kamino::push(build, &instruction(state, accounts, reserves, amount, min_shares)?)?;
+    kamino::push(build, instruction(state, accounts, reserves, amount, min_shares)?)?;
     Ok(build.outputs(&ShareMintOutputs { share_mint })?)
 }
 

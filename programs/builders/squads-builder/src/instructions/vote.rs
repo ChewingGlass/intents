@@ -150,13 +150,13 @@ impl Ballot<'_> {
         build.outputs(&outputs)?;
 
         if matches!(self.vote, Vote::ApproveTransaction) {
-            return self.emit(build, &[]);
+            return self.emit(build, []);
         }
 
         let signers = SquadsSigners::new(vault, self.accounts.transaction.address(), stored.ephemeral_bumps)?;
-        let metas = execute_metas(&forms, &signers)?;
+        let form = forms.first().ok_or(Refusal::BadAccount)?;
 
-        self.emit(build, &metas)
+        self.emit(build, form.execute_metas(&signers)?)
     }
 
     /// Both votes state the change in words. Only the execution pays for an added member.
@@ -166,10 +166,10 @@ impl Ballot<'_> {
         build.outputs(&ConfigOutputs { change: &stored.change })?;
 
         if matches!(self.vote, Vote::ApproveConfig) {
-            return self.emit(build, &[]);
+            return self.emit(build, []);
         }
 
-        self.emit(build, &config_funding(self.accounts, settings, stored.members_change)?)
+        self.emit(build, config_funding(self.accounts, settings, stored.members_change)?)
     }
 
     /// The review records the stated transactions, and fails unless the member already read the ones
@@ -204,7 +204,7 @@ impl Ballot<'_> {
         review.record(build, stated.clone())?;
 
         if *stated.end() == batch.size {
-            self.emit(build, &[])?;
+            self.emit(build, [])?;
             review.close(build)?;
         }
 
@@ -234,15 +234,15 @@ impl Ballot<'_> {
         build.outputs(&outputs)?;
 
         let signers = SquadsSigners::new(vault, self.accounts.transaction.address(), transaction.ephemeral_bumps()?)?;
-        let metas = execute_metas(&forms, &signers)?;
-        let optional: Vec<Meta> = core::iter::once(Meta::readonly(&transaction.address)).chain(metas).collect();
+        let form = forms.first().ok_or(Refusal::BadAccount)?;
+        let metas = form.execute_metas(&signers)?;
 
-        self.emit(build, &optional)
+        self.emit(build, core::iter::once(Meta::readonly(&transaction.address)).chain(metas))
     }
 
     /// The vote's Squads instruction, with `optional` after its fixed accounts. A vault transaction's
     /// execution names the stored message's keys, and a config transaction's execution its funding.
-    fn emit(&self, build: &mut Build<'_>, optional: &[Meta]) -> core::result::Result<(), Stop> {
+    fn emit(&self, build: &mut Build<'_>, optional: impl IntoIterator<Item = Meta>) -> core::result::Result<(), Stop> {
         let multisig = self.accounts.multisig.address();
         let member = self.accounts.member.address();
         let proposal = self.accounts.proposal.address();
@@ -280,9 +280,7 @@ impl Ballot<'_> {
                 &CONFIG_TRANSACTION_EXECUTE,
             ),
         };
-        let metas: Vec<Meta> = fixed.into_iter().chain(optional.iter().copied()).collect();
-
-        Ok(build.instruction(&SQUADS, &metas, data)?)
+        Ok(build.instruction_with_data(&SQUADS, fixed.into_iter().chain(optional), data.to_vec())?)
     }
 }
 
@@ -385,15 +383,6 @@ outputs! {
     struct ConfigOutputs<'a> {
         change: &'a str,
     }
-}
-
-/// The accounts that Squads needs to execute `forms`.
-fn execute_metas(forms: &[StoredForm<'_>], signers: &SquadsSigners) -> core::result::Result<Vec<Meta>, Refusal> {
-    forms
-        .iter()
-        .map(|form| form.execute_metas(signers))
-        .collect::<core::result::Result<Vec<_>, _>>()
-        .map(|metas| metas.concat())
 }
 
 #[cfg(test)]

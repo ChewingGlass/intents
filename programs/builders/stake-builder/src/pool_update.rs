@@ -112,11 +112,11 @@ impl<'a> StakePool<'a> {
                 Meta::readonly(&STAKE_HISTORY),
                 Meta::readonly(&STAKE_PROGRAM),
             ];
-            let metas: Vec<Meta> = fixed.into_iter().chain(chunk.iter().flatten().map(Meta::writable)).collect();
+            let metas = fixed.into_iter().chain(chunk.iter().flatten().map(Meta::writable));
             let start = u32::try_from(start).map_err(|_| ProgramError::InvalidArgument)?;
             let data = [&[UPDATE_VALIDATOR_LIST_BALANCE][..], &start.to_le_bytes(), &[NO_MERGE_FALSE]].concat();
 
-            build.instruction(&SPL_STAKE_POOL, &metas, &data)?;
+            build.instruction_with_data(&SPL_STAKE_POOL, metas, data)?;
         }
 
         Ok(())
