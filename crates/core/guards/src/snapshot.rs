@@ -87,7 +87,7 @@ pub(crate) struct LamportSum {
 /// A check costs 40 bytes in the snapshot's list on Solana, where an `i128` aligns to 8.
 #[cfg(target_os = "solana")]
 const _: () = assert!(size_of::<Check>() == 32 && size_of::<AccountCheck>() == 40);
-#[cfg(not(target_os = "solana"))]
+#[cfg(all(not(target_os = "solana"), target_pointer_width = "64"))]
 const _: () = assert!(size_of::<Check>() == 32 && size_of::<AccountCheck>() == 48);
 
 impl Check {

@@ -95,6 +95,7 @@ pub(crate) struct Classified<'g> {
     pub(crate) closed_by_condition: bool,
 }
 
+#[cfg(target_pointer_width = "64")]
 const _: () = assert!(size_of::<Classified<'static>>() == 72);
 
 /// The identity of a token account, borrowed from its data so that each classified account stays
