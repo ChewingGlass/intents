@@ -261,9 +261,9 @@ pub fn execute_bundle(
     Ok(single_plan(fee_payer, Instruction { program: spec_address(&registry::ID), accounts, data }))
 }
 
-/// A plan of one registry instruction, with the highest budget and a 256 KB heap.
+/// A plan of one registry instruction, with the highest limits in the default heap frame.
 pub fn single_plan(fee_payer: intents_spec::Address, instruction: Instruction) -> Plan {
-    let budget = intents_planner::Budget { heap_size: 256 * 1024, ..intents_planner::Budget::MAXIMUM };
+    let budget = intents_planner::Budget::UNMEASURED;
     let transaction =
         intents_planner::Transaction { fee_payer, instructions: vec![instruction], budget, priority_fee_lamports: 0 };
 

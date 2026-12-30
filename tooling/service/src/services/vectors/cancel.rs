@@ -16,7 +16,7 @@ use intents_check_call::vector::{
 };
 use intents_client::json::{base58, base64};
 use intents_client::message::{MessageVersion, WireMessage};
-use intents_planner::{fee_only_execute, Account, AccountMap, FeeOnlyWindow, Instruction};
+use intents_planner::{fee_only_execute, Account, AccountMap, Budget, FeeOnlyWindow, Instruction};
 use intents_spec::Address;
 
 use crate::requests::wire::WireAddress;
@@ -99,7 +99,7 @@ pub(crate) async fn cancel(service: &Service, request: Cancel) -> Result<Prepare
     if scheme == Scheme::MlDsa44 {
         let mut sized = call.transaction.clone();
         if relay.is_some() {
-            sized.budget = RELAY_BUDGET;
+            sized.budget = Budget { heap_size: sized.budget.heap_size, ..RELAY_BUDGET };
         }
 
         if !holds_inline_signature(&sized, false)? {

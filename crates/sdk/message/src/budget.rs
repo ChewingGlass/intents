@@ -2,11 +2,10 @@ use crate::solana_address;
 
 use solana_message::v1;
 
-use intents_planner::{Budget, Transaction, COMPUTE_BUDGET_PROGRAM};
+use intents_planner::{Budget, Transaction, COMPUTE_BUDGET_PROGRAM, DEFAULT_HEAP_SIZE};
 
 use crate::{solana_instruction, MessageError};
 pub(crate) const MICRO_LAMPORTS_PER_LAMPORT: u128 = 1_000_000;
-pub(crate) const DEFAULT_HEAP_SIZE: u32 = 32 * 1024;
 /// A budget and the total priority fee in lamports.
 pub(crate) struct Funded {
     pub(crate) budget: Budget,
@@ -18,7 +17,7 @@ pub(crate) fn v1_budget(config: &v1::TransactionConfig) -> Funded {
         budget: Budget {
             compute_unit_limit: config.compute_unit_limit.unwrap_or_default(),
             loaded_accounts_data_size_limit: config.loaded_accounts_data_size_limit.unwrap_or_default(),
-            heap_size: config.heap_size.unwrap_or_default(),
+            heap_size: config.heap_size.unwrap_or(DEFAULT_HEAP_SIZE),
         },
         priority_fee_lamports: config.priority_fee.unwrap_or_default(),
     }
@@ -76,7 +75,7 @@ impl BudgetRequests {
         let budget = Budget {
             compute_unit_limit: self.compute_unit_limit.unwrap_or_default(),
             loaded_accounts_data_size_limit: self.loaded_accounts_data_size_limit.unwrap_or_default(),
-            heap_size: self.heap_size.unwrap_or_default(),
+            heap_size: self.heap_size.unwrap_or(DEFAULT_HEAP_SIZE),
         };
 
         Ok(Funded { budget, priority_fee_lamports })
@@ -104,7 +103,7 @@ pub(crate) fn budgeted_instructions(
         (fee > 0).then(|| [&[3][..], &u64::try_from(price).unwrap_or(u64::MAX).to_le_bytes()].concat()),
         (budget.loaded_accounts_data_size_limit > 0)
             .then(|| [&[4][..], &budget.loaded_accounts_data_size_limit.to_le_bytes()].concat()),
-        (budget.heap_size > DEFAULT_HEAP_SIZE).then(|| [&[1][..], &budget.heap_size.to_le_bytes()].concat()),
+        budget.requests_larger_heap().then(|| [&[1][..], &budget.heap_size.to_le_bytes()].concat()),
     ];
     let budget_instructions = requests.into_iter().flatten().map(|data| solana_instruction::Instruction {
         program_id: solana_address(COMPUTE_BUDGET_PROGRAM),

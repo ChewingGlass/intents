@@ -356,8 +356,12 @@ impl VectorTransaction {
 
         let instructions =
             [verify, advance(build.core, wallet.addresses.vector, lane)].into_iter().chain(payment).collect();
-        let transaction =
-            Transaction { fee_payer, instructions, budget: intents_planner::Budget::MAXIMUM, priority_fee_lamports: 0 };
+        let transaction = Transaction {
+            fee_payer,
+            instructions,
+            budget: intents_planner::Budget::UNMEASURED,
+            priority_fee_lamports: 0,
+        };
 
         Ok(Self {
             transaction,

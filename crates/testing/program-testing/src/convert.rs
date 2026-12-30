@@ -11,7 +11,6 @@ use intents_spec::Address;
 const REQUEST_HEAP_FRAME: u8 = 1;
 const SET_COMPUTE_UNIT_LIMIT: u8 = 2;
 const SET_LOADED_ACCOUNTS_DATA_SIZE_LIMIT: u8 = 4;
-const DEFAULT_HEAP_SIZE: u32 = 32 * 1024;
 
 /// The ComputeBudget instructions of the budget, then the transaction's instructions.
 pub(crate) fn instructions(transaction: &Transaction) -> Vec<Instruction> {
@@ -34,7 +33,7 @@ pub fn budget_instructions(budget: Budget) -> Vec<Instruction> {
         compute_budget(SET_LOADED_ACCOUNTS_DATA_SIZE_LIMIT, budget.loaded_accounts_data_size_limit),
     ];
 
-    if budget.heap_size > DEFAULT_HEAP_SIZE {
+    if budget.requests_larger_heap() {
         budget_instructions.push(compute_budget(REQUEST_HEAP_FRAME, budget.heap_size));
     }
 

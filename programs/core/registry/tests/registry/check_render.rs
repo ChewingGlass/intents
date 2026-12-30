@@ -394,7 +394,7 @@ fn check_render_refuses_a_step_that_execute_cannot_build() {
     let transaction = Transaction {
         fee_payer: spec_address(&setup.fee_payer.pubkey()),
         instructions: vec![transfer],
-        budget: Budget::MAXIMUM,
+        budget: Budget::UNMEASURED,
         priority_fee_lamports: 0,
     };
 

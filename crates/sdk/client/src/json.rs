@@ -46,6 +46,7 @@ pub fn plan_json(prepared: &Prepared, request: Value) -> PlanJson {
             unit_limit: budget.compute_unit_limit,
             loaded_accounts_data_size_limit: budget.loaded_accounts_data_size_limit,
             heap_size: budget.heap_size,
+            larger_heap: budget.requests_larger_heap(),
         }),
         transaction,
         simulation: SimulationJson {

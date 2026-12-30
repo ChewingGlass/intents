@@ -1,16 +1,18 @@
-//! The largest bundles that land in the default heap frame of 32 KiB, by the count of their steps.
-//! Run with `cargo test -p registry --test registry heap_limits -- --ignored --nocapture`.
+//! The largest bundles that land in the default heap frame of 32 KiB, by the count of their steps,
+//! and the frame that the planner gives a bundle. Run the measurements with
+//! `cargo test -p registry --test registry heap_limits -- --ignored --nocapture`.
 #![allow(clippy::print_stdout, reason = "a measurement prints its result")]
 
 use anchor_v2_testing::{Keypair, Signer};
 use intents_planner::Plan;
-use intents_program_testing::{definitions, prepare_intents, Documents};
+use intents_planner::DEFAULT_HEAP_SIZE;
+use intents_program_testing::{budget_instructions, definitions, prepare_intents, Documents};
 
 use crate::chained_flows::{self, Wallets};
 use crate::client::system_program;
 use crate::cost::{plan_cost, Cost};
 use crate::execute::Transfer;
-use crate::svm::{failure, Failure};
+use crate::svm::{failure, send_plan, Failure};
 
 /// More steps than any bundle of these kinds holds in one transaction.
 const MOST_STEPS: usize = 24;
@@ -118,4 +120,44 @@ fn measure_mixed_steps() {
 
         wallet_cost(&wallets, &intents[..steps.max(1).min(intents.len())])
     });
+}
+
+const REQUEST_HEAP_FRAME: u8 = 1;
+
+/// Five Orca swaps run out of the default frame, so the planner plans them in 64 KiB, and they land
+/// there. In the default frame the registry writes past its heap.
+#[test]
+fn a_bundle_that_runs_out_of_the_default_frame_plans_a_larger_one_and_lands() {
+    let wallets = chained_flows::swapping_owner().unwrap();
+    let swap = chained_flows::swap_of(&wallets, chained_flows::USDC_UNIT, 1).unwrap();
+    let plan = wallets.plan(&std::iter::repeat_n(&swap, 5).collect::<Vec<_>>()).unwrap();
+    let signers = [&wallets.fee_payer, &wallets.owner];
+    assert_eq!(plan.transaction.budget.heap_size, 64 * 1024);
+    assert!(plan.transaction.budget.requests_larger_heap());
+
+    let mut in_default_frame = plan.clone();
+    in_default_frame.transaction.budget.heap_size = DEFAULT_HEAP_SIZE;
+    let failed = send_plan(&mut wallets.svm.clone(), &in_default_frame, &signers).unwrap_err();
+    assert!(failed.error.contains("ProgramFailedToComplete"), "{}", failed.error);
+
+    send_plan(&mut wallets.svm.clone(), &plan, &signers).unwrap();
+}
+
+/// A plan that runs in the default frame requests none: its legacy prefix holds no
+/// `RequestHeapFrame`, and its v1 message no heap size.
+#[test]
+fn a_plan_in_the_default_frame_requests_no_heap_frame() {
+    let transfer = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let mut plan = transfers(&transfer, "system.token.transfer", 2).unwrap();
+    assert_eq!(plan.transaction.budget.heap_size, DEFAULT_HEAP_SIZE);
+
+    let prefix = budget_instructions(plan.transaction.budget);
+    assert!(prefix.iter().all(|instruction| instruction.data.first() != Some(&REQUEST_HEAP_FRAME)));
+    let message = intents_message::v1_message(&plan.transaction, Default::default()).unwrap();
+    assert_eq!(message.config.heap_size, None);
+
+    let mut svm = transfer.svm.clone();
+    send_plan(&mut svm, &plan, &[&transfer.fee_payer, &transfer.from]).unwrap();
+    plan.transaction.budget.heap_size = 64 * 1024;
+    assert_eq!(budget_instructions(plan.transaction.budget).len(), prefix.len() + 1);
 }

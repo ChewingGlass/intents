@@ -94,7 +94,8 @@
   "computeBudget": {
     "unitLimit": "200000",
     "loadedAccountsDataSizeLimit": "65536",
-    "heapSize": "32768"
+    "heapSize": "32768",
+    "largerHeap": false
   },
   "simulation": {
     "unitsConsumed": "1234",

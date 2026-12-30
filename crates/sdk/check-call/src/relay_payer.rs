@@ -16,9 +16,9 @@ use crate::vector::VectorPrograms;
 /// maximum. A relay pays no priority fee, so a high limit costs the relayer nothing.
 pub const RELAY_COMPUTE_UNIT_LIMIT: u32 = 1_400_000;
 
-/// The budget of a relayed Vector transaction. A builder that `execute` runs by CPI can need the
-/// largest heap. A v1 transaction that sets no loaded accounts limit can load no account, so
-/// the relay sets the largest.
+/// The limits of a relayed Vector transaction. A v1 transaction that sets no loaded accounts limit
+/// can load no account, so the relay sets the largest. The relay keeps the heap frame of the plan,
+/// and refuses a frame larger than this one.
 pub const RELAY_BUDGET: Budget = Budget {
     compute_unit_limit: RELAY_COMPUTE_UNIT_LIMIT,
     loaded_accounts_data_size_limit: Budget::MAXIMUM.loaded_accounts_data_size_limit,

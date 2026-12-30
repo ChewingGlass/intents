@@ -1,7 +1,8 @@
 //! The plan of one or more intents. Each intent is one segment of the transaction, planned in
 //! order, so each segment's simulations run the earlier segments first. Under registry delivery the
 //! steps of every segment share one `execute`. The last simulation is the whole transaction, and
-//! its compute units set the budget.
+//! its compute units set the budget. Its heap frame is the smallest one in which every simulation
+//! ran (`heap.rs`).
 
 use std::num::NonZeroU64;
 
@@ -13,6 +14,7 @@ use crate::accounts::Overlay;
 use intents_render::MessagePart;
 
 use crate::execute::{BundleTerms, ExecuteStep};
+use crate::heap::HeapFrame;
 use crate::plan::{plan_message, MessageHeader, PlannedIntent};
 use crate::programs::{clock_unix_seconds, CLOCK_SYSVAR};
 use crate::projection::{Projected, Projection};
@@ -117,6 +119,12 @@ pub struct Planner<'a> {
     frozen: Option<FrozenTransaction>,
     projection: Option<Projection>,
     projected: Vec<(Address, crate::Account)>,
+
+    heap: HeapFrame,
+    /// The simulation that `next` asked for last. `retry` holds it again when it ran out of heap,
+    /// and `next` asks for it in the larger frame.
+    asked: Option<Simulation>,
+    retry: Option<Simulation>,
 }
 
 /// The simulation of the transaction up to the end of the last planned segment.
@@ -200,6 +208,9 @@ impl<'a> Planner<'a> {
             frozen: None,
             projection: None,
             projected: Vec::new(),
+            heap: HeapFrame::Default,
+            asked: None,
+            retry: None,
         })
     }
 
@@ -218,6 +229,10 @@ impl<'a> Planner<'a> {
     }
 
     pub fn next<C: Chain>(&mut self, chain: &C) -> Result<Step, PlanError> {
+        if let Some(retry) = self.retry.take() {
+            return Ok(Step::Simulate(self.ask(retry)));
+        }
+
         // Every step of the plan names one expiry, so the clock is read once, before any segment
         // plans, in the same call as the first segment's accounts. The payer rules read the
         // cluster's rent, and the minimum version age reads the principal's scope, so the Rent
@@ -294,7 +309,7 @@ impl<'a> Planner<'a> {
 
             match step {
                 SegmentStep::Fetch(addresses) => return Ok(Step::Fetch(addresses)),
-                SegmentStep::Simulate(simulation) => return Ok(Step::Simulate(simulation)),
+                SegmentStep::Simulate(simulation) => return Ok(Step::Simulate(self.ask(simulation))),
                 SegmentStep::Call(call) => return Ok(Step::Call(call)),
                 SegmentStep::Shield(call) => return Ok(Step::Shield(call)),
                 SegmentStep::Planned(segment) => self.add(*segment),
@@ -314,9 +329,12 @@ impl<'a> Planner<'a> {
         Ok(self.built.iter().cloned().chain(execute).collect())
     }
 
-    /// A step of `execute`, or a program recipe, which can run a stored `execute` by CPI.
-    fn large_heap(&self) -> bool {
-        !self.steps.is_empty() || self.intents.iter().any(|intent| intent.builder.is_some())
+    /// `simulation` in the plan's heap frame, which `simulated` reads back.
+    fn ask(&mut self, simulation: Simulation) -> Simulation {
+        let framed = self.heap.applied(simulation);
+        self.asked = Some(framed.clone());
+
+        framed
     }
 
     /// `address` and, when nothing comes before the first segment, the accounts that its recipe
@@ -339,8 +357,19 @@ impl<'a> Planner<'a> {
         self.segments.get_mut(self.intents.len()).ok_or(PlanError::OutOfOrder)?.called(answer)
     }
 
-    /// Reads the result of the simulation that `next` asked for.
+    /// Reads the result of the simulation that `next` asked for. A simulation that ran out of heap
+    /// runs again in the next frame, and the plan keeps that frame.
     pub fn simulated(&mut self, result: SimulationResult) -> Result<(), PlanError> {
+        let asked = self.asked.take();
+        let larger = asked.as_ref().and_then(|asked| self.heap.after_run(asked, &result));
+
+        if let (Some(larger), Some(asked)) = (larger, asked) {
+            self.heap = larger;
+            self.retry = Some(asked);
+
+            return Ok(());
+        }
+
         self.segments.get_mut(self.intents.len()).ok_or(PlanError::OutOfOrder)?.simulated(result)
     }
 
@@ -407,7 +436,7 @@ impl<'a> Planner<'a> {
             None => Transaction {
                 fee_payer: *self.payers.fee,
                 instructions,
-                budget: Budget::measured(last.units_consumed, last.loaded_accounts_data_size, self.large_heap()),
+                budget: Budget::measured(last.units_consumed, last.loaded_accounts_data_size, self.heap.bytes()),
                 priority_fee_lamports: self.priority_fee_lamports,
             },
         };
@@ -657,9 +686,43 @@ mod tests {
         assert_eq!((plan.intents[0].verify, plan.intents[0].span.clone()), (Some(0), 0..1));
         assert_eq!(plan.intents[0].built.len(), 2);
         assert_eq!(plan.transaction.instructions.len(), 1);
-        assert_eq!(plan.transaction.budget.heap_size, Budget::MAXIMUM.heap_size);
+        assert_eq!(plan.transaction.budget.heap_size, crate::DEFAULT_HEAP_SIZE);
         assert!(plan.message.contains("\nRent: up to 0.00203928 SOL"), "{}", plan.message);
         assert!(!plan.message.contains("Checked:"), "{}", plan.message);
+    }
+
+    /// A simulation that runs out of the default heap frame runs again in 64 KiB, and the plan
+    /// requests that frame. Every other part of the simulation stays the same.
+    #[test]
+    fn a_simulation_that_runs_out_of_heap_runs_again_in_a_larger_frame() {
+        let documents = Compiled::spl_transfer();
+        let request = PlanRequest { delivery: crate::Delivery::Registry, ..request(&[&documents], 5_000) };
+        let mut planner = Planner::new(&request, SCRATCH).unwrap();
+        let mut accounts = chain();
+        let first = simulation(answer_fetches(&mut planner, &mut accounts, spl_accounts(None)));
+        assert_eq!(first.transaction.budget, Budget::UNMEASURED);
+
+        let ran_out = SimulationResult {
+            error: Some("InstructionError(0, ProgramFailedToComplete)".into()),
+            logs: vec![
+                "Program x failed: Access violation writing 8 bytes at address 0x300008010 (in unallocated region)"
+                    .into(),
+            ],
+            ..SimulationResult::default()
+        };
+        planner.simulated(ran_out).unwrap();
+        let again = simulation(planner.next(&accounts).unwrap());
+        let larger = Budget { heap_size: 64 * 1024, ..Budget::UNMEASURED };
+        assert_eq!(
+            again,
+            Simulation { transaction: Transaction { budget: larger, ..first.transaction.clone() }, ..first }
+        );
+
+        planner.simulated(spl_result(400_000_000, SOL - 15_000 - ATA_RENT)).unwrap();
+        let Ok(Step::Done(plan)) = planner.next(&accounts) else { panic!("the plan is done") };
+
+        assert_eq!(plan.transaction.budget.heap_size, 64 * 1024);
+        assert!(plan.transaction.budget.requests_larger_heap());
     }
 
     /// A `runs: direct` intent runs its built instructions at the top level. It keeps its step as a
@@ -711,7 +774,7 @@ mod tests {
         let [create, call] = simulation.transaction.instructions.as_slice() else { panic!("two instructions") };
 
         assert_eq!(simulation.transaction.fee_payer, account(FEE_PAYER));
-        assert_eq!(simulation.transaction.budget, Budget::MAXIMUM);
+        assert_eq!(simulation.transaction.budget, Budget::UNMEASURED);
         assert_eq!(simulation.observe, [SCRATCH]);
         assert_eq!(create.accounts.get(1), Some(&AccountMeta { address: SCRATCH, role: AccountRole::WritableSigner }));
         assert_eq!(create.data.get(20..), Some(&BUILDER.0[..]));

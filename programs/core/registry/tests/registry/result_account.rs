@@ -215,7 +215,8 @@ fn a_top_up_for_a_rent_payer_that_cannot_sign_fails() {
 
     let failed = send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap_err();
 
-    assert_eq!(failed.error, "InstructionError(3, PrivilegeEscalation)", "{failed}");
+    let execute_position = intents_program_testing::budget_instructions(plan.transaction.budget).len();
+    assert_eq!(failed.error, format!("InstructionError({execute_position}, PrivilegeEscalation)"), "{failed}");
     assert_eq!(lamports(&setup.svm, &builder_result(&rent_payer.pubkey())), 0);
     assert_eq!(lamports(&setup.svm, &rent_payer.pubkey()), crate::svm::SOL);
 }

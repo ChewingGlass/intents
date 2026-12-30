@@ -438,7 +438,15 @@ export interface Plan {
   signers: { address: string; role: string }[];
   priorityFeeLamports: string;
   instructions?: PlannedInstruction[];
-  computeBudget?: Record<string, string>;
+  /// `largerHeap` is true when the transaction requests more heap than the default frame of 32 KiB.
+  /// The planner requests a larger frame only when a simulation ran out of heap in the default one.
+  /// It is absent from a service before the heap frame was measured.
+  computeBudget?: {
+    unitLimit: string;
+    loadedAccountsDataSizeLimit: string;
+    heapSize: string;
+    largerHeap?: boolean;
+  };
   transaction?: {
     version: "legacy" | 0 | 1;
     messageBytes: string;

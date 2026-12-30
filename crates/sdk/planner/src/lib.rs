@@ -44,6 +44,7 @@ mod builder_pins;
 mod chained;
 mod error;
 mod execute;
+mod heap;
 mod input_accounts;
 mod instruction;
 pub mod json;
@@ -121,7 +122,10 @@ pub use intents_engine::{Absence, MeasuredValue, Payers, SignerKind, TokenBalanc
 pub use intents_render::{utc_time, with_decimals, Name, Names};
 pub use shielded::{ShieldedCall, ShieldedCircuit, ShieldedLeg, ShieldedNote, ShieldedSpend};
 pub use simulation::{FixedMessage, ReturnData, Simulation, SimulationResult};
-pub use transaction::{estimated_fee, Budget, RequiredSignature, SignerRole, Transaction, COMPUTE_BUDGET_PROGRAM};
+pub use transaction::{
+    estimated_fee, Budget, RequiredSignature, SignerRole, Transaction, COMPUTE_BUDGET_PROGRAM, DEFAULT_HEAP_SIZE,
+    MAX_HEAP_SIZE,
+};
 pub use unmet::{explained, failed_check};
 pub use verifier::{
     passed_steps, render_landed_call, render_review_call, supplied_instructions, verify_transaction, DirectSigners,

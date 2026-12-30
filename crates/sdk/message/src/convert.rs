@@ -10,7 +10,8 @@ pub fn solana_address(address: Address) -> solana_address::Address {
     solana_address::Address::new_from_array(address.0)
 }
 
-/// The v1 message of a transaction: what its signers sign.
+/// The v1 message of a transaction: what its signers sign. A message that requests no heap frame
+/// gets the runtime's default frame, so a budget in that frame requests none.
 pub fn v1_message(transaction: &Transaction, blockhash: Hash) -> Result<v1::Message, MessageError> {
     let instructions: Vec<solana_instruction::Instruction> =
         transaction.instructions.iter().map(solana_instruction).collect();
@@ -18,8 +19,11 @@ pub fn v1_message(transaction: &Transaction, blockhash: Hash) -> Result<v1::Mess
     let config = TransactionConfig::empty()
         .with_priority_fee(transaction.priority_fee_lamports)
         .with_compute_unit_limit(budget.compute_unit_limit)
-        .with_loaded_accounts_data_size_limit(budget.loaded_accounts_data_size_limit)
-        .with_heap_size(budget.heap_size);
+        .with_loaded_accounts_data_size_limit(budget.loaded_accounts_data_size_limit);
+    let config = match budget.requests_larger_heap() {
+        true => config.with_heap_size(budget.heap_size),
+        false => config,
+    };
 
     v1::Message::try_compile_with_config(&solana_address(transaction.fee_payer), &instructions, blockhash, config)
         .map_err(|error| MessageError::Compile(format!("{error:?}")))

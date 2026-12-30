@@ -177,7 +177,8 @@ fn vector_call_in(
 fn signed_instructions(setup: &fixture::Setup, call: &VectorTransaction) -> Result<Vec<SolanaInstruction>, Failure> {
     let signature: [u8; 64] = setup.owner.sign_message(call.text.signed.as_bytes()).into();
     let mut transaction = call.signed_transaction(&signature).map_err(failure)?;
-    transaction.budget = intents_planner::Budget::MAXIMUM;
+    transaction.budget =
+        intents_planner::Budget { heap_size: transaction.budget.heap_size, ..intents_planner::Budget::MAXIMUM };
     let verifier =
         transaction.instructions.first().map(|verify| verify.program).ok_or_else(|| failure("no Verify".into()))?;
     let compiled = |transaction: &Transaction| {
@@ -238,7 +239,8 @@ fn mldsa44_submitted(
     signature: &[u8],
 ) -> Result<Transaction, Failure> {
     let mut transaction = call.signed_transaction(signature).map_err(failure)?;
-    transaction.budget = intents_planner::Budget::MAXIMUM;
+    transaction.budget =
+        intents_planner::Budget { heap_size: transaction.budget.heap_size, ..intents_planner::Budget::MAXIMUM };
     if let SignatureSlot::Buffer { writer } = call.signature {
         let buffer = Address::find_program_address(&[b"signature", writer.0.as_ref()], &setup.verifier).0;
         crate::vector::write_signature(setup, buffer, signature)?;

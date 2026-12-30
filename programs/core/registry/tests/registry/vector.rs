@@ -62,7 +62,8 @@ mod versions;
 const VERIFIER: Address = text_ed25519::ID;
 pub(crate) const MLDSA44_VERIFIER: Address = text_mldsa44::ID;
 pub(crate) const NOW: u64 = 1_798_000_000;
-const BUDGET: intents_planner::Budget = intents_planner::Budget::MAXIMUM;
+/// The limits of a Vector transaction. Its heap frame is the plan's, as the service keeps it.
+const BUDGET: intents_planner::Budget = intents_planner::Budget::UNMEASURED;
 
 pub(crate) struct Setup {
     pub(crate) svm: LiteSVM,
@@ -367,7 +368,9 @@ impl TextTransaction {
         inline_signature: &[u8],
         buffer: Option<Address>,
     ) -> Result<Vec<Instruction>, Failure> {
-        self.instructions_under(inline_signature, buffer, BUDGET)
+        let budget = intents_planner::Budget { heap_size: self.inline.transaction.budget.heap_size, ..BUDGET };
+
+        self.instructions_under(inline_signature, buffer, budget)
     }
 
     /// [`Self::instructions`] under `budget`, which `Verify` binds into the message.
@@ -622,14 +625,8 @@ fn sends_usdc_with_the_system_wallet_as_the_authority() {
     assert_eq!(token_amount(&setup.svm, &destination), Some(1_000_000));
 }
 
-/// A Vector wallet's withdrawal, which runs as a direct op, and the heap frame that the planner
-/// gives it.
-pub(crate) struct DirectOpCost {
-    pub(crate) cost: crate::cost::Cost,
-    pub(crate) planned_heap_size: u32,
-}
-
-pub(crate) fn pinned_direct_op_cost() -> Result<DirectOpCost, Failure> {
+/// What a Vector wallet's withdrawal costs, which runs as a direct op.
+pub(crate) fn pinned_direct_op_cost() -> Result<crate::cost::Cost, Failure> {
     let mut setup = Setup::new(include_str!(
         "../../../../../definitions/solana.org/compiled/implementations/vector/account/withdraw.json"
     ))?;
@@ -637,7 +634,34 @@ pub(crate) fn pinned_direct_op_cost() -> Result<DirectOpCost, Failure> {
     setup.svm.airdrop(&vector, 2 * SOL).map_err(|error| failure(format!("{error:?}")))?;
     let plan = setup.plan("vector.account.withdraw", vector, Address::default(), SOL)?;
 
-    Ok(DirectOpCost { cost: setup.cost_of(&plan)?, planned_heap_size: plan.transaction.budget.heap_size })
+    setup.cost_of(&plan)
+}
+
+/// A Vector transaction lands in the heap frame of its plan, and `Verify` binds the message that
+/// requests it. A plan in the default frame requests none.
+#[test]
+fn a_vector_transaction_lands_in_the_heap_frame_of_its_plan() {
+    let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let system = setup.wallet.system_address();
+    setup.svm.airdrop(&system, 5 * SOL).unwrap();
+    let heap_requests = |instructions: &[Instruction]| -> Vec<Vec<u8>> {
+        let compute_budget = intents_message::solana_address(intents_planner::COMPUTE_BUDGET_PROGRAM);
+        let requests = instructions.iter().filter(|instruction| instruction.program_id == compute_budget);
+
+        requests.filter(|request| request.data.first() == Some(&1)).map(|request| request.data.clone()).collect()
+    };
+
+    let plan = setup.plan("system.token.transfer", system, Address::default(), SOL).unwrap();
+    assert!(!plan.transaction.budget.requests_larger_heap());
+    let transaction = setup.signed(&plan, None).unwrap();
+    assert!(heap_requests(&transaction).is_empty());
+    send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
+
+    let mut larger = setup.plan("system.token.transfer", system, Address::default(), SOL).unwrap();
+    larger.transaction.budget.heap_size = 64 * 1024;
+    let transaction = setup.signed(&larger, None).unwrap();
+    assert_eq!(heap_requests(&transaction), [[&[1][..], &(64u32 * 1024).to_le_bytes()].concat()]);
+    send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
 }
 
 #[test]

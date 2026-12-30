@@ -53,7 +53,7 @@ impl Sending {
     /// `transaction` as the service submits it without a relay: a v1 message whose `Verify` names the
     /// message account.
     fn bound(&self, mut transaction: Transaction) -> Result<Transaction, Failure> {
-        transaction.budget = Budget::MAXIMUM;
+        transaction.budget = Budget { heap_size: transaction.budget.heap_size, ..Budget::MAXIMUM };
         let decoded = as_relayed(&self.setup, &transaction)?;
         bind_message(&mut transaction, &decoded, &programs(&self.setup).ed25519, &self.call.nonce).map_err(failure)?;
 

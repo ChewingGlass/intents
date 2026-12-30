@@ -75,8 +75,9 @@ gets an independent security review before it merges.
 - A commit that only removes code needs only the checks of the code it touches.
 - `programs/core/registry/tests/registry/cost_pins.rs` pins the peak heap and the compute units of the main
   flows, one line each at the top of the file. A change that raises a pin says why in its commit. A change
-  that improves a flow lowers the pin. A direct op must stay in the 32 KiB default frame. The test runs in
-  `programs test`.
+  that improves a flow lowers the pin. Every pinned flow must request no heap frame and land in the
+  32 KiB default frame. The planner requests a larger frame only when a simulation runs out of heap
+  (`crates/sdk/planner/src/heap.rs`). The test runs in `programs test`.
 
 ## Account checks
 

@@ -144,6 +144,10 @@ pub struct ComputeBudgetJson {
     pub loaded_accounts_data_size_limit: u32,
     #[serde(with = "decimal")]
     pub heap_size: u32,
+    /// Whether the transaction requests a heap frame larger than the default of 32 KiB. The planner
+    /// requests one only when a simulation ran out of heap in the default frame.
+    #[serde(default)]
+    pub larger_heap: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

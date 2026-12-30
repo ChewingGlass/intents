@@ -471,7 +471,7 @@ content a plan.
     "signers": [{ "address": "KoRa…", "role": "payer:fee" }, { "address": "7xKX…", "role": "input:from" }],
     "priorityFeeLamports": "5000",
     "instructions": [{ "programAddress": "…", "accounts": [{ "address": "…", "role": 1 }], "data": "…" }],
-    "computeBudget": { "unitLimit": "61000", "loadedAccountsDataSizeLimit": "131072", "heapSize": "32768" },
+    "computeBudget": { "unitLimit": "61000", "loadedAccountsDataSizeLimit": "131072", "heapSize": "32768", "largerHeap": false },
     "transaction": { "version": 1, "messageBytes": "gQIA…", "lastValidBlockHeight": "289104452", "presigned": [] },
     "simulation": { "unitsConsumed": "62646", "unitsByInstruction": ["28851", "…"] }
   }]
@@ -527,6 +527,11 @@ content a plan.
    instruction. A built-only plan has no `verify`, and `span` covers the built instructions (4.6).
 7. `prepare` compiles a v1 transaction (SIMD-0385), with the compute unit limit and the loaded data
    size from the simulation. A provider's transaction keeps its own version.
+   Each simulation runs in the default heap frame of 32 KiB. A transaction in that frame requests
+   no heap, and `heapSize` states 32768. When a simulation runs out of heap, the planner runs it
+   again in 64, 128, then 256 KiB, and the plan requests the first frame in which every simulation
+   ran. `largerHeap` is then true. A run out of heap is a `ProgramFailedToComplete` with an access
+   past the frame in the heap region, or with truncated logs.
 8. A `digest` step holds `digest` in place of `transaction`, and a `message` step holds neither.
    `land` is `inOrder`, or `bundle` with `tipLamports`.
 

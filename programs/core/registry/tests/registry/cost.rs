@@ -27,11 +27,13 @@ const RUN_COMPUTE_UNIT_LIMIT: u64 = 1_400_000;
 const REQUEST_HEAP_FRAME: u8 = 1;
 
 /// What a transaction needs. `heap_kib` is the smallest heap in which it lands, in KiB. `frame_kib` is
-/// the smallest frame that the runtime lets it request, which is 32 KiB at the least.
+/// the smallest frame that the runtime lets it request, which is 32 KiB at the least. `requested_kib`
+/// is the frame that the transaction requests, and 32 KiB when it requests none.
 #[derive(Clone, Copy, Debug)]
 pub struct Cost {
     pub heap_kib: u32,
     pub frame_kib: u32,
+    pub requested_kib: u32,
     pub compute_units: u64,
 }
 
@@ -89,7 +91,7 @@ fn measured(
     let heap_kib = smallest_kib(1, LARGEST_FRAME_KIB, &with_heap)?;
     let sent = send_with(&mut svm.clone(), own_frame)?;
 
-    Ok(Cost { heap_kib, frame_kib, compute_units: sent.compute_units_consumed })
+    Ok(Cost { heap_kib, frame_kib, requested_kib: own_frame / KIB, compute_units: sent.compute_units_consumed })
 }
 
 /// The smallest size from `smallest` to `largest` KiB for which `landing` succeeds. A transaction that

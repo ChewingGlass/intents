@@ -4,6 +4,7 @@
 //! measured value plus about 3 percent. A flow that calls a program with the allocator of
 //! `solana-program`, such as Whirlpool or Kamino, measures at least 32 KiB, because that allocator
 //! starts at the top of a 32 KiB heap. The fixtures use fixed keys, so a run repeats its numbers.
+//! Every pinned flow requests no heap frame and lands in the default frame of 32 KiB.
 //! Lower a pin when a change improves a flow. A change that raises a pin states why in its commit.
 //! Run `cargo test -p registry --test registry cost_pins -- --nocapture` to print each measurement.
 #![allow(
@@ -41,24 +42,24 @@ struct Pin {
     compute_units: u64,
 }
 
-const PLAIN_SEND: Pin = Pin { flow: "plain send", heap_kib: 3, compute_units: 15650 };
-const ORCA_SWAP: Pin = Pin { flow: "Orca swap", heap_kib: 32, compute_units: 90428 };
-const SWAP_THEN_STAKE: Pin = Pin { flow: "chained swap then stake", heap_kib: 32, compute_units: 169309 };
+const PLAIN_SEND: Pin = Pin { flow: "plain send", heap_kib: 3, compute_units: 15541 };
+const ORCA_SWAP: Pin = Pin { flow: "Orca swap", heap_kib: 32, compute_units: 89870 };
+const SWAP_THEN_STAKE: Pin = Pin { flow: "chained swap then stake", heap_kib: 32, compute_units: 168347 };
 const VAULT_WITHDRAW_DEPOSIT: Pin =
-    Pin { flow: "chained Kamino withdraw then deposit", heap_kib: 32, compute_units: 435178 };
-const GUARDED_SEND: Pin = Pin { flow: "guarded send, 1 guard", heap_kib: 4, compute_units: 57836 };
-const GUARDED_TWO_SENDS: Pin = Pin { flow: "guarded 2 steps, 1 guard", heap_kib: 7, compute_units: 84270 };
-const SQUADS_PROPOSE: Pin = Pin { flow: "Squads propose", heap_kib: 9, compute_units: 91579 };
-const SQUADS_PROPOSE_SWAP: Pin = Pin { flow: "Squads propose of an Orca swap", heap_kib: 12, compute_units: 121107 };
-const SQUADS_APPROVE: Pin = Pin { flow: "Squads approve", heap_kib: 5, compute_units: 40763 };
+    Pin { flow: "chained Kamino withdraw then deposit", heap_kib: 32, compute_units: 434042 };
+const GUARDED_SEND: Pin = Pin { flow: "guarded send, 1 guard", heap_kib: 4, compute_units: 57671 };
+const GUARDED_TWO_SENDS: Pin = Pin { flow: "guarded 2 steps, 1 guard", heap_kib: 7, compute_units: 84062 };
+const SQUADS_PROPOSE: Pin = Pin { flow: "Squads propose", heap_kib: 9, compute_units: 91194 };
+const SQUADS_PROPOSE_SWAP: Pin = Pin { flow: "Squads propose of an Orca swap", heap_kib: 12, compute_units: 120722 };
+const SQUADS_APPROVE: Pin = Pin { flow: "Squads approve", heap_kib: 5, compute_units: 40435 };
 const SQUADS_EXECUTE: Pin = Pin { flow: "Squads execute", heap_kib: 6, compute_units: 42445 };
-const CHECK_RENDER_ONE: Pin = Pin { flow: "check_render_v1, 1 step", heap_kib: 2, compute_units: 12359 };
+const CHECK_RENDER_ONE: Pin = Pin { flow: "check_render_v1, 1 step", heap_kib: 2, compute_units: 12333 };
 const CHECK_RENDER_TWO: Pin = Pin { flow: "check_render_v1, 2 steps", heap_kib: 3, compute_units: 24107 };
-const CHECK_DIRECT: Pin = Pin { flow: "check_direct_v1", heap_kib: 2, compute_units: 13608 };
-const CHECK_DIRECT_RELAYED: Pin = Pin { flow: "check_direct_v1, relayed", heap_kib: 2, compute_units: 14928 };
+const CHECK_DIRECT: Pin = Pin { flow: "check_direct_v1", heap_kib: 2, compute_units: 13396 };
+const CHECK_DIRECT_RELAYED: Pin = Pin { flow: "check_direct_v1, relayed", heap_kib: 2, compute_units: 14716 };
 const DIRECT_OP: Pin = Pin { flow: "Vector direct op", heap_kib: 2, compute_units: 27631 };
 const PUBLISH: Pin = Pin { flow: "publish", heap_kib: 1, compute_units: 18443 };
-const SCOPE_SEND: Pin = Pin { flow: "send under 16 scope entries", heap_kib: 3, compute_units: 45259 };
+const SCOPE_SEND: Pin = Pin { flow: "send under 16 scope entries", heap_kib: 3, compute_units: 44913 };
 const SCOPE_WIDEN: Pin = Pin { flow: "update_scope widen, 16 entries", heap_kib: 2, compute_units: 12676 };
 const LARGE_SCOPE_NARROW: Pin = Pin { flow: "update_scope narrow, 128 entries", heap_kib: 3, compute_units: 10774 };
 const LARGE_SCOPE_WIDEN: Pin = Pin { flow: "update_scope widen, 128 entries", heap_kib: 2, compute_units: 16372 };
@@ -67,13 +68,13 @@ const GUARD_CANCEL: Pin = Pin { flow: "guard cancel", heap_kib: 7, compute_units
 const LABEL_ADD: Pin = Pin { flow: "label add, 16 labels held", heap_kib: 1, compute_units: 7213 };
 
 const DEFAULT_FRAME_KIB: u32 = 32;
-const DEFAULT_FRAME_SIZE: u32 = 32 * 1024;
 const SCOPE_ENTRIES: usize = 16;
 const LARGE_SCOPE_ENTRIES: usize = 128;
 const HELD_LABELS: u32 = 16;
 const RELAY_FEE: u64 = 5_000;
 
 impl Pin {
+    /// Checks the pins, and that the transaction requests no frame and lands in the default one.
     fn holds(&self, cost: Cost) {
         println!("{}: {} KiB heap, {} CU", self.flow, cost.heap_kib, cost.compute_units);
 
@@ -87,23 +88,15 @@ impl Pin {
             self.heap_kib,
             self.compute_units,
         );
+        assert!(
+            cost.frame_kib <= DEFAULT_FRAME_KIB && cost.requested_kib == DEFAULT_FRAME_KIB,
+            "{}: needs a frame of {} KiB and requests {} KiB. Every pinned flow lands in the default frame of \
+             {DEFAULT_FRAME_KIB} KiB and requests no other.",
+            self.flow,
+            cost.frame_kib,
+            cost.requested_kib,
+        );
     }
-}
-
-/// A transaction that carries the default frame fails when its heap grows past the frame.
-fn lands_in_the_default_frame(flow: &str, cost: Cost) {
-    println!(
-        "{flow}: {} KiB of the {DEFAULT_FRAME_KIB} KiB default frame, {} KiB of headroom",
-        cost.heap_kib,
-        DEFAULT_FRAME_KIB.saturating_sub(cost.heap_kib),
-    );
-
-    assert!(
-        cost.frame_kib <= DEFAULT_FRAME_KIB,
-        "{flow}: needs {} KiB of heap, and the planner gives this transaction the default frame of \
-         {DEFAULT_FRAME_KIB} KiB. Cut the heap, or ask for a larger frame in the planner.",
-        cost.heap_kib,
-    );
 }
 
 #[test]
@@ -196,22 +189,15 @@ fn check_direct_stays_within_its_pins() {
 
     CHECK_DIRECT.holds(plain);
     CHECK_DIRECT_RELAYED.holds(relayed);
-    lands_in_the_default_frame(CHECK_DIRECT.flow, plain);
-    lands_in_the_default_frame(CHECK_DIRECT_RELAYED.flow, relayed);
-    assert_eq!(
-        direct.planned().transaction.budget.heap_size,
-        DEFAULT_FRAME_SIZE,
-        "the planner gives a direct op a frame larger than the default"
+    assert!(
+        !direct.planned().transaction.budget.requests_larger_heap(),
+        "the planner gives a direct op a larger frame"
     );
 }
 
 #[test]
 fn a_direct_op_in_a_vector_transaction_stays_within_its_pins() {
-    let direct = crate::vector::pinned_direct_op_cost().unwrap();
-
-    DIRECT_OP.holds(direct.cost);
-    lands_in_the_default_frame(DIRECT_OP.flow, direct.cost);
-    assert_eq!(direct.planned_heap_size, DEFAULT_FRAME_SIZE, "the planner gives a direct op a larger frame");
+    DIRECT_OP.holds(crate::vector::pinned_direct_op_cost().unwrap());
 }
 
 #[test]

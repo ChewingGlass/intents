@@ -11,7 +11,10 @@ pub const COMPUTE_BUDGET_PROGRAM: Address = Address([
 /// The runtime charges 5,000 lamports for each signature.
 const SIGNATURE_FEE: u64 = 5_000;
 const MAX_COMPUTE_UNITS: u32 = 1_400_000;
-const MIN_HEAP_SIZE: u32 = 32 * 1024;
+/// The heap frame that the runtime gives a transaction that requests none.
+pub const DEFAULT_HEAP_SIZE: u32 = 32 * 1024;
+/// The largest heap frame that a transaction can request.
+pub const MAX_HEAP_SIZE: u32 = 256 * 1024;
 /// The limits of a v1 message. An account index of an instruction is one byte.
 const MAX_ACCOUNTS: usize = 64;
 const MAX_INSTRUCTIONS: usize = 64;
@@ -39,19 +42,22 @@ pub struct Budget {
 }
 
 impl Budget {
-    /// The highest limits, so that a simulation measures what the transaction uses.
+    /// The highest limits. A Vector relay bounds a transaction's budget by them.
     pub const MAXIMUM: Self = Self {
         compute_unit_limit: MAX_COMPUTE_UNITS,
         loaded_accounts_data_size_limit: 64 * 1024 * 1024,
-        heap_size: 256 * 1024,
+        heap_size: MAX_HEAP_SIZE,
     };
 
-    /// What a simulation used, with a fifth more compute and a tenth more loaded data. State can
-    /// change before the transaction lands, and the service's LiteSVM charges some programs less
-    /// compute than a cluster does, such as a Kamino vault withdrawal by about a tenth. `execute`
-    /// holds every step's build and guards at once, and a program recipe can run a stored `execute` by CPI, so a
-    /// transaction with either keeps the simulation's heap. Any other transaction needs the smallest.
-    pub(crate) fn measured(units_consumed: u64, loaded_accounts_data_size: Option<u32>, large_heap: bool) -> Self {
+    /// The highest compute and loaded data limits in the default heap frame. A simulation runs
+    /// under it, and so does a transaction that no simulation measured.
+    pub const UNMEASURED: Self = Self { heap_size: DEFAULT_HEAP_SIZE, ..Self::MAXIMUM };
+
+    /// What a simulation used, with a fifth more compute and a tenth more loaded data, in the heap
+    /// frame that the simulations ran in. State can change before the transaction lands, and the
+    /// service's LiteSVM charges some programs less compute than a cluster does, such as a Kamino
+    /// vault withdrawal by about a tenth.
+    pub(crate) fn measured(units_consumed: u64, loaded_accounts_data_size: Option<u32>, heap_size: u32) -> Self {
         let units = u32::try_from(units_consumed.saturating_add(units_consumed / 5))
             .unwrap_or(MAX_COMPUTE_UNITS)
             .min(MAX_COMPUTE_UNITS);
@@ -60,16 +66,21 @@ impl Budget {
             u32::try_from(with_margin(u64::from(size))).unwrap_or(Self::MAXIMUM.loaded_accounts_data_size_limit)
         });
 
-        let heap_size = if large_heap { Self::MAXIMUM.heap_size } else { MIN_HEAP_SIZE };
-
         Self { compute_unit_limit: units, loaded_accounts_data_size_limit: loaded, heap_size }
+    }
+
+    /// Whether the budget requests more heap than the default frame. The planner sets a larger frame
+    /// only when a simulation ran out of heap in the default one.
+    pub fn requests_larger_heap(&self) -> bool {
+        self.heap_size > DEFAULT_HEAP_SIZE
     }
 }
 
 impl Transaction {
-    /// A transaction for a simulation: the highest budget, and no priority fee.
+    /// A transaction for a simulation: the highest limits in the default heap frame, and no
+    /// priority fee.
     pub(crate) fn unbudgeted(fee_payer: Address, instructions: Vec<Instruction>) -> Self {
-        Self { fee_payer, instructions, budget: Budget::MAXIMUM, priority_fee_lamports: 0 }
+        Self { fee_payer, instructions, budget: Budget::UNMEASURED, priority_fee_lamports: 0 }
     }
 
     /// Fails with the limit of a v1 message that the transaction breaks. The caller checks the
@@ -193,11 +204,12 @@ mod tests {
 
     #[test]
     fn a_measured_budget_keeps_a_margin_under_the_limit() {
-        let budget = Budget::measured(60_000, Some(100_000), false);
+        let budget = Budget::measured(60_000, Some(100_000), DEFAULT_HEAP_SIZE);
 
         assert_eq!(budget.compute_unit_limit, 72_000);
         assert_eq!(budget.loaded_accounts_data_size_limit, 110_000);
-        assert_eq!(Budget::measured(1_390_000, None, false).compute_unit_limit, MAX_COMPUTE_UNITS);
-        assert_eq!(Budget::measured(60_000, None, true).heap_size, Budget::MAXIMUM.heap_size);
+        assert!(!budget.requests_larger_heap());
+        assert_eq!(Budget::measured(1_390_000, None, DEFAULT_HEAP_SIZE).compute_unit_limit, MAX_COMPUTE_UNITS);
+        assert!(Budget::measured(60_000, None, 64 * 1024).requests_larger_heap());
     }
 }

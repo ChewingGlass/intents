@@ -188,14 +188,16 @@ impl SubmittedMessage<'_> {
     }
 }
 
-/// The transaction that `submit` lands: the signed call with the relay's or the direct budget and the
-/// permissionless preamble in front.
+/// The transaction that `submit` lands: the signed call with the relay's or the direct limits and the
+/// permissionless preamble in front. It keeps the heap frame of the signed call, which the plan
+/// measured, so the transaction lands in the frame that its simulation ran in.
 pub(super) fn submitted_transaction(signed: &Transaction, relay: bool, preamble: &[Instruction]) -> Transaction {
-    let mut transaction = signed.clone();
-    transaction.budget = match relay {
+    let limits = match relay {
         true => RELAY_BUDGET,
         false => Budget::MAXIMUM,
     };
+    let mut transaction = signed.clone();
+    transaction.budget = Budget { heap_size: signed.budget.heap_size, ..limits };
     transaction.instructions.splice(0..0, preamble.iter().cloned());
 
     transaction
@@ -230,7 +232,47 @@ async fn buffer_messages(
     let instructions = open.into_iter().chain(buffer.write(signature)?).collect();
 
     Ok(BufferMessages {
-        fill: vec![compile(payer, instructions, recent, Budget::MAXIMUM)?],
-        close: compile(payer, vec![buffer.close()], recent, Budget::MAXIMUM)?,
+        fill: vec![compile(payer, instructions, recent, Budget::UNMEASURED)?],
+        close: compile(payer, vec![buffer.close()], recent, Budget::UNMEASURED)?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use intents_planner::{AccountMeta, DEFAULT_HEAP_SIZE};
+    use intents_spec::AccountRole;
+
+    use super::*;
+
+    fn signed(heap_size: u32) -> Transaction {
+        let verify = Instruction {
+            program: Address([9; 32]),
+            accounts: vec![AccountMeta { address: Address([1; 32]), role: AccountRole::WritableSigner }],
+            data: vec![1],
+        };
+
+        Transaction {
+            fee_payer: Address([1; 32]),
+            instructions: vec![verify],
+            budget: Budget { heap_size, ..Budget::UNMEASURED },
+            priority_fee_lamports: 0,
+        }
+    }
+
+    /// The relay and a direct send each land in the heap frame of the plan, with their own limits.
+    #[test]
+    fn a_submitted_transaction_keeps_the_heap_frame_of_the_plan() {
+        let preamble = [Instruction { program: Address([7; 32]), accounts: Vec::new(), data: Vec::new() }];
+
+        for heap_size in [DEFAULT_HEAP_SIZE, 64 * 1024] {
+            let relayed = submitted_transaction(&signed(heap_size), true, &preamble);
+            let direct = submitted_transaction(&signed(heap_size), false, &[]);
+
+            assert_eq!(relayed.budget, Budget { heap_size, ..RELAY_BUDGET });
+            assert_eq!(direct.budget, Budget { heap_size, ..Budget::MAXIMUM });
+            assert_eq!(relayed.instructions.first(), preamble.first());
+        }
+
+        assert!(!submitted_transaction(&signed(DEFAULT_HEAP_SIZE), true, &[]).budget.requests_larger_heap());
+    }
 }
