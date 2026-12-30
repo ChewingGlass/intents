@@ -244,7 +244,8 @@ export class Verifier {
 
   /// Refuses `message` unless it proves `expected`, the message that the plan shows, with every
   /// instruction in a checked segment. A signer calls this before it signs. `reviewer` is the
-  /// account that the signer signs as, which its plan request names too.
+  /// account that the signer signs as, which its plan request names too. A text that prints the
+  /// labels of a book that is not the reviewer's own fails with `notReviewersBook`.
   async verifyMessage(
     message: Uint8Array,
     expected: string,
