@@ -294,6 +294,10 @@ the `implementations` map of `chewing.glass/programs/kamino/program.json` for a 
 - Run `intents compile` after each edit. It writes the snapshot of each document at the folders of
   its dotted name below `compiled`, such as `compiled/implementations/kamino/vault/withdraw.json`,
   and the computed versions in `versions.lock.json`. Never edit a snapshot.
+- An interface states its own `version`. A minor may only add optional inputs and postconditions.
+  A removed, moved or changed input, or an added input that is not optional, needs a new major,
+  because the registry refuses it in the same major. `compile` and `lint` refuse such a minor. A
+  new major also needs `implements: "<id>@^<major>"` and an approval of the new version.
 - The interface's `index` key holds its approvals, such as
   `"index": { "approveNewVersions": false, "approvals": { "chewing.glass/kamino.vault.withdraw": ["1.0.0"] } }`.
   An interface lists an implementation of another organization in the same way, and the
