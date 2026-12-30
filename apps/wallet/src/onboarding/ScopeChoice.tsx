@@ -15,6 +15,7 @@ import { useState } from "react";
 import { useCatalog } from "@/devnet/catalog";
 import type { NewWalletScope } from "@/devnet/scope-choice";
 import { DEFAULT_ENTRIES, entryRefusal } from "@/devnet/scope-entries";
+import { InfoHint } from "@/InfoHint";
 import { type CatalogPublisher, familiesText } from "@/model/publisher-catalog";
 import { RestrictionsNote } from "@/RestrictionsNote";
 import { Warning } from "@/ScopeSettings";
@@ -68,13 +69,15 @@ export function ScopeChoice(props: {
 
   return (
     <Field.Root>
-      <div id="scope-choice-label" className="type-label-md-strong text-strong">
-        Choose what your bunker can do
+      <div className="flex items-center gap-xs">
+        <div id="scope-choice-label" className="type-label-md-strong text-strong">
+          Choose what your bunker can do
+        </div>
+        <InfoHint label="About: Choose what your bunker can do">
+          Publishers write the actions that a bunker can take. You can change this later on the
+          Scope page.
+        </InfoHint>
       </div>
-      <Field.Description>
-        Publishers write the actions that a bunker can take. You can change this later on the Scope
-        page.
-      </Field.Description>
       <FromTheStart
         included={included}
         defaults={defaults}

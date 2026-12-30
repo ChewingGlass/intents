@@ -38,10 +38,7 @@ export function PasskeyStep(props: {
   return (
     <Panel variant="elevated" size="sm">
       <Card.Title>Protect the key with a passkey</Card.Title>
-      <Card.Description>
-        You use the passkey each time you sign. This browser keeps the key encrypted and never
-        stores your 24 words.
-      </Card.Description>
+      <Card.Description>You use the passkey each time you sign.</Card.Description>
       {failure !== null && failure !== undefined && (
         <Alert.Root tone="danger">
           <RiErrorWarningFill aria-hidden />

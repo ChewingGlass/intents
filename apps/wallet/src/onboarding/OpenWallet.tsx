@@ -43,10 +43,7 @@ export function OpenWallet(props: { enrolled: OwnerKeyEnrolled; onDone: () => vo
       <SyncCaveat sync={props.enrolled.sync} />
       <Panel variant="elevated" size="sm">
         <Card.Title>Open your bunker</Card.Title>
-        <Card.Description>
-          Your key is saved in this browser. Choose what your bunker can do, then sign with your
-          passkey to open it.
-        </Card.Description>
+        <Card.Description>Your key is saved in this browser.</Card.Description>
         <ScopeChoice
           value={scope}
           disabled={opening.isPending || opening.isSuccess}
