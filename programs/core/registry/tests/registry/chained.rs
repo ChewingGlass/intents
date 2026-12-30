@@ -350,6 +350,7 @@ impl Wallets {
         let request = PlanRequest {
             intents: intents.iter().map(|documents| documents.as_intent()).collect(),
             principal: Some(spec_address(&self.owner.pubkey())),
+            reviewer: Some(spec_address(&self.owner.pubkey())),
             ..first.request()
         };
 

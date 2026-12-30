@@ -127,7 +127,8 @@ fn the_planner_passes_the_book_that_the_limit_reads() {
     label(&mut setup, &from, &to, "Bob");
     let text = setup.intent("system.token.transfer", &system_program(), SOL);
     let documents = setup.published.compile(&text, &setup.fee_payer.pubkey()).unwrap();
-    let request = PlanRequest { principal: Some(spec_address(&from.pubkey())), ..documents.request() };
+    let principal = spec_address(&from.pubkey());
+    let request = PlanRequest { principal: Some(principal), reviewer: Some(principal), ..documents.request() };
 
     let plan = prepare_request(&setup.svm, &request, Vec::new()).unwrap();
 
@@ -169,7 +170,8 @@ fn check_render_admits_only_an_address_in_the_principals_book() {
     label(&mut rendered.setup, &from, &to, "Bob");
     let intent = rendered.setup.intent("system.token.transfer", &system_program(), SOL);
     let documents = rendered.setup.published.compile(&intent, &rendered.setup.fee_payer.pubkey()).unwrap();
-    let request = PlanRequest { labels: Some(spec_address(&book)), ..documents.request() };
+    let reviewer = Some(spec_address(&from.pubkey()));
+    let request = PlanRequest { labels: Some(spec_address(&book)), reviewer, ..documents.request() };
     let part = prepare_request(&rendered.setup.svm, &request, Vec::new()).unwrap().intents[0].part.clone();
     let labeled = rendered.text(&[part], &terms);
     assert!(labeled.contains(" to Bob"), "{labeled}");

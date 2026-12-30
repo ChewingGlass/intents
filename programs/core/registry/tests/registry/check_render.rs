@@ -11,9 +11,11 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use intents_planner::{AccountMeta, Budget, Delivery, FrozenTransaction, IndexedInstructionsWriter, Instruction, Plan};
+use intents_planner::{
+    AccountMeta, Budget, Delivery, FrozenTransaction, IndexedInstructionsWriter, Instruction, Plan, PlanRequest,
+};
 use intents_planner::{RemoteAnswer, Transaction};
-use intents_program_testing::{definitions, prepare, prepare_answering, Documents};
+use intents_program_testing::{definitions, prepare_answering, prepare_request, Documents};
 use intents_render::{bundle_text, MessagePart, RelayLine, StepText};
 use intents_spec::registry::checks::{check_render_data, BundleForm, TextChecks};
 use intents_spec::{AccountRole, MessageAge, MessageWindow, Now, StatedTimes, UnixSeconds};
@@ -68,11 +70,13 @@ impl Rendered {
         TestStep { message_accounts: vec![spec_address(&self.setup.published.organization.address)], ..step }
     }
 
-    /// The intent's part as the planner renders it.
+    /// The intent's part as the planner renders it for `from`, who signs the text that the registry
+    /// checks.
     pub fn part(&self, amount: u64) -> MessagePart {
         let text = self.setup.intent("system.token.transfer", &system_program(), amount);
         let documents = self.setup.published.compile(&text, &self.setup.fee_payer.pubkey()).unwrap();
-        let plan = prepare(&self.setup.svm, &documents).unwrap();
+        let request = PlanRequest { reviewer: Some(spec_address(&self.setup.from.pubkey())), ..documents.request() };
+        let plan = prepare_request(&self.setup.svm, &request, Vec::new()).unwrap();
 
         plan.intents[0].part.clone()
     }

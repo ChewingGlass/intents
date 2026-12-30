@@ -247,7 +247,8 @@ impl TextDraft<'_> {
         let system = self.wallet.addresses.system;
         let issued_at = self.now.saturating_sub(CLOCK_SKEW_SECONDS);
         let relay_price = self.send.relay_price;
-        let plan_terms = PlanTerms { expires_at: None, principal: Some(system), issued_at, relay_price };
+        let plan_terms =
+            PlanTerms { expires_at: None, principal: Some(system), reviewer: Some(system), issued_at, relay_price };
         let planned = planned_text(service, self.plan, plan_terms, self.now).await?;
         let Planned { plan: planned, relay_fee, held_back, .. } = planned;
         if runs_direct(&planned) {

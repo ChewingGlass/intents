@@ -15,6 +15,10 @@ pub struct PlanRequest {
     pub options: Option<PlanOptions>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub labels: Option<String>,
+    /// The account that the person signs as, whose own labels the texts print. The signer's
+    /// verifier renders the text again with its own reviewer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewer: Option<String>,
     /// Organization lists whose labels the displays print, such as `solana.org/assets`. No
     /// message prints them, so they are not part of the plan request that the compiler reads.
     #[serde(default, rename = "displayLists", skip_serializing)]
@@ -93,6 +97,7 @@ impl Default for PlanRequest {
             payers: None,
             options: None,
             labels: None,
+            reviewer: None,
             display_lists: Vec::new(),
             intents: Vec::new(),
             extra: Map::new(),

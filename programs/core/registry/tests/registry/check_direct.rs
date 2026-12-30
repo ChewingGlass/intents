@@ -117,7 +117,7 @@ impl Direct {
         let request = self.setup.intent("system.token.transfer", &system_program(), self.amount);
         let documents = self.setup.published.compile(&request, &self.setup.fee_payer.pubkey()).unwrap();
         let principal = spec_address(&self.principal.pubkey());
-        let request = PlanRequest { principal: Some(principal), ..documents.request() };
+        let request = PlanRequest { principal: Some(principal), reviewer: Some(principal), ..documents.request() };
         let plan = prepare_request(&self.setup.svm, &request, Vec::new()).unwrap();
 
         plan.intents[0].part.clone()

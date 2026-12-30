@@ -210,8 +210,11 @@ pub(crate) struct BundleTerms {
     /// planned text prints the labels that the registry's text checks print.
     pub(crate) book: Option<Address>,
     /// The principal that `execute` names ([`named_principal`]), which the planner finds from every
-    /// intent before the first segment plans. Each segment's text prints its own labels.
+    /// intent before the first segment plans. Its book is the one that the texts print.
     pub(crate) named: Option<Address>,
+    /// The account that the person signs as. A text prints the own labels of the principal only
+    /// when it is this account.
+    pub(crate) reviewer: Option<Address>,
 }
 
 /// The principal that `execute` names: the declared one, or else the first principal of its steps.
@@ -394,6 +397,7 @@ pub fn fee_only_execute<C: Chain>(
         age: VersionAge::NONE,
         book: None,
         named: Some(*principal),
+        reviewer: None,
     };
 
     terms.execute(Payers { fee: fee_payer, rent: principal }, &[], chain)

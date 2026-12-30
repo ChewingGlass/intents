@@ -50,6 +50,7 @@ pub(super) fn add_label(
     let request = intents_planner::PlanRequest {
         labels: book,
         principal: Some(spec_address(&wallet)),
+        reviewer: Some(spec_address(&wallet)),
         issued_at: NOW,
         relay_fee,
         ..documents.request()

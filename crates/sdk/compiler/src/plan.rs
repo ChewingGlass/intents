@@ -27,6 +27,9 @@ pub struct CompiledPlan<'c> {
     pub delivery: Delivery,
     /// The signer's book, whose labels the messages print (`DESIGN.md`, 4.5).
     pub labels: Option<Address>,
+    /// The account that the person signs as. The messages print the own labels of the principal
+    /// only when it is this account (`DESIGN.md`, 4.5, "Own labels").
+    pub reviewer: Option<Address>,
 }
 
 /// How a plan delivers the built instructions. The signed intent does not hold it.
@@ -96,6 +99,8 @@ fn compile<'c>(value: &Value, catalog: &'c Catalog, sink: &mut Sink) -> Option<C
     let cluster = object.field("cluster").map(|node| (read_cluster(&node, sink), node.pointer.clone()));
     let labels =
         object.field("labels").map(|node| node.str(sink).and_then(|text| reported(address(text), &node, sink)));
+    let reviewer =
+        object.field("reviewer").map(|node| node.str(sink).and_then(|text| reported(address(text), &node, sink)));
     let entries = object.required("intents", sink).and_then(|node| node.array(sink));
     let pointer = format!("{}/intents", object.pointer());
     object.finish(sink);
@@ -134,6 +139,10 @@ fn compile<'c>(value: &Value, catalog: &'c Catalog, sink: &mut Sink) -> Option<C
         labels: match labels {
             None => None,
             Some(book) => Some(Address(book?)),
+        },
+        reviewer: match reviewer {
+            None => None,
+            Some(reviewer) => Some(Address(reviewer?)),
         },
     })
 }

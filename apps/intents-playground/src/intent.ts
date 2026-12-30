@@ -74,7 +74,8 @@ function planned(intent: object): object {
 }
 
 /// The plan of `intents`, in the order that they run. A provider's signed transaction is the whole
-/// plan, so it runs without the registry and returns a transaction.
+/// plan, so it runs without the registry and returns a transaction. The page signs as the fee
+/// payer, so the request names it as the reviewer, and the review reads the same `reviewer`.
 export function planRequest(intents: object[], feePayer: string, output: Output, frozen: boolean) {
   const options = frozen
     ? { delivery: "builtOnly" }
@@ -86,6 +87,7 @@ export function planRequest(intents: object[], feePayer: string, output: Output,
     spec: "intents@1",
     kind: "plan",
     payers: { fee: feePayer },
+    reviewer: feePayer,
     ...(options === null ? {} : { options }),
     intents: intents.map(planned),
   };

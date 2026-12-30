@@ -273,6 +273,7 @@ fn a_plan_refuses_a_read_interface() {
     let payer = account(OWNER);
     let estimates = crate::Estimates::default();
     let request = crate::PlanRequest {
+        reviewer: None,
         intents: vec![crate::IntentDocuments {
             interface: &documents.interface,
             implementation: &documents.implementation,

@@ -5,11 +5,13 @@ export function base64Of(bytes: Uint8Array): string {
   return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
 }
 
-/// The input layout of `crates/sdk/verifier-wasm/src/lib.rs`.
+/// The input layout of `crates/sdk/verifier-wasm/src/lib.rs`. `reviewer` holds the accounts that
+/// the signer signs as, whose own labels the text prints.
 export function encodeInput(
   message: Uint8Array,
   accounts: ReadonlyMap<string, Account | null>,
-  intents: readonly Uint8Array[]
+  intents: readonly Uint8Array[],
+  reviewer: readonly string[] = []
 ): Uint8Array {
   const text = new TextEncoder();
   const address = (base58: string) => {
@@ -29,15 +31,18 @@ export function encodeInput(
           account.data,
         ];
   const known =
-    intents.length === 0
+    intents.length === 0 && reviewer.length === 0
       ? []
       : [u32(intents.length), ...intents.flatMap((intent) => [u32(intent.length), intent])];
+  const reviewing =
+    reviewer.length === 0 ? [] : [u32(reviewer.length), ...reviewer.flatMap(address)];
   const parts = [
     u32(message.length),
     message,
     u32(accounts.size),
     ...[...accounts].flatMap(entry),
     ...known,
+    ...reviewing,
   ];
   const input = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
   let offset = 0;

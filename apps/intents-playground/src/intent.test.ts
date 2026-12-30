@@ -28,6 +28,7 @@ it("plans every intent in the order that it runs", () => {
     spec: "intents@1",
     kind: "plan",
     payers: { fee: "payer" },
+    reviewer: "payer",
     intents: [{ inputs: {} }, { inputs: { amount: reference } }],
   });
 });

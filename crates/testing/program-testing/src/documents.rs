@@ -72,6 +72,7 @@ impl Documents {
     /// A plan of this intent alone, with no priority fee.
     pub fn request(&self) -> PlanRequest<'_> {
         PlanRequest {
+            reviewer: None,
             intents: vec![self.as_intent()],
             payers: Payers { fee: &self.fee_payer, rent: &self.rent_payer },
             priority_fee_lamports: 0,

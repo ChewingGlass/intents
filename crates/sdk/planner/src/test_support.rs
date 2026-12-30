@@ -189,6 +189,7 @@ pub(crate) fn request<'a>(intents: &[&'a Compiled], priority_fee_lamports: u64) 
     let first = intents.first().unwrap();
 
     PlanRequest {
+        reviewer: None,
         intents: intents.iter().map(|compiled| compiled.documents()).collect(),
         payers: Payers { fee: &first.payer, rent: &first.rent_payer },
         priority_fee_lamports,

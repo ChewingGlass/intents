@@ -1051,7 +1051,17 @@ of the principal under the registry. These names need no book entry, no write an
 cannot go stale. Each one stands alone, as a book label does. The registry builds them from the
 `OwnScope` witness (`OwnAccounts::of_own_scope`), which takes only a scope of kind `Own`, so it
 derives no address again. A client derives the scope from the principal (`OwnAccounts::of`). An
-offchain review prints the own labels only when the reviewer holds the principal (`Reviewer`). `check_label` refuses `my scope` for every address, so no new book entry
+offchain review prints the own labels only when the reviewer holds the principal (`Reviewer`).
+
+A plan request names the account that the person signs as in `reviewer`. The planner prints the
+own labels only when the principal is that account, and a request with no `reviewer` plans with
+none. A Vector wallet names its system wallet, because the registry prints its own labels. Each
+verifier takes the reviewer from the signer's own software: the CLI's `--reviewer`, the
+`reviewer` of `verifyMessage`, the local request of a registry review, the wallet whose history it
+is. A verifier with no reviewer prints no own label, so it reads the text of a request with no
+`reviewer`. The service reads `reviewer` from the request, so it is untrusted input there. It only
+selects which text the planner renders. The signer's verifier renders the text again with its own
+reviewer and refuses another text. `check_label` refuses `my scope` for every address, so no new book entry
 imitates it. An older book can hold one. The registry treats `my scope`, and an own label of an
 address other than the owner, as no label (`imitates_own_label`), so both sides print that address
 and the owner can remove the entry. The compare costs about 40 CU for each book label that a text

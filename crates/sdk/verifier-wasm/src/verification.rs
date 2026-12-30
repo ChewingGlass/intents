@@ -77,7 +77,7 @@ pub fn step(input: &Input) -> Result<Step, StepError> {
         DecodedMessage::Transaction(decoded) => decoded,
     };
 
-    verify_decoded(input, &decoded, &input.intents, Reviewer::NOBODY)
+    verify_decoded(input, &decoded, &input.intents, Reviewer::of(&input.reviewer))
 }
 
 /// The verified transaction, whose text prints the own labels of a principal that `reviewer` holds.

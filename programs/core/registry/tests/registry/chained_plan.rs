@@ -70,6 +70,7 @@ fn planned(wallets: &Wallets, json: &str) -> Result<Plan, Failure> {
     let request = PlanRequest {
         intents: documents.iter().map(Documents::as_intent).collect(),
         principal: Some(spec_address(&wallets.owner.pubkey())),
+        reviewer: Some(spec_address(&wallets.owner.pubkey())),
         issued_at: now(wallets),
         expires_at: Some(now(wallets) + 60),
         ..first.request()

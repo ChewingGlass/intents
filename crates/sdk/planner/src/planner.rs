@@ -50,6 +50,10 @@ pub struct PlanRequest<'a> {
     /// The account whose scope governs the `execute`. Without one, the first step's first authority
     /// input that pays nothing.
     pub principal: Option<Address>,
+    /// The account that the person signs as. The texts print the own labels of the principal only
+    /// when it is this account, as the signer's verifier renders them. A service takes it from the
+    /// request, so it only selects which text the planner renders.
+    pub reviewer: Option<Address>,
     /// The start of the signed text's validity window, which `execute` carries for a check.
     pub issued_at: u64,
     /// Lamports from the principal to the fee payer, which `execute` carries.
@@ -186,6 +190,7 @@ impl<'a> Planner<'a> {
             age: VersionAge::NONE,
             book: request.labels,
             named: named_principal(request.principal, step_principals.into_iter()),
+            reviewer: request.reviewer,
         };
 
         Ok(Self {

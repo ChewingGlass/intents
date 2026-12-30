@@ -219,10 +219,12 @@ fn a_minimum_version_age_does_not_wait_for_an_upgrade_of_the_registry() {
 fn the_approve_authority_approves_a_version_that_the_message_names() {
     let mut setup = setup().unwrap();
     let plan = setup.plan(OPERATIONS[0], &setup.approval_inputs("solana.org/bpf.program.upgrade@2.2.0")).unwrap();
-    let expected =
-        "approve solana.org/bpf.program.upgrade@2.2.0 for solana.org/program.upgrade as \"my vault\"; approved \
-                    versions after: \"2.1.0, 2.2.0\"; \"each later version needs its own approval\"";
-    assert!(plan.message.contains(expected), "{}", plan.message);
+    let expected = format!(
+        "approve solana.org/bpf.program.upgrade@2.2.0 for solana.org/program.upgrade as {}; approved versions after: \"2.1.0, \
+         2.2.0\"; \"each later version needs its own approval\"",
+        setup.authority()
+    );
+    assert!(plan.message.contains(&expected), "{}", plan.message);
     assert_eq!(intents_program_testing::built(&plan).len(), 1);
 
     setup.send(&plan).unwrap();
@@ -281,8 +283,11 @@ fn the_approve_authority_clears_a_version_while_the_implementation_is_off_the_li
 fn the_update_authority_moves_the_head_then_removes_the_old_version() {
     let mut setup = setup().unwrap();
     let head = setup.plan(OPERATIONS[2], &setup.document_inputs("solana.org/bpf.program.upgrade@2.2.0")).unwrap();
-    let expected = "make implementation solana.org/bpf.program.upgrade@2.2.0 head as \"my vault\", in place of 2.1.0";
-    assert!(head.message.contains(expected), "{}", head.message);
+    let expected = format!(
+        "make implementation solana.org/bpf.program.upgrade@2.2.0 head as {}, in place of 2.1.0",
+        setup.authority()
+    );
+    assert!(head.message.contains(&expected), "{}", head.message);
     setup.send(&head).unwrap();
 
     let refused =
@@ -290,10 +295,12 @@ fn the_update_authority_moves_the_head_then_removes_the_old_version() {
     assert!(refused.is(registry::RegistryError::RemovesHead), "{refused}");
 
     let remove = setup.plan(OPERATIONS[3], &setup.document_inputs("solana.org/bpf.program.upgrade@2.1.0")).unwrap();
-    let expected =
-        "remove implementation solana.org/bpf.program.upgrade@2.1.0 as \"my vault\": it no longer plans, it \
-                    cannot be published again, and its rent goes to \"my vault\"";
-    assert!(remove.message.contains(expected), "{}", remove.message);
+    let authority = setup.authority();
+    let expected = format!(
+        "remove implementation solana.org/bpf.program.upgrade@2.1.0 as {authority}: it no longer plans, it cannot be \
+         published again, and its rent goes to {authority}"
+    );
+    assert!(remove.message.contains(&expected), "{}", remove.message);
     setup.send(&remove).unwrap();
 
     let organization = setup.organization.address;
@@ -315,10 +322,12 @@ fn the_update_authority_deprecates_a_document_and_clears_the_mark() {
         setup.authority()
     );
     let plan = setup.plan(OPERATIONS[4], &inputs).unwrap();
-    let expected =
-        "deprecate interface solana.org/program.setIdl as \"my vault\"; replaced by solana.org/program.upgrade; \
-                    end of life \"2026-11-14T20:00:00Z\"";
-    assert!(plan.message.contains(expected), "{}", plan.message);
+    let expected = format!(
+        "deprecate interface solana.org/program.setIdl as {}; replaced by solana.org/program.upgrade; end of life \
+         \"2026-11-14T20:00:00Z\"",
+        setup.authority()
+    );
+    assert!(plan.message.contains(&expected), "{}", plan.message);
     setup.send(&plan).unwrap();
 
     let set_idl = setup.organization.index(DocumentKind::Interface, "program.setIdl");
@@ -346,7 +355,7 @@ fn authorities_hand_their_roles_to_other_keys() {
 
     let update = setup.plan(OPERATIONS[6], &inputs("solana.org/bpf.program.upgrade", "update")).unwrap();
     let expected = format!(
-        "set update authority of implementation solana.org/bpf.program.upgrade to {next} as \"my vault\", in place of \
+        "set update authority of implementation solana.org/bpf.program.upgrade to {next} as {authority}, in place of \
          \"the organization authority, now {authority}\""
     );
     assert!(update.message.contains(&expected), "{}", update.message);
@@ -363,7 +372,7 @@ fn authorities_hand_their_roles_to_other_keys() {
 
     let organization = setup.plan(OPERATIONS[6], &inputs("solana.org", "organization")).unwrap();
     let expected = format!(
-        "set organization authority of organization solana.org to {next} as \"my vault\", in place of {authority}"
+        "set organization authority of organization solana.org to {next} as {authority}, in place of {authority}"
     );
     assert!(organization.message.contains(&expected), "{}", organization.message);
     setup.send(&organization).unwrap();
@@ -405,9 +414,10 @@ fn the_update_authority_publishes_a_buffer_that_the_message_names() {
     let plan = setup.plan(OPERATIONS[8], &inputs).unwrap();
     let hash: String = anchor_lang::sha256(&document).iter().map(|byte| format!("{byte:02x}")).collect();
     let expected = format!(
-        "publish implementation solana.org/bpf.program.upgrade@2.3.0 from buffer {buffer} as \"my vault\"; its SHA-256 is \
-         {hash}; \"it implements solana.org/program.upgrade@^2.0.0; it is not approved until the interface's approve \
-         authority approves it; the head stays 2.1.0\""
+        "publish implementation solana.org/bpf.program.upgrade@2.3.0 from buffer {buffer} as {}; its SHA-256 is {hash}; \
+         \"it implements solana.org/program.upgrade@^2.0.0; it is not approved until the interface's approve \
+         authority approves it; the head stays 2.1.0\"",
+        setup.authority()
     );
     assert!(plan.message.contains(&expected), "{}", plan.message);
 
@@ -557,10 +567,13 @@ fn the_pause_authority_pauses_a_definition_and_execute_refuses_it() -> Result<()
         pauser.pubkey()
     );
     let plan = setup.plan(OPERATIONS[9], &pause)?;
-    let expected = "set paused of implementation solana.org/intents.registry.setApprovalPolicy to true as definition \
-                    pause authority \"my vault\"; while it is paused, no intent that uses it begins";
+    let expected = format!(
+        "set paused of implementation solana.org/intents.registry.setApprovalPolicy to true as definition pause \
+         authority {}; while it is paused, no intent that uses it begins",
+        pauser.pubkey()
+    );
 
-    assert!(plan.message.contains(expected), "{}", plan.message);
+    assert!(plan.message.contains(&expected), "{}", plan.message);
     setup.send(&plan)?;
 
     let refused = setup.send(&signed_before).err();
@@ -632,7 +645,8 @@ fn the_pause_admin_rotates_the_pause_authority_without_unpausing_a_definition() 
     assert_pause_toggle_refused(&mut setup.svm, &outsider, &index, false);
     let inputs = format!(r#"{{ "pauseAdmin": "{}", "newPauseAuthority": "{}" }}"#, admin.pubkey(), next.pubkey());
     let plan = setup.plan(OPERATIONS[10], &inputs)?;
-    let message = format!("set definition pause authority to {} as definition pause admin \"my vault\"", next.pubkey());
+    let message =
+        format!("set definition pause authority to {} as definition pause admin {}", next.pubkey(), admin.pubkey());
     assert!(plan.message.contains(&message), "{}", plan.message);
 
     let before = setup.svm.get_account(&index).ok_or_else(|| failure("missing index".into()))?;

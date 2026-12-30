@@ -275,14 +275,16 @@ function definitionCounts() {
   };
 }
 
+/// The account that the plan's request signs as, whose own labels the text prints.
+const reviewerOf = (plan) => (plan.request?.reviewer === undefined ? [] : [plan.request.reviewer]);
+
 /// Whether the TypeScript verifier, which reads only the RPC, proves the plan's message from the
 /// base64 `message`.
 async function typescriptProves(message, plan) {
   const bytes = Uint8Array.from(atob(message), (character) => character.charCodeAt(0));
   const intents = intentsOf(plan).map((intent) => Uint8Array.from(atob(intent), (character) => character.charCodeAt(0)));
-  const book = plan.request?.labels ?? undefined;
 
-  return verifier.verifyMessage(bytes, plan.message, RPC, intents, book).then(
+  return verifier.verifyMessage(bytes, plan.message, RPC, intents, reviewerOf(plan)).then(
     () => true,
     (error) => {
       if (error instanceof VerifyError) return false;
@@ -327,7 +329,7 @@ async function run(name, request, signers, reviewer) {
   const presigned = plan.transaction.presigned;
   const remote = await service(
     "/v1/verify",
-    { message: compiled, expected: plan.message, presigned, request: plan.request },
+    { message: compiled, expected: plan.message, presigned, request: plan.request, reviewer: reviewerOf(plan) },
   );
   expect(remote.matches && remote.unverified.length === 0, `${name}: the service's verifier proves it too`);
 
@@ -413,7 +415,7 @@ async function runEachVersion(name, request, signers, lookupTable) {
     expect(verified.includes("The message matches the plan."), `${name} as ${version}: the client's verifier proves it`);
 
     const message = verified.match(/^messageBytes (\S+)$/m)[1];
-    const remote = await service("/v1/verify", { message, expected: plan.message });
+    const remote = await service("/v1/verify", { message, expected: plan.message, reviewer: reviewerOf(plan) });
     expect(remote.matches && remote.unverified.length === 0, `${name} as ${version}: the service's verifier proves it too`);
     expect(await typescriptProves(message, plan), `${name} as ${version}: the TypeScript verifier proves it too`);
 
@@ -513,11 +515,11 @@ const FLOWS = {
     ];
     const labeled = await run(
       "labeled-transfer",
-      { ...plan(payer, labeledTransfer), labels: book.address },
+      { ...plan(payer, labeledTransfer), labels: book.address, reviewer: sender.address },
       undefined,
       sender.address,
     );
-    const printsLabels = labeled.message.includes(`transfer 1 USDC from ${sender.address} to Receiver\n\n`);
+    const printsLabels = labeled.message.includes(`transfer 1 USDC from "my vault" to Receiver\n\n`);
     expect(
       printsLabels,
       `a request that names the sender's book prints its labels, and every verifier renders the same${printsLabels ? "" : `:\n${labeled.message}`}`,

@@ -88,6 +88,7 @@ fn a_flow_that_labels_the_wallet_prints_its_own_label_in_each_step() {
         intents: vec![label_wallet.as_intent(), label_bob.as_intent()],
         labels: Some(book),
         principal: Some(spec_address(&wallet)),
+        reviewer: Some(spec_address(&wallet)),
         issued_at: NOW,
         ..label_wallet.request()
     };
@@ -181,6 +182,7 @@ fn the_owner_removes_an_older_entry_that_imitates_an_own_label() {
         intents: vec![documents.as_intent()],
         labels: Some(book),
         principal: Some(spec_address(&wallet)),
+        reviewer: Some(spec_address(&wallet)),
         issued_at: NOW,
         ..documents.request()
     };

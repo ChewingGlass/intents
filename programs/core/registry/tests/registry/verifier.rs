@@ -5,8 +5,8 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use intents_planner::{Plan, Reviewer, VerifyError};
-use intents_program_testing::{definitions, prepare_intents, verify, verify_reviewed};
+use intents_planner::{Plan, PlanRequest, Reviewer, VerifyError};
+use intents_program_testing::{definitions, prepare_intents, prepare_request, verify, verify_reviewed};
 use intents_spec::invocation::execute_args::{ExecuteArgsView, StepView};
 use registry::RegistryError;
 
@@ -75,6 +75,19 @@ fn the_own_label_names_the_principal_only_for_a_reviewer_who_holds_it() {
     }
 }
 
+/// A sponsor pays the fee, and `from` signs as the principal. The request names no reviewer, so the
+/// planner prints no own label, and a verifier with no reviewer reads the same message.
+#[test]
+fn a_fee_sponsored_plan_with_no_reviewer_verifies_with_no_own_label() {
+    let setup = setup().unwrap();
+    let plan = plan(&setup, &[SOL]).unwrap();
+    let verified = verify(&setup.svm, &plan.transaction).unwrap();
+
+    assert!(!plan.message.contains("my vault"), "{}", plan.message);
+    assert!(plan.message.contains(&setup.from.pubkey().to_string()), "{}", plan.message);
+    assert_eq!(verified.message, plan.message);
+}
+
 /// Step 1 pays `from` from the fee payer and has no principal, and step 2 sends from `from`, so the
 /// `execute` names `from`. The planner prints step 1 with the own labels of `from` too, so its
 /// message is the one that the verifier reads.
@@ -92,8 +105,11 @@ fn the_planner_names_the_principal_that_execute_names_in_every_step() {
         setup.published.compile(&text, &fee_payer).unwrap()
     };
     let [pay, send] = [transfer(&fee_payer, &setup.from.pubkey()), transfer(&setup.from.pubkey(), &setup.to.pubkey())];
-    let plan = prepare_intents(&setup.svm, &[&pay, &send]).unwrap();
-    let verified = verify(&setup.svm, &plan.transaction).unwrap();
+    let from = spec_address(&setup.from.pubkey());
+    let request =
+        PlanRequest { intents: vec![pay.as_intent(), send.as_intent()], reviewer: Some(from), ..pay.request() };
+    let plan = prepare_request(&setup.svm, &request, Vec::new()).unwrap();
+    let verified = verify_reviewed(&setup.svm, &plan.transaction, &[], Reviewer::of(&[from])).unwrap();
 
     assert!(plan.message.contains(&format!("from {fee_payer} to \"my vault\"")), "{}", plan.message);
     assert_eq!(verified.message, plan.message);

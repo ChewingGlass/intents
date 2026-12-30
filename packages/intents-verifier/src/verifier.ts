@@ -69,14 +69,16 @@ export class Verifier {
   /// every account that the earlier steps asked for. `intents` are the whole intents that the
   /// caller knows, such as its plan's `intents`: a private intent goes onchain with inputs blanked,
   /// so it renders from the whole intent that blanks to it.
-  /// Each message prints the labels of the book that its `execute` names. A signer uses
-  /// `verifyMessage` to check the sources of the accounts.
+  /// Each message prints the labels of the book that its `execute` names, and the own labels of a
+  /// principal that `reviewer` holds: the accounts that the signer signs as, as its plan request
+  /// names them. A signer uses `verifyMessage` to check the sources of the accounts.
   step(
     message: Uint8Array,
     accounts: ReadonlyMap<string, Account | null>,
-    intents: readonly Uint8Array[] = []
+    intents: readonly Uint8Array[] = [],
+    reviewer: readonly string[] = []
   ): VerifyStep {
-    const input = encodeInput(message, accounts, intents);
+    const input = encodeInput(message, accounts, intents, reviewer);
 
     return parseStep(this.#module.call(input, "verify"));
   }
@@ -241,18 +243,21 @@ export class Verifier {
   }
 
   /// Refuses `message` unless it proves `expected`, the message that the plan shows, with every
-  /// instruction in a checked segment. A signer calls this before it signs.
+  /// instruction in a checked segment. A signer calls this before it signs. `reviewer` is the
+  /// account that the signer signs as, which its plan request names too.
   async verifyMessage(
     message: Uint8Array,
     expected: string,
     rpc: SigningRpc,
-    intents: readonly Uint8Array[] = []
+    intents: readonly Uint8Array[] = [],
+    reviewer: readonly string[] = []
   ): Promise<ProvenTransaction> {
     const bytes = message.slice();
     const known = intents.map((intent) => intent.slice());
     const signingAccounts = await SigningAccounts.open(rpc);
+    const verified = await this.#inspectMessage(bytes, signingAccounts, known, reviewer);
 
-    return provenTransaction(await this.#inspectMessage(bytes, signingAccounts, known), expected);
+    return provenTransaction(verified, expected);
   }
 
   /// What `message` proves, and the instructions that no segment holds, for display. It refuses
@@ -260,19 +265,21 @@ export class Verifier {
   inspectMessage(
     message: Uint8Array,
     rpc: string,
-    intents: readonly Uint8Array[] = []
+    intents: readonly Uint8Array[] = [],
+    reviewer: readonly string[] = []
   ): Promise<VerifiedTransaction> {
-    return this.#inspectMessage(message, rpc, intents);
+    return this.#inspectMessage(message, rpc, intents, reviewer);
   }
 
   async #inspectMessage(
     message: Uint8Array,
     rpc: string | SigningAccounts,
-    intents: readonly Uint8Array[]
+    intents: readonly Uint8Array[],
+    reviewer: readonly string[]
   ): Promise<VerifiedTransaction> {
     return fetchRounds(
       (accounts) => {
-        const step = this.step(message, accounts, intents);
+        const step = this.step(message, accounts, intents, reviewer);
         return "verified" in step ? { answer: step.verified } : step;
       },
       (addresses) =>

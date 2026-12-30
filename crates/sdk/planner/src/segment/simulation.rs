@@ -37,14 +37,14 @@ impl<'a> SegmentPlanner<'a> {
         }
 
         let payers = self.recipe.payers();
-        // The text checks of the registry accept only the declared principal's own book.
-        let owners: Vec<Address> = match earlier.terms.principal {
+        // The registry accepts only the own book of the principal that `execute` names.
+        let owners: Vec<Address> = match earlier.terms.principal.or(earlier.terms.named) {
             Some(principal) => vec![principal],
             None => remote::signer_inputs(&self.recipe)?.into_iter().chain([*payers.fee, *payers.rent]).collect(),
         };
         let book = own_book(earlier.chain.base, earlier.terms.book.as_ref(), &owners)?;
         let derived = self.names(earlier.chain)?;
-        let own = self.bundle_principal(earlier).and_then(OwnAccounts::of);
+        let own = self.reviewed_principal(earlier).and_then(OwnAccounts::of);
         let names = Names { book, own, derived: &derived };
 
         let (message, display) = match (
@@ -249,15 +249,17 @@ impl<'a> SegmentPlanner<'a> {
             .try_for_each(|principal| check_principal(earlier.chain.base, principal, earlier.terms.age))
     }
 
-    /// The principal that the segment's `execute` or direct op names, whose own labels its text
-    /// prints. A direct op names the declared principal. A segment that the registry does not run
-    /// names none.
-    fn bundle_principal<C: Chain>(&self, earlier: &Earlier<'_, C>) -> Option<Address> {
-        match self.form {
+    /// The principal that the segment's `execute` or direct op names, when it is the reviewer, so
+    /// its text prints the principal's own labels. A direct op names the declared principal. A
+    /// segment that the registry does not run names none.
+    fn reviewed_principal<C: Chain>(&self, earlier: &Earlier<'_, C>) -> Option<Address> {
+        let named = match self.form {
             SegmentForm::Execute => earlier.terms.named,
             SegmentForm::Direct => earlier.terms.principal,
             SegmentForm::BuiltOnly => None,
-        }
+        };
+
+        named.filter(|principal| earlier.terms.reviewer == Some(*principal))
     }
 
     /// The step's first principal: its first authority input that pays nothing, as

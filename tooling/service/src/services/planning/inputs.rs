@@ -21,6 +21,9 @@ pub(super) struct PlannerInputs<'a, 'c> {
 pub(crate) struct PlanTerms {
     pub expires_at: Option<u64>,
     pub principal: Option<intents_spec::Address>,
+    /// The account that the person signs as, which replaces the request's `reviewer`. A Vector
+    /// wallet names its system wallet, whose own labels the registry prints.
+    pub reviewer: Option<intents_spec::Address>,
     pub issued_at: u64,
     /// The plan pays this price for each signature of its message.
     pub relay_price: Option<SignaturePrice>,
@@ -52,6 +55,7 @@ impl<'a> PlannerInputs<'a, '_> {
             display_names: self.display_names,
             delivery: self.compiled.delivery,
             principal: self.terms.principal,
+            reviewer: self.terms.reviewer.or(self.compiled.reviewer),
             issued_at: self.terms.issued_at,
             relay_fee: self.relay_fee,
             estimates: &self.estimates,

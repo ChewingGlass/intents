@@ -148,6 +148,7 @@ mod tests {
             message: json!({ "intent": intent, "payer": payer }).to_string().into_bytes(),
             accounts,
             intents: Vec::new(),
+            reviewer: Vec::new(),
         }
     }
 

@@ -59,8 +59,14 @@ pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Resul
     let allowed = requested_signers(input, &requested, payers)?;
     let known: Vec<Vec<u8>> = requested.into_iter().map(|whole| whole.bytes).collect();
 
-    // The local request names no principal, so the text prints no own label (`Reviewer::NOBODY`).
-    match verify_decoded(input, decoded, &known, Reviewer::NOBODY).map_err(error)? {
+    // The local request names the account that the page signs as, as the planner read it.
+    let reviewer: Vec<Address> = plan
+        .get("reviewer")
+        .map(|reviewer| reviewer.as_str().and_then(from_base58).ok_or("the requested reviewer is invalid"))
+        .transpose()?
+        .into_iter()
+        .collect();
+    match verify_decoded(input, decoded, &known, Reviewer::of(&reviewer)).map_err(error)? {
         Step::Fetch(addresses) => Ok(Review::Fetch(addresses)),
         Step::Verified(verified) if verified.books.iter().any(|named| Some(*named) != book) => {
             Err("the transaction names another label book than the request".to_owned())
