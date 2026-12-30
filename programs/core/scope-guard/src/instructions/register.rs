@@ -17,7 +17,8 @@ use crate::state::{
 };
 
 /// Anyone creates the counter of a wallet under a scope that has a config. The counter holds a slot
-/// for each rule that a config can hold, so a later change of the config needs no new counter.
+/// for each rule that a config can hold, so a later change of the config needs no new counter. A
+/// counter that exists stays as it is, so one step can set a rule and register whatever the state.
 #[derive(Accounts)]
 pub struct Register {
     #[account(mut)]
@@ -33,7 +34,7 @@ pub struct Register {
 
 pub fn register(ctx: &mut Context<Register>) -> Result<()> {
     let Register { payer, scope, wallet, counter, .. } = &mut ctx.accounts;
-    let MaybeCreated::Missing(view) = counter else { return Err(ProgramError::AccountAlreadyInitialized) };
+    let MaybeCreated::Missing(view) = counter else { return Ok(()) };
     let (scope_key, wallet_key) = (scope.address().to_bytes(), wallet.address().to_bytes());
     let seeds: [&[u8]; 4] = [GUARD_COUNTER_SEED, &scope_key, &wallet_key, &[ctx.bumps.counter]];
     let mut created =
