@@ -829,3 +829,17 @@ fn a_full_schedule_table_refuses_another_schedule() {
     let full = one.run("schedule", &schedule_send(&one, capacity + 1)).unwrap_err();
     assert!(full.is(GuardError::ScheduleFull), "{full}");
 }
+
+/// A delay or a cooldown on an action that only cancels or tightens would let a thief with the owner's
+/// key slow the owner's defence, such as the cancel of a scheduled drain. The guard refuses it.
+#[test]
+fn a_delay_on_a_defence_action_is_refused() {
+    let mut one = OneStep::new();
+    let (scope, vault) = (one.own_scope(), one.vault());
+    for action in ["guard.cancelSchedule", "scope.cancelChange", "scope.setLock", "scope.story.freeze"] {
+        let refused = one.run("delayAction", &delay_inputs(&vault, &scope, action, 3_600)).unwrap_err();
+        assert!(refused.is(GuardError::TimedDefence), "{action}: {refused}");
+    }
+
+    one.run("delayAction", &delay_inputs(&vault, &scope, "token.transfer", 3_600)).unwrap();
+}

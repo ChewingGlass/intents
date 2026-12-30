@@ -123,6 +123,22 @@ mod tests {
         assert_eq!(solana_interface_key(b"guard.schedule", 1), SCHEDULE_INTERFACE_KEY);
         assert_eq!(solana_interface_key(b"guard.schedule", 2), SCHEDULE_V2_INTERFACE_KEY);
         assert_eq!(solana_interface_key(b"scope.removeGuard", 1), REMOVE_GUARD_INTERFACE_KEY);
+
+        let defence: [(&[u8], u16); 11] = [
+            (b"guard.cancelSchedule".as_slice(), 1),
+            (b"scope.cancelChange".as_slice(), 1),
+            (b"scope.setLock".as_slice(), 1),
+            (b"scope.story.freeze".as_slice(), 1),
+            (b"scope.story.allowLessOnly".as_slice(), 1),
+            (b"scope.story.blockAction".as_slice(), 1),
+            (b"scope.story.blockProvider".as_slice(), 1),
+            (b"scope.story.sendToLabeled".as_slice(), 1),
+            (b"scope.story.limitSend".as_slice(), 2),
+            (b"scope.addGuard".as_slice(), 1),
+            (b"guard.blockUnlistedTokens".as_slice(), 2),
+        ];
+        let keys = defence.map(|(name, major)| solana_interface_key(name, major));
+        assert_eq!(keys, intents_spec::registry::guard::DEFENCE_INTERFACE_KEYS);
     }
 
     fn rule(mint: u8, window_seconds: u32, mode: MintMode, limit: u64) -> MintRule {

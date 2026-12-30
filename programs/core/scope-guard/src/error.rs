@@ -56,6 +56,8 @@ pub enum GuardError {
     DelayedSchedule,
     #[msg("scope.removeGuard cannot have a delay or a cooldown, because either can keep the guard for ever")]
     TimedGuardRemoval,
+    #[msg("An action that only cancels or tightens cannot have a delay or a cooldown, because either can slow the owner's defence")]
+    TimedDefence,
 }
 
 #[cfg(test)]

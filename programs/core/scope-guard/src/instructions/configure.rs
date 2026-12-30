@@ -94,6 +94,7 @@ fn refusal(problem: RulesProblem) -> GuardError {
         RulesProblem::TimingTooLong => GuardError::TimingTooLong,
         RulesProblem::DelayedSchedule => GuardError::DelayedSchedule,
         RulesProblem::TimedGuardRemoval => GuardError::TimedGuardRemoval,
+        RulesProblem::TimedDefence => GuardError::TimedDefence,
     }
 }
 
