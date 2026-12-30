@@ -32,14 +32,15 @@ fn borsh(text: &str) -> Vec<u8> {
     [&len.to_le_bytes()[..], text.as_bytes()].concat()
 }
 
-/// An initialized Token-2022 mint, with the token metadata extension when `metadata` names one.
-fn mint_data(mint: &Address, supply: u64, decimals: u8, metadata: Option<&Metadata>) -> Vec<u8> {
+/// An initialized Token-2022 mint, with the token metadata extension when `metadata` names one, and
+/// `pairs` as its additional metadata after the URI.
+fn mint_data(mint: &Address, supply: u64, decimals: u8, metadata: Option<&Metadata>, pairs: &[u8]) -> Vec<u8> {
     let base = [&[0u8; 36][..], &supply.to_le_bytes(), &[decimals, 1], &[0; 36]].concat();
 
     let Some(metadata) = metadata else { return base };
 
     let value =
-        [&[7u8; 32][..], mint.as_ref(), &borsh(metadata.name), &borsh(metadata.symbol), &borsh(metadata.uri), &[0; 4]]
+        [&[7u8; 32][..], mint.as_ref(), &borsh(metadata.name), &borsh(metadata.symbol), &borsh(metadata.uri), pairs]
             .concat();
     let len = u16::try_from(value.len()).unwrap_or(u16::MAX);
     let extension = [&TOKEN_METADATA_EXTENSION.to_le_bytes()[..], &len.to_le_bytes(), &value].concat();
@@ -62,8 +63,18 @@ fn setup() -> Result<Setup, String> {
 }
 
 fn read_metadata(setup: &mut Setup, supply: u64, decimals: u8, metadata: Option<&Metadata>) -> Result<Vec<u8>, String> {
+    read_with_pairs(setup, supply, decimals, metadata, &[0; 4])
+}
+
+fn read_with_pairs(
+    setup: &mut Setup,
+    supply: u64,
+    decimals: u8,
+    metadata: Option<&Metadata>,
+    pairs: &[u8],
+) -> Result<Vec<u8>, String> {
     let mint = Keypair::new().pubkey();
-    let data = mint_data(&mint, supply, decimals, metadata);
+    let data = mint_data(&mint, supply, decimals, metadata, pairs);
     let account = Account { lamports: SOL, data, owner: TOKEN_2022, executable: false, rent_epoch: 0 };
     setup.svm.set_account(mint, account).map_err(debug)?;
 
@@ -104,4 +115,15 @@ fn one_token_with_no_decimals_is_a_collectible() {
     let mut setup = setup().unwrap();
 
     assert_eq!(read_metadata(&mut setup, 1, 0, Some(&GLASS)).unwrap(), outputs(&GLASS, true));
+}
+
+/// The reader stops after the URI, so the additional pairs that the mint authority writes cost it
+/// nothing, however many they are.
+#[test]
+fn reads_the_texts_whatever_pairs_follow() {
+    let mut setup = setup().unwrap();
+    let pair = [borsh("key"), borsh("value")].concat();
+    let many = [&2_000u32.to_le_bytes()[..], &pair.repeat(200)].concat();
+
+    assert_eq!(read_with_pairs(&mut setup, 1_000_000, 6, Some(&GLASS), &many).unwrap(), outputs(&GLASS, false));
 }

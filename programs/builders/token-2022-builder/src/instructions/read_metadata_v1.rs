@@ -1,6 +1,7 @@
 //! `read_metadata_v1`: the name, the symbol and the metadata URI that a Token-2022 mint states in its
 //! token metadata extension, for the `token.metadata` read interface. It builds no instructions. A
-//! mint without the extension states empty texts.
+//! mint without the extension states empty texts. The reader stops after the URI. The additional
+//! pairs that follow are the mint authority's, so it reads none of them.
 
 use anchor_lang::prelude::*;
 use intents_builder::account::Loaded;
@@ -34,7 +35,8 @@ pub(crate) fn handler(ctx: &mut Context<ReadMetadataV1>, args: ReadMetadataV1Arg
                 value.get(32..NAME_OFFSET) == Some(ctx.accounts.mint.address().as_ref()),
                 ProgramError::InvalidAccountData
             );
-            value.get(NAME_OFFSET..).and_then(name_symbol_uri).ok_or(ProgramError::InvalidAccountData)?
+            let fields = value.get(NAME_OFFSET..).and_then(borsh_texts::<3>);
+            fields.ok_or(ProgramError::InvalidAccountData)?.texts
         }
         None => [&[][..]; 3],
     };
@@ -48,18 +50,6 @@ pub(crate) fn handler(ctx: &mut Context<ReadMetadataV1>, args: ReadMetadataV1Arg
     build.outputs(&TokenMetadataOutputs { name: text(name)?, symbol: text(symbol)?, uri: text(uri)?, collectible })?;
 
     Ok(build.finish()?)
-}
-
-/// The name, the symbol and the URI. The rest of the extension is pairs of texts.
-fn name_symbol_uri(fields: &[u8]) -> Option<[&[u8]; 3]> {
-    let read = borsh_texts::<3>(fields)?;
-    let (pairs, mut rest) = read.rest.split_first_chunk::<4>()?;
-
-    for _ in 0..u32::from_le_bytes(*pairs) {
-        rest = borsh_texts::<2>(rest)?.rest;
-    }
-
-    rest.is_empty().then_some(read.texts)
 }
 
 #[cfg(test)]
