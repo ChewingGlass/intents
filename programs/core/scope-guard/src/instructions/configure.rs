@@ -2,7 +2,9 @@ use alloc::vec;
 
 use anchor_lang::prelude::*;
 use intents_accounts::stored::{create_with_tail, resize_tail, MaybeCreated};
-use intents_spec::registry::guard::{rules_problem, GuardConfig, GuardConfigDoc, RulesProblem, GUARD_CONFIG_VERSION};
+use intents_spec::registry::guard::{
+    added_timing_problem, rules_problem, GuardConfig, GuardConfigDoc, RulesProblem, GUARD_CONFIG_VERSION,
+};
 use intents_spec::registry::scope::{GuardTarget, ScopeLock, GUARD_CONFIG_SEED};
 use intents_spec::wire::{Builder, Checked, PodU64};
 use intents_spec::Address as SpecAddress;
@@ -47,11 +49,14 @@ pub fn write_rules(ctx: &mut Context<Configure>, next: &RuleSet) -> Result<()> {
         effective_lock(scope.lock().map_err(|_| GuardError::BadScope)?, scope.loosen_delay_hours.get(), in_force);
     require!(lock != ScopeLock::Frozen, GuardError::ScopeLocked);
 
-    if let Some(problem) = rules_problem(next.unlisted, &next.mints, &next.timings) {
+    let stored = config.existing().map(config_rules).transpose()?;
+    let stored_timings = stored.as_ref().map(GuardConfig::timings).transpose().map_err(|_| GuardError::BadConfig)?;
+    let problem = rules_problem(next.unlisted, &next.mints, &next.timings)
+        .or_else(|| added_timing_problem(&next.timings, stored_timings.unwrap_or_default()));
+    if let Some(problem) = problem {
         return Err(refusal(problem).into());
     }
 
-    let stored = config.existing().map(config_rules).transpose()?;
     let generation = stored.as_ref().map_or(0, GuardConfig::generation).checked_add(1);
     let bytes = config_bytes(address(scope.account()), generation.ok_or(ProgramError::ArithmeticOverflow)?, next)?;
     let written = GuardConfig::parse(&bytes).map_err(|_| GuardError::BadConfig)?;
@@ -88,7 +93,7 @@ fn refusal(problem: RulesProblem) -> GuardError {
         RulesProblem::WrappedSolCap => GuardError::WrappedSolCap,
         RulesProblem::TimingTooLong => GuardError::TimingTooLong,
         RulesProblem::DelayedSchedule => GuardError::DelayedSchedule,
-        RulesProblem::DelayedGuardRemoval => GuardError::DelayedGuardRemoval,
+        RulesProblem::TimedGuardRemoval => GuardError::TimedGuardRemoval,
     }
 }
 

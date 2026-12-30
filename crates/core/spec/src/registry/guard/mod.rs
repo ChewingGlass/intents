@@ -10,8 +10,8 @@ mod counter;
 
 pub use codes::{CallPhase, CloseAuthority, DebtSlot, MintMode, TokenKind, Unlisted};
 pub use config::{
-    rules_problem, Cap, GuardConfig, GuardConfigDoc, MintRuleV1, RulesProblem, TimingRuleV1, GUARD_CONFIG_VERSION,
-    REMOVE_GUARD_INTERFACE_KEY, SCHEDULE_INTERFACE_KEY,
+    added_timing_problem, rules_problem, Cap, GuardConfig, GuardConfigDoc, MintRuleV1, RulesProblem, TimingRuleV1,
+    GUARD_CONFIG_VERSION, REMOVE_GUARD_INTERFACE_KEY, SCHEDULE_INTERFACE_KEY,
 };
 pub use counter::{
     DebtV1, GuardCounter, GuardCounterDoc, GuardCounterDocParts, HoldingV1, ScheduledV1, StampV1, GUARD_COUNTER_LEN,

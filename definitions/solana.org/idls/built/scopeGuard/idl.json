@@ -657,8 +657,8 @@
     },
     {
       "code": 26,
-      "name": "DelayedGuardRemoval",
-      "msg": "scope.removeGuard cannot have a delay, because the delay can keep the guard for ever"
+      "name": "TimedGuardRemoval",
+      "msg": "scope.removeGuard cannot have a delay or a cooldown, because either can keep the guard for ever"
     }
   ],
   "types": [

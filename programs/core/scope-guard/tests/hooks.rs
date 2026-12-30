@@ -1173,16 +1173,37 @@ fn a_delay_on_guard_schedule_is_refused() {
     harness.configure_with(&scope_guard::instruction::SetTiming { args: cooled }).unwrap();
 }
 
-/// A delay on `scope.removeGuard` can keep the guard for ever, so the guard refuses it. A cooldown
-/// stays allowed.
+/// A delay or a cooldown on `scope.removeGuard` can keep the guard for ever, so the guard refuses
+/// both.
 #[test]
-fn a_delay_on_scope_remove_guard_is_refused() {
+fn a_timing_on_scope_remove_guard_is_refused() {
     let mut harness = Harness::new(&[], &[]).unwrap();
     let removal = InterfaceRef { organization: "solana.org".into(), name: "scope.removeGuard".into(), major: 1 };
-    let delayed = InterfaceTimingArgs { interface: removal.clone(), delay: 60, cooldown: 0 };
-    let cooled = InterfaceTimingArgs { interface: removal, delay: 0, cooldown: 60 };
 
-    let refused = harness.configure_with(&scope_guard::instruction::SetTiming { args: delayed });
-    assert!(refused_by(&refused, GuardError::DelayedGuardRemoval));
-    harness.configure_with(&scope_guard::instruction::SetTiming { args: cooled }).unwrap();
+    for (delay, cooldown) in [(60, 0), (0, 60)] {
+        let args = InterfaceTimingArgs { interface: removal.clone(), delay, cooldown };
+        let refused = harness.configure_with(&scope_guard::instruction::SetTiming { args });
+        assert!(refused_by(&refused, GuardError::TimedGuardRemoval), "{delay} {cooldown}");
+    }
+}
+
+/// A config that holds a timing on `scope.removeGuard` from before the rule still takes a write
+/// that keeps it, and a narrow-only scope can remove it.
+#[test]
+fn a_stored_timing_on_scope_remove_guard_stays_or_goes() {
+    let placeholder = timing(9, 60, 0);
+    let mut harness = Harness::new(&[], &[placeholder]).unwrap();
+    let config = config_address(&harness.scope);
+    let mut account = harness.svm.get_account(&config).unwrap();
+    let at = account.data.windows(32).position(|window| window == placeholder.interface).unwrap();
+    account.data[at..at + 32].copy_from_slice(&intents_spec::registry::guard::REMOVE_GUARD_INTERFACE_KEY);
+    harness.svm.set_account(config, account).unwrap();
+
+    harness.set_mint_rule(&cap(USDC, 5)).unwrap();
+    harness.set_lock(ScopeLock::NarrowOnly).unwrap();
+    let removal = InterfaceRef { organization: "solana.org".into(), name: "scope.removeGuard".into(), major: 1 };
+    let longer = InterfaceTimingArgs { interface: removal.clone(), delay: 120, cooldown: 0 };
+    let refused = harness.configure_with(&scope_guard::instruction::SetTiming { args: longer });
+    assert!(refused_by(&refused, GuardError::TimedGuardRemoval));
+    harness.configure_with(&scope_guard::instruction::RemoveTiming { interface: removal }).unwrap();
 }

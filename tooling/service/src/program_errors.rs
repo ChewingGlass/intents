@@ -42,7 +42,7 @@ const GUARD_ERRORS: [ErrorText; 26] = [
     text("WrappedSolCap", "cap SOL itself, because the guard counts wrapped SOL as SOL"),
     text("TimingTooLong", "a delay or a cooldown must be shorter than 30 days"),
     text("DelayedSchedule", "guard.schedule cannot have a delay"),
-    text("DelayedGuardRemoval", "scope.removeGuard cannot have a delay"),
+    text("TimedGuardRemoval", "scope.removeGuard cannot have a delay or a cooldown"),
 ];
 
 /// Anchor's first custom error code.

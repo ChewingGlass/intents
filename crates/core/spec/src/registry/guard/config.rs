@@ -47,15 +47,16 @@ pub const SCHEDULE_INTERFACE_KEY: [u8; 32] = [
     0xe4, 0xe2, 0x9c, 0xdf, 0x4e, 0x5c, 0x1f, 0x80, 0x65, 0x40, 0x9d, 0x3b, 0xaa,
 ];
 
-/// The scope key of `solana.org/scope.removeGuard@^1`. A delay on it can keep the guard for ever, so a
-/// config cannot hold one. The scope guard's tests pin it.
+/// The scope key of `solana.org/scope.removeGuard@^1`. A delay or a cooldown on it can keep the guard
+/// for ever, so a config cannot add one. The scope guard's tests pin it.
 pub const REMOVE_GUARD_INTERFACE_KEY: [u8; 32] = [
     0x17, 0xca, 0x9c, 0x4d, 0xdc, 0xf9, 0xba, 0xa0, 0x9b, 0xb3, 0x7d, 0xab, 0xeb, 0x30, 0x5b, 0x85, 0x64, 0x86, 0x60,
     0xc0, 0x8c, 0x36, 0x0f, 0x5c, 0x2e, 0x53, 0x9f, 0x34, 0x19, 0xf1, 0x20, 0x8b,
 ];
 
 /// Why a rule set cannot be a guard's config. Each one would mislead the signer or could refuse the
-/// call that changes or removes the guard.
+/// call that changes or removes the guard. The three timing problems are of one rule each
+/// ([`TimingRuleV1::problem`]), and a write refuses only a timing that it adds or changes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RulesProblem {
     /// The tables are not sorted by key, a rule is malformed, or a timing names no interface.
@@ -71,11 +72,13 @@ pub enum RulesProblem {
     TimingTooLong,
     /// A delay on `guard.schedule`.
     DelayedSchedule,
-    /// A delay on `scope.removeGuard`.
-    DelayedGuardRemoval,
+    /// A delay or a cooldown on `scope.removeGuard`. With a loosening delay, a cooldown of twice
+    /// that delay or more lets the waiting removal expire before its second signature can run.
+    TimedGuardRemoval,
 }
 
-/// Why `mints` and `timings` under `unlisted` cannot be a guard's config, or `None`.
+/// Why `mints` and `timings` under `unlisted` cannot be a guard's config, or `None`. It does not judge
+/// a timing by its values: see [`added_timing_problem`].
 pub fn rules_problem(unlisted: Unlisted, mints: &[MintRuleV1], timings: &[TimingRuleV1]) -> Option<RulesProblem> {
     let sorted_mints = mints.windows(2).all(|pair| matches!(pair, [left, right] if left.mint.0 < right.mint.0));
     let sorted_timings =
@@ -85,8 +88,6 @@ pub fn rules_problem(unlisted: Unlisted, mints: &[MintRuleV1], timings: &[Timing
         && mints.iter().all(MintRuleV1::validates)
         && timings.iter().all(|timing| timing.interface != [0; 32]);
     let sol = mints.iter().find(|rule| rule.mint == NATIVE_MINT);
-    let short = |seconds: &PodU32| seconds.get() < GUARD_SCHEDULE_WINDOW_SECONDS;
-    let delays = |key: &[u8; 32]| timings.iter().any(|timing| timing.interface == *key && timing.delay.get() > 0);
 
     if !well_formed {
         Some(RulesProblem::Malformed)
@@ -98,15 +99,15 @@ pub fn rules_problem(unlisted: Unlisted, mints: &[MintRuleV1], timings: &[Timing
         Some(RulesProblem::SolCapTooLow)
     } else if mints.iter().any(|rule| rule.mint == WRAPPED_SOL) {
         Some(RulesProblem::WrappedSolCap)
-    } else if !timings.iter().all(|timing| short(&timing.delay) && short(&timing.cooldown)) {
-        Some(RulesProblem::TimingTooLong)
-    } else if delays(&SCHEDULE_INTERFACE_KEY) {
-        Some(RulesProblem::DelayedSchedule)
-    } else if delays(&REMOVE_GUARD_INTERFACE_KEY) {
-        Some(RulesProblem::DelayedGuardRemoval)
     } else {
         None
     }
+}
+
+/// The problem of the first timing of `next` that `stored` does not hold, or `None`. A stored timing
+/// with a problem stays until a write removes it, so a write that keeps it or removes it passes.
+pub fn added_timing_problem(next: &[TimingRuleV1], stored: &[TimingRuleV1]) -> Option<RulesProblem> {
+    next.iter().filter(|timing| !stored.contains(timing)).find_map(TimingRuleV1::problem)
 }
 
 impl MintRuleV1 {
@@ -144,6 +145,19 @@ impl TimingRuleV1 {
     /// The rule of an interface that no rule names: no delay and no cooldown.
     pub fn none(interface: [u8; 32]) -> Self {
         Self { interface, delay: PodU32::new(0), cooldown: PodU32::new(0) }
+    }
+
+    /// Why this rule could refuse the call that changes or removes the guard, or `None`.
+    pub fn problem(&self) -> Option<RulesProblem> {
+        let short = |seconds: &PodU32| seconds.get() < GUARD_SCHEDULE_WINDOW_SECONDS;
+        let timed = self.delay.get() > 0 || self.cooldown.get() > 0;
+
+        match self.interface {
+            _ if !short(&self.delay) || !short(&self.cooldown) => Some(RulesProblem::TimingTooLong),
+            SCHEDULE_INTERFACE_KEY if self.delay.get() > 0 => Some(RulesProblem::DelayedSchedule),
+            REMOVE_GUARD_INTERFACE_KEY if timed => Some(RulesProblem::TimedGuardRemoval),
+            _ => None,
+        }
     }
 
     pub fn no_wider_than(&self, old: &Self) -> bool {
@@ -251,8 +265,11 @@ impl<'a> GuardConfig<'a> {
         let mints = self.mints()?.iter().chain(old.mints()?).try_fold(true, |narrower, rule| {
             Ok::<_, SpecError>(narrower && self.cap(&rule.mint)?.no_wider_than(&old.cap(&rule.mint)?))
         })?;
+        // A stored timing with a problem binds no narrowing, so any lock lets a write remove it.
         let timing_of = |config: &GuardConfig<'_>, key: &[u8; 32]| {
-            config.timing(key).map(|found| found.copied().unwrap_or(TimingRuleV1::none(*key)))
+            let found = config.timing(key)?.copied().filter(|timing| timing.problem().is_none());
+
+            Ok::<_, SpecError>(found.unwrap_or(TimingRuleV1::none(*key)))
         };
         let timings = self.timings()?.iter().chain(old.timings()?).try_fold(true, |narrower, rule| {
             Ok::<_, SpecError>(
@@ -338,13 +355,38 @@ mod tests {
         assert_eq!(problem(Unlisted::Unlimited, &[percent], &[]), Some(RulesProblem::SolCapTooLow));
         assert_eq!(problem(Unlisted::Unlimited, &[wrapped], &[]), Some(RulesProblem::WrappedSolCap));
         let window = GUARD_SCHEDULE_WINDOW_SECONDS;
-        assert_eq!(problem(Unlisted::Unlimited, &[], &[long(window, 0)]), Some(RulesProblem::TimingTooLong));
-        assert_eq!(problem(Unlisted::Unlimited, &[], &[long(0, window)]), Some(RulesProblem::TimingTooLong));
-        assert_eq!(problem(Unlisted::Unlimited, &[], &[schedule]), Some(RulesProblem::DelayedSchedule));
-        let removal = TimingRuleV1 { interface: REMOVE_GUARD_INTERFACE_KEY, ..timing(1, 1) };
-        assert_eq!(problem(Unlisted::Unlimited, &[], &[removal]), Some(RulesProblem::DelayedGuardRemoval));
+        let added = |timing: TimingRuleV1| added_timing_problem(&[timing], &[]);
+        assert_eq!(added(long(window, 0)), Some(RulesProblem::TimingTooLong));
+        assert_eq!(added(long(0, window)), Some(RulesProblem::TimingTooLong));
+        assert_eq!(added(schedule), Some(RulesProblem::DelayedSchedule));
+        let removal = |delay: u32, cooldown: u32| TimingRuleV1 {
+            interface: REMOVE_GUARD_INTERFACE_KEY,
+            cooldown: PodU32::new(cooldown),
+            ..timing(1, delay)
+        };
+        assert_eq!(added(removal(1, 0)), Some(RulesProblem::TimedGuardRemoval));
+        assert_eq!(added(removal(0, 1)), Some(RulesProblem::TimedGuardRemoval));
         let schedule_cooldown = TimingRuleV1 { delay: PodU32::new(0), cooldown: PodU32::new(1), ..schedule };
+        assert_eq!(added(schedule_cooldown), None);
         assert_eq!(problem(Unlisted::Refuse, &[sol], &[long(window - 1, window - 1), schedule_cooldown]), None);
+    }
+
+    /// A stored timing with a problem does not refuse a write that keeps it, and binds no narrowing,
+    /// so a narrow-only scope can remove it.
+    #[test]
+    fn a_stored_timing_with_a_problem_can_stay_or_go() {
+        let removal = TimingRuleV1 { interface: REMOVE_GUARD_INTERFACE_KEY, ..timing(1, 60) };
+        let other = timing(2, 9);
+        let stored_bytes = config(Unlisted::Unlimited, &[sol(0)], &[other, removal]);
+        let without_bytes = config(Unlisted::Unlimited, &[sol(0)], &[other]);
+        let stored = GuardConfig::parse_stored(&stored_bytes).unwrap();
+        let without = GuardConfig::parse_stored(&without_bytes).unwrap();
+
+        assert_eq!(added_timing_problem(&[other, removal], &[other, removal]), None);
+        assert_eq!(added_timing_problem(&[other], &[other, removal]), None);
+        let longer = TimingRuleV1 { delay: PodU32::new(61), ..removal };
+        assert_eq!(added_timing_problem(&[longer], &[removal]), Some(RulesProblem::TimedGuardRemoval));
+        assert_eq!(without.no_wider_than(&stored), Ok(true));
     }
 
     #[test]
