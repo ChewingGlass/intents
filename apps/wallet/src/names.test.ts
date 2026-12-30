@@ -3,7 +3,7 @@ import { OFFERED } from "@intents/command/test/definitions";
 import { BOB, SOL, USDC_MINT } from "@intents/command/test/wallet";
 import { describe, expect, it } from "vitest";
 
-import { historyParts, inputAddresses, namedParts, namedText, nameText } from "@/names";
+import { inputAddresses, namedParts, namedText, signedParts } from "@/names";
 
 import { testWallet } from "@/test/wallet";
 
@@ -104,40 +104,29 @@ describe("namedParts", () => {
 });
 
 const NO_TOKENS = { offered: null, holdings: [] };
-const shown = (parts: ReturnType<typeof historyParts>) =>
-  parts.map((part) => (part.kind === "text" ? part.text : nameText(part.name))).join("");
 
-describe("historyParts", () => {
-  it("names a recipient of a history row by the label of today's book", () => {
-    const book = [{ name: "solflare-main", address: BOB, kind: "wallet" }];
-    const today = testWallet({ book, offered: OFFERED });
-
-    expect(shown(historyParts(`Send 0.001 SOL to ${short(BOB)}`, today, [BOB]))).toBe(
-      "Send 0.001 SOL to solflare-main"
-    );
-  });
-
-  it("keeps the address where the row also prints its label, such as the label action", () => {
+describe("signedParts", () => {
+  it("names an address in a history row only as the signed text did", () => {
     const book = [{ name: "USDC", address: USDC_MINT, kind: "mint" }];
-    const display = `Label ${short(USDC_MINT)} as USDC`;
+    const display = `Label ${USDC_MINT.slice(0, 4)}…${USDC_MINT.slice(-4)} as USDC`;
     const today = testWallet({ book, offered: OFFERED });
+    const shown = (parts: ReturnType<typeof signedParts>) =>
+      parts.map((part) => (part.kind === "text" ? part.text : part.name.kind)).join("");
 
     expect(namedText(display, today, [], [USDC_MINT])).toBe("Label USDC as USDC");
-    expect(historyParts(display, today, [USDC_MINT])[1]).toMatchObject({
+    expect(shown(signedParts(display, NO_TOKENS, [USDC_MINT]))).toBe("Label unnamed as USDC");
+    expect(signedParts(display, today, [USDC_MINT])[1]).toMatchObject({
       name: { kind: "suggested", label: "USDC", short: short(USDC_MINT) },
     });
-    expect(shown(historyParts(display, testWallet({ ...NO_TOKENS }), [USDC_MINT]))).toBe(
-      `Label ${short(USDC_MINT)} as USDC`
-    );
   });
 
   it("names a token that the vault holds by its symbol and its short address", () => {
-    const tokens = testWallet({
+    const tokens = {
       ...NO_TOKENS,
       holdings: [{ ...SOL, mint: UNNAMED, symbol: "BNKR", amount: 2, units: "2" }],
-    });
+    };
 
-    expect(historyParts(`Send 2 ${short(UNNAMED)}`, tokens, [UNNAMED])).toMatchObject([
+    expect(signedParts(`Send 2 ${short(UNNAMED)}`, tokens, [UNNAMED])).toMatchObject([
       { kind: "text", text: "Send 2 " },
       { kind: "address", name: { kind: "suggested", label: "BNKR", short: short(UNNAMED) } },
     ]);
