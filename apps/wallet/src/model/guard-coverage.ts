@@ -64,20 +64,40 @@ export function admittedBy(
   }
 }
 
-/// The programs that `document` can write accounts of: its `invokesOnly` programs and the owners of
-/// its declared account kinds. `null` when the document states no `invokesOnly`.
+/// The programs that the instructions of a static recipe call. `null` for a recipe whose
+/// instructions the document does not state, such as one that a builder program makes.
+function recipePrograms(recipe: ImplementationDefinition["recipe"]): string[] | null {
+  if (recipe.kind === "read") return [];
+
+  const instructions: unknown = "instructions" in recipe ? recipe.instructions : null;
+  if (recipe.kind !== "static" || !Array.isArray(instructions) || instructions.length === 0)
+    return null;
+
+  const programs = instructions.map((instruction: unknown) =>
+    typeof instruction === "object" && instruction !== null && "program" in instruction
+      ? instruction.program
+      : null
+  );
+
+  return programs.every((program) => typeof program === "string") ? programs : null;
+}
+
+/// The programs that `document` can write accounts of: its `invokesOnly` programs, or the programs
+/// of its static recipe, and the owners of its declared account kinds. A read writes none. `null`
+/// when the document states neither, so the page cannot tell which programs the intent calls.
 export function writtenPrograms(document: ImplementationDefinition): string[] | null {
-  const invoked = (document.postConditions ?? []).flatMap((condition) => {
+  const stated = (document.postConditions ?? []).flatMap((condition) => {
     const programs = condition.invokesOnly;
     return Array.isArray(programs)
       ? [programs.filter((program) => typeof program === "string")]
       : [];
   });
-  if (invoked.length === 0) return null;
+  const invoked = stated.length === 0 ? recipePrograms(document.recipe) : stated.flat();
+  if (invoked === null) return null;
 
   const owners = (document.accountKinds ?? []).map((kind) => kind.owner);
 
-  return [...new Set([...invoked.flat(), ...owners])];
+  return [...new Set([...invoked, ...owners])];
 }
 
 /// Each implementation of `documents` that writes an account the guard does not measure.

@@ -103,6 +103,28 @@ describe("unguardedIntents", () => {
     ]);
   });
 
+  it("reads the programs of a static recipe that states no invokesOnly", () => {
+    const send = {
+      ...document("solana.org/system.token.transfer", null),
+      recipe: { kind: "static" as const, instructions: [{ program: SYSTEM }] },
+    };
+    const other = {
+      ...document("a/other", null),
+      recipe: { kind: "static" as const, instructions: [{ program: SYSTEM }, { program: SQUADS }] },
+    };
+
+    expect(unguardedIntents([send], MEASURED)).toEqual([]);
+    expect(unguardedIntents([other], MEASURED)).toEqual([
+      { implementation: "a/other", programs: [SQUADS] },
+    ]);
+  });
+
+  it("leaves out a read, which writes no account", () => {
+    const read = { ...document("a/balance", null), recipe: { kind: "read" as const } };
+
+    expect(unguardedIntents([read], MEASURED)).toEqual([]);
+  });
+
   it("counts an intent that states no invokesOnly as unguarded", () => {
     const silent = document("a/remote", null);
 
