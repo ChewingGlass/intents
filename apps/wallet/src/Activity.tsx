@@ -18,6 +18,7 @@ import { describeUnknown } from "@/devnet/errors";
 import type { HistoryEntry, HistoryIntent } from "@/devnet/history";
 import { useHistory } from "@/devnet/queries";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
+import { typedTitle } from "@/model/display-title";
 import { NamedText } from "@/NamedText";
 import { inputAddresses, signedParts } from "@/names";
 import { TextBox } from "@/SignedText";
@@ -166,11 +167,24 @@ function HistoryTitle(props: { entry: HistoryEntry; wallet: WalletState }) {
   ));
 }
 
+/// The display in the words that the owner typed, as the preview and the landed card write it.
+export function historyDisplay(intent: HistoryIntent, wallet: WalletState): string {
+  const { display, interface: interfaceId, inputs } = intent;
+  if (display === undefined) return interfaceId ?? "An action that the wallet cannot read";
+  if (interfaceId === undefined || inputs === undefined) return display;
+
+  const typed = { interface: interfaceId, implementation: intent.implementation ?? "", inputs };
+  return typedTitle(display, [typed], wallet);
+}
+
 function ServedDisplay(props: { intent: HistoryIntent; wallet: WalletState }) {
   const { intent, wallet } = props;
-  const display = intent.display ?? intent.interface ?? "An action that the wallet cannot read";
   const multisig = multisigOf(intent, wallet);
-  const parts = signedParts(display, wallet, inputAddresses(intent.inputs ?? {}));
+  const parts = signedParts(
+    historyDisplay(intent, wallet),
+    wallet,
+    inputAddresses(intent.inputs ?? {})
+  );
 
   return (
     <>
