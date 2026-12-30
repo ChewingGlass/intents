@@ -377,14 +377,15 @@ async fn a_relayed_direct_op_without_a_guard_passes_the_guard_rule() {
     assert_eq!(body["error"]["code"], "relayUnavailable", "{body}");
 }
 
-/// The book belongs to the system wallet, and the Vector account signs the close.
+/// The Vector account signs the close, and the system wallet is the principal. The call names the
+/// principal's own book, so the text prints its label in place of the address.
 #[tokio::test]
-async fn an_op_that_the_vector_account_signs_prints_no_label_of_the_system_wallets_book() {
+async fn an_op_that_the_vector_account_signs_prints_the_label_of_the_system_wallets_book() {
     let (status, body) = prepare(false, false).await;
     let text = body["text"].as_str().unwrap();
 
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(text.contains(&base58(&RECEIVER)) && !text.contains("savings"), "{text}");
+    assert!(!text.contains(&base58(&RECEIVER)) && text.contains("savings"), "{text}");
 }
 
 /// An editable own scope of `authority` with one allow entry for each of `allows`.

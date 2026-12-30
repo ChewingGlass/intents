@@ -82,10 +82,13 @@ impl Wallet {
         book: Option<&Address>,
     ) -> Result<Approved, WalletError> {
         let known: Vec<&[u8]> = known.iter().map(Vec::as_slice).collect();
-        let inspection = self.client.inspect_signing_transaction(wire, &known, book)?;
+        let inspection = self.client.inspect_signing_transaction(wire, &known)?;
         let transaction = inspection.transaction();
         let fee = FeeDebit::from_message(wire, transaction)?;
         let verified = inspection.verified();
+        if verified.books.iter().any(|named| Some(named) != book) {
+            return Err(WalletError::failed("wallet", "the transaction names another label book than the request"));
+        }
 
         let built = self.built.lock().map_err(|_| WalletError::failed("wallet", "the record of spends is poisoned"))?;
         let pool = Address(pool_program().to_bytes());
@@ -433,7 +436,7 @@ mod tests {
     ) -> VerifiedTransaction {
         let intents = spends.into_iter().map(|spend| VerifiedIntent { verify: position, spend }).collect();
 
-        VerifiedTransaction { message: String::new(), intents, unverified }
+        VerifiedTransaction { message: String::new(), intents, unverified, books: Vec::new() }
     }
 
     /// One step at the `execute` of instruction 0.

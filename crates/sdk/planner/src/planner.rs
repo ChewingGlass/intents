@@ -20,7 +20,7 @@ use crate::segment::{
     Delivered, Earlier, MeasuredEstimate, Segment, SegmentForm, SegmentPlace, SegmentPlanner, SegmentStep,
 };
 use crate::unmet::explained;
-use crate::version_age::{governing_minimum, ScopeRead, VersionAge};
+use crate::version_age::{governing_minimum, limited_book, LimitedBook, ScopeRead, VersionAge};
 use crate::{
     AccountMap, Budget, Estimates, Instruction, IntentDocuments, Plan, PlanError, RequiredSignature, Simulation,
 };
@@ -38,7 +38,8 @@ pub struct PlanRequest<'a> {
     /// The Clock time after which the transaction cannot land. When it is set, it replaces the
     /// clock plus `valid_for_seconds`, so the steps of one signed text share one expiry.
     pub expires_at: Option<u64>,
-    /// The signer's book (`labels::book_labels`), whose labels each intent's message prints.
+    /// The book that `execute` names, whose labels each intent's message prints. Without one, the
+    /// declared principal's own book when its scope limits an input to that book.
     pub labels: Option<Address>,
     /// Labels that only the display prints, such as the entries of the organization lists that the
     /// person chose. No message prints them (`DESIGN.md`, 4.5).
@@ -98,6 +99,8 @@ pub struct Planner<'a> {
     clock_read: bool,
     /// The declared principal's minimum version age is read once, after the clock.
     age_read: bool,
+    /// Without a requested book, the declared principal's limits choose it once, after the clock.
+    book_read: bool,
 
     intents: Vec<PlannedIntent>,
     messages: Vec<MessagePart>,
@@ -136,7 +139,6 @@ impl<'a> Planner<'a> {
             .map(|(documents, position)| {
                 let place = SegmentPlace {
                     scratch,
-                    labels: request.labels,
                     display_names: request.display_names,
                     delivery: request.delivery,
                     estimates: request.estimates,
@@ -172,6 +174,7 @@ impl<'a> Planner<'a> {
             principal: request.principal,
             relay_fee: request.relay_fee,
             age: VersionAge::NONE,
+            book: request.labels,
         };
 
         Ok(Self {
@@ -183,6 +186,7 @@ impl<'a> Planner<'a> {
             terms,
             clock_read: false,
             age_read: request.principal.is_none(),
+            book_read: request.principal.is_none() || request.labels.is_some(),
             segments,
             intents: Vec::new(),
             messages: Vec::new(),
@@ -221,7 +225,8 @@ impl<'a> Planner<'a> {
         if !self.clock_read {
             let Some(clock) = chain.account(&CLOCK_SYSVAR) else {
                 let own_scope = self.terms.principal.and_then(|principal| own_scope_address(&principal).ok());
-                let first: Vec<Address> = [CLOCK_SYSVAR, RENT_SYSVAR].into_iter().chain(own_scope).collect();
+                let first: Vec<Address> =
+                    [CLOCK_SYSVAR, RENT_SYSVAR].into_iter().chain(own_scope).chain(self.terms.book).collect();
 
                 return Ok(Step::Fetch(self.with_first_accounts(chain, &first)?));
             };
@@ -243,6 +248,14 @@ impl<'a> Planner<'a> {
                 }
             }
             self.age_read = true;
+        }
+
+        if let (false, Some(principal)) = (self.book_read, self.terms.principal) {
+            match limited_book(chain, &principal)? {
+                LimitedBook::Fetch(addresses) => return Ok(Step::Fetch(addresses)),
+                LimitedBook::Read(book) => self.terms.book = book,
+            }
+            self.book_read = true;
         }
 
         if let Some(projection) = self.projection.as_mut() {

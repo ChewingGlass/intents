@@ -22,7 +22,9 @@ mod message;
 mod transaction;
 
 pub use error::VerifyError;
-pub use landed_call::{render_landed_call, render_review_call, LandedCall, LandedCallStep, RenderedCall};
+pub use landed_call::{
+    render_landed_call, render_review_call, DirectSigners, LandedCall, LandedCallStep, RenderedCall,
+};
 pub use message::{passed_steps, supplied_instructions, PassedStep};
 pub use transaction::verify_transaction;
 /// A step's accounts as the verifier reads them: the fee payer, the rent payer, the two indexes,
@@ -51,6 +53,8 @@ pub struct VerifiedTransaction {
     /// The positions of the instructions that no segment holds, other than ComputeBudget
     /// instructions.
     pub unverified: Vec<usize>,
+    /// The label books that the message prints: the book that each `execute` names.
+    pub books: Vec<Address>,
 }
 
 /// Where one intent's step is in the transaction.
@@ -81,6 +85,15 @@ struct DecodedVerify<'t> {
     supplied: &'t [u8],
     chained: Vec<chained::ChainedSource<'t>>,
     recipe_accounts: RecipeAccounts,
+    book: CallBook,
+}
+
+/// The label book that a call names, which every text of the call prints, and the principal whose
+/// own book the registry accepts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct CallBook {
+    book: Option<Address>,
+    principal: Option<Address>,
 }
 
 /// Where the addresses of the implementation's accounts come from.

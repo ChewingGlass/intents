@@ -15,20 +15,10 @@ pub fn verify_known(
     transaction: &Transaction,
     known: &[&[u8]],
 ) -> Result<VerifiedTransaction, VerifyError> {
-    verify_labeled(svm, transaction, known, None)
-}
-
-/// [`verify_known`] for a signer whose messages print the labels of `book`.
-pub fn verify_labeled(
-    svm: &LiteSVM,
-    transaction: &Transaction,
-    known: &[&[u8]],
-    book: Option<&intents_spec::Address>,
-) -> Result<VerifiedTransaction, VerifyError> {
     let mut accounts = AccountMap::default();
 
     loop {
-        match verify_transaction(transaction, &accounts, known, book, transaction.fee())? {
+        match verify_transaction(transaction, &accounts, known, transaction.fee())? {
             VerifyStep::Fetch(addresses) => {
                 let fetched = addresses.iter().map(|address| fetch(svm, address)).collect();
                 accounts.insert_fetched(&addresses, fetched);

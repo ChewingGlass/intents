@@ -31,15 +31,18 @@ impl<'a> SegmentPlanner<'a> {
         }
 
         // Every message of the segment, nested ones included, reads the signer's book.
-        if let Some(book) = self.labels.filter(|book| earlier.chain.base.account(book).is_none()) {
+        if let Some(book) = earlier.terms.book.filter(|book| earlier.chain.base.account(book).is_none()) {
             self.state = State::Built(Box::new(built));
             return Ok(SegmentStep::Fetch(vec![book]));
         }
 
         let payers = self.recipe.payers();
-        let signers: Vec<Address> =
-            remote::signer_inputs(&self.recipe)?.into_iter().chain([*payers.fee, *payers.rent]).collect();
-        let book = own_book(earlier.chain.base, self.labels.as_ref(), &signers)?;
+        // The text checks of the registry accept only the declared principal's own book.
+        let owners: Vec<Address> = match earlier.terms.principal {
+            Some(principal) => vec![principal],
+            None => remote::signer_inputs(&self.recipe)?.into_iter().chain([*payers.fee, *payers.rent]).collect(),
+        };
+        let book = own_book(earlier.chain.base, earlier.terms.book.as_ref(), &owners)?;
         let derived = self.names(earlier.chain)?;
         let names = Names { book, derived: &derived };
 
@@ -155,7 +158,7 @@ impl<'a> SegmentPlanner<'a> {
         let step = StepPart { built: &built, program_data: &program_data, signer_inputs: &signer_inputs, result };
         let simulation = self.checks_simulation(step, earlier, observe.clone())?;
 
-        let labels = PlannedLabels::of(self.labels.as_ref(), names.book);
+        let labels = PlannedLabels::of(earlier.terms.book.as_ref(), names.book);
         let message_accounts = message_accounts.into_iter().chain(labels.as_ref().map(|labels| labels.book)).collect();
         let checking = Checking {
             result,

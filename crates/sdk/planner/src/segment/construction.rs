@@ -69,7 +69,6 @@ impl<'a> SegmentPlanner<'a> {
             priority_fee_lamports,
             form,
             scratch: place.scratch,
-            labels: place.labels,
             display_names: place.display_names,
             delivery: place.delivery,
             rounds: BuilderRounds { room, ..BuilderRounds::default() },

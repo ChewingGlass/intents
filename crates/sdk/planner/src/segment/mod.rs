@@ -94,7 +94,6 @@ pub(crate) struct ObservedAccount {
 pub(crate) struct SegmentPlace<'a> {
     /// Any address that holds no account, where a builder simulation writes its result.
     pub(crate) scratch: Address,
-    pub(crate) labels: Option<Address>,
     pub(crate) display_names: &'a [intents_render::Name],
     pub(crate) delivery: crate::Delivery,
     pub(crate) estimates: &'a Estimates,
@@ -113,8 +112,6 @@ pub(crate) struct SegmentPlanner<'a> {
     priority_fee_lamports: u64,
     pub(crate) form: SegmentForm,
     scratch: Address,
-    /// The signer's book, whose labels the message prints.
-    labels: Option<Address>,
     /// The labels that only the display prints, after the book's.
     display_names: &'a [intents_render::Name],
     delivery: crate::Delivery,

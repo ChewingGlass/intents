@@ -11,7 +11,7 @@ use intents_spec::registry::labels::Labels;
 use registry::RegistryError;
 
 use intents_planner::PlanRequest;
-use intents_program_testing::{definitions, prepare, prepare_request, verify, verify_labeled, Documents};
+use intents_program_testing::{definitions, prepare, prepare_request, verify, Documents};
 
 use crate::fixture::{DocumentTarget, Organization};
 use crate::intents::{catalog, publish_transfer, spec_address};
@@ -189,9 +189,10 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
     let labeled = format!("transfer 1 SOL from {} to Treasury\n\n", user.pubkey());
     assert!(plan.message.contains(&labeled), "{}", plan.message);
 
-    let verified = verify_labeled(&svm, &plan.transaction, &[], Some(&book)).unwrap();
+    // The verifier prints the labels of the book that the transaction's `execute` names.
+    let verified = verify(&svm, &plan.transaction).unwrap();
     assert_eq!(verified.message, plan.message);
-    assert_ne!(verify(&svm, &plan.transaction).unwrap().message, plan.message);
+    assert_eq!(verified.books, [book]);
 
     send_plan(&mut svm, &plan, &[&user]).unwrap();
 
@@ -221,7 +222,7 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
     assert!(matches!(refused, Err(intents_planner::PlanError::NotTheSignersBook(_))), "{refused:?}");
 
     let unlabeled = prepare_request(&svm, &documents.request(), Vec::new()).unwrap();
-    assert!(verify_labeled(&svm, &unlabeled.transaction, &[], Some(&book)).is_err());
+    assert!(verify(&svm, &unlabeled.transaction).unwrap().books.is_empty());
 }
 
 /// A vault's label such as `Vault 0`, and `my vault`, in any case, name only the owner of their book

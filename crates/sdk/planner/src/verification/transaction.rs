@@ -16,16 +16,16 @@ use super::{
 /// Verifies `transaction` against `chain`, which holds the accounts that earlier steps asked for.
 /// `known` holds the intents that the caller knows, such as the ones of its plan request. A private
 /// intent goes onchain with its private inputs blanked, so the message renders from the one of
-/// `known` that blanks to the onchain bytes. Each message prints the labels of `book`, as the
-/// planner renders them (`crate::labels`), and states `fee_lamports` as the network fee.
+/// `known` that blanks to the onchain bytes. Each message prints the labels of the book that its
+/// `execute` names, as the planner renders them (`crate::labels`), and states `fee_lamports` as the
+/// network fee.
 pub fn verify_transaction<C: Chain>(
     transaction: &Transaction,
     chain: &C,
     known: &[&[u8]],
-    book: Option<&Address>,
     fee_lamports: u64,
 ) -> Result<VerifyStep, VerifyError> {
-    TransactionReview::parse(transaction)?.verify(chain, known, book, fee_lamports)
+    TransactionReview::parse(transaction)?.verify(chain, known, fee_lamports)
 }
 
 struct TransactionReview<'t> {
@@ -64,13 +64,7 @@ impl<'t> TransactionReview<'t> {
         Ok(Self { transaction, verifies, rent_payer })
     }
 
-    fn verify<C: Chain>(
-        self,
-        chain: &C,
-        known: &[&[u8]],
-        book: Option<&Address>,
-        fee_lamports: u64,
-    ) -> Result<VerifyStep, VerifyError> {
+    fn verify<C: Chain>(self, chain: &C, known: &[&[u8]], fee_lamports: u64) -> Result<VerifyStep, VerifyError> {
         let payers = Payers { fee: &self.transaction.fee_payer, rent: &self.rent_payer };
         let signers = self.transaction.signers();
         let resolved = self
@@ -83,7 +77,7 @@ impl<'t> TransactionReview<'t> {
             .map(|ResolvedVerify { verify, intent }| {
                 let whole = intent.as_deref();
 
-                part(verify, whole, payers, chain, Labeled { book, signers: &signers })
+                part(verify, whole, payers, chain, Labeled::of(&verify.book, &signers))
                     .map(|part| CheckedPart { verify, part })
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -151,9 +145,12 @@ impl<'t> TransactionReview<'t> {
                 self.transaction.instructions.get(*position).is_some_and(|instruction| !instruction.is_budget())
             })
             .collect();
+        let mut books: Vec<Address> = self.verifies.iter().filter_map(|verify| verify.book.book).collect();
+        books.dedup();
 
         Ok(VerifyStep::Done(Box::new(VerifiedTransaction {
             message: plan_message(&header, &parts),
+            books,
             intents: rendered
                 .into_iter()
                 .map(|CheckedPart { verify, part }| VerifiedIntent {

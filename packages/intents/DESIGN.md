@@ -1024,9 +1024,10 @@ without `|`, `{`, or `}`, so it is shorter than any address. A kind is lowercase
 `transfer 1 BNKR from "my vault" to solflare-main`. Any other label prints beside its address. Three
 rules make a book label name exactly one address:
 
-1. Labels come only from the book of the signer who reads the text. The registry accepts only the
-   book of a signer input. A Vector verifier accepts only its vault's book. The CLI takes the book of the
-   reviewer that it selects from the signers.
+1. Labels come only from the book of the signer who reads the text. The registry's text checks
+   accept only the own book of the call's principal. A Vector verifier accepts only its vault's book.
+   The CLI refuses a transaction that names a book other than the own book of the reviewer that it
+   selects from the signers.
 2. A book holds each label once, in any case. The registry refuses an add of a label that another
    address holds. The add is the only write of a label, so no reader checks the book again.
 3. `check_label_for_address` refuses a reserved label: `none`, `your vault`, `SOL` for any mint
@@ -1049,8 +1050,12 @@ addresses, the labels, and the kinds. Its message prints each address that the b
 full: `label EPjF…Dt1v (in full), … as "USDC", …`. Copying a list into a book is a snapshot, so the
 list's later edits never reach the book.
 
-A plan request names the signer's book in `labels`. The planner and a signer's verifier render with
-every entry of the book, and an entry whose address the text never prints changes nothing. Every
+A plan request names the signer's book in `labels`. Without one, the planner names the declared
+principal's own book when the principal's scope limits an input to it. The planner decides the book
+once for the plan. The `execute` names it, and the planned text renders with it. A signer's verifier
+and the history read the book from the `execute`, so no text renders with another book than the one
+that the registry prints. The planner and a signer's verifier render with every entry of the book,
+and an entry whose address the text never prints changes nothing. Every
 step of a flow renders with the book as it is before the first step, because `check_render_v1`
 checks the text before any step runs. `check_render_v1` and `check_direct_v1` take the book and look
 up each printed address in it by binary search, so they render the same text. A call that names

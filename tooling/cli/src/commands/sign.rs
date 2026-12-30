@@ -108,7 +108,6 @@ struct PlanFile {
     message: String,
     compiled: Vec<u8>,
     presigned: Vec<ProviderSignature>,
-    request: Option<Value>,
     /// The plan's whole intents, which a private intent's message renders from.
     intents: Vec<Vec<u8>>,
 }
@@ -214,8 +213,8 @@ struct ReviewPolicy<'a> {
 fn reviewed(plan: PlanFile, client: &Client, policy: &ReviewPolicy<'_>) -> Result<Reviewed, CliError> {
     if plan.presigned.is_empty() {
         let known: Vec<&[u8]> = plan.intents.iter().map(Vec::as_slice).collect();
-        let book = reviewing_book(&plan, policy.reviewer)?;
-        let verified = client.inspect_signing_message(&plan.compiled, &known, book.as_ref())?;
+        let verified = client.inspect_signing_message(&plan.compiled, &known)?;
+        check_reviewing_book(&plan, &verified, policy.reviewer)?;
         let outcome = report(&plan, &verified);
 
         return Ok(Reviewed { assurance: Assurance::Registry(outcome), message: plan.compiled, presigned: Vec::new() });
@@ -252,9 +251,17 @@ fn reviewed(plan: PlanFile, client: &Client, policy: &ReviewPolicy<'_>) -> Resul
         presigned: verified.presigned().to_vec(),
     })
 }
-fn reviewing_book(plan: &PlanFile, reviewer: Option<Address>) -> Result<Option<Address>, CliError> {
-    let book = json::book(plan.request.as_ref().and_then(|request| request.get("labels")))?;
-    let Some(book) = book else { return Ok(None) };
+/// The message prints the labels of the book that the transaction names, so that book must be the
+/// own book of the local signer.
+fn check_reviewing_book(
+    plan: &PlanFile,
+    verified: &VerifiedTransaction,
+    reviewer: Option<Address>,
+) -> Result<(), CliError> {
+    if verified.books.is_empty() {
+        return Ok(());
+    }
+
     let reviewer = reviewer.ok_or("this plan uses labels. Select the local signer with --reviewer.")?;
     let wire = WireMessage::parse(&plan.compiled)?;
     if !wire.signers().contains(&reviewer) {
@@ -262,11 +269,11 @@ fn reviewing_book(plan: &PlanFile, reviewer: Option<Address>) -> Result<Option<A
     }
 
     let own = intents_registry_client::labels_address(&reviewer, "")?;
-    if book != own {
+    if verified.books.iter().any(|book| *book != own) {
         return Err("the plan uses another signer's address book".into());
     }
 
-    Ok(Some(own))
+    Ok(())
 }
 
 /// Prints what the transaction proves. A message that differs from the plan's, or an instruction
@@ -300,7 +307,6 @@ fn read_plan(path: &Path, client: &Client, compile: &CompileArgs) -> Result<Plan
             message: plan.message,
             compiled: compiled.bytes().to_vec(),
             presigned: Vec::new(),
-            request: Some(plan.request),
             intents,
         });
     };
@@ -313,7 +319,6 @@ fn read_plan(path: &Path, client: &Client, compile: &CompileArgs) -> Result<Plan
         message: plan.message,
         compiled: transaction.message_bytes,
         presigned: transaction.presigned,
-        request: Some(plan.request),
         intents,
     })
 }
@@ -382,19 +387,18 @@ mod tests {
         let wire = WireMessage::compile(&transaction, Blockhash::default(), MessageVersion::V1, &[]).unwrap();
         let own_book = intents_registry_client::labels_address(&reviewer, "").unwrap();
         let other_book = intents_registry_client::labels_address(&cosigner, "").unwrap();
-        let request = |book| Some(serde_json::json!({ "labels": intents_planner::json::base58(&book) }));
-        let mut plan = PlanFile {
+        let plan = PlanFile {
             message: String::new(),
             compiled: wire.bytes().to_vec(),
             presigned: Vec::new(),
-            request: request(other_book),
             intents: Vec::new(),
         };
+        let naming =
+            |books| VerifiedTransaction { message: String::new(), intents: Vec::new(), unverified: Vec::new(), books };
 
-        assert!(reviewing_book(&plan, None).is_err());
-        assert!(reviewing_book(&plan, Some(reviewer)).is_err());
-
-        plan.request = request(own_book);
-        assert_eq!(reviewing_book(&plan, Some(reviewer)), Ok(Some(own_book)));
+        assert!(check_reviewing_book(&plan, &naming(vec![other_book]), None).is_err());
+        assert!(check_reviewing_book(&plan, &naming(vec![other_book]), Some(reviewer)).is_err());
+        assert_eq!(check_reviewing_book(&plan, &naming(vec![own_book]), Some(reviewer)), Ok(()));
+        assert_eq!(check_reviewing_book(&plan, &naming(Vec::new()), None), Ok(()));
     }
 }

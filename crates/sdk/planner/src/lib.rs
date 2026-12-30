@@ -124,8 +124,8 @@ pub use simulation::{FixedMessage, ReturnData, Simulation, SimulationResult};
 pub use transaction::{estimated_fee, Budget, RequiredSignature, SignerRole, Transaction, COMPUTE_BUDGET_PROGRAM};
 pub use unmet::{explained, failed_check};
 pub use verifier::{
-    passed_steps, render_landed_call, render_review_call, supplied_instructions, verify_transaction, LandedCall,
-    LandedCallStep, PassedStep, RenderedCall, VerifiedIntent, VerifiedTransaction, VerifyError, VerifyStep,
+    passed_steps, render_landed_call, render_review_call, supplied_instructions, verify_transaction, DirectSigners,
+    LandedCall, LandedCallStep, PassedStep, RenderedCall, VerifiedIntent, VerifiedTransaction, VerifyError, VerifyStep,
 };
 pub use version_age::{
     governing_minimum, resolve_caret, HeldBack, MinimumAge, Resolved, ScopeRead, SlotTime, Unresolved, VersionAge,

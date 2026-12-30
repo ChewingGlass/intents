@@ -9,8 +9,7 @@ export function base64Of(bytes: Uint8Array): string {
 export function encodeInput(
   message: Uint8Array,
   accounts: ReadonlyMap<string, Account | null>,
-  intents: readonly Uint8Array[],
-  book?: string
+  intents: readonly Uint8Array[]
 ): Uint8Array {
   const text = new TextEncoder();
   const address = (base58: string) => {
@@ -29,9 +28,8 @@ export function encodeInput(
           u32(account.data.length),
           account.data,
         ];
-  // The book follows the intents, so a book with no intents still writes their count.
   const known =
-    intents.length === 0 && book === undefined
+    intents.length === 0
       ? []
       : [u32(intents.length), ...intents.flatMap((intent) => [u32(intent.length), intent])];
   const parts = [
@@ -40,7 +38,6 @@ export function encodeInput(
     u32(accounts.size),
     ...[...accounts].flatMap(entry),
     ...known,
-    ...(book === undefined ? [] : address(book)),
   ];
   const input = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
   let offset = 0;

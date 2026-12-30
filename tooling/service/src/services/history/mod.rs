@@ -26,7 +26,7 @@ use solana_signature::Signature;
 
 use intents_chain::SignedEntry;
 use intents_check_call::vector::VectorPrograms;
-use intents_planner::{LandedCall, Name};
+use intents_planner::{DirectSigners, LandedCall, Name};
 use intents_registry_client::find_program_address;
 
 use intents_spec::invocation::direct_args::CheckDirectView;
@@ -231,8 +231,9 @@ fn landed_steps(call: &landed::RegistryCall) -> Result<Vec<LandedCall<'_>>, Stri
         return LandedCall::parse(&call.data, &call.accounts).map_err(|error| error.to_string());
     };
 
-    let CheckDirectView { authority, args } = direct.map_err(|error| error.to_string())?;
-    let step = LandedCall::direct(args.step, args.expires_at, authority, &call.accounts, args.book);
+    let CheckDirectView { principal, authority, args } = direct.map_err(|error| error.to_string())?;
+    let signers = DirectSigners { principal, authority };
+    let step = LandedCall::direct(args.step, args.expires_at, signers, &call.accounts, args.book);
 
     step.map(|step| vec![step]).map_err(|error| error.to_string())
 }

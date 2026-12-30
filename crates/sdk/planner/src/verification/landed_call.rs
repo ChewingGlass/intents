@@ -19,14 +19,22 @@ use crate::{AccountMeta, PlanError};
 use super::decode::{account, decode_step, decode_steps, document, full_intent, StepPayers};
 use super::message::{own_names, part, Labeled};
 use super::{
-    DecodedVerify, Part, RecipeAccounts, VerifyError, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION, RENT_PAYER,
+    CallBook, DecodedVerify, Part, RecipeAccounts, VerifyError, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION,
+    RENT_PAYER,
 };
 
-/// One step of a landed `execute`, with the labels that the call holds.
+/// One step of a landed `execute`, with the book that the call names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LandedCall<'d> {
     step: DecodedVerify<'d>,
-    book: Option<Address>,
+}
+
+/// The accounts of a direct op's `check_direct_v1`: the principal, whose own book the text prints,
+/// and the authority that signs each call.
+#[derive(Clone, Copy, Debug)]
+pub struct DirectSigners {
+    pub principal: Address,
+    pub authority: Address,
 }
 
 /// The intent's part of the message, as the registry renders it, and the interface's display.
@@ -53,7 +61,7 @@ impl<'d> LandedCall<'d> {
         let args = ExecuteArgsView::parse(data).map_err(|_| VerifyError::BadExecute(0))?;
         let steps = decode_steps(0, &args, &readonly(accounts))?;
 
-        Ok(steps.into_iter().map(|step| Self::labeled(step, args.book)).collect())
+        Ok(steps.into_iter().map(Self::landed).collect())
     }
 
     /// The step of a direct op, which `check_direct_v1` builds with `authority` as both payers. Its
@@ -61,18 +69,19 @@ impl<'d> LandedCall<'d> {
     pub fn direct(
         step: DirectStepView<'d>,
         expires_at: u64,
-        authority: Address,
+        signers: DirectSigners,
         remaining: &[Address],
         book: Option<Address>,
     ) -> Result<Self, VerifyError> {
-        let authority = AccountMeta { address: authority, role: AccountRole::Readonly };
+        let authority = AccountMeta { address: signers.authority, role: AccountRole::Readonly };
         let payers = StepPayers { fee: authority, rent: authority };
+        let book = CallBook { book, principal: Some(signers.principal) };
 
-        Ok(Self::labeled(decode_step(0, step.step(), expires_at, payers, &readonly(remaining))?, book))
+        Ok(Self::landed(decode_step(0, step.step(), expires_at, payers, &readonly(remaining), book)?))
     }
 
-    fn labeled(step: DecodedVerify<'d>, book: Option<Address>) -> Self {
-        Self { step: DecodedVerify { recipe_accounts: RecipeAccounts::Landed, ..step }, book }
+    fn landed(step: DecodedVerify<'d>) -> Self {
+        Self { step: DecodedVerify { recipe_accounts: RecipeAccounts::Landed, ..step } }
     }
 
     /// The intent as the call holds it. A private intent holds its private inputs blanked.
@@ -106,7 +115,7 @@ impl<'d> LandedCall<'d> {
     }
 
     pub fn book(&self) -> Option<Address> {
-        self.book
+        self.step.book.book
     }
 
     pub fn rent_payer(&self) -> Option<Address> {
@@ -116,17 +125,19 @@ impl<'d> LandedCall<'d> {
     /// The call whose part states no rent cap. A Vector text states the rent in its own `Rent:`
     /// line, which names the payer.
     pub fn without_rent(&self) -> Self {
-        Self { step: DecodedVerify { rent_cap: 0, ..self.step.clone() }, ..self.clone() }
+        Self { step: DecodedVerify { rent_cap: 0, ..self.step.clone() } }
     }
 
     /// The call with no book, so that its text prints no label of the book.
     pub fn without_book(&self) -> Self {
-        Self { book: None, ..self.clone() }
+        let book = CallBook { book: None, ..self.step.book };
+
+        Self { step: DecodedVerify { book, ..self.step.clone() } }
     }
 
     /// The label that the call's book in `chain` gives `address`.
     pub fn book_label<C: Chain>(&self, chain: &C, address: &Address) -> Option<String> {
-        let book = chain.account(&self.book?).filter(|account| *account.owner == REGISTRY_PROGRAM)?;
+        let book = chain.account(&self.step.book.book?).filter(|account| *account.owner == REGISTRY_PROGRAM)?;
         let labels = intents_spec::registry::labels::Labels::parse(book.data).ok()?;
 
         labels.label_of(address).map(ToOwned::to_owned)
@@ -150,10 +161,7 @@ pub fn render_landed_call<C: Chain>(
 
 /// Renders a step that has not run, with the implementation's accounts from the chain.
 pub fn render_review_call<C: Chain>(call: &LandedCall<'_>, chain: &C) -> Result<LandedCallStep, VerifyError> {
-    let derived = LandedCall {
-        step: DecodedVerify { recipe_accounts: RecipeAccounts::Derived, ..call.step.clone() },
-        ..call.clone()
-    };
+    let derived = LandedCall { step: DecodedVerify { recipe_accounts: RecipeAccounts::Derived, ..call.step.clone() } };
 
     render_call(&derived, chain, Presentation::Owner)
 }
@@ -174,7 +182,7 @@ fn render_call<C: Chain>(
     let (fee, rent) = (fee?, rent?);
     let payers = Payers { fee: &fee, rent: &rent };
     let signers: Vec<Address> = verify.accounts.iter().map(|meta| meta.address).collect();
-    let labeled = Labeled { book: call.book.as_ref(), signers: &signers };
+    let labeled = Labeled::of(&verify.book, &signers);
     let whole = full_intent(verify, chain, &[])?;
     let whole = whole.as_deref();
 

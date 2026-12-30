@@ -33,8 +33,6 @@ use super::stranding::refuse_stranding;
 use super::submit::submitted_transaction;
 
 const MIGRATE_INTERFACE: &str = "solana.org/vector.migrate";
-/// Starts the name of each interface and each implementation that the Vector account signs.
-const VECTOR_ACCOUNT_OPS: &str = "solana.org/vector.";
 
 /// The default time from the Clock to a text's end. The owner reads the text and approves it in a
 /// wallet within this time.
@@ -169,11 +167,6 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Prepa
     let rent = RentPayer::of(migration.as_ref(), wallet.addresses.system);
     let relay_price =
         configure(service, &mut plan, wallet.addresses.system, settings.maximum_age, request.relay, rent)?;
-    // The label book belongs to the system wallet, which does not sign here.
-    if vector_account_signs(&plan) {
-        plan.labels = None;
-    }
-
     let guards = guard_setup(service, &wallet, &plan, &settings, request.relay).await?;
     let now = chain_unix_time(service).await?;
     let send = TextSend { relay: request.relay, has_tables: !tables.is_empty(), signature_writer, relay_price };
@@ -387,13 +380,6 @@ fn buffer_writer(
 }
 
 /// Whether the Vector account signs the plan, and not its system wallet.
-fn vector_account_signs(plan: &PlanRequest) -> bool {
-    plan.intents.iter().any(|intent| {
-        intent.interface.starts_with(VECTOR_ACCOUNT_OPS)
-            || intent.implementation.as_ref().is_some_and(|name| name.starts_with(VECTOR_ACCOUNT_OPS))
-    })
-}
-
 fn migration_target(plan: &PlanRequest) -> Result<Option<MigrationTarget>, ServiceError> {
     let Some(intent) = plan.intents.iter().find(|intent| intent.interface.split('@').next() == Some(MIGRATE_INTERFACE))
     else {

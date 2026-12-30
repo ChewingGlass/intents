@@ -236,8 +236,8 @@ impl VectorTransaction {
             .collect::<Vec<_>>();
         let registry = build.registry_text(&steps, call.args.expires_at, plan.transaction.fee_payer)?;
 
-        let execute = with_labels(planned, &call, labels.as_ref())?;
-        let tail = tail(&execute.accounts, &[], &plan.intents, labels.as_ref());
+        let execute = planned.clone();
+        let tail = tail(&execute.accounts, &[], &plan.intents, call.args.book);
         let verify = build.verify(&VerifyRequest::Execute, &tail)?;
         let inputs: Vec<&SignerInput> = plan.intents.iter().flat_map(|intent| &intent.signer_inputs).collect();
         let new_signers = new_signers(&inputs, system)?;
@@ -269,13 +269,12 @@ impl VectorTransaction {
         });
         let calls: Vec<Instruction> = built.iter().cloned().chain(fee).collect();
 
-        let labels = bundle_labels(plan.intents.iter().filter_map(|intent| intent.labels.as_ref()));
         let registry =
             build.registry_text(&[StepText { part: &intent.part, rent: None }], call.args.expires_at, fee_payer)?;
         let called = calls
             .iter()
             .flat_map(|call| core::iter::once(call.program).chain(call.accounts.iter().map(|meta| meta.address)));
-        let tail = tail(call.remaining, &called.collect::<Vec<_>>(), &plan.intents, labels.as_ref());
+        let tail = tail(call.remaining, &called.collect::<Vec<_>>(), &plan.intents, call.args.book);
         // The tail holds each address once, so a remaining account that is also the registry
         // program has no place of its own: each position is found by address.
         let position = |at: &u8| {
@@ -290,7 +289,7 @@ impl VectorTransaction {
             expires_at: call.args.expires_at,
             issued_at: call.args.issued_at,
             relay_fee: terms.relay_fee.map(NonZeroU64::get),
-            book: labels.as_ref().map(|labels| labels.book).or(call.args.book),
+            book: call.args.book,
         }
         .bytes()
         .map_err(crate::text)?;
@@ -495,30 +494,13 @@ fn bundle_labels<'l>(mut labels: impl Iterator<Item = &'l PlannedLabels>) -> Opt
     labels.next().cloned()
 }
 
-/// `planned` with the labels that the registry renders its text with. Without them, `planned` keeps
-/// the book that its `in label book` limits read.
-fn with_labels(
-    planned: &Instruction,
-    call: &ExecuteCall<'_>,
-    labels: Option<&PlannedLabels>,
-) -> Result<Instruction, CallError> {
-    let args = ExecuteArgsView { book: labels.map(|labels| labels.book).or(call.args.book), ..call.args.clone() };
-
-    Ok(Instruction { data: args.instruction_data().map_err(crate::text)?, ..planned.clone() })
-}
-
 /// The registry program, `first` in order, then each address of `called`, of the intents' message
-/// accounts and of the book, each once.
-fn tail(
-    first: &[AccountMeta],
-    called: &[Address],
-    intents: &[PlannedIntent],
-    labels: Option<&PlannedLabels>,
-) -> Vec<Address> {
+/// accounts and of the book that the plan's `execute` names, each once.
+fn tail(first: &[AccountMeta], called: &[Address], intents: &[PlannedIntent], book: Option<Address>) -> Vec<Address> {
     let message_accounts = intents.iter().flat_map(|intent| intent.message_accounts.iter().copied());
     let named = first.iter().map(|meta| meta.address).chain(called.iter().copied()).chain(message_accounts);
 
-    named.chain(labels.map(|labels| labels.book)).fold(vec![REGISTRY_PROGRAM], |mut unique, address| {
+    named.chain(book).fold(vec![REGISTRY_PROGRAM], |mut unique, address| {
         if !unique.contains(&address) {
             unique.push(address);
         }

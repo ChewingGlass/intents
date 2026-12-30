@@ -59,8 +59,11 @@ pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Resul
     let allowed = requested_signers(input, &requested, payers)?;
     let known: Vec<Vec<u8>> = requested.into_iter().map(|whole| whole.bytes).collect();
 
-    match verify_decoded(input, decoded, &known, book.as_ref()).map_err(error)? {
+    match verify_decoded(input, decoded, &known).map_err(error)? {
         Step::Fetch(addresses) => Ok(Review::Fetch(addresses)),
+        Step::Verified(verified) if verified.books.iter().any(|named| Some(*named) != book) => {
+            Err("the transaction names another label book than the request".to_owned())
+        }
         Step::Verified(verified) if verified.unverified.is_empty() => Ok(Review::Done(json!({
             "verified": intents_planner::json::verified_json(&verified),
             "signers": wire_signers.iter().filter(|key| allowed.contains(key)).map(base58).collect::<Vec<_>>(),

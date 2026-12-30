@@ -6,7 +6,7 @@ use std::num::NonZeroU64;
 
 use intents_check_call::vector::{pause_address, signature_buffer, VectorWallet};
 use intents_owner_schemes::SignatureLocation;
-use intents_planner::{AccountMeta, Instruction, LandedCall, Transaction};
+use intents_planner::{AccountMeta, DirectSigners, Instruction, LandedCall, Transaction};
 use intents_spec::invocation::direct_args::DirectArgsView;
 use intents_spec::invocation::execute_args::ExecuteArgsView;
 use intents_spec::{Address, EXECUTE, REGISTRY_PROGRAM};
@@ -141,7 +141,8 @@ impl VectorLayout<'_> {
             );
         }
 
-        let step = LandedCall::direct(args.step, args.expires_at, authority, &verified.tail, args.book);
+        let signers = DirectSigners { principal: addresses.system, authority };
+        let step = LandedCall::direct(args.step, args.expires_at, signers, &verified.tail, args.book);
 
         Ok(VectorOperation {
             steps: vec![step.map_err(error)?],

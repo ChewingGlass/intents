@@ -171,19 +171,32 @@ pub fn governing_minimum<C: Chain>(chain: &C, principal: &Address) -> Result<Sco
     Ok(ScopeRead::Minimum(MinimumAge::of(governing.header)))
 }
 
-/// Whether the scope that governs `principal` limits an input to the principal's label book, so that
-/// a step passes the book. `chain` holds the accounts of [`governing_minimum`].
-pub(crate) fn reads_label_book<C: Chain>(chain: &C, principal: &Address) -> Result<bool, PlanError> {
+/// The principal's own label book when the scope that governs it limits an input to that book, so
+/// that `execute` names the book. The text checks of the registry read the scope whatever its
+/// enforcement, so an unenforced scope counts too.
+pub(crate) fn limited_book<C: Chain>(chain: &C, principal: &Address) -> Result<LimitedBook, PlanError> {
     let own_address =
         intents_registry_client::own_scope_address(principal).map_err(|_| PlanError::NoRegistryAddress)?;
-    let Some(Some(own)) = scope(chain, &own_address)? else { return Ok(false) };
+    let Some(own) = scope(chain, &own_address)? else { return Ok(LimitedBook::Fetch(vec![own_address])) };
+    let Some(own) = own else { return Ok(LimitedBook::Read(None)) };
     let governing = match own.header.follows() {
         None => own,
-        Some(followed) => scope(chain, &followed)?.flatten().ok_or(PlanError::Unresolved)?,
+        Some(followed) => match scope(chain, &followed)? {
+            None => return Ok(LimitedBook::Fetch(vec![followed])),
+            Some(scope) => scope.ok_or(PlanError::Unresolved)?,
+        },
     };
     let limits = governing.entries.iter().flat_map(|entry| entry.limits().unwrap_or_default());
+    let reads_book = limits.into_iter().any(|limit| limit.op() == Ok(ScopeOp::InLabelBook));
+    let book = intents_registry_client::labels_address(principal, "").map_err(|_| PlanError::NoRegistryAddress)?;
 
-    Ok(limits.into_iter().any(|limit| limit.op() == Ok(ScopeOp::InLabelBook)))
+    Ok(LimitedBook::Read(reads_book.then_some(book)))
+}
+
+/// The accounts that [`limited_book`] reads next, or the book.
+pub(crate) enum LimitedBook {
+    Fetch(Vec<Address>),
+    Read(Option<Address>),
 }
 
 /// `None` while the chain does not hold the account, then the scope, or `None` for an account that

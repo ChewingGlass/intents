@@ -190,3 +190,89 @@ fn a_pause_refuses_each_exit_until_it_ends() {
         send(&mut setup.svm, &exit, &[&setup.payer]).unwrap();
     }
 }
+
+/// Gives the wallet's own scope a restriction of another rule with an `in label book` limit, so the
+/// planner names the wallet's own book in the call, and writes that book with `labels`, sorted.
+#[allow(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "a fixture panics like the test that calls it"
+)]
+fn limit_to_the_book(setup: &mut Setup, labels: &[(Address, &str)]) {
+    use intents_spec::registry::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR, OWN_BOOK_NAME_HASH};
+    use intents_spec::registry::scope::{EntryEffect, ScopeEntry, ScopeLimit, ScopeOp, SCOPE_HEADER_LEN};
+    use intents_spec::wire::{Checked, Reserved};
+
+    let system = setup.wallet.system_address();
+    let scope = own_scope::address(&system);
+    let mut account = setup.svm.get_account(&scope).unwrap();
+    let rule = "interface:solana.org/token.transfer@^1";
+    let mut restriction = <ScopeEntry as bytemuck::Zeroable>::zeroed();
+    restriction.key = [0xee; 32];
+    restriction.rule[..rule.len()].copy_from_slice(rule.as_bytes());
+    restriction.rule_len = u8::try_from(rule.len()).unwrap();
+    restriction.effect = Checked::new(EntryEffect::Restrict);
+    restriction.limit_count = 1;
+    restriction.limits[0] = ScopeLimit {
+        input: solana_sha256_hasher::hash(b"to").to_bytes(),
+        value: [0; 32],
+        op: Checked::new(ScopeOp::InLabelBook),
+        value_type: Checked::from_bytes([intents_spec::BaseType::Address.into(), 0]),
+        reserved: Reserved::ZERO,
+    };
+    let count_at = SCOPE_HEADER_LEN - 4;
+    let count = u32::from_le_bytes(account.data[count_at..SCOPE_HEADER_LEN].try_into().unwrap()) + 1;
+    account.data[count_at..SCOPE_HEADER_LEN].copy_from_slice(&count.to_le_bytes());
+    account.data.extend_from_slice(bytemuck::bytes_of(&restriction));
+    account.lamports = setup.svm.minimum_balance_for_rent_exemption(account.data.len());
+    setup.svm.set_account(scope, account).unwrap();
+
+    let owner = spec_address(&system);
+    let mut entries: Vec<LabelV1> = labels
+        .iter()
+        .map(|(address, label)| LabelV1::new(&owner, spec_address(address), intents_spec::wire::Index::new(0), label))
+        .collect::<Result<_, _>>()
+        .unwrap();
+    entries.sort_by_key(|entry| entry.address.0);
+    let header = LabelsHeaderV1 {
+        authority: owner,
+        owner,
+        name_hash: OWN_BOOK_NAME_HASH,
+        kind_count: 1,
+        ..LabelsHeaderV1::default()
+    };
+    let tail = [bytemuck::bytes_of(&KindV1::new("wallet").unwrap()), bytemuck::cast_slice(&entries)].concat();
+    let length = u32::try_from(tail.len()).unwrap().to_le_bytes();
+    let data = [&LABELS_DISCRIMINATOR[..], bytemuck::bytes_of(&header), &length, &tail].concat();
+    let book = intents_registry_client::labels_address(&owner, "").unwrap();
+    let lamports = setup.svm.minimum_balance_for_rent_exemption(data.len());
+    let book_account =
+        solana_account::Account { lamports, data, owner: registry::ID, executable: false, rent_epoch: 0 };
+    setup.svm.set_account(Address::new_from_array(book.0), book_account).unwrap();
+}
+
+/// The Vector account signs a close, and the system wallet's scope limits an input to its own book.
+/// The call names that book, so the registry prints its labels, and the planned text prints them too.
+#[test]
+fn a_vector_account_op_under_a_book_limit_prints_the_books_labels() {
+    let mut setup = Setup::for_definition(CLOSE, CLOSE_RECIPE).unwrap();
+    let vector = setup.wallet.address();
+    let receiver = setup.recipient;
+    limit_to_the_book(&mut setup, &[(receiver, "Savings")]);
+
+    let plan = plan(&mut setup, "close", &format!(r#"{{"vector":"{vector}","receiver":"{receiver}"}}"#)).unwrap();
+    let book = intents_registry_client::labels_address(&spec_address(&setup.wallet.system_address()), "").unwrap();
+    assert_eq!(plan.intents[0].labels.as_ref().map(|labels| labels.book), Some(book));
+    let statement = setup.prepare(&plan, None).unwrap();
+    assert!(
+        statement.text.contains("Savings") && !statement.text.contains(&receiver.to_string()),
+        "{}",
+        statement.text
+    );
+
+    let balance = lamports(&setup.svm, &vector);
+    let transaction = setup.signed(&plan, None).unwrap();
+    send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
+    assert_eq!(lamports(&setup.svm, &receiver), SOL + balance);
+}

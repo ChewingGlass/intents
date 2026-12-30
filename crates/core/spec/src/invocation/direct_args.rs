@@ -116,6 +116,7 @@ impl<'a> DirectStepView<'a> {
 /// A landed `check_direct_v1`: the authority that the step runs as, and the `DirectArgs` that end
 /// the data.
 pub struct CheckDirectView<'a> {
+    pub principal: Address,
     pub authority: Address,
     pub args: DirectArgsView<'a>,
 }
@@ -128,11 +129,11 @@ impl<'a> CheckDirectView<'a> {
 
     fn fields(data: &'a [u8]) -> Result<Self, SpecError> {
         let mut cursor = ByteCursor::new(data, SpecError::Truncated);
-        let _principal = cursor.array::<32>()?;
+        let principal = Address(*cursor.array::<32>()?);
         let authority = Address(*cursor.array::<32>()?);
         let _calls = cursor.u32_vec()?;
 
-        Ok(Self { authority, args: DirectArgsView::parse(cursor.rest())? })
+        Ok(Self { principal, authority, args: DirectArgsView::parse(cursor.rest())? })
     }
 }
 

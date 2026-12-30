@@ -97,38 +97,27 @@ impl Client {
         message: &[u8],
         expected: &str,
         known: &[&[u8]],
-        book: Option<&Address>,
     ) -> Result<ProvenTransaction, ClientError> {
-        let verified = self.inspect_signing_message(message, known, book)?;
+        let verified = self.inspect_signing_message(message, known)?;
 
         ProvenTransaction::new(verified, expected).map_err(ClientError::Unproven)
     }
 
     /// The plan message that `message` proves, and the instructions that no segment holds, for a
     /// caller that reports them. It refuses nothing. `known` holds the intents that the signer
-    /// knows, such as its plan's, which the message of a private intent renders from. `book` is the
-    /// signer's book of labels, as the plan request names it.
-    pub fn inspect_message(
-        &self,
-        message: &[u8],
-        known: &[&[u8]],
-        book: Option<&Address>,
-    ) -> Result<VerifiedTransaction, ClientError> {
+    /// knows, such as its plan's, which the message of a private intent renders from. Each message
+    /// prints the labels of the book that its `execute` names.
+    pub fn inspect_message(&self, message: &[u8], known: &[&[u8]]) -> Result<VerifiedTransaction, ClientError> {
         let wire = WireMessage::parse(message)?;
 
-        Ok(VerificationAccounts::Single(&self.rpc).inspect_message(&wire, known, book)?.verified)
+        Ok(VerificationAccounts::Single(&self.rpc).inspect_message(&wire, known)?.verified)
     }
 
     /// Reads the transaction's verification inputs from both signing RPC providers.
-    pub fn inspect_signing_message(
-        &self,
-        message: &[u8],
-        known: &[&[u8]],
-        book: Option<&Address>,
-    ) -> Result<VerifiedTransaction, ClientError> {
+    pub fn inspect_signing_message(&self, message: &[u8], known: &[&[u8]]) -> Result<VerifiedTransaction, ClientError> {
         let wire = WireMessage::parse(message)?;
 
-        Ok(self.inspect_signing_transaction(&wire, known, book)?.verified)
+        Ok(self.inspect_signing_transaction(&wire, known)?.verified)
     }
 
     /// Returns the transaction and its review from the same corroborated account reads.
@@ -136,21 +125,15 @@ impl Client {
         &self,
         wire: &WireMessage,
         known: &[&[u8]],
-        book: Option<&Address>,
     ) -> Result<SigningInspection, ClientError> {
-        VerificationAccounts::for_signing(self)?.inspect_message(wire, known, book)
+        VerificationAccounts::for_signing(self)?.inspect_message(wire, known)
     }
 
-    pub fn inspect(
-        &self,
-        transaction: &Transaction,
-        known: &[&[u8]],
-        book: Option<&Address>,
-    ) -> Result<VerifiedTransaction, ClientError> {
+    pub fn inspect(&self, transaction: &Transaction, known: &[&[u8]]) -> Result<VerifiedTransaction, ClientError> {
         let signatures = u64::try_from(transaction.signers().len()).unwrap_or(u64::MAX);
         let fee = estimated_fee(signatures, transaction.priority_fee_lamports);
 
-        VerificationAccounts::Single(&self.rpc).verify_with_fee(transaction, known, book, fee)
+        VerificationAccounts::Single(&self.rpc).verify_with_fee(transaction, known, fee)
     }
 
     /// The transaction of `message`, with the addresses of its lookup tables read over RPC.
@@ -165,15 +148,10 @@ impl Client {
 }
 
 impl VerificationAccounts<'_> {
-    fn inspect_message(
-        &self,
-        wire: &WireMessage,
-        known: &[&[u8]],
-        book: Option<&Address>,
-    ) -> Result<SigningInspection, ClientError> {
+    fn inspect_message(&self, wire: &WireMessage, known: &[&[u8]]) -> Result<SigningInspection, ClientError> {
         let transaction = wire.decode(&self.lookup_tables(&wire.lookup_tables())?)?;
         let fee = wire.estimated_fee(transaction.priority_fee_lamports);
-        let verified = self.verify_with_fee(&transaction, known, book, fee)?;
+        let verified = self.verify_with_fee(&transaction, known, fee)?;
 
         Ok(SigningInspection { transaction, verified })
     }
@@ -182,13 +160,12 @@ impl VerificationAccounts<'_> {
         &self,
         transaction: &Transaction,
         known: &[&[u8]],
-        book: Option<&Address>,
         fee: u64,
     ) -> Result<VerifiedTransaction, ClientError> {
         let mut accounts = AccountMap::default();
 
         for _ in 0..MAX_FETCH_ROUNDS {
-            match verify_transaction(transaction, &accounts, known, book, fee)? {
+            match verify_transaction(transaction, &accounts, known, fee)? {
                 VerifyStep::Fetch(addresses) => accounts.insert_fetched(&addresses, self.read(&addresses)?),
                 VerifyStep::Done(verified) => return Ok(*verified),
             }
@@ -218,7 +195,12 @@ mod tests {
     fn verified(intents: usize, unverified: Vec<usize>) -> VerifiedTransaction {
         let intent = VerifiedIntent { verify: 1, spend: None };
 
-        VerifiedTransaction { message: "transfer".to_owned(), intents: vec![intent; intents], unverified }
+        VerifiedTransaction {
+            message: "transfer".to_owned(),
+            intents: vec![intent; intents],
+            unverified,
+            books: Vec::new(),
+        }
     }
 
     #[test]

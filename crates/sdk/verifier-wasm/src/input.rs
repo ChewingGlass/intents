@@ -10,8 +10,6 @@ pub struct Input {
     pub accounts: Vec<(Address, Option<Account>)>,
     /// The whole intents that the caller knows.
     pub intents: Vec<Vec<u8>>,
-    /// The signer's book of labels, which each message prints (`DESIGN.md`, 4.5).
-    pub book: Option<Address>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -53,16 +51,11 @@ impl Input {
             }
         };
 
-        let book = match reader.0.is_empty() {
-            true => None,
-            false => Some(reader.address("book")?),
-        };
-
         if !reader.0.is_empty() {
             return Err(InputError::TrailingBytes);
         }
 
-        Ok(Self { message, accounts, intents, book })
+        Ok(Self { message, accounts, intents })
     }
 
     pub(crate) fn missing(&self, required: impl IntoIterator<Item = Address>) -> Vec<Address> {

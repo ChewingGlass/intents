@@ -77,15 +77,10 @@ pub fn step(input: &Input) -> Result<Step, StepError> {
         DecodedMessage::Transaction(decoded) => decoded,
     };
 
-    verify_decoded(input, &decoded, &input.intents, input.book.as_ref())
+    verify_decoded(input, &decoded, &input.intents)
 }
 
-pub(crate) fn verify_decoded(
-    input: &Input,
-    decoded: &Decoded,
-    known: &[Vec<u8>],
-    book: Option<&Address>,
-) -> Result<Step, StepError> {
+pub(crate) fn verify_decoded(input: &Input, decoded: &Decoded, known: &[Vec<u8>]) -> Result<Step, StepError> {
     let mut accounts = AccountMap::default();
     let (addresses, fetched): (Vec<Address>, Vec<_>) = input.accounts.iter().cloned().unzip();
     accounts.insert_fetched(&addresses, fetched);
@@ -93,7 +88,7 @@ pub(crate) fn verify_decoded(
     let known: Vec<&[u8]> = known.iter().map(Vec::as_slice).collect();
     let fee = decoded.wire.estimated_fee(decoded.transaction.priority_fee_lamports);
 
-    match intents_planner::verify_transaction(&decoded.transaction, &accounts, &known, book, fee)
+    match intents_planner::verify_transaction(&decoded.transaction, &accounts, &known, fee)
         .map_err(StepError::Verify)?
     {
         VerifyStep::Fetch(addresses) => Ok(Step::Fetch(addresses)),

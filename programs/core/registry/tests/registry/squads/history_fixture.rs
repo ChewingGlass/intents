@@ -187,9 +187,10 @@ fn inner_instructions(meta: &anchor_v2_testing::litesvm::types::TransactionMetad
 fn landed_steps<'d>(data: &'d [u8], accounts: &[intents_spec::Address]) -> Vec<LandedCall<'d>> {
     match CheckDirectView::parse(data) {
         Some(direct) => {
-            let CheckDirectView { authority, args } = direct.unwrap();
+            let CheckDirectView { principal, authority, args } = direct.unwrap();
+            let signers = intents_planner::DirectSigners { principal, authority };
 
-            vec![LandedCall::direct(args.step, args.expires_at, authority, accounts, args.book).unwrap()]
+            vec![LandedCall::direct(args.step, args.expires_at, signers, accounts, args.book).unwrap()]
         }
         None => LandedCall::parse(data, accounts).unwrap(),
     }

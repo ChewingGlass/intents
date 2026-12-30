@@ -9,7 +9,7 @@ use crate::registry::{version_address, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
 use crate::{AccountMeta, Instruction, PlanError, Transaction};
 
 use super::chained::ChainedSource;
-use super::{DecodedVerify, RecipeAccounts, VerifyError, IMPLEMENTATION_VERSION, INTERFACE_VERSION};
+use super::{CallBook, DecodedVerify, RecipeAccounts, VerifyError, IMPLEMENTATION_VERSION, INTERFACE_VERSION};
 
 /// Every step of every `execute` of the transaction, in order.
 pub(super) fn decode_all(transaction: &Transaction) -> Result<Vec<DecodedVerify<'_>>, VerifyError> {
@@ -45,9 +45,14 @@ pub(super) fn decode_steps<'t>(
         return Err(VerifyError::BadExecute(position));
     };
     let payers = StepPayers { fee: *fee_payer, rent: *rent_payer };
+    let principal = args.principal.map(|slot| remaining.get(slot.position()).map(|meta| meta.address));
+    let book = CallBook {
+        book: args.book,
+        principal: principal.map(|found| found.ok_or(VerifyError::BadExecute(position))).transpose()?,
+    };
 
     args.steps.iter().try_fold(Vec::new(), |earlier, step| {
-        let decoded = decode_step(position, *step, args.expires_at, payers, remaining)?;
+        let decoded = decode_step(position, *step, args.expires_at, payers, remaining, book)?;
         let chained = step.chained.into_iter().flatten().map(|reference| ChainedSource::of(*reference, &earlier));
         let chained = chained.collect::<Option<Vec<_>>>().ok_or(VerifyError::BadExecute(position))?;
 
@@ -69,6 +74,7 @@ pub(super) fn decode_step<'t>(
     expires_at: u64,
     payers: StepPayers,
     remaining: &[AccountMeta],
+    book: CallBook,
 ) -> Result<DecodedVerify<'t>, VerifyError> {
     let bad = || VerifyError::BadExecute(position);
 
@@ -86,6 +92,7 @@ pub(super) fn decode_step<'t>(
         supplied: step.supplied,
         chained: Vec::new(),
         recipe_accounts: RecipeAccounts::Derived,
+        book,
     })
 }
 

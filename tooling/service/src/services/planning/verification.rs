@@ -26,13 +26,11 @@ pub async fn verify(service: &Service, body: &crate::requests::planning::VerifyR
     let presigned = presigned(&encoded)?;
 
     let known = plan_json::known_intents(encoded.get("intents")).map_err(ServiceError::invalid_request)?;
-    let labels = encoded.get("labels").or_else(|| encoded.pointer("/request/labels"));
-    let book = plan_json::book(labels).map_err(ServiceError::invalid_request)?;
 
     if presigned.is_empty() {
         let transaction = message.decode(&tables)?;
 
-        return Ok(plan_json::verified(&verified(chain, &transaction, &known, book.as_ref()).await?, expected));
+        return Ok(plan_json::verified(&verified(chain, &transaction, &known).await?, expected));
     }
 
     let request = body
@@ -94,13 +92,12 @@ async fn verified(
     chain: &CachedRpc,
     transaction: &intents_planner::Transaction,
     known: &[Vec<u8>],
-    book: Option<&Address>,
 ) -> Result<VerifiedTransaction, ServiceError> {
     let mut accounts = AccountMap::default();
     let known: Vec<&[u8]> = known.iter().map(Vec::as_slice).collect();
 
     for _ in 0..MAX_VERIFY_ROUNDS {
-        match verify_transaction(transaction, &accounts, &known, book, transaction.fee())? {
+        match verify_transaction(transaction, &accounts, &known, transaction.fee())? {
             VerifyStep::Fetch(addresses) => {
                 let fetched = chain.accounts(&addresses, Freshness::Live).await?;
                 accounts.insert_fetched(&addresses, fetched);

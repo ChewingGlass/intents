@@ -60,24 +60,15 @@ fn reads_the_input_that_the_library_writes() {
         vec![(Address([2; 32]), None), (Address([3; 32]), Some(Account { owner: TABLE, lamports: 7, data: vec![4] }))];
     let bytes = encoded(&[8, 9], &accounts);
 
-    assert_eq!(
-        Input::parse(&bytes),
-        Ok(Input { message: vec![8, 9], accounts: accounts.clone(), intents: vec![], book: None })
-    );
+    assert_eq!(Input::parse(&bytes), Ok(Input { message: vec![8, 9], accounts: accounts.clone(), intents: vec![] }));
 
     assert_eq!(Input::parse(&[&bytes[..], &[0]].concat()), Err(InputError::Truncated("intent count")));
 
     let with_intent = [&bytes[..], &1u32.to_le_bytes(), &2u32.to_le_bytes(), &[5, 6]].concat();
     let intents = vec![vec![5, 6]];
-    let read = Input { message: vec![8, 9], accounts, intents, book: None };
+    let read = Input { message: vec![8, 9], accounts, intents };
     assert_eq!(Input::parse(&with_intent).as_ref(), Ok(&read));
-    assert_eq!(Input::parse(&[&with_intent[..], &[0]].concat()), Err(InputError::NotAnAddress(String::new())));
-
-    let book = base58(&Address([4; 32]));
-    let book_len = u8::try_from(book.len()).unwrap();
-    let with_book = [&with_intent[..], &[book_len], book.as_bytes()].concat();
-    assert_eq!(Input::parse(&with_book), Ok(Input { book: Some(Address([4; 32])), ..read }));
-    assert_eq!(Input::parse(&[&with_book[..], &[0]].concat()), Err(InputError::TrailingBytes));
+    assert_eq!(Input::parse(&[&with_intent[..], &[0]].concat()), Err(InputError::TrailingBytes));
     assert!(matches!(Input::parse(&bytes[..bytes.len() - 1]), Err(InputError::Truncated(_))));
 }
 

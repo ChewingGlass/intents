@@ -148,7 +148,6 @@ impl<'a> SegmentPlanner<'a> {
             .chain(resolved)
             .chain(values.input_mints()?)
             .chain([crate::programs::CLOCK_SYSVAR])
-            .chain(self.labels)
             .collect())
     }
 
