@@ -12,12 +12,13 @@ use intents_builder::account::{self, AccountData, ProgramAccount};
 use intents_builder::address::from_spec;
 use intents_builder::{Build, Meta};
 use intents_message::{MessageKey, ResolvedKeys, TableLookup};
-use intents_spec::{AccountRole, Address};
+use intents_spec::{AccountRole, Address, REGISTRY_PROGRAM};
 use pinocchio::account::AccountView;
 use pinocchio::address::Address as ProgramAddress;
 
 use crate::refusal::{Refusal, Stop};
 use crate::squads::{Reader, SquadsSigners};
+use crate::vault_execute::VaultExecute;
 
 /// An address lookup table.
 pub struct AddressTable;
@@ -172,13 +173,24 @@ pub fn active_table_addresses<'d>(data: &'d AccountData<'_, AddressTable>) -> Re
 impl<'d> LoadedMessage<'d> {
     /// Each of `messages`. The lookup tables that they load keys from take one `MoreAccounts` round.
     pub fn read_all(build: &mut Build<'_>, messages: &[&'d [u8]]) -> Result<Vec<Self>, Stop> {
-        let stored = messages.iter().map(|bytes| StoredMessage::read(bytes)).collect::<Result<Vec<_>, _>>()?;
+        let mut stored = Vec::with_capacity(messages.len());
+
+        for bytes in messages {
+            stored.push(StoredMessage::read(bytes)?);
+        }
+
         let mut tables: Vec<_> = stored.iter().flat_map(StoredMessage::lookup_tables).collect();
         tables.sort_unstable();
         tables.dedup();
         let tables = build.require_accounts(&tables)?;
 
-        Ok(stored.into_iter().map(|stored| stored.load(tables)).collect::<Result<_, _>>()?)
+        let mut loaded = Vec::with_capacity(stored.len());
+
+        for stored in stored {
+            loaded.push(stored.load(tables)?);
+        }
+
+        Ok(loaded)
     }
 
     fn checked(self) -> Result<Self, Refusal> {
@@ -194,21 +206,18 @@ impl<'d> LoadedMessage<'d> {
         }
     }
 
-    /// Each instruction with its program and accounts resolved, in order.
-    pub fn instructions(&self) -> Result<Vec<LoadedInstruction<'d>>, Refusal> {
-        self.instructions
-            .iter()
-            .map(|instruction| {
-                let key = |index: &u8| self.keys.get(*index).ok_or(Refusal::BadAccount);
-                let mut accounts = Vec::with_capacity(instruction.accounts.len());
+    /// The stored `execute`, when it is all that the message holds.
+    pub fn stored_execute(&self, vault: &Address) -> Option<VaultExecute<'d>> {
+        let [instruction] = self.instructions.as_slice() else { return None };
+        let address = |index: &u8| self.keys.get(*index).map(|key| key.address);
 
-                for index in instruction.accounts {
-                    accounts.push(key(index)?);
-                }
+        if address(&instruction.program)? != REGISTRY_PROGRAM {
+            return None;
+        }
 
-                Ok(LoadedInstruction { program: key(&instruction.program)?.address, accounts, data: instruction.data })
-            })
-            .collect()
+        let account = |position: usize| address(instruction.accounts.get(position)?);
+
+        VaultExecute::new(instruction.data, account, vault)
     }
 
     /// The accounts of `vault_transaction_execute` after its fixed ones: each table, then each key
@@ -233,11 +242,4 @@ impl<'d> LoadedMessage<'d> {
 
         Ok(metas)
     }
-}
-
-/// A stored instruction with each index resolved to its key, whose role is the role in the message.
-pub struct LoadedInstruction<'d> {
-    pub program: Address,
-    pub accounts: Vec<MessageKey>,
-    pub data: &'d [u8],
 }

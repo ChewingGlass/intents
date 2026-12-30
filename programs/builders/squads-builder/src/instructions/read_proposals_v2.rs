@@ -72,19 +72,20 @@ fn read_proposals(build: &mut Build<'_>, multisig: &Loaded<Multisig>, clock: &Cl
     let first = settings.transaction_index.saturating_sub(PROPOSAL_WINDOW).saturating_add(1);
 
     let indexes: Vec<u64> = (first..=settings.transaction_index).collect();
-    let addresses = indexes
-        .iter()
-        .map(|index| proposal_accounts(multisig.address(), *index))
-        .collect::<core::result::Result<Vec<_>, Refusal>>()?
-        .concat();
+    let mut addresses = Vec::with_capacity(indexes.len().saturating_mul(2));
+
+    for index in &indexes {
+        addresses.extend(proposal_accounts(multisig.address(), *index)?);
+    }
 
     let accounts = build.require_accounts(&addresses)?;
 
-    let open = indexes
-        .iter()
-        .zip(accounts.as_chunks::<2>().0)
-        .filter_map(|(index, [proposal, transaction])| open_proposal(*index, proposal, transaction, &settings, clock))
-        .collect::<Vec<_>>();
+    let mut open = Vec::with_capacity(indexes.len());
+    open.extend(
+        indexes.iter().zip(accounts.as_chunks::<2>().0).filter_map(|(index, [proposal, transaction])| {
+            open_proposal(*index, proposal, transaction, &settings, clock)
+        }),
+    );
 
     let outputs = ProposalsOutputs {
         first_index: first,

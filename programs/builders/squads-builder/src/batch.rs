@@ -65,26 +65,24 @@ impl<'d> Batch<'d> {
         numbers: RangeInclusive<u32>,
     ) -> Result<Vec<BatchTransaction<'a>>, Stop> {
         let index = self.index.to_le_bytes();
-        let addresses = numbers
-            .map(|number| {
-                let number = number.to_le_bytes();
-                let seeds: [&[u8]; 6] =
-                    [SEED_PREFIX, self.multisig, SEED_TRANSACTION, &index, SEED_BATCH_TRANSACTION, &number];
+        let mut addresses = Vec::with_capacity(numbers.size_hint().0);
 
-                Ok(build.program_address(&seeds, &SQUADS)?)
-            })
-            .collect::<Result<Vec<_>, Stop>>()?;
+        for number in numbers {
+            let number = number.to_le_bytes();
+            let seeds: [&[u8]; 6] =
+                [SEED_PREFIX, self.multisig, SEED_TRANSACTION, &index, SEED_BATCH_TRANSACTION, &number];
+            addresses.push(build.program_address(&seeds, &SQUADS)?);
+        }
+
         let views = build.require_accounts(&addresses)?;
+        let mut transactions = Vec::with_capacity(views.len());
 
-        addresses
-            .into_iter()
-            .zip(views)
-            .map(|(address, view)| {
-                let data = account::data::<StoredBatchTransaction>(view).ok_or(Refusal::NotSquads)?;
+        for (address, view) in addresses.into_iter().zip(views) {
+            let data = account::data::<StoredBatchTransaction>(view).ok_or(Refusal::NotSquads)?;
+            transactions.push(BatchTransaction { address, data });
+        }
 
-                Ok(BatchTransaction { address, data })
-            })
-            .collect()
+        Ok(transactions)
     }
 }
 

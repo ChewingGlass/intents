@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
 use core::borrow::Borrow;
 
-use anchor_lang::wincode::config::serialize_into;
+use anchor_lang::wincode::config::{serialize_into, serialized_size};
 use anchor_lang::{AnchorSerialize, Context, TryAccounts, BORSH_CONFIG};
 use bytemuck::bytes_of;
 use intents_spec::builder::PassedAccountIndex;
@@ -254,6 +254,9 @@ impl<'a> Build<'a> {
 
     /// Writes `outputs` in borsh. The fields of the type are the interface's outputs, in its order.
     pub fn outputs<T: Outputs>(&mut self, outputs: &T) -> Result<(), BuildError> {
+        let len = serialized_size(outputs, BORSH_CONFIG).map_err(|_| BuildError::TooLarge)?;
+        self.outputs.reserve_exact(usize::try_from(len).map_err(|_| BuildError::TooLarge)?);
+
         serialize_into(&mut self.outputs, outputs, BORSH_CONFIG).map_err(|_| BuildError::TooLarge)
     }
 

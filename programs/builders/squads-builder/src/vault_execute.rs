@@ -6,11 +6,10 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use intents_builder::{Build, Meta};
 use intents_engine::StoredCall;
-use intents_message::MessageKey;
 use intents_spec::invocation::nested_call::StoredExecute;
-use intents_spec::{Address, IntentVersions, Versioned, REGISTRY_PROGRAM};
+use intents_spec::{Address, IntentVersions, Versioned};
 
-use crate::message::{LoadedInstruction, LoadedMessage};
+use crate::message::LoadedMessage;
 use crate::refusal::{Refusal, Stop};
 use crate::squads::SquadsSigners;
 
@@ -26,24 +25,15 @@ pub struct VaultExecute<'d> {
 }
 
 impl<'d> VaultExecute<'d> {
-    /// `accounts` are the accounts of the instruction that `data` is for.
-    pub fn new(data: &'d [u8], accounts: &[MessageKey], vault: &Address) -> Option<Self> {
-        let pays = accounts.iter().take(2).map(|key| key.address).eq([*vault, *vault]);
+    /// `account` gives the address at each position of the accounts of the instruction that `data`
+    /// is for.
+    pub fn new(data: &'d [u8], account: impl Fn(usize) -> Option<Address>, vault: &Address) -> Option<Self> {
+        let pays = account(0) == Some(*vault) && account(1) == Some(*vault);
         let args = pays.then(|| StoredExecute::parse(data).ok()).flatten()?;
-        let [interface, implementation] =
-            args.version_indexes()?.map(|index| accounts.get(index).map(|key| key.address));
+        let [interface, implementation] = args.version_indexes()?.map(&account);
         let versions = IntentVersions { interface: interface?, implementation: implementation? };
 
         Some(Self { data, versions, args })
-    }
-
-    /// The stored `execute`, when it is all that the message holds.
-    pub fn stored(instructions: &[LoadedInstruction<'d>], vault: &Address) -> Option<Self> {
-        let [instruction] = instructions else { return None };
-
-        (instruction.program == REGISTRY_PROGRAM)
-            .then(|| Self::new(instruction.data, &instruction.accounts, vault))
-            .flatten()
     }
 
     /// The stored intent with its version accounts, as a stated intent input holds it.
@@ -91,15 +81,13 @@ impl<'d> StoredForm<'d> {
     ) -> core::result::Result<Vec<Self>, Stop> {
         let loaded = LoadedMessage::read_all(build, messages)?;
 
-        messages
-            .iter()
-            .zip(loaded)
-            .map(|(message, loaded)| {
-                let execute = VaultExecute::stored(&loaded.instructions()?, vault);
+        let forms = messages.iter().zip(loaded).map(|(message, loaded)| {
+            let execute = loaded.stored_execute(vault);
 
-                Ok(Self { message, loaded, execute })
-            })
-            .collect()
+            Self { message, loaded, execute }
+        });
+
+        Ok(forms.collect())
     }
 
     /// The `intent` output of the message, which the registry compares with a nested call.

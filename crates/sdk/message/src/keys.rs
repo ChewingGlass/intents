@@ -54,11 +54,20 @@ impl ResolvedKeys {
         statics: impl IntoIterator<Item = MessageKey>,
         lookups: &[TableLookup<'_>],
     ) -> Result<Self, MissingTableKey> {
-        let statics: Vec<MessageKey> = statics.into_iter().collect();
-        let static_count = statics.len();
-        let writable = loaded(lookups, AccountRole::Writable, |lookup| lookup.writable);
-        let readonly = loaded(lookups, AccountRole::Readonly, |lookup| lookup.readonly);
-        let keys = statics.into_iter().map(Ok).chain(writable).chain(readonly).collect::<Result<_, _>>()?;
+        let statics = statics.into_iter();
+        let loaded_count = lookups.iter().map(|lookup| lookup.writable.len().saturating_add(lookup.readonly.len()));
+        let mut keys = Vec::with_capacity(statics.size_hint().0.saturating_add(loaded_count.sum()));
+        keys.extend(statics);
+        let static_count = keys.len();
+
+        for key in loaded(lookups, AccountRole::Writable, |lookup| lookup.writable).chain(loaded(
+            lookups,
+            AccountRole::Readonly,
+            |lookup| lookup.readonly,
+        )) {
+            keys.push(key?);
+        }
+
         let loaded = lookups
             .iter()
             .map(|lookup| LoadedCounts { writable: lookup.writable.len(), readonly: lookup.readonly.len() })
