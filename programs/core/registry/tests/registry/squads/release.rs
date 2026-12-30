@@ -64,7 +64,7 @@ pub(super) fn propose_release_paid_by(
 
 /// The release's nested block, with both hashes in its message. A label of the vault can follow it.
 fn release_text(setup: &Setup, intents: &ReleaseIntents) -> String {
-    format!("\n  solana.org/bpf.program.release@2.3.0\n  {}", intents.release.release_text(&setup.vault))
+    format!("\n  solana.org/bpf.program.release@3.0.0\n  {}", intents.release.release_text(&setup.vault))
 }
 
 #[test]

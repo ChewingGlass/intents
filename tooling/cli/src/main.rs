@@ -12,7 +12,7 @@ use commands::{
     compile, config, drift, lint, minimum_version_age, multisig, prepare, program, registry, scope_defaults, sign,
 };
 use definitions::{
-    bounds, called_programs, indexes, labels, retired, review, round_trip, settings, snapshots, sources, tree,
+    bounds, called_programs, indexes, labels, layouts, retired, review, round_trip, settings, snapshots, sources, tree,
     ux_baseline,
 };
 use publishing as sync;

@@ -20,7 +20,7 @@ use intents_compiler::Catalog;
 use crate::lint::{compile_tree, FileReport, Outcome};
 use crate::output::{self, Format};
 use crate::publishing::landing::{landing, Change, DeployedLock, DeployedRelease};
-use crate::snapshots::{lock_of, next_versions, resolved, stale_reports};
+use crate::snapshots::{incompatible_reports, lock_of, next_versions, resolved, stale_reports};
 use crate::sources::{lock_text, LOCK_FILE};
 use crate::tree::Tree;
 
@@ -190,7 +190,8 @@ pub fn run(args: &CompileArgs) -> Result<Outcome, CliError> {
         text: &source.text,
         report: source.report.clone(),
     });
-    let errors: Vec<FileReport<'_>> = compiled.reports.into_iter().chain(sources).collect();
+    let incompatible = incompatible_reports(&tree, &compiled.catalog);
+    let errors: Vec<FileReport<'_>> = compiled.reports.into_iter().chain(sources).chain(incompatible).collect();
 
     if !errors.is_empty() {
         print!("{}", output::render(Format::Human, &errors, &[]));

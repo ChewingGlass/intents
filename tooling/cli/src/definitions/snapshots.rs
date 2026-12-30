@@ -1,10 +1,12 @@
 //! The snapshots and the version lock of the resolved documents (design sections 3.8 and 3.10).
 //!
-//! A document that changed since its locked head gets the next version by the computed rules:
-//! an implementation whose `implements` names a higher major is a major, one whose signed parts
-//! changed is a minor, and any other change is a patch. A generated interface whose inputs changed
-//! is a major, and any other change is a minor. A written interface states its own version, so a
-//! change to it with the same version is a finding. A locked head with no SHA-256 is a seed: the
+//! A document that changed since its locked head gets the next version by the computed rules
+//! (`layouts.rs`). An implementation is a major when its `implements` names a higher major, when
+//! its recipe changed, or when it moved, changed or dropped a postcondition. It is a minor when
+//! another signed part changed, and a patch otherwise. A generated interface is a major when the
+//! registry would refuse it in the same major, and a minor otherwise. A written interface states
+//! its own version: a change with the same version is an error, and a new version in the same major
+//! that the registry would refuse is a finding. A locked head with no SHA-256 is a seed: the
 //! document takes its version, and `intents compile` fills the SHA-256.
 
 use std::collections::BTreeMap;
@@ -17,13 +19,15 @@ use intents_compiler::diagnostic::{Code, Diagnostic, Report};
 use intents_compiler::{parse_version, Catalog};
 
 use crate::error::CliError;
+use crate::layouts::{ImplementationLock, InterfaceLock, Layout};
 use crate::lint::FileReport;
 use crate::sources::{Lock, LockedHead};
 use crate::tree::{same_value, Definition, Tree};
 
 /// The parts of an implementation that a signer reads or that bind it. `restrictions` is a client
 /// hint, so a change to it alone is a patch.
-const IMPLEMENTATION_FACETS: [&str; 5] = ["message", "applies", "postConditions", "implements", "inputs"];
+const IMPLEMENTATION_FACETS: [&str; 7] =
+    ["message", "applies", "postConditions", "implements", "inputs", "accountKinds", "statedSigners"];
 
 /// A resolved document, as its snapshot holds it.
 pub struct Resolved<'t> {
@@ -77,7 +81,18 @@ impl Resolved<'_> {
         let implements = self.value.get("implements").and_then(Value::as_str).unwrap_or_default().to_owned();
         let sha256 = hex_sha256(self.bytes(catalog)?);
 
-        Some(LockedHead { version: self.version.clone(), sha256, implements, facets: self.facets() })
+        let layout = match self.is_interface() {
+            true => Layout::Interface(InterfaceLock::of(self.bytes(catalog)?)?),
+            false => Layout::Implementation(ImplementationLock::of(&self.value)),
+        };
+
+        Some(LockedHead {
+            version: self.version.clone(),
+            sha256,
+            implements,
+            facets: self.facets(),
+            layout: Some(layout),
+        })
     }
 }
 
@@ -124,16 +139,55 @@ fn next_version(document: &Resolved<'_>, locked: &LockedHead, current: &LockedHe
     let facets_changed = current.facets != locked.facets;
     let level = match (document.is_interface(), generated, facets_changed) {
         (true, false, _) => return Err(format!("`{}` changed; state a new version", document.id).into()),
-        (true, true, true) => Level::Major,
-        (true, true, false) | (false, _, true) => Level::Minor,
+        _ if needs_major(locked, current) => Level::Major,
+        (true, true, true) if locked.layout.is_none() => Level::Major,
+        (true, true, _) | (false, _, true) => Level::Minor,
         (false, _, false) => Level::Patch,
-    };
-    let level = match higher_interface_major(current, locked) {
-        true => Level::Major,
-        false => level,
     };
 
     Ok(VersionChange { id: document.id.clone(), version: level.after(&locked.version)? })
+}
+
+/// Whether `current` cannot share the major of `locked`, by their layouts and their `implements`.
+fn needs_major(locked: &LockedHead, current: &LockedHead) -> bool {
+    let by_layout = match (&locked.layout, &current.layout) {
+        (Some(Layout::Interface(locked)), Some(Layout::Interface(current))) => locked.minor_successor(current).is_err(),
+        (Some(Layout::Implementation(locked)), Some(Layout::Implementation(current))) => locked.needs_major(current),
+        _ => false,
+    };
+
+    by_layout || higher_interface_major(current, locked)
+}
+
+/// A finding for each written interface whose new version shares the major of its locked head,
+/// although the registry would refuse it there. The lock keeps the head, because `compile` refuses
+/// to move it.
+pub fn incompatible_reports<'t>(tree: &'t Tree, catalog: &Catalog) -> Vec<FileReport<'t>> {
+    resolved(tree)
+        .iter()
+        .filter(|document| document.is_interface())
+        .filter_map(|document| {
+            let organization = document.id.split('/').next()?;
+            let locked = tree.sources.locks.get(organization)?.get(&document.id)?;
+            let Some(Layout::Interface(earlier)) = &locked.layout else { return None };
+            let Some(Layout::Interface(later)) = document.head(catalog)?.layout else { return None };
+            let (from, to) = (parse_version(&locked.version).ok()?, parse_version(&document.version).ok()?);
+            if from.major != to.major || to <= from {
+                return None;
+            }
+
+            let error = earlier.minor_successor(&later).err()?;
+            let message = format!(
+                "against {}@{}, {error}, so the registry refuses it in this major",
+                document.id, locked.version
+            );
+            let diagnostic =
+                Diagnostic::new(Code::IncompatibleVersion, "/version", message).help("state a new major version");
+            let report = Report { diagnostics: vec![diagnostic], syntax: None };
+
+            Some(FileReport { path: &document.definition.path, text: &document.definition.text, report })
+        })
+        .collect()
 }
 
 /// Whether `implements` names a higher interface major than the locked head's, as `^2` over `^1`.
@@ -196,4 +250,42 @@ pub fn stale_reports<'t>(tree: &'t Tree, catalog: &Catalog) -> Vec<FileReport<'t
         .take(1);
 
     differing.chain(orphans).chain(locks_report).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use serde_json::json;
+
+    use super::*;
+    use crate::lint::compile_tree;
+
+    const ID: &str = "solana.org/program.release";
+
+    /// A locked head of the same major and a lower minor, whose layout holds one more input than
+    /// the current document. The current document then drops an input, which the registry refuses.
+    #[test]
+    fn a_written_interface_that_drops_an_input_in_its_major_is_a_finding() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../definitions");
+        let mut tree = Tree::read(&root).unwrap();
+        let catalog = compile_tree(&tree).catalog;
+        let document = resolved(&tree).into_iter().find(|document| document.id == ID).unwrap();
+        let current = document.head(&catalog).unwrap();
+        let mut layout = serde_json::to_value(&current.layout).unwrap();
+        layout["inputs"].as_array_mut().unwrap().push(json!({ "entry": "00", "optional": false }));
+        let parsed = parse_version(&current.version).unwrap();
+        let earlier = LockedHead {
+            version: format!("{}.0.0", parsed.major.get()),
+            layout: Some(serde_json::from_value(layout).unwrap()),
+            ..current.clone()
+        };
+        assert_ne!(earlier.version, current.version, "the test needs a head above x.0.0");
+
+        tree.sources.locks.get_mut("solana.org").unwrap().insert(ID.to_owned(), earlier);
+        let reports = incompatible_reports(&tree, &catalog);
+
+        assert_eq!(reports.len(), 1);
+        assert_eq!(reports[0].report.codes(), [Code::IncompatibleVersion]);
+    }
 }

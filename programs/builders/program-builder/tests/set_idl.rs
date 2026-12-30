@@ -74,7 +74,7 @@ impl Setup {
     fn set_idl(&self, max_rent: Option<u64>) -> Result<Documents, String> {
         let Self { authority, program, buffer, .. } = self;
         let inputs = format!(r#""authority": "{authority}", "program": "{program}", "buffer": "{buffer}""#);
-        let intent = intent("program.setIdl@^1", "pmp.program.setIdl@^1", &inputs, max_rent);
+        let intent = intent("program.setIdl@^1", "pmp.program.setIdl@^2", &inputs, max_rent);
 
         Ok(Documents::compile(&[INTERFACE], &[IMPLEMENTATION], &intent, authority)?.built_only())
     }
@@ -89,7 +89,7 @@ impl Setup {
         let inputs = format!(
             r#""authority": "{authority}", "program": "{program}", "buffer": "{loader_buffer}", "idlBuffer": "{buffer}""#
         );
-        let intent = intent("program.release@^2", "bpf.program.release@^2", &inputs, max_rent);
+        let intent = intent("program.release@^2", "bpf.program.release@^3", &inputs, max_rent);
 
         Ok(Documents::compile(&[RELEASE_INTERFACE], &[RELEASE], &intent, authority)?.built_only())
     }

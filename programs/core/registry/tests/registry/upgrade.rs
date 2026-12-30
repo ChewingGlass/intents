@@ -50,7 +50,7 @@ fn account(svm: &LiteSVM, owner: &str, data: Vec<u8>) -> solana_account::Account
 pub(crate) const UPGRADE: &str = "program.upgrade@^2";
 pub(crate) const UPGRADE_IMPLEMENTATION: &str = "bpf.program.upgrade@^2";
 pub(crate) const RELEASE: &str = "program.release@^2";
-pub(crate) const RELEASE_IMPLEMENTATION: &str = "bpf.program.release@^2";
+pub(crate) const RELEASE_IMPLEMENTATION: &str = "bpf.program.release@^3";
 
 struct Setup {
     svm: LiteSVM,

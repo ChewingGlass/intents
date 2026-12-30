@@ -3,66 +3,209 @@
     "version": "1.1.0",
     "sha256": "22f881941110450aef3dde6228071bee84594cfd29f0793e8d73a20f453fe2ed",
     "implements": "",
-    "facets": "47a817dd3259fa51530c23dc9254ba7750534e4ae1ae516c1a560bd939230326"
+    "facets": "47a817dd3259fa51530c23dc9254ba7750534e4ae1ae516c1a560bd939230326",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "009dd77a69189312",
+          "optional": false
+        },
+        {
+          "entry": "951120391364bd9c",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "760eecb96055deb9",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "ore.com/miner.deploy": {
     "version": "1.2.0",
     "sha256": "bb01b6a7e739c22c2adba6a51fc98a11c3e6be737543d75c77df089ab44611fd",
     "implements": "",
-    "facets": "bf433a144d1f6631172c1c2b0299894b36068d8edf5163d4c1698b3ceb71be12"
+    "facets": "bf433a144d1f6631172c1c2b0299894b36068d8edf5163d4c1698b3ceb71be12",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "ae03e80149b42e88",
+          "optional": false
+        },
+        {
+          "entry": "31290b969ced9b36",
+          "optional": false
+        },
+        {
+          "entry": "1d0d201fd048ce18",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "5ee216e3cb55f8d3",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "ore.com/ore.miner.claim.ore": {
     "version": "1.2.0",
     "sha256": "8df949e12b7ec01cb0865e721bca5f4673c52b528d63d348083850871ab64a15",
     "implements": "ore.com/miner.claim@^1.1",
-    "facets": "c00c1795659cd3ae536c7b082180668a3a56de40be152ae5b0ca10ad100add3c"
+    "facets": "d70c60006766c02ceba56714f016831b446d8c0383a8f1f6da10931194d0ca5b",
+    "layout": {
+      "recipe": "2dc526dca28c1d85",
+      "postConditions": [
+        "406312ce78511099"
+      ]
+    }
   },
   "ore.com/ore.miner.claim.sol": {
     "version": "1.2.0",
     "sha256": "6d6bd538d1d5fa9047052dfd56e2597fee69480c7df32dd0dfcf8a5368f46ed8",
     "implements": "ore.com/miner.claim@^1.1",
-    "facets": "e4e30ae665e99bca1f4fd3f04eb109c83617814c0562a65a9bf699a469d06e5c"
+    "facets": "0d385cd939bcbf50a3a892d468ba6499e38d83dd1f4a987eb83df143d82acc0a",
+    "layout": {
+      "recipe": "f5d564287bb016be",
+      "postConditions": [
+        "af6a28d2a4d1fe90"
+      ]
+    }
   },
   "ore.com/ore.miner.deploy": {
     "version": "1.1.0",
     "sha256": "476c3a27a9a4bf583342efd0715fc2970940a57a615dd046967cf4280499cacf",
     "implements": "ore.com/miner.deploy@^1.2",
-    "facets": "4aec6d21c7aed21326be3574ba8687153364b9a818b47795139b7d2fa082b8a6"
+    "facets": "fb23d5b8714ace6b5e3747b1b59de465d9f8e94d11de9f34c6ecfbde3e1be516",
+    "layout": {
+      "recipe": "76a635ae0951cd46",
+      "postConditions": [
+        "af6a28d2a4d1fe90"
+      ]
+    }
   },
   "ore.com/ore.stake.claim": {
     "version": "1.2.0",
     "sha256": "a4fc869771dd96ecb4c432de014837978613817c82897f2779ffeb21e1183c93",
     "implements": "ore.com/stake.claim@^1.1",
-    "facets": "0ab088c9b7774f63327b9e26719dde9dfa68588925cb493ebb7f2cc9ca8b713f"
+    "facets": "2d8eeacecabb49bc4f1425884dd5a5a2383ef9ec446737fb41a24916892f45d7",
+    "layout": {
+      "recipe": "f97da97eaa06c451",
+      "postConditions": [
+        "fe192e9dd68e8d3b"
+      ]
+    }
   },
   "ore.com/ore.stake.deposit": {
     "version": "1.1.2",
     "sha256": "dd294f5621cd2f20747fd03c3f79afc39bc78a4d70a23d7f8ee868f7498a1671",
     "implements": "ore.com/stake.deposit@^1.1",
-    "facets": "091fea7d7ebcc85c3176dbf66420e226e6f170f556cb91c45e96c603fea9e90c"
+    "facets": "4bde62c611ee1bb776a711818a9091b66791cc46362968bb47e8f7ff244d8f83",
+    "layout": {
+      "recipe": "5ba04fab435ae7ad",
+      "postConditions": [
+        "58cad48354725752"
+      ]
+    }
   },
   "ore.com/ore.stake.withdraw": {
     "version": "1.2.0",
     "sha256": "cf6ebb55f00629e24fc5f15ea3ad2c51e95cc7f5df1caa17ba4434d2ef689678",
     "implements": "ore.com/stake.withdraw@^1.1",
-    "facets": "d43cc6175fa0174523395a1cbdd48e75bb164dfcb085f9d891e5db0587d12576"
+    "facets": "d1ad7763063bdfa369c4b3a5b346a4380542e3106eb3260f0c1dd3ff5e56b535",
+    "layout": {
+      "recipe": "118005f050181830",
+      "postConditions": [
+        "fe192e9dd68e8d3b"
+      ]
+    }
   },
   "ore.com/stake.claim": {
     "version": "1.1.0",
     "sha256": "73e22a20e020c4b4846a7f804354d31e0acb41054d13fa228cfc076c8740eacc",
     "implements": "",
-    "facets": "bff4b24803f369f5dd6872e3af2aca41b46133c8a7b67c76ea702d8784a53845"
+    "facets": "bff4b24803f369f5dd6872e3af2aca41b46133c8a7b67c76ea702d8784a53845",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "8b2433fb5e54f0c9",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "4e360dde1c93e72d",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "ore.com/stake.deposit": {
     "version": "1.1.0",
     "sha256": "478a8c5fba04ec7ddbb3a0686d41e757a184340aff816ed6df5454c0a249f49a",
     "implements": "",
-    "facets": "1795c606083437a4d7be510926e109346012bcccd74c04ffcfb04fc4caa78644"
+    "facets": "1795c606083437a4d7be510926e109346012bcccd74c04ffcfb04fc4caa78644",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "5123836928f5177e",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "ef1611001ce64c45",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "ore.com/stake.withdraw": {
     "version": "1.1.0",
     "sha256": "ce30783e005a91fed333cff883fd13545bd4cba732e1ae1a792e9b3caf9249d4",
     "implements": "",
-    "facets": "1795c606083437a4d7be510926e109346012bcccd74c04ffcfb04fc4caa78644"
+    "facets": "1795c606083437a4d7be510926e109346012bcccd74c04ffcfb04fc4caa78644",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "5123836928f5177e",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "4e360dde1c93e72d",
+        "e208f082c3ea15f0"
+      ]
+    }
   }
 }

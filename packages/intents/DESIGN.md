@@ -2317,16 +2317,23 @@ range, which resolves against the head (4.10). `prepare` pins the exact version.
 
 | Change | Interface | Implementation |
 | :-- | :-- | :-- |
-| Major | An input or output removed or retyped, or a postcondition loosened | A new builder, call, or endpoint, a changed static instruction, or a loosened postcondition |
-| Minor | An optional input added, a postcondition tightened, or input sources, output intent sources, label kinds, or `"affects": false` added or changed | A postcondition tightened, an optional input handled, or an account kind or stated signers added |
-| Patch | Display wording | Message wording, a read binding added or changed, or restrictions changed (4.22) |
+| Major | An input or output removed, moved or retyped, a required input added, or a postcondition loosened | A higher interface major, a changed recipe (a new builder, call, or endpoint, or a changed static instruction), or a postcondition moved, changed or dropped, such as a program added to `invokesOnly` |
+| Minor | An optional input added, a postcondition tightened, or input sources, output intent sources, label kinds, or `"affects": false` added or changed | A postcondition added, or the message, an `applies` check, an input, an account kind or the stated signers changed |
+| Patch | Display wording | A read binding added or changed, or restrictions changed (4.22) |
 
 An implementation binds its interface's inputs and outputs by position, so a later version in a
 major keeps each input, output, measured output, and postcondition of the version below it at its
 position, and adds only optional inputs, measured outputs, and postconditions.
 `intents_spec::check_minor_successor` owns the rule. `publish` checks a new interface version
 against the versions on each side of it in its major, which must be live (4.10), and the compiler
-checks it against the catalog.
+checks it against the catalog. The version lock keeps the layout of each head
+(`intents_spec::InterfaceLayout`), so `intents compile` and `intents lint` refuse a written
+interface whose new version shares the head's major when the rule refuses it.
+
+The registry checks no level for an implementation. It refuses a version that it holds, and an
+implementation that does not fit the lowest interface version of its range. `intents compile`
+computes the level by the table, from the layout that the lock keeps: the recipe and each
+postcondition.
 
 **Spec version.** Each document states `"spec": "intents@1"`, and its header holds the version
 byte `1`. A reader refuses any other version, so a document has one encoding. The message names no

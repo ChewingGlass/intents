@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "solana.org/bpf.program.release",
-  "version": "2.3.0",
+  "version": "3.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "solana.org/program.release@^2.2",
   "restrictions": "notStated",

@@ -197,7 +197,7 @@ async function released({ programData, metadata }) {
 
 const releaseIntent = (release, authority) => ({
   interface: "solana.org/program.release@^2",
-  implementation: "solana.org/bpf.program.release@^2",
+  implementation: "solana.org/bpf.program.release@^3",
   inputs: { authority, program: release.program, buffer: release.buffer, idlBuffer: release.idlBuffer },
 });
 

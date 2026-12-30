@@ -1,1448 +1,5323 @@
 {
   "solana.org/bpf.program.release": {
-    "version": "2.3.0",
-    "sha256": "a63cd756eee66779ff876a0527bb575126a0d751f58971023e35144936632714",
+    "version": "3.0.0",
+    "sha256": "5fbd6ee99bcf9921c6e5a619ccdb25368b83461ba086a6b8ddacbf900382df22",
     "implements": "solana.org/program.release@^2.2",
-    "facets": "929cce3a5f8b216f9d9e0f3f7330a62639b248aee4ae0bffa26eeee07e0d2d29"
+    "facets": "17c6eef98cd53b5e9613fdfe2653d50075730f7420a27dc743f9a6afec3f1f0f",
+    "layout": {
+      "recipe": "1daf150e9dd2288a",
+      "postConditions": [
+        "ad3d0722361315f5"
+      ]
+    }
   },
   "solana.org/bpf.program.upgrade": {
     "version": "2.1.0",
     "sha256": "e30ace959cd24a10e821b23a6aa08b4b847fa58409f04925aaf3eca69d75172b",
     "implements": "solana.org/program.upgrade@^2",
-    "facets": "8f5a6b0941759bd433a37d61b37c60f7045d15bfdf6679def7387400a0f4579e"
+    "facets": "8586a7b60cccc7ac200bf2b0ef36245a931d2c27dea2711376d5f778d4ff168c",
+    "layout": {
+      "recipe": "b8df6c47282a93cc",
+      "postConditions": [
+        "ad02e6ca75ed27e9"
+      ]
+    }
   },
   "solana.org/bunker.open": {
     "version": "1.0.1",
     "sha256": "e4b0bcd6c88e9182e1ffa795b464ac83566c3b6bf1050a255afdc7d79156b216",
     "implements": "",
-    "facets": "93f14b30c42b216873ccc96805d7019aff42b01e6d515b819c0bc53f482bde0e"
+    "facets": "93f14b30c42b216873ccc96805d7019aff42b01e6d515b819c0bc53f482bde0e",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "03b8eea2ad555487",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/guard.allowUnlistedTokens": {
     "version": "1.2.0",
     "sha256": "091037baba9d9ddb28cbd63acd4b0261aef85e728419ba4ac1bc67c5dc1fb067",
     "implements": "",
-    "facets": "8378abf28d7a89b7e009dbce97fb6e5d92679b52d2f549b600976a9699c19457"
+    "facets": "8378abf28d7a89b7e009dbce97fb6e5d92679b52d2f549b600976a9699c19457",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "863dad46b6114562",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/guard.blockUnlistedTokens": {
     "version": "1.2.0",
     "sha256": "952d175e9f11d9b493e592d9097f5f641061d210b50e469f25a2167214035a93",
     "implements": "",
-    "facets": "8378abf28d7a89b7e009dbce97fb6e5d92679b52d2f549b600976a9699c19457"
+    "facets": "8378abf28d7a89b7e009dbce97fb6e5d92679b52d2f549b600976a9699c19457",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "863dad46b6114562",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/guard.delayAction": {
     "version": "1.2.0",
     "sha256": "e210f6b3d939b9bae36acd8923cd3ece7157d1e6f6cf1fa450c8d9b86c8d7d4d",
     "implements": "",
-    "facets": "61c609e80805ca22e6066c06bffeba4d3aa6b68330610a010f42e1f3e3b6d8ae"
+    "facets": "61c609e80805ca22e6066c06bffeba4d3aa6b68330610a010f42e1f3e3b6d8ae",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "863dad46b6114562",
+          "optional": false
+        },
+        {
+          "entry": "adabf2a8ab8358ff",
+          "optional": false
+        },
+        {
+          "entry": "98bb560b77248e67",
+          "optional": false
+        },
+        {
+          "entry": "51d3ea94d8323a0c",
+          "optional": false
+        },
+        {
+          "entry": "02b11b46e1b4c993",
+          "optional": false
+        },
+        {
+          "entry": "bdc7d0eebd35373c",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/guard.limitOutflow": {
     "version": "1.2.0",
     "sha256": "643cf01c783448f22f2e68a22c07bba675091bae709216128e841aade00adb47",
     "implements": "",
-    "facets": "8dc2e029a5300467587438508e8071a307921078159cecbd61d1b391608d1d6b"
+    "facets": "8dc2e029a5300467587438508e8071a307921078159cecbd61d1b391608d1d6b",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "863dad46b6114562",
+          "optional": false
+        },
+        {
+          "entry": "009dd77a69189312",
+          "optional": false
+        },
+        {
+          "entry": "57ec575bc5a3669c",
+          "optional": false
+        },
+        {
+          "entry": "d828eb5a9897273d",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/guard.register": {
     "version": "1.1.0",
     "sha256": "cbd5e8465dfe743d19dcbbf8a1219546a1763fe1825a68dc4a5ad267b67df52d",
     "implements": "",
-    "facets": "d2d260073054710f65aa6f452798fbab0d2e1b8e027fe3ff3752a5984565a763"
+    "facets": "d2d260073054710f65aa6f452798fbab0d2e1b8e027fe3ff3752a5984565a763",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "f5477bcf0fc5d0c6",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "863dad46b6114562",
+          "optional": false
+        },
+        {
+          "entry": "113558717c475f00",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "5ee216e3cb55f8d3"
+      ]
+    }
   },
   "solana.org/guard.removeDelay": {
     "version": "1.1.0",
     "sha256": "eb86f42ebbfcea46c635d980893c8a741bc3affccd1835706e1b8dd1bc7d4c30",
     "implements": "",
-    "facets": "d1ebb08d8e7035afbee74ad59b302e021636af788835de3605f3831f754de037"
+    "facets": "d1ebb08d8e7035afbee74ad59b302e021636af788835de3605f3831f754de037",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "adabf2a8ab8358ff",
+          "optional": false
+        },
+        {
+          "entry": "98bb560b77248e67",
+          "optional": false
+        },
+        {
+          "entry": "51d3ea94d8323a0c",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/guard.removeOutflowLimit": {
     "version": "1.1.0",
     "sha256": "da79638459560f841d9857ea2c02e05a500cf9bbd678ab5c2746e48b2b9d046c",
     "implements": "",
-    "facets": "42679febd8adc19b72e4daaf4c1ce8683c871abd803c4b672d37b91593cb0c13"
+    "facets": "42679febd8adc19b72e4daaf4c1ce8683c871abd803c4b672d37b91593cb0c13",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "009dd77a69189312",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/guard.schedule": {
     "version": "1.1.0",
     "sha256": "2c8f31bc62da9e48139081c2fecb4307f03a93e90380ad4195aa56aee5a1e18d",
     "implements": "",
-    "facets": "e24028e1a8ef077e8c440f9121551e1a6e5b580600f0396e25742eea6244ea06"
+    "facets": "e24028e1a8ef077e8c440f9121551e1a6e5b580600f0396e25742eea6244ea06",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9bc04353a6d5ab07",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "9ec9e55c00f37973",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/intents.bunker.open": {
     "version": "1.0.3",
     "sha256": "1e2488ab5c4ee86179b1d023e624e6c9e6e1cbfbd8e5d35ae56edede4c3eae69",
     "implements": "solana.org/bunker.open@^1.0.1",
-    "facets": "78cbf7ce24cc199dfbb7bfd9b4dfd666656a33d0f0bd5589d51ea3339f3e1333"
+    "facets": "887ef8242e7f16d0379657831cc768b40713967e0e4200bc3a4b1c1c89ea016d",
+    "layout": {
+      "recipe": "8b3799fcd2a4d15b",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.guard.allowUnlistedTokens": {
     "version": "1.3.0",
     "sha256": "d75a238105fded81c841b311f04e07c6b56128f93d07462a85c881eb054d1f1b",
     "implements": "solana.org/guard.allowUnlistedTokens@^1.2",
-    "facets": "409826b607221a50c91b38b412cc143ed872fff518d57cdbc2efaa02a3a9b4c4"
+    "facets": "8ff1bcf2131cf9c85c1473ec5faa05d9a0b27ddbb1a4ffe4ccbcc3e4f86fda85",
+    "layout": {
+      "recipe": "7eb469d97108d130",
+      "postConditions": [
+        "42f7b57ce5d160d6"
+      ]
+    }
   },
   "solana.org/intents.guard.blockUnlistedTokens": {
     "version": "1.3.0",
     "sha256": "543ac3dc62d88077506fa50efa598842cfd47c91b9fd8046327482c00fc0f3e3",
     "implements": "solana.org/guard.blockUnlistedTokens@^1.2",
-    "facets": "dcaebf3c678c317dca759c02f6db59e00886ccab4e88365ef256ec96b99286fb"
+    "facets": "764739801728c8b041298b88667b8e977f711b9ce0a8d5faed927e23887bfb21",
+    "layout": {
+      "recipe": "e1be3cd8dba551b8",
+      "postConditions": [
+        "42f7b57ce5d160d6"
+      ]
+    }
   },
   "solana.org/intents.guard.delayAction": {
     "version": "1.3.0",
     "sha256": "f125a852f9f069dfa3d38acc8353c93d28d97be1b498b9fc35af9b38d7c06bd1",
     "implements": "solana.org/guard.delayAction@^1.2",
-    "facets": "65f8872b75ab3027c88081a473be6be746de860d31566c8d4c1d339e996788cd"
+    "facets": "44a0f88a8349911106157760dffb9eece57f63db8cb0f15467af1fe3d5837214",
+    "layout": {
+      "recipe": "7ebd496608e13140",
+      "postConditions": [
+        "42f7b57ce5d160d6"
+      ]
+    }
   },
   "solana.org/intents.guard.limitOutflow": {
     "version": "1.3.0",
     "sha256": "b0433f00a7dcdb30b92edd0b648f9332d1aec9b0eeed0536a10cbade2a1296ef",
     "implements": "solana.org/guard.limitOutflow@^1.2",
-    "facets": "eedce68b49b2aaa9541745231f30a0b87b6665ea7d096d4edb022e1397e0cddb"
+    "facets": "5ce1529e16b60d3c3e24fee700d0f6d18d5f51cb0ab4af10daab65693a191e2c",
+    "layout": {
+      "recipe": "f0cba837a50581d3",
+      "postConditions": [
+        "42f7b57ce5d160d6"
+      ]
+    }
   },
   "solana.org/intents.guard.register": {
     "version": "1.1.0",
     "sha256": "2df111f9eafe559405ffea232967acc2176d20bebf008086176cc4e86d381e8a",
     "implements": "solana.org/guard.register@^1.1",
-    "facets": "b68bd688b75bac12a0722d5114bc56b7c845d7de86441b4df53f34276057802a"
+    "facets": "256d84da687f15fd3e57b369e11b6d98a85101ec35e05345b6575f7f600c7f72",
+    "layout": {
+      "recipe": "6b9c31058bb213cc",
+      "postConditions": [
+        "785ad2da97e6f18e"
+      ]
+    }
   },
   "solana.org/intents.guard.removeDelay": {
     "version": "1.1.0",
     "sha256": "c91cc1ced34b2b29600644235c5d61f482703bfc7e879f85b89a2248b998bcb1",
     "implements": "solana.org/guard.removeDelay@^1.1",
-    "facets": "16b8869e675f59cfe7f08073956a169641d4515042a77d9818623765931b325a"
+    "facets": "f7b9ac7bb97be47e17763a5a8b73b4dea0f6f29a1f3e2706aae2d05951e1ff45",
+    "layout": {
+      "recipe": "cb42a4209f7f3818",
+      "postConditions": [
+        "785ad2da97e6f18e"
+      ]
+    }
   },
   "solana.org/intents.guard.removeOutflowLimit": {
     "version": "1.1.0",
     "sha256": "5477a796b09b6dfc1cbfd2abd9562d94788ffef634f067cc6c1b838933fe17d8",
     "implements": "solana.org/guard.removeOutflowLimit@^1.1",
-    "facets": "c8d2f918a88e765471cf7b0311a2bb23057f8613e6f94d8b32df0a44f15865dd"
+    "facets": "6064a569f8b3245a3ed5566c101e9bcf7496865fd640648b99b6d1d970b72e2d",
+    "layout": {
+      "recipe": "994de9f83d6933b7",
+      "postConditions": [
+        "785ad2da97e6f18e"
+      ]
+    }
   },
   "solana.org/intents.guard.schedule": {
     "version": "1.1.0",
     "sha256": "aafe244291878fcd537b6b61495cd16d1d492d7f6b1d1d7cc84561f549bd53cc",
     "implements": "solana.org/guard.schedule@^1.1",
-    "facets": "7849c36cb8a2124ab518fe87f187cf2b960580b30cbedfb06c077e77cc89dfc5"
+    "facets": "e18b69414125fbdb400c86d7bbbe530c492b46479387be891dbe956479963de3",
+    "layout": {
+      "recipe": "61af6b3a77e0264e",
+      "postConditions": [
+        "7f3cd880565e131a"
+      ]
+    }
   },
   "solana.org/intents.labels.add": {
     "version": "1.1.5",
     "sha256": "4e55ba9483b842355619f24d448c9b25ec471eaf6e0b3c47350d92c6137ea435",
     "implements": "solana.org/labels.add@^1.2",
-    "facets": "024f0a679ea0e116bb27b8a171f5fb2a58c318fa92d0f5ab7e428ac7727f5c91"
+    "facets": "323a85ad46eae934de0ddcb13f8ec93cc0594a0d0f1426326102e86f1bb94788",
+    "layout": {
+      "recipe": "f44a429d71268645",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.labels.remove": {
     "version": "1.1.3",
     "sha256": "2d13a142ffe99132f447c79c6bbf168ee5174c258d814310c77971618b05d4ee",
     "implements": "solana.org/labels.remove@^1.2",
-    "facets": "4b45d0c7b7f18d2e80b5ce9e385af7eb6fd0801c11808ded9fdd04dd431faee3"
+    "facets": "d159439cd00c5a131a640aaaec85c7963cc96b641b85759d9a642d1a01ac6a82",
+    "layout": {
+      "recipe": "d858a5b5435b645a",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.registry.addLabels": {
     "version": "1.0.3",
     "sha256": "14da8815dbd76f0ad3a4faf1911914581169e17b2bd7653fdb2d291cbfad67a2",
     "implements": "solana.org/registry.addLabels@^1",
-    "facets": "70e165b2a454c22593bbb229e5e012732d5a8e78084544de552cce3635b4c381"
+    "facets": "e4da957754f1bcbcf960bee542784083cb93a3566bc5853bd692ed31669807da",
+    "layout": {
+      "recipe": "12efd8683f1fc24e",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.registry.approve": {
     "version": "1.1.2",
     "sha256": "920cd40516f9e484a178afa7a582369db52e6409b181a4552732f98084e8f789",
     "implements": "solana.org/registry.approve@^1.2",
-    "facets": "8ca8dcbdee86d0dd281b95af950afd4f95e847d19fcfe5000418451b4ff7e85d"
+    "facets": "39838bf0d98918f12fcba251161d5c8563035906a706732c9d579fe930c66b20",
+    "layout": {
+      "recipe": "fa3afc927bc0ab68",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.registry.createOrganization": {
     "version": "1.0.3",
     "sha256": "f07591b0d4bddb79c7079da8b343dc59ed3e3a75057bb6f44d7e4cfdf01faabc",
     "implements": "solana.org/registry.createOrganization@^1",
-    "facets": "8ea982db02f3fde76693b14656d2f63fc94d58c1a9de22d8db6257a338dddf3c"
+    "facets": "db79c1b47852d3d2d26765223294e083b2feabe75b9e81bcd0bf5fd5780a9317",
+    "layout": {
+      "recipe": "208247123c80e085",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.registry.deprecate": {
     "version": "1.1.1",
     "sha256": "6f6ce7886580349b56d611d5275110f85d85642163277f7340e5c3939c3ac9b8",
     "implements": "solana.org/registry.deprecate@^1.1",
-    "facets": "15606d85a7a8aa1964dbd16d78b627a8f4f5f635214bc5ebe673f298e3103ce0"
+    "facets": "7afdb36e910ed0e1fb307536a7b488064908690a7aaf5cbdf6fc79e9d0cd20b3",
+    "layout": {
+      "recipe": "497bc817c038d213",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.registry.publish": {
     "version": "1.2.2",
     "sha256": "cadbbc80bbcbdde292f14fba30e28f0f94661f4ad80ed01992b094df9b44f716",
     "implements": "solana.org/registry.publish@^1.2",
-    "facets": "11d4e92fe918c63ccfcd6e63d4b2e45367ed16c92ce92df33bc4bf9245a884c3"
+    "facets": "9c694f6c2dd587d2e40b67cbecc6652de3e4b0acd18b7f5a99bc882742ee58c1",
+    "layout": {
+      "recipe": "5461e824f2b262b7",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.registry.remove": {
     "version": "1.0.2",
     "sha256": "b8778975a39722ee88fe369d66ac08bf21494356ae4a72314639621804a15a62",
     "implements": "solana.org/registry.remove@^1.1",
-    "facets": "a8cbf607d306b6674aeb378b0c5123d10b32a146e5bc063b4416ff7b337b6175"
+    "facets": "817d611ee67ac9d6f40fc906389267c89d91886bbea677e34b7b6aba85e6996b",
+    "layout": {
+      "recipe": "c797344f9ab84edf",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.registry.removeLabels": {
     "version": "1.0.1",
     "sha256": "e9728a54afb273511497658c3c96d1d24098f394f4e9ee882e4b72b5ca774977",
     "implements": "solana.org/registry.removeLabels@^1",
-    "facets": "2df59e8e40ca49ed3286e896b70ae49b7c813b518db59539ac768e6a53a5c28c"
+    "facets": "896eecb8e9fc2febf168889cd3caca29c3ec9ab7f3d4cbd53f60f84a065cc017",
+    "layout": {
+      "recipe": "988a8d5ad86e317b",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.registry.setAdmin": {
     "version": "1.0.1",
     "sha256": "0f856e486ce1e7e1921a8adc25cfdb2a2066d5702cb1759a76921f0d5ca8590d",
     "implements": "solana.org/registry.setAdmin@^1",
-    "facets": "61f3f26e08455b072765920025e30d7f7bc0945b5d47a13b444d054a852704b4"
+    "facets": "272546f9afbc4a8b7bb10c6f42b7ee81a838a742464acc9ef1dc32d6fe08f83d",
+    "layout": {
+      "recipe": "ac266216d71dfb89",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.registry.setApprovalPolicy": {
     "version": "1.1.2",
     "sha256": "d9cd5d2b4f90d8af5e60ec2b385ed7d422f08d11f1189d33dc8298ffa2dc005b",
     "implements": "solana.org/registry.setApprovalPolicy@^1.2",
-    "facets": "cdcf678e963b08f0bb040c084c1890f506e4022197fc5061ee79c096ecd408b5"
+    "facets": "2b5e1aaa664c19d80f7b5a071c46bede74baf7b0875fc15f80929a274fc0b6b4",
+    "layout": {
+      "recipe": "ba394313c2d1da2d",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.registry.setAuthority": {
     "version": "1.1.1",
     "sha256": "55b8c2605e32e32c197c999f1d6e315621cd787681240d9b862c83b14112a28c",
     "implements": "solana.org/registry.setAuthority@^1.2",
-    "facets": "17dd53fe1ec20b3c758602ab7e23fbee2349b62e788d00e108ffbd113828327c"
+    "facets": "2c1cafd18a2a21165f986f8e92e3012e7396fc36ef9731ad90a76f78bad40908",
+    "layout": {
+      "recipe": "58d52e26c4a23c88",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.registry.setDefinitionPauseAuthority": {
     "version": "2.0.0",
     "sha256": "90c9d992a41f7480eb81d5bb53c6e9e17963ed005840b433bc19c5079cf57f9a",
     "implements": "solana.org/registry.setDefinitionPauseAuthority@^2",
-    "facets": "7382691b22ac396a8887da667c69a89acee217d15fbc53845091c34a6b22be3e"
+    "facets": "5ba204ff7843ce518759671f885116e3745b58129898984e38ffde257a721da6",
+    "layout": {
+      "recipe": "51e3aaa9d06fd420",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.registry.setDefinitionPaused": {
     "version": "1.0.1",
     "sha256": "df37f0c6375fdded01496512102eec8203048f4d40fe3031616e01aaf45dbcfb",
     "implements": "solana.org/registry.setDefinitionPaused@^1",
-    "facets": "c1b503cbcf9e24ec5fb1b03c3e0477cc81366597013d89552e2e1dce74d28e81"
+    "facets": "23628d0b400542a07cc20ca467130d9e74cac21f130a7992e81d60f766cbc0a9",
+    "layout": {
+      "recipe": "81d15b2ef478cf93",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.registry.setHead": {
     "version": "1.1.1",
     "sha256": "44780f85ed53cffb13a51d0c9a20ba8bf9b8067e3301e15e074b32b8d9dbd3de",
     "implements": "solana.org/registry.setHead@^1.3",
-    "facets": "7af56e8c3bcd97b7833f458407c5fbd1312b9c414814b0eb39c05b6e373b1183"
+    "facets": "65f7c4e84bb77cbc3f2e6556f2007c483910a34577fc77a3376e35abc8b643da",
+    "layout": {
+      "recipe": "894a01e8a43d8a5f",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.registry.setOrganizationsGated": {
     "version": "1.0.1",
     "sha256": "0f20a5ee7d83f279d2943396d1ebb69218772191e613c97f3427a5ff2ad1e4aa",
     "implements": "solana.org/registry.setOrganizationsGated@^1",
-    "facets": "8256e0feea4dcd73b31c72bd8863583ca5b71acd26087f29aa7341c95ca1efb6"
+    "facets": "6260929fbe5d3f9f16cc2838c54834ca3dc75e0f513ba1f6eeaa6e96799d2f70",
+    "layout": {
+      "recipe": "96d3590dd8111787",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.registry.unapprove": {
     "version": "1.0.3",
     "sha256": "2b80dadb88cdedfaa7fd222984e28d147a5042d6c6cd01d1bbd9f5df6b4d930b",
     "implements": "solana.org/registry.unapprove@^1.2",
-    "facets": "7ccf5753e5c49f8f49720ae3ad65f451303f661acf48ec965d7fa0af8ca32746"
+    "facets": "e4a10c633ec0ad87e7150412d9476973d04091ea2949f17c27b4ff65f7ccbdd2",
+    "layout": {
+      "recipe": "2978acad60498ec5",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.registry.undeprecate": {
     "version": "1.1.2",
     "sha256": "37c0725130b079e58cf78cb76d015b09c9ca6f6da759daabd15153767eab8e94",
     "implements": "solana.org/registry.undeprecate@^1.2",
-    "facets": "76bcad59b7fd11137a642c8aabf84f0d417f6683d9f54f6907ae0e1ea3faa3b3"
+    "facets": "551ae2c15986e1f825e82640fcfbde5df75011431c48fddbd4b23f3b2d4884c0",
+    "layout": {
+      "recipe": "9bbe3dbba347cca1",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.addGuard": {
     "version": "1.2.0",
     "sha256": "57e906e2f5e398db10a237bc177f286cbc572e882c17e2942cae94f455d78e7e",
     "implements": "solana.org/scope.addGuard@^1.1",
-    "facets": "774f05e099a42f7467fb65e4f9fb0a041822e5574957082232386acd16fceb85"
+    "facets": "dd34d7c149815bc8082a7e11bcfa7c193e90cf6b3e6253af5ac31b1d3ae005b7",
+    "layout": {
+      "recipe": "c5193648f6bfae4f",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.cancelChange": {
     "version": "1.2.0",
     "sha256": "5fe22e2db4db039422cb23253bb21714dc5f210d82e9502702b5e2d6267b6644",
     "implements": "solana.org/scope.cancelChange@^1.1",
-    "facets": "f821004c39b29a69a15eb8779918b647d022b6bdc6262d92cc66311a71054e4d"
+    "facets": "a6993eed1416cc72922511d6296630db97b4ccae7d0a7092f3f19e12051b0b66",
+    "layout": {
+      "recipe": "8a41379fa02fe092",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.create": {
     "version": "1.1.0",
     "sha256": "dacd3d16ecad4b56977e6f0ffe81e7949d4e23f00888e2510a58dc4f787a3023",
     "implements": "solana.org/scope.create@^1.1",
-    "facets": "5ec70e6df84717c355fac1c5a2de3eb994335245dfcfcc4cd3467a59c97ea871"
+    "facets": "867fdbe73c8b9c495198ac41ffc0bea4cc01253e558f26da39c03c753c189f7f",
+    "layout": {
+      "recipe": "c6c3ab83b0f4fb2c",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.follow": {
     "version": "1.3.0",
     "sha256": "c3f22bc2441389b4af688107f18c94f5547953b3b7648f7e529ba326d87adb64",
     "implements": "solana.org/scope.follow@^1.1",
-    "facets": "77b2fd86c41571e499f796a17df794bfd3562251ef70cc06bdcda7df4f29a6be"
+    "facets": "10f97b08cd05175382f901443f4e976de7c490c205a1c0c79e36e9e7adebdd38",
+    "layout": {
+      "recipe": "8f3c13df9eb6c6b8",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.narrow": {
     "version": "1.4.0",
     "sha256": "a3eaa0a39812e7e000ac4231ffcd68b63e432365ca9c17d478268f7e0f698178",
     "implements": "solana.org/scope.narrow@^1.1",
-    "facets": "d91080b955738ef8acc0da1d4c7b275c616a7a3ad1a67fdfdaa47732e5814ae0"
+    "facets": "c3e12d4e49ee5bd74e752d450c58dec08b54d62718473df6b872aba7b4cb1674",
+    "layout": {
+      "recipe": "b7ce241fad94eb7a",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.removeGuard": {
     "version": "1.4.0",
     "sha256": "f29a1a94fd8a9729888b93761d418e7b9fa71deb960108ff404d4fdb0ecee750",
     "implements": "solana.org/scope.removeGuard@^1.1",
-    "facets": "779daf91ced1823bbe74694622a5687608360439c8a5a2fb7c6c1fac82dba294"
+    "facets": "cf4d14d2d0ac5e38209029839f6a8ea64be9eec9bc4922b767f6956a3db304f6",
+    "layout": {
+      "recipe": "0338a7f171b4936c",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.setAuthority": {
     "version": "1.3.0",
     "sha256": "76245871d38cf53a3dffe155b57b953d2d9ace36b7bd89e33f1505ca48cf9e1a",
     "implements": "solana.org/scope.setAuthority@^1.1",
-    "facets": "386726e70642117049b9dcf76055940d0006d7541879d7bdf0fb04a8c79697e6"
+    "facets": "6dc93eae042ed2ade15581c2aff6fbeb02f800381f097b56bf25463f388633ba",
+    "layout": {
+      "recipe": "65891fa106773464",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.setLock": {
     "version": "1.2.0",
     "sha256": "9c4985d7e7e01121cd75e0c070ee581562f697d2572f91b3f4f72e037184a875",
     "implements": "solana.org/scope.setLock@^1.1",
-    "facets": "d94d4f95c60650fd7da6f8f70b0f4b5ec986775570055c76b17c18bf1918d768"
+    "facets": "e4b7a0558b828dba2b1ecc1a1bd9e8902b9b2839b85a2627ec1782bad9ef14b7",
+    "layout": {
+      "recipe": "79968b868238ff22",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.setLoosenDelay": {
     "version": "1.4.0",
     "sha256": "8c48e802958453696567496615867e2c09d8bece84eba8b6816ef46fd5f9fdbf",
     "implements": "solana.org/scope.setLoosenDelay@^1.2",
-    "facets": "7c7ae45968dd5102d24a76b1ca0368b59075c47550a7899e153dbe424dcf3fee"
+    "facets": "229642db614b52bd40f216773f06a84b4e174c80573496c778b2344e34b384ca",
+    "layout": {
+      "recipe": "f3040ba9e359f0eb",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.setMaxMessageAge": {
     "version": "1.3.0",
     "sha256": "eb54029e2c7bf8c295ed0f52d72a65b35e367f541b9c642e4bf3495d8ecab31c",
     "implements": "solana.org/scope.setMaxMessageAge@^1.1",
-    "facets": "fb2b2b457d2a37707bf184106b93f9e951bfec244e1c65174a6dcaf564a7dd84"
+    "facets": "4926384753c6d32c731a08bc773c8d3987dacc069784ea494ee9a441d901ab61",
+    "layout": {
+      "recipe": "13a882e36f5fa885",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.setMinimumVersionAge": {
     "version": "1.1.0",
     "sha256": "264798ef6a93f5b4d631c261570f0c958f6fbc6ac09a7fabc3645b47893fd0ad",
     "implements": "solana.org/scope.setMinimumVersionAge@^1.1",
-    "facets": "e0a2e1e4efa5c24232f11792f1ab64c3768f9f46b5c6daac5b3777092465dad5"
+    "facets": "6603a54090dc14f86a1f718b8115d8e9401c7d86db5b5097fe10f5ef75c531b8",
+    "layout": {
+      "recipe": "8133ce237a24507f",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.story.allowAction": {
     "version": "1.1.0",
     "sha256": "13ab998df8f6cec63330809a98cb5aeb5a854fcc96b35e8634657841a325206b",
     "implements": "solana.org/scope.story.allowAction@^1.1",
-    "facets": "807db4a9b3dff50c82ec9d3ee8505b072476e34e14025a65b4a1093970550682"
+    "facets": "a18c0b7d716d71284f5ccb866488afec97871991a920f93a2609889c60a56734",
+    "layout": {
+      "recipe": "6c917cee551bfb17",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.story.allowLessOnly": {
     "version": "1.0.0",
     "sha256": "2a86c318a41325856d7c8d83ccebe35c8e8e5ceb1b632c990944e450f16364a2",
     "implements": "solana.org/scope.story.allowLessOnly@^1",
-    "facets": "4749f23f2d12d518a6360363b4a8296b3dc6844d077850010b17dd216227b095"
+    "facets": "e3b2d292a0757ce28974ecfde4b979f9addeea79b6c78bdbf349371b29eae98a",
+    "layout": {
+      "recipe": "22c9c4eff86b48a7",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.story.allowProvider": {
     "version": "1.1.0",
     "sha256": "fb295607f5591626b999f4d4cb1d0a396a3af1f1a2fa49e40758a8074dc19eaf",
     "implements": "solana.org/scope.story.allowProvider@^1.1",
-    "facets": "8bf3ef23b1f92ba0e2a939f5a8abab01b963bc15477474cde4d28c625b1843a5"
+    "facets": "d53be89a0d64cc25461a75da9e09edf3fda72925639a222a6dfe38c07256153e",
+    "layout": {
+      "recipe": "6308ce767d23a984",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.story.allowPublisher": {
     "version": "1.1.0",
     "sha256": "74a990cfb375dfe073a145a40f1659c9d0ad0c47ec96c2bd6b4d3a78dd729cd7",
     "implements": "solana.org/scope.story.allowPublisher@^1.1",
-    "facets": "298bfe8971996da84e3fd2ecbdc47fb9ce39452f560fc62773924de315a99405"
+    "facets": "9629f30fa0d97f6e28319ce2abdf62a69c47eaa633ec081ad4c2f96d855c8f81",
+    "layout": {
+      "recipe": "008433fe8a01b6e7",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.story.blockAction": {
     "version": "1.1.0",
     "sha256": "36479d506537132b24b306358653042fbfc462d17b4c04eba53bc224a94cc203",
     "implements": "solana.org/scope.story.blockAction@^1.1",
-    "facets": "72b266bcc41e3d5b2461203d6cd4721bebb09b4ae70fa2531b3619a9e2e0a7fd"
+    "facets": "972ff71c15059378e4fcee8ff38a4c870b332c410db800a67e391dd68a1e0ff1",
+    "layout": {
+      "recipe": "ef044d9fc15f33e3",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.story.blockProvider": {
     "version": "1.1.0",
     "sha256": "94c8cbf273cdb1ae725fd4ca3c54205e8bae88a6a0ca32699da517633a877018",
     "implements": "solana.org/scope.story.blockProvider@^1.1",
-    "facets": "082affcfe7054c436df5bc2f68406e2211bf6b6d88140e2d2ffd589dae29eee9"
+    "facets": "e6d6c9d9fb978d00f7296c0b1272749f0ab4c9c297595f9fe5b4c59ed3888703",
+    "layout": {
+      "recipe": "ff1ce79a3d2e84c0",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.story.freeze": {
     "version": "1.0.0",
     "sha256": "13a16ddb2e2be265bdbcb84ab9d10d54d13a3c777b4c21dba08134e94b88f610",
     "implements": "solana.org/scope.story.freeze@^1",
-    "facets": "9257226fa29533327125b68fd645c2c72d2b7d04d168bdb018496835f7336e95"
+    "facets": "5661b9458b5e23bb1e9e2caba3a6722ebda3d5c30d4c10c620a5a1ded384f909",
+    "layout": {
+      "recipe": "e5ff9bece9104f4c",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.story.limitSend": {
     "version": "2.0.0",
     "sha256": "98ae1eb45b491c03f6287361f9542e70bd80f8ad2f3dd793b1d1896e6572cc97",
     "implements": "solana.org/scope.story.limitSend@^2",
-    "facets": "eb4e73f4ba23d8c8ca4337d645e3f70aba08322e54993e4a3a675e475c140990"
+    "facets": "be1aefffd648e10a2aefca7563481fb83962af0184c8e214bbb65d684fde8955",
+    "layout": {
+      "recipe": "459fc163815cd291",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.story.onlyActions": {
     "version": "1.0.0",
     "sha256": "0475a29f9e65db78161947b6b3240200e8a8d13ccf0868e09c881a9cf9641415",
     "implements": "solana.org/scope.story.onlyActions@^1",
-    "facets": "922d919f615bf7e4a54d78089ccda4c50b0d7c94a7132ead1ea2ddb43f61d0f2"
+    "facets": "fb36589acf11dee411963ec14b18ffda8fdcaa91e3d8c2723bfb4945f83c4ed2",
+    "layout": {
+      "recipe": "631217c561a4e99c",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.story.onlyPublisher": {
     "version": "1.0.0",
     "sha256": "4b55f60e6818652fa287bdd6a0bfb8b310807a9a76dda109e0e888b15c8408ac",
     "implements": "solana.org/scope.story.onlyPublisher@^1",
-    "facets": "3e5d6247549094eb3f16bccb9dcff574968a4add94345dd5e6e1dcab32da6072"
+    "facets": "9cf83b2e7989a8e9af19bf8cd42db7cde65c45fc437295ec1a92a33245e14b15",
+    "layout": {
+      "recipe": "4251bb9c2bbaec82",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.story.sendToLabeled": {
     "version": "1.0.0",
     "sha256": "81b8e775800295fd2b032b0675fb9ad6a582e43e3c803953866d4e04b8f60fd1",
     "implements": "solana.org/scope.story.sendToLabeled@^1",
-    "facets": "d77922086e49f32a2a1d6f0d4158442d4955d33e43af6d42284aec1f3148346e"
+    "facets": "4480b320a26f17886ab670aa7cab1dbd151db90f428960d140628fc81e109b6c",
+    "layout": {
+      "recipe": "5e1dda914e4a585a",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.story.stopFollowing": {
     "version": "1.0.0",
     "sha256": "f4dd84f6b55b2099a4c61fcb37fad152f7960e43c5abc5aafde47703dce143f1",
     "implements": "solana.org/scope.story.stopFollowing@^1",
-    "facets": "f5fc058af1b6218a3e71c80f4f79f20519573ec5cde84c4ef8e2ea5b0e291da7"
+    "facets": "abf757e039fd0b69c7fa852041c444e26b318962b06721b30236682fdd6ee3d9",
+    "layout": {
+      "recipe": "f7ecd3e53dfa9fec",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/intents.scope.widen": {
     "version": "1.5.0",
     "sha256": "b6ea8970de48881e417c8e8a54270751b6c91633d4021f92d24da1e66597402f",
     "implements": "solana.org/scope.widen@^1.1",
-    "facets": "dac35b536436da2cd3090a731adfe00e833846415a78d1f40e29d5be5456b58d"
+    "facets": "61b7dc49840ed82075992b40d9cb1d3c2b6f3c2f2124bea74a57220b74fb3274",
+    "layout": {
+      "recipe": "c41c366485be2117",
+      "postConditions": [
+        "0d272e0d8acc4dcc"
+      ]
+    }
   },
   "solana.org/labels.add": {
     "version": "1.2.0",
     "sha256": "49581dff069be9336d1150d19d479a0a35a9c55c0b9dad754373102331f0ea5d",
     "implements": "",
-    "facets": "cf976006728db942b6a3320bf30c1848c3e9a15b3d440e8e01e4d32b047bac17"
+    "facets": "cf976006728db942b6a3320bf30c1848c3e9a15b3d440e8e01e4d32b047bac17",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "54adb397d46c54d2",
+          "optional": false
+        },
+        {
+          "entry": "c0d9458392aed30f",
+          "optional": false
+        },
+        {
+          "entry": "391bfab1bee9d257",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/labels.remove": {
     "version": "1.2.0",
     "sha256": "5c3b3c64a63c672e411c3cbbfebe045e187085b20a79613d18371250299ecd74",
     "implements": "",
-    "facets": "f5475ddbc316719114d5772f6a9dacccd87ef41bbae63c59b0010c6b95b7cc88"
+    "facets": "f5475ddbc316719114d5772f6a9dacccd87ef41bbae63c59b0010c6b95b7cc88",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "54adb397d46c54d2",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/liquidity.add": {
     "version": "3.0.0",
     "sha256": "83ee0b661a0ee87bdb072dee7331a8ca168f774b495507d42fdbb11bf12b8370",
     "implements": "",
-    "facets": "65fcf01bfa0a73289d91848c226ddb42af684c4bbaf3b3f66c28a07e586bee95"
+    "facets": "65fcf01bfa0a73289d91848c226ddb42af684c4bbaf3b3f66c28a07e586bee95",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "6b54c97cf9dcc36c",
+          "optional": false
+        },
+        {
+          "entry": "90fb875cea5a9d70",
+          "optional": false
+        },
+        {
+          "entry": "1f211d110cadfdaf",
+          "optional": false
+        },
+        {
+          "entry": "d3d8954a539fd171",
+          "optional": false
+        },
+        {
+          "entry": "51da04a11a004a2e",
+          "optional": false
+        },
+        {
+          "entry": "b507065f07e85b22",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "2bfe883f234e411e"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "7d09d5422ae02266",
+        "d1302c8af04d6c33",
+        "b41b5b0d51a0c140",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/liquidity.close": {
     "version": "1.0.0",
     "sha256": "45f1c02f52bad59e8617630945d56361ca33c19e897e683402a38cc814808afd",
     "implements": "",
-    "facets": "4146b0352d68d42686f341c6c48b7ba6365dfaa26dc5c900acc4ac879df88c4c"
+    "facets": "4146b0352d68d42686f341c6c48b7ba6365dfaa26dc5c900acc4ac879df88c4c",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "6b54c97cf9dcc36c",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "ee93f05e7ac2e283",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/liquidity.collect": {
     "version": "1.1.0",
     "sha256": "9996c8e5398c774296c2152b65e668d655ef6ea4cf81b5700ee8c4d81e2c7f6f",
     "implements": "",
-    "facets": "51446291352964da37be5ca3973193666f03b04a3697a3c4ffc03f01a037fdd7"
+    "facets": "51446291352964da37be5ca3973193666f03b04a3697a3c4ffc03f01a037fdd7",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "6b54c97cf9dcc36c",
+          "optional": false
+        },
+        {
+          "entry": "90fb875cea5a9d70",
+          "optional": false
+        },
+        {
+          "entry": "1f211d110cadfdaf",
+          "optional": false
+        },
+        {
+          "entry": "b421f4f832d36be6",
+          "optional": false
+        },
+        {
+          "entry": "ef54146ca921461d",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [
+        "c72afb37b9a6feac",
+        "e765b6070105c209"
+      ],
+      "postConditions": [
+        "8b8a7dab0bab0cd5",
+        "0bd1c39a478d723a",
+        "b41b5b0d51a0c140",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/liquidity.collect.quote": {
     "version": "1.0.0",
     "sha256": "b53012b5d4f426716d29b1ac39549c4a3139b33c81058e7d89a877ea2162ac9b",
     "implements": "",
-    "facets": "3c5981a20eec4945729fd326b57c0e6f453763257b92be98fa2fc9d372ebd94b"
+    "facets": "3c5981a20eec4945729fd326b57c0e6f453763257b92be98fa2fc9d372ebd94b",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "6b54c97cf9dcc36c",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "45b19a39946f1732",
+        "8ddfd9b5bd2b0210",
+        "90fb875cea5a9d70",
+        "1f211d110cadfdaf"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/liquidity.open": {
     "version": "3.0.0",
     "sha256": "249ce7119637cdee5b85ee146fa40df593da4d3f2841c956426c7c519f71cf36",
     "implements": "",
-    "facets": "02fe38a595f0d43639acf92d8346478b9ae5d3d24f7d4d5d09f306e42810bb77"
+    "facets": "02fe38a595f0d43639acf92d8346478b9ae5d3d24f7d4d5d09f306e42810bb77",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "bf6c7f3aa7c396ea",
+          "optional": false
+        },
+        {
+          "entry": "bec49857bfdb01bb",
+          "optional": false
+        },
+        {
+          "entry": "90fb875cea5a9d70",
+          "optional": false
+        },
+        {
+          "entry": "1f211d110cadfdaf",
+          "optional": false
+        },
+        {
+          "entry": "4445cd3dd81d79cd",
+          "optional": false
+        },
+        {
+          "entry": "7655041ca526c2c6",
+          "optional": false
+        },
+        {
+          "entry": "fe3f0bb38882da6c",
+          "optional": false
+        },
+        {
+          "entry": "5a88b5bc7dd9e9ec",
+          "optional": false
+        },
+        {
+          "entry": "b507065f07e85b22",
+          "optional": false
+        },
+        {
+          "entry": "917c7dc33586fe29",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "059592a5a78c80d6"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "d1302c8af04d6c33",
+        "cfc291f0f47cd5c3",
+        "84b28fc058409c5f",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/liquidity.open.quote": {
     "version": "1.0.0",
     "sha256": "2e0882995c1015e14ae997db02612b21b7651fc497f514c38f26c38436ddd673",
     "implements": "",
-    "facets": "cb7dcc366a70368e8e4a1782f4a53e45e26f2453d8eae8ccd5f1f3291c062088"
+    "facets": "cb7dcc366a70368e8e4a1782f4a53e45e26f2453d8eae8ccd5f1f3291c062088",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "bec49857bfdb01bb",
+          "optional": false
+        },
+        {
+          "entry": "90fb875cea5a9d70",
+          "optional": false
+        },
+        {
+          "entry": "1f211d110cadfdaf",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "917c7dc33586fe29"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/liquidity.position": {
     "version": "1.0.0",
     "sha256": "6263f9caf9b9e7f1050f7d88700a360f8ffe983ae90daf0645fa843f402f86b6",
     "implements": "",
-    "facets": "69ab3e8ac315da39cb0bbce6ef15767025d892b5a824db45358db394af049276"
+    "facets": "69ab3e8ac315da39cb0bbce6ef15767025d892b5a824db45358db394af049276",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "6b54c97cf9dcc36c",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "44f82d9f9d4a745f",
+        "3d7b09d7bb8947c9",
+        "097ee2a2e0d460ca",
+        "878c3f4917191c21",
+        "5145843d410c765b",
+        "90fb875cea5a9d70",
+        "1f211d110cadfdaf",
+        "fa2c1b61f1cbd6a9",
+        "bec49857bfdb01bb",
+        "11a6b73ffb5e6ad6",
+        "5d4f1c9664462f3d",
+        "ca5f726da609dc73"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/liquidity.remove": {
     "version": "1.1.0",
     "sha256": "3f6b868408ef7d1661a90f108dd7569d03644bf4b3ddbc35e4095a3476a3de86",
     "implements": "",
-    "facets": "db7a1fa244670aff3b459640cb2fe47e452d4127738c3014818df6378a61e849"
+    "facets": "db7a1fa244670aff3b459640cb2fe47e452d4127738c3014818df6378a61e849",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "6b54c97cf9dcc36c",
+          "optional": false
+        },
+        {
+          "entry": "3faec3993ec49214",
+          "optional": false
+        },
+        {
+          "entry": "90fb875cea5a9d70",
+          "optional": false
+        },
+        {
+          "entry": "1f211d110cadfdaf",
+          "optional": false
+        },
+        {
+          "entry": "39e9529b416ea0d6",
+          "optional": false
+        },
+        {
+          "entry": "43779a1e58e69a23",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [
+        "68850a34f2992f60",
+        "e5a9ff339ad96f34"
+      ],
+      "postConditions": [
+        "0bd1c39a478d723a",
+        "2e7eab3a7043957d",
+        "b41b5b0d51a0c140",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/liquidity.remove.quote": {
     "version": "1.0.0",
     "sha256": "11c0de194cd0128cf50e00e6b08d8785857adbad4090feb98b08bb9dd60c505f",
     "implements": "",
-    "facets": "e056231caf3bdafc00c93f04cecd6c0077dd2647ee36af7eff7eef6386ca0067"
+    "facets": "e056231caf3bdafc00c93f04cecd6c0077dd2647ee36af7eff7eef6386ca0067",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "6b54c97cf9dcc36c",
+          "optional": false
+        },
+        {
+          "entry": "3faec3993ec49214",
+          "optional": false
+        },
+        {
+          "entry": "b507065f07e85b22",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "45b19a39946f1732",
+        "8ddfd9b5bd2b0210",
+        "90fb875cea5a9d70",
+        "1f211d110cadfdaf"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/multisig.activateBatch": {
     "version": "1.0.0",
     "sha256": "57602822253aadf013caa424869488f02ee8b691234059dc255aa909d0c4ec8c",
     "implements": "",
-    "facets": "ab8816373f81f0479e8ced540a9b66b34961a2a74c5386f7a96a2c50dc9732df"
+    "facets": "ab8816373f81f0479e8ced540a9b66b34961a2a74c5386f7a96a2c50dc9732df",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "8d02655876754ce1",
+          "optional": false
+        },
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        },
+        {
+          "entry": "dfe83cb03140cf14",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/multisig.addToBatch": {
     "version": "1.1.0",
     "sha256": "5ee2ce4ed55ed4584df66e456037a0299a59332796c11a3d0250bae7a905f747",
     "implements": "",
-    "facets": "a9edb69bde423ed9deafc0b392bf52af0411fe0a1af020ed6c7fa4fb3d4cb9d2"
+    "facets": "a9edb69bde423ed9deafc0b392bf52af0411fe0a1af020ed6c7fa4fb3d4cb9d2",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "8d02655876754ce1",
+          "optional": false
+        },
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        },
+        {
+          "entry": "dfe83cb03140cf14",
+          "optional": false
+        },
+        {
+          "entry": "f5e2a49ce6f62bc4",
+          "optional": false
+        },
+        {
+          "entry": "a522388636c4e3c9",
+          "optional": false
+        },
+        {
+          "entry": "a9b5bf62d2b99566",
+          "optional": true
+        },
+        {
+          "entry": "29446465648c139c",
+          "optional": true
+        },
+        {
+          "entry": "af894eed1aa28165",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        "38120e8dfa5e247a"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/multisig.approve": {
     "version": "2.1.0",
     "sha256": "fd5a1aa4e763dcb9d73bd279d9e0b38bbe2073bf36f255b5236386f33cde02a9",
     "implements": "",
-    "facets": "e337902ad28db2e96e1f98f8f9b193ae98b22152f63d23c3c194fe090f8a699d"
+    "facets": "e337902ad28db2e96e1f98f8f9b193ae98b22152f63d23c3c194fe090f8a699d",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "8d02655876754ce1",
+          "optional": false
+        },
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        },
+        {
+          "entry": "dfe83cb03140cf14",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "70d0513e4f12e0c3",
+        "e1a4c7b0b054c762",
+        "273517d7ffb1ee77"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/multisig.approveBatch": {
     "version": "2.0.0",
     "sha256": "65fdccb0ef8b354c5b43303f06087672d5475146302f2f3a34fa04ded9ff4078",
     "implements": "",
-    "facets": "8ca47ea1d528ae805e0ea48e0411a51d293a12e825edcf5c6f11f0fa5a9fcdd0"
+    "facets": "8ca47ea1d528ae805e0ea48e0411a51d293a12e825edcf5c6f11f0fa5a9fcdd0",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "8d02655876754ce1",
+          "optional": false
+        },
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        },
+        {
+          "entry": "dfe83cb03140cf14",
+          "optional": false
+        },
+        {
+          "entry": "0c907546fad59ac0",
+          "optional": false
+        },
+        {
+          "entry": "8073544603f08535",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "ef2c80968375704d",
+        "b1f124bd95fd9515",
+        "e1a4c7b0b054c762",
+        "273517d7ffb1ee77"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/multisig.approveConfig": {
     "version": "1.2.0",
     "sha256": "19877be56ee050e4fc353f20fce67811776adf3d0fc6f117c693cde626a55fce",
     "implements": "",
-    "facets": "e337902ad28db2e96e1f98f8f9b193ae98b22152f63d23c3c194fe090f8a699d"
+    "facets": "e337902ad28db2e96e1f98f8f9b193ae98b22152f63d23c3c194fe090f8a699d",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "8d02655876754ce1",
+          "optional": false
+        },
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        },
+        {
+          "entry": "dfe83cb03140cf14",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "6e7609708706132d"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/multisig.batch": {
     "version": "2.0.0",
     "sha256": "b1e33c9656da0d67e7996b342ec4277c5483f0a77aa75d73558944e16e057061",
     "implements": "",
-    "facets": "39cb2987bdb622ea2915294ba26beb566e5e4f86006911641d6c9aa1010af051"
+    "facets": "39cb2987bdb622ea2915294ba26beb566e5e4f86006911641d6c9aa1010af051",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "483e40804dac3465",
+          "optional": false
+        },
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        },
+        {
+          "entry": "dfe83cb03140cf14",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "c54f8f08d60d0786",
+        "43e8bc32e96a1f43",
+        "3ab78995fc0e6109"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/multisig.batch.part": {
     "version": "1.0.0",
     "sha256": "5ef5255518320f5687cc6d89c2068d9bb88c4718af9d12f7c168426fb7e39113",
     "implements": "",
-    "facets": "f5f8c0a49602709c40260871d3aeaa507e272abe00954fc4bf527805a4db1f6c"
+    "facets": "f5f8c0a49602709c40260871d3aeaa507e272abe00954fc4bf527805a4db1f6c",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        },
+        {
+          "entry": "dfe83cb03140cf14",
+          "optional": false
+        },
+        {
+          "entry": "0c907546fad59ac0",
+          "optional": false
+        },
+        {
+          "entry": "8073544603f08535",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "7876f5177b30b893"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/multisig.cancel": {
     "version": "1.0.0",
     "sha256": "e1695fca33b1f0574e43650d80b0938a451b3b6f754658c7ddfcde4c394f7efe",
     "implements": "",
-    "facets": "e337902ad28db2e96e1f98f8f9b193ae98b22152f63d23c3c194fe090f8a699d"
+    "facets": "e337902ad28db2e96e1f98f8f9b193ae98b22152f63d23c3c194fe090f8a699d",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "8d02655876754ce1",
+          "optional": false
+        },
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        },
+        {
+          "entry": "dfe83cb03140cf14",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/multisig.closeReview": {
     "version": "1.0.0",
     "sha256": "a0cad3d171db3dff57ab62e096cc34b8ef2ffb0f693996330758e50eaf265b57",
     "implements": "",
-    "facets": "ab8816373f81f0479e8ced540a9b66b34961a2a74c5386f7a96a2c50dc9732df"
+    "facets": "ab8816373f81f0479e8ced540a9b66b34961a2a74c5386f7a96a2c50dc9732df",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "8d02655876754ce1",
+          "optional": false
+        },
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        },
+        {
+          "entry": "dfe83cb03140cf14",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/multisig.create": {
     "version": "2.1.0",
     "sha256": "a3b3b31c4cad0d2e4132617df9c0cb8c44a09c9218e547505f6581a25f80d0da",
     "implements": "",
-    "facets": "0c201e42762337f544fce8fcb6e21bc35652ceddb90a8b6e0e1ad4651ec7d5d7"
+    "facets": "0c201e42762337f544fce8fcb6e21bc35652ceddb90a8b6e0e1ad4651ec7d5d7",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "e5481937e39cf8e9",
+          "optional": false
+        },
+        {
+          "entry": "646fc96a11d7a328",
+          "optional": false
+        },
+        {
+          "entry": "2dfeb41e991240c2",
+          "optional": false
+        },
+        {
+          "entry": "4faa55131c09c37f",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "bc252fef927aea46"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/multisig.createBatch": {
     "version": "1.0.0",
     "sha256": "c1ae856640adee402cc8410db06960e06b7cba3248798170a2b08841981e43d1",
     "implements": "",
-    "facets": "5a8caa7bbe9f6fd10d76f78163527c7b105fbb3a74bfeaf23582989a3130c778"
+    "facets": "5a8caa7bbe9f6fd10d76f78163527c7b105fbb3a74bfeaf23582989a3130c778",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "8d02655876754ce1",
+          "optional": false
+        },
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        },
+        {
+          "entry": "dfe83cb03140cf14",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/multisig.execute": {
     "version": "4.0.0",
     "sha256": "278f55b6c81b7b1aebb42fcb6c8dabf4350da0ec03669b7af063c72185dd1510",
     "implements": "",
-    "facets": "e337902ad28db2e96e1f98f8f9b193ae98b22152f63d23c3c194fe090f8a699d"
+    "facets": "e337902ad28db2e96e1f98f8f9b193ae98b22152f63d23c3c194fe090f8a699d",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "8d02655876754ce1",
+          "optional": false
+        },
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        },
+        {
+          "entry": "dfe83cb03140cf14",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "70d0513e4f12e0c3",
+        "e1a4c7b0b054c762",
+        "273517d7ffb1ee77"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/multisig.executeBatch": {
     "version": "2.0.0",
     "sha256": "bff537b0e8246d17e3f09d99b44711babd19723ecff4a834cfc594737e3832eb",
     "implements": "",
-    "facets": "ab80cf2423b48fa0bb533843968a78b03c781ea69ad0c84760e667a9060cfe39"
+    "facets": "ab80cf2423b48fa0bb533843968a78b03c781ea69ad0c84760e667a9060cfe39",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "8d02655876754ce1",
+          "optional": false
+        },
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        },
+        {
+          "entry": "dfe83cb03140cf14",
+          "optional": false
+        },
+        {
+          "entry": "f5e2a49ce6f62bc4",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "b1f124bd95fd9515",
+        "e1a4c7b0b054c762",
+        "273517d7ffb1ee77"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/multisig.executeConfig": {
     "version": "1.2.0",
     "sha256": "56dde357e561803608c60311ddf6f0e0b2afcf9b2d944d91cd3a97d604e44d86",
     "implements": "",
-    "facets": "e337902ad28db2e96e1f98f8f9b193ae98b22152f63d23c3c194fe090f8a699d"
+    "facets": "e337902ad28db2e96e1f98f8f9b193ae98b22152f63d23c3c194fe090f8a699d",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "8d02655876754ce1",
+          "optional": false
+        },
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        },
+        {
+          "entry": "dfe83cb03140cf14",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "6e7609708706132d"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/multisig.proposals": {
     "version": "4.0.0",
     "sha256": "db7e27471e837b64244b02042a5cd3bcd15de4853156bad2115656a488173a86",
     "implements": "",
-    "facets": "0723a333cca660982bc9472727f968037e7cfa90c75b6f959bb96eded2466d10"
+    "facets": "0723a333cca660982bc9472727f968037e7cfa90c75b6f959bb96eded2466d10",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "29df16ac4dedc5c7",
+        "7741cb610ea72bc2",
+        "cc7fef7f51f0e3f0",
+        "9bd95ce555d42c9b",
+        "3e6d08d18f747278",
+        "29600bb3fded513b",
+        "734734a508d2cf2b",
+        "54038dc140286402",
+        "da81acb4aab74001",
+        "76c3e210e2e4bfa6",
+        "2a851009b2821677",
+        "504f1f6e3f48559c"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/multisig.propose": {
     "version": "1.5.0",
     "sha256": "fc799865fbbd94c92ded917fa90f5fbff2427e3332c0321a54c65d7b0c0f5082",
     "implements": "",
-    "facets": "c7099ef9ae06e5250b910dceef60ab481b0589fb097cb87534c61ad5df34a421"
+    "facets": "c7099ef9ae06e5250b910dceef60ab481b0589fb097cb87534c61ad5df34a421",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "8d02655876754ce1",
+          "optional": false
+        },
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        },
+        {
+          "entry": "dfe83cb03140cf14",
+          "optional": false
+        },
+        {
+          "entry": "a522388636c4e3c9",
+          "optional": false
+        },
+        {
+          "entry": "a9b5bf62d2b99566",
+          "optional": true
+        },
+        {
+          "entry": "29446465648c139c",
+          "optional": true
+        },
+        {
+          "entry": "af894eed1aa28165",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        "38120e8dfa5e247a"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/multisig.propose.quote": {
     "version": "1.0.0",
     "sha256": "01955245a30f11202c0ee60a6df4735adcd414ffda7bbd621fe1a77b93feb57c",
     "implements": "",
-    "facets": "e4a87166d7c3712d476f0e057eecfff7bccfe819b488fcb7efd6a8c7620005fa"
+    "facets": "e4a87166d7c3712d476f0e057eecfff7bccfe819b488fcb7efd6a8c7620005fa",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "dfe83cb03140cf14"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/multisig.proposeAddMember": {
     "version": "1.2.0",
     "sha256": "06d61104c8a21d98ff7d4c47aa3ac132bb4759744407db221a728e0e47df098b",
     "implements": "",
-    "facets": "88f559e787565ce571d7a0767f84e4085c0d659429f28d7e07f1d07b19263a19"
+    "facets": "88f559e787565ce571d7a0767f84e4085c0d659429f28d7e07f1d07b19263a19",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "8d02655876754ce1",
+          "optional": false
+        },
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        },
+        {
+          "entry": "dfe83cb03140cf14",
+          "optional": false
+        },
+        {
+          "entry": "b45473090176be32",
+          "optional": false
+        },
+        {
+          "entry": "aacad9293bab4636",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/multisig.proposeRemoveMember": {
     "version": "1.2.0",
     "sha256": "324dc4bd6fe6c33eb7971fc71fcefdd547990fc5e182e68027e7f9e32a130498",
     "implements": "",
-    "facets": "841f336ab03397ad1e8443de468717b7c43b41ee3f3d0e626440953592a3eef3"
+    "facets": "841f336ab03397ad1e8443de468717b7c43b41ee3f3d0e626440953592a3eef3",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "8d02655876754ce1",
+          "optional": false
+        },
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        },
+        {
+          "entry": "dfe83cb03140cf14",
+          "optional": false
+        },
+        {
+          "entry": "6a29026b13db3b1f",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/multisig.proposeThreshold": {
     "version": "1.2.0",
     "sha256": "e77636dcf3c337b3a81393b66e00362563dc54333a1c5d9a60c0c50fb1c30e0c",
     "implements": "",
-    "facets": "a2bacb89e0f92e46210648324fe0e6327647411784d1a035894e6d54ab08120c"
+    "facets": "a2bacb89e0f92e46210648324fe0e6327647411784d1a035894e6d54ab08120c",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "8d02655876754ce1",
+          "optional": false
+        },
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        },
+        {
+          "entry": "dfe83cb03140cf14",
+          "optional": false
+        },
+        {
+          "entry": "4faa55131c09c37f",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/multisig.proposeTimeLock": {
     "version": "1.2.0",
     "sha256": "43a2118b77447b70f04e7264886e00fd364f8d671d300e844af59f16e111d627",
     "implements": "",
-    "facets": "df8383fd6468876989f477c9e845051c61319a859122fc7c3b2a57d995e12186"
+    "facets": "df8383fd6468876989f477c9e845051c61319a859122fc7c3b2a57d995e12186",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "8d02655876754ce1",
+          "optional": false
+        },
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        },
+        {
+          "entry": "dfe83cb03140cf14",
+          "optional": false
+        },
+        {
+          "entry": "40e13090e3522590",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/multisig.reject": {
     "version": "1.0.0",
     "sha256": "7316c95467e0ca283ca3858f8eb703a493e455a9671eed3fbcdaa2886279eff4",
     "implements": "",
-    "facets": "e337902ad28db2e96e1f98f8f9b193ae98b22152f63d23c3c194fe090f8a699d"
+    "facets": "e337902ad28db2e96e1f98f8f9b193ae98b22152f63d23c3c194fe090f8a699d",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "8d02655876754ce1",
+          "optional": false
+        },
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        },
+        {
+          "entry": "dfe83cb03140cf14",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/multisig.state": {
     "version": "1.0.0",
     "sha256": "96975514abe448d6b4bd0962a465fb9c5a2398417804fb1fc9a8414fff38b02f",
     "implements": "",
-    "facets": "0723a333cca660982bc9472727f968037e7cfa90c75b6f959bb96eded2466d10"
+    "facets": "0723a333cca660982bc9472727f968037e7cfa90c75b6f959bb96eded2466d10",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "2dfeb41e991240c2",
+        "b49ae04947e6431d",
+        "4faa55131c09c37f",
+        "b321d9bc3df29357",
+        "344e38e2937e69e9",
+        "3881c34c01543f0f",
+        "8bb7225cbdf691d0"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/multisig.storedIntent": {
     "version": "3.0.0",
     "sha256": "7f811d171f89d3c822793c62882a3274323caba14f4571afe6bc374c839c26c3",
     "implements": "",
-    "facets": "7154ea197849d264727349d53cb741bba5cc6b4e61b185f92dd87d96891d9e2e"
+    "facets": "7154ea197849d264727349d53cb741bba5cc6b4e61b185f92dd87d96891d9e2e",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "bc252fef927aea46",
+          "optional": false
+        },
+        {
+          "entry": "dfe83cb03140cf14",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "73871dfa40cdca1a",
+        "1a9d8494ef0af9a3"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/pmp.program.setIdl": {
-    "version": "1.1.0",
-    "sha256": "10e97b628d04a1423fa8546ed0086691ced8f30987e1b4bfd9158eb0ef146919",
+    "version": "2.0.0",
+    "sha256": "a7bdb606c06251097e503a3e15780ced0875aaae98cd779c57f021e454f1af65",
     "implements": "solana.org/program.setIdl@^1.3",
-    "facets": "badf7623716110e6639f0d3048782c74d586ea5a8f473be1e99dd8bed9980203"
+    "facets": "e7cc99e4cb292de96997900f48249a00bb9a9bc0d671a77a1fe84f6911e9bf92",
+    "layout": {
+      "recipe": "fcbafda5e3b476b8",
+      "postConditions": [
+        "e8f32efaea91596d"
+      ]
+    }
   },
   "solana.org/program.release": {
     "version": "2.2.0",
     "sha256": "0c3b7a8d880f3b9c485b5706c85bbdf5b727ca98606ccab96580f0f037b42cb8",
     "implements": "",
-    "facets": "cbf93368de4628cf170d16051a109cdb7fb774d29330667646e63395f28772d2"
+    "facets": "cbf93368de4628cf170d16051a109cdb7fb774d29330667646e63395f28772d2",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "32869f8ac119f727",
+          "optional": false
+        },
+        {
+          "entry": "9c51aa573708fe83",
+          "optional": false
+        },
+        {
+          "entry": "014329f322231a77",
+          "optional": false
+        },
+        {
+          "entry": "d171686c2742ac04",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        "6f7db0c21317b648",
+        "83dafe674986edae",
+        "387cc761cc2b73c1",
+        "2e50efb2068609ed",
+        "a3526f715be26a50"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/program.setIdl": {
     "version": "1.3.0",
     "sha256": "bbb23f203465b3c941c2cbcc4d6de50d7f490fa6e68bfd0394d3419dada994a7",
     "implements": "",
-    "facets": "eaf7bba50259bbeef49fea2dfb3131ef2338c9cc01184d3fd0bdab04661f75db"
+    "facets": "eaf7bba50259bbeef49fea2dfb3131ef2338c9cc01184d3fd0bdab04661f75db",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "32869f8ac119f727",
+          "optional": false
+        },
+        {
+          "entry": "9c51aa573708fe83",
+          "optional": false
+        },
+        {
+          "entry": "d171686c2742ac04",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        "2e50efb2068609ed",
+        "a3526f715be26a50"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/program.upgrade": {
     "version": "2.0.0",
     "sha256": "5a82371f3f51132bc901be2171697213767e336e67299a5efe753d535898b5d6",
     "implements": "",
-    "facets": "e31b37c661c878f840e673765b834d5df3e0efa66581eed6cdadbbb4954dcd59"
+    "facets": "e31b37c661c878f840e673765b834d5df3e0efa66581eed6cdadbbb4954dcd59",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "32869f8ac119f727",
+          "optional": false
+        },
+        {
+          "entry": "9c51aa573708fe83",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "6f7db0c21317b648",
+        "83dafe674986edae",
+        "387cc761cc2b73c1"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/registry.addLabels": {
     "version": "1.0.0",
     "sha256": "3cd3eb948c4555637c14a1722eefa7cb12e580515a4f835674f187cf07f7dfd4",
     "implements": "",
-    "facets": "ebcb4008a1a7eb15cd6c9efbaeff8b326a8f00db95cee307f7a952721cc0a6fb"
+    "facets": "ebcb4008a1a7eb15cd6c9efbaeff8b326a8f00db95cee307f7a952721cc0a6fb",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "adabf2a8ab8358ff",
+          "optional": false
+        },
+        {
+          "entry": "a81b83e21fc5cf4e",
+          "optional": false
+        },
+        {
+          "entry": "54adb397d46c54d2",
+          "optional": false
+        },
+        {
+          "entry": "c0d9458392aed30f",
+          "optional": false
+        },
+        {
+          "entry": "391bfab1bee9d257",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/registry.approve": {
     "version": "1.2.0",
     "sha256": "b3af26581a51942e34f4800f9610a80adc8cc5e0a2edd5623d0dbc9fa40a8bb0",
     "implements": "",
-    "facets": "b6e0128f05204af29d77a6cd3231f9335650dbf4190d380106b9285aabd26c97"
+    "facets": "b6e0128f05204af29d77a6cd3231f9335650dbf4190d380106b9285aabd26c97",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "adb243cae8907901",
+          "optional": false
+        },
+        {
+          "entry": "731498afe27cfd10",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "15092d912bad25e2",
+        "24a05f1a1a364ff9"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/registry.createOrganization": {
     "version": "1.0.0",
     "sha256": "0a1de28d38751edf070392dcf4ddfc466bd5f5fdaa0a626f23215906e76657af",
     "implements": "",
-    "facets": "2bb03ce55a7763bf387a93d2ba06d7c111f5de5e2eeae0f2d47f6f6e5d0bc034"
+    "facets": "2bb03ce55a7763bf387a93d2ba06d7c111f5de5e2eeae0f2d47f6f6e5d0bc034",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "e5481937e39cf8e9",
+          "optional": false
+        },
+        {
+          "entry": "03b8eea2ad555487",
+          "optional": false
+        },
+        {
+          "entry": "0509bf94e4fedb6e",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/registry.deprecate": {
     "version": "1.1.0",
     "sha256": "ddc0d99226f5d0e9a6a787ddd42a9d0dd02276d24466f72bc68bca36545a7c6d",
     "implements": "",
-    "facets": "54cc904a5e7631bff76c8cf025cf137f5b7a88a28226126d7a1a131e18035b5a"
+    "facets": "54cc904a5e7631bff76c8cf025cf137f5b7a88a28226126d7a1a131e18035b5a",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "065bdb73ada63901",
+          "optional": false
+        },
+        {
+          "entry": "3e04d14366c4ea44",
+          "optional": true
+        },
+        {
+          "entry": "a5a5c56540f6a068",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        "2b637cc3d87b98af",
+        "1036ce5e073e7961"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/registry.publish": {
     "version": "1.2.0",
     "sha256": "8e0856d27c8a60601ac7e3ab7c706b15ff0c302ddcc011a39096796efaa320bd",
     "implements": "",
-    "facets": "618a72d42c1fa780e0c1904c3f1c44f6669ae63492845d5f8edf9c190a8280fa"
+    "facets": "618a72d42c1fa780e0c1904c3f1c44f6669ae63492845d5f8edf9c190a8280fa",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "9c51aa573708fe83",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "2b637cc3d87b98af",
+        "065bdb73ada63901",
+        "80cc6485597763c5",
+        "61366a39af89c7d1"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/registry.remove": {
     "version": "1.1.0",
     "sha256": "f35ec8dc19b19095b79e75759351bd5dc6d49084a4ad416ae09d8eb237d021a5",
     "implements": "",
-    "facets": "a860a569866e50c48ec1e048ec826dbf5e900641dbff47093cdaa44e923a2acd"
+    "facets": "a860a569866e50c48ec1e048ec826dbf5e900641dbff47093cdaa44e923a2acd",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "065bdb73ada63901",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "2b637cc3d87b98af"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/registry.removeLabels": {
     "version": "1.0.0",
     "sha256": "0996d7ace0fc0ef57efd0a9c476d9d920503752edebb744019bf13ee01b2bcd3",
     "implements": "",
-    "facets": "fbbaeede647b71988cf8fceaca298066ecb27c8bb3df4f87fe3459c2dba66c81"
+    "facets": "fbbaeede647b71988cf8fceaca298066ecb27c8bb3df4f87fe3459c2dba66c81",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "adabf2a8ab8358ff",
+          "optional": false
+        },
+        {
+          "entry": "a81b83e21fc5cf4e",
+          "optional": false
+        },
+        {
+          "entry": "54adb397d46c54d2",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/registry.setAdmin": {
     "version": "1.0.0",
     "sha256": "3155be521b29df2d8f43503cf518b9bbf1310c65b49144b94ce6b5ea358e138e",
     "implements": "",
-    "facets": "ea9b338d9a95587fa60367cafc8b3fed777e1fd999324658d1776eb280f087aa"
+    "facets": "ea9b338d9a95587fa60367cafc8b3fed777e1fd999324658d1776eb280f087aa",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "b00ed455f047cb7f",
+          "optional": false
+        },
+        {
+          "entry": "2b3beffa906f9e87",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/registry.setApprovalPolicy": {
     "version": "1.2.0",
     "sha256": "a2ffc97f0251a639a571c95cf4881a066a71554f2f1703c14bc5cd9ed308de69",
     "implements": "",
-    "facets": "c51bb06c8e52845594a660be56eca1c166658bffb86d28112a7ca2f762cb84ae"
+    "facets": "c51bb06c8e52845594a660be56eca1c166658bffb86d28112a7ca2f762cb84ae",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "adb243cae8907901",
+          "optional": false
+        },
+        {
+          "entry": "a0bfff3496e04cab",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "6e5b63cef520a98f",
+        "b28b6a71f79c531b"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/registry.setAuthority": {
     "version": "1.2.0",
     "sha256": "d8ed665e65b55a4d8107053acb405495337146fbb0258e723afc1ba99893cf63",
     "implements": "",
-    "facets": "3b94fbaac59862daee2c5d28982763e13e5beceb1bd6020a1a2708285f3574e8"
+    "facets": "3b94fbaac59862daee2c5d28982763e13e5beceb1bd6020a1a2708285f3574e8",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "065bdb73ada63901",
+          "optional": false
+        },
+        {
+          "entry": "bed101dc2c70e2ee",
+          "optional": false
+        },
+        {
+          "entry": "aaabb59eba1c14ea",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        "2b637cc3d87b98af",
+        "b28b6a71f79c531b",
+        "63935472ada715bf"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/registry.setDefinitionPauseAuthority": {
     "version": "2.0.0",
     "sha256": "8b25db827ea4e645fdefbd76ebdaba93e37ca3e5d861409e10482a573ed068bf",
     "implements": "",
-    "facets": "3cd9c98a2fcd5c4d39cdea9ad00c4c9e86bd3dad0dc1d36c359853877acb4610"
+    "facets": "3cd9c98a2fcd5c4d39cdea9ad00c4c9e86bd3dad0dc1d36c359853877acb4610",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "1e8adf45e9e3e852",
+          "optional": false
+        },
+        {
+          "entry": "3a0f0d2cda158f46",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/registry.setDefinitionPaused": {
     "version": "1.0.0",
     "sha256": "2af196c9ec5757e9d9a1830acd82adcd39db25b3d0667fac6789d1d76c5c2190",
     "implements": "",
-    "facets": "370840d7c7dcc8885f540404df3809bf92f14922068a62cfe11f5ad503602f5a"
+    "facets": "370840d7c7dcc8885f540404df3809bf92f14922068a62cfe11f5ad503602f5a",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "065bdb73ada63901",
+          "optional": false
+        },
+        {
+          "entry": "d6e1e1a895cf874b",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "2b637cc3d87b98af"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/registry.setHead": {
     "version": "1.3.0",
     "sha256": "cc4c876d3774e98a5f8eb0e4a68c045509faf07a6ccf6513ab40f094178f55cb",
     "implements": "",
-    "facets": "a860a569866e50c48ec1e048ec826dbf5e900641dbff47093cdaa44e923a2acd"
+    "facets": "a860a569866e50c48ec1e048ec826dbf5e900641dbff47093cdaa44e923a2acd",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "065bdb73ada63901",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "2b637cc3d87b98af",
+        "b28b6a71f79c531b"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/registry.setOrganizationsGated": {
     "version": "1.0.0",
     "sha256": "befdfa25002bd5bae0d7f7261881561986e47c560c8a3e2edbb29cec10d7da08",
     "implements": "",
-    "facets": "9b0e7b17fa606282809bc9e25f243da76162175e058df1649c8a07f9e90e23f3"
+    "facets": "9b0e7b17fa606282809bc9e25f243da76162175e058df1649c8a07f9e90e23f3",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "b00ed455f047cb7f",
+          "optional": false
+        },
+        {
+          "entry": "700276c627e3e659",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/registry.unapprove": {
     "version": "1.2.0",
     "sha256": "71f71a8424a92349d853f982930b71d99dccbe06e4f93eff70e1dc156a86578c",
     "implements": "",
-    "facets": "b6e0128f05204af29d77a6cd3231f9335650dbf4190d380106b9285aabd26c97"
+    "facets": "b6e0128f05204af29d77a6cd3231f9335650dbf4190d380106b9285aabd26c97",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "adb243cae8907901",
+          "optional": false
+        },
+        {
+          "entry": "731498afe27cfd10",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "15092d912bad25e2"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/registry.undeprecate": {
     "version": "1.2.0",
     "sha256": "f49a1216c04035599dcc5eed80df80e0c942afa2f04b3b912f2e742bccf1b75a",
     "implements": "",
-    "facets": "a860a569866e50c48ec1e048ec826dbf5e900641dbff47093cdaa44e923a2acd"
+    "facets": "a860a569866e50c48ec1e048ec826dbf5e900641dbff47093cdaa44e923a2acd",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "065bdb73ada63901",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "2b637cc3d87b98af"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/scope.addGuard": {
     "version": "1.1.0",
     "sha256": "0b8e31f046e829982f3a7e7b8868329beda9cff70959f6913913a9cb82274577",
     "implements": "",
-    "facets": "115f96f87936d62a32ec1b3913d335e4523fddc9b3537c27cdc39f78f8d5530c"
+    "facets": "115f96f87936d62a32ec1b3913d335e4523fddc9b3537c27cdc39f78f8d5530c",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "32869f8ac119f727",
+          "optional": false
+        },
+        {
+          "entry": "2d8867e6a2c165e2",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "b28b6a71f79c531b"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/scope.cancelChange": {
     "version": "1.1.0",
     "sha256": "5873b90717ffd2dd12405273253bdd67c538f96c66670fb05b8331ecde8f6a25",
     "implements": "",
-    "facets": "97d86e9ffd005999938d58dbfe58f422ebabf1a19d58db7509692576d8777ecd"
+    "facets": "97d86e9ffd005999938d58dbfe58f422ebabf1a19d58db7509692576d8777ecd",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/scope.create": {
     "version": "1.1.0",
     "sha256": "11423672afbf136de5a2be480218692f36912daea911f226daebca4740c12a95",
     "implements": "",
-    "facets": "b321365f27dc3ef843e935668cdc3a965b3f7239103df73551c4eda5a5fde0eb"
+    "facets": "b321365f27dc3ef843e935668cdc3a965b3f7239103df73551c4eda5a5fde0eb",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "e5481937e39cf8e9",
+          "optional": false
+        },
+        {
+          "entry": "a33486d9cda3240c",
+          "optional": false
+        },
+        {
+          "entry": "0509bf94e4fedb6e",
+          "optional": false
+        },
+        {
+          "entry": "ae9ec2f02862c8c3",
+          "optional": false
+        },
+        {
+          "entry": "fbca9f900d5f0c3d",
+          "optional": false
+        },
+        {
+          "entry": "b1d99f521bd0503a",
+          "optional": false
+        },
+        {
+          "entry": "113558717c475f00",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "20d066f9e26ecdeb"
+      ]
+    }
   },
   "solana.org/scope.follow": {
     "version": "1.1.0",
     "sha256": "ba19a2ab19084b85c6afe64f929f63ed02a8df0aea642c70d702a0d988fcad9d",
     "implements": "",
-    "facets": "7024ba09fd30f57c091b4b816db9ca39bff2132d40d73aea8d90f71a37e6747a"
+    "facets": "7024ba09fd30f57c091b4b816db9ca39bff2132d40d73aea8d90f71a37e6747a",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "d87e5ab4ff6fd5ef",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        "b28b6a71f79c531b"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/scope.narrow": {
     "version": "1.1.0",
     "sha256": "26758b422bc12b0bfd199e5dfdd28251c878896b22cc0faa99b0298622f62e80",
     "implements": "",
-    "facets": "1b6b7ae2abf40876f11b2fe13ed2e01e166e23cdd29aaecff0a6e99057cd4cd1"
+    "facets": "1b6b7ae2abf40876f11b2fe13ed2e01e166e23cdd29aaecff0a6e99057cd4cd1",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "ec26771307f1e521",
+          "optional": false
+        },
+        {
+          "entry": "216e2ef39838fa3f",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/scope.removeGuard": {
     "version": "1.1.0",
     "sha256": "451afbcf350ce92420f10831d85ae28fe4b9a22e86ab82d082a2317082738555",
     "implements": "",
-    "facets": "bc225c4b5831ed1a1c8257894f203d16851cfdc0228900fedfd07c2b7faa8680"
+    "facets": "bc225c4b5831ed1a1c8257894f203d16851cfdc0228900fedfd07c2b7faa8680",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "32869f8ac119f727",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "b28b6a71f79c531b"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/scope.setAuthority": {
     "version": "1.1.0",
     "sha256": "8f23d3bb8afdb4db16147c508ed9c8a8a08754865f9490faab8855d01cdfe84f",
     "implements": "",
-    "facets": "17a9d433d67b063f8c406d8eddf193e767af3370add75c80ccaf4c71f8f2fd8a"
+    "facets": "17a9d433d67b063f8c406d8eddf193e767af3370add75c80ccaf4c71f8f2fd8a",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "44e36bd406c89839",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "b28b6a71f79c531b"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/scope.setLock": {
     "version": "1.1.0",
     "sha256": "8a535272f068d45d43d1596270fadd684dc19913ec01d0d5258aae0d4ff5f849",
     "implements": "",
-    "facets": "537dc6bdd9cec6470f00a38504b2ddc6cdb290b9e709404a9937c8f9ce58bfd7"
+    "facets": "537dc6bdd9cec6470f00a38504b2ddc6cdb290b9e709404a9937c8f9ce58bfd7",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "ae9ec2f02862c8c3",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "b28b6a71f79c531b"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/scope.setLoosenDelay": {
     "version": "1.2.0",
     "sha256": "5995ea154b2620db54c9af4d810a4dbd2556c1e8b66bb695d07b6006e2cc11c1",
     "implements": "",
-    "facets": "934d6a23e70c9a09e9e7974c00f42f819744b4c73c42833414c642a6c401398d"
+    "facets": "934d6a23e70c9a09e9e7974c00f42f819744b4c73c42833414c642a6c401398d",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "b21edd2324c880cb",
+          "optional": false
+        },
+        {
+          "entry": "113558717c475f00",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "b28b6a71f79c531b"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "5ee216e3cb55f8d3"
+      ]
+    }
   },
   "solana.org/scope.setMaxMessageAge": {
     "version": "1.1.0",
     "sha256": "8ef1b1b93a85499eb3203d80ff01f2b938298b1f3815a69a66ecaefa98fa215c",
     "implements": "",
-    "facets": "c2924895618814a418c43c0e98626a1ad5443683af60adffc872bcbf4898e70e"
+    "facets": "c2924895618814a418c43c0e98626a1ad5443683af60adffc872bcbf4898e70e",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "40e13090e3522590",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "b28b6a71f79c531b"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/scope.setMinimumVersionAge": {
     "version": "1.1.0",
     "sha256": "f5cc8d509095b0fc637f40af7efa0baeaf90966d7729ffb05924518fc1c4009c",
     "implements": "",
-    "facets": "8a09731b836a98bfa760b191bfa527fe79fde313fa4f4542c463e1413a8b2d19"
+    "facets": "8a09731b836a98bfa760b191bfa527fe79fde313fa4f4542c463e1413a8b2d19",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "cac421f2c3a36576",
+          "optional": false
+        },
+        {
+          "entry": "18d012310ef608a6",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "b28b6a71f79c531b"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/scope.story.allowAction": {
     "version": "1.1.0",
     "sha256": "3f05c1c37b080a4dc7ba9ee69b29ecd7f8276c93ef68a8fc324c86180ca0e9e9",
     "implements": "",
-    "facets": "2dcee5c5fbb2d00005026210ea9842c55592a0a30a28dd94e4893715a587faed"
+    "facets": "2dcee5c5fbb2d00005026210ea9842c55592a0a30a28dd94e4893715a587faed",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "98bb560b77248e67",
+          "optional": false
+        },
+        {
+          "entry": "113558717c475f00",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "d3d57bacb650e874"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "5ee216e3cb55f8d3"
+      ]
+    }
   },
   "solana.org/scope.story.allowLessOnly": {
     "version": "1.0.0",
     "sha256": "92549c7ba74f3d13bbd9b01bb789625421760ab99b3a38b3d35bbae9f65963ae",
     "implements": "",
-    "facets": "97d86e9ffd005999938d58dbfe58f422ebabf1a19d58db7509692576d8777ecd"
+    "facets": "97d86e9ffd005999938d58dbfe58f422ebabf1a19d58db7509692576d8777ecd",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "b28b6a71f79c531b"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/scope.story.allowProvider": {
     "version": "1.1.0",
     "sha256": "c2716c480f5ec773f78fd987a7c6bc22e8191ecf92e7c0bdc46e34bff1b69dfe",
     "implements": "",
-    "facets": "2257145f829e7cf4192dddf6e6ae70687ea065ca6b889f1f18a1b45046e30e18"
+    "facets": "2257145f829e7cf4192dddf6e6ae70687ea065ca6b889f1f18a1b45046e30e18",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "1bad13420e4cdd0a",
+          "optional": false
+        },
+        {
+          "entry": "113558717c475f00",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "d3d57bacb650e874"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "5ee216e3cb55f8d3"
+      ]
+    }
   },
   "solana.org/scope.story.allowPublisher": {
     "version": "1.1.0",
     "sha256": "3d6d7bb8dd6aecc60a7cbcb22c4c67b78d831aee62a74afc26da0ccf09f45b2f",
     "implements": "",
-    "facets": "ad84679601070e94e3854fbeedb1a83083d5f79857ca99a4150d62464575bea8"
+    "facets": "ad84679601070e94e3854fbeedb1a83083d5f79857ca99a4150d62464575bea8",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "adabf2a8ab8358ff",
+          "optional": false
+        },
+        {
+          "entry": "113558717c475f00",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "d3d57bacb650e874"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "5ee216e3cb55f8d3"
+      ]
+    }
   },
   "solana.org/scope.story.blockAction": {
     "version": "1.1.0",
     "sha256": "02fa59be3154500bb73d3fd7a07b24fa9934a6138d7fb52c258122524e5464b2",
     "implements": "",
-    "facets": "2dcee5c5fbb2d00005026210ea9842c55592a0a30a28dd94e4893715a587faed"
+    "facets": "2dcee5c5fbb2d00005026210ea9842c55592a0a30a28dd94e4893715a587faed",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "98bb560b77248e67",
+          "optional": false
+        },
+        {
+          "entry": "113558717c475f00",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "d3d57bacb650e874"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "5ee216e3cb55f8d3"
+      ]
+    }
   },
   "solana.org/scope.story.blockProvider": {
     "version": "1.1.0",
     "sha256": "04a8c74a0dfd63d41fb1f4a7b852a99c6b73b8493f89b4490f55007eed69ff63",
     "implements": "",
-    "facets": "2257145f829e7cf4192dddf6e6ae70687ea065ca6b889f1f18a1b45046e30e18"
+    "facets": "2257145f829e7cf4192dddf6e6ae70687ea065ca6b889f1f18a1b45046e30e18",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "1bad13420e4cdd0a",
+          "optional": false
+        },
+        {
+          "entry": "113558717c475f00",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "d3d57bacb650e874"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "5ee216e3cb55f8d3"
+      ]
+    }
   },
   "solana.org/scope.story.freeze": {
     "version": "1.0.0",
     "sha256": "fdf57435e88166cdd49b7ab2766f066581d2e9e5fbec3696e71c47bb10c87535",
     "implements": "",
-    "facets": "97d86e9ffd005999938d58dbfe58f422ebabf1a19d58db7509692576d8777ecd"
+    "facets": "97d86e9ffd005999938d58dbfe58f422ebabf1a19d58db7509692576d8777ecd",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "b28b6a71f79c531b"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/scope.story.limitSend": {
     "version": "2.0.0",
     "sha256": "30a85299c3efe38a238eae35444fe79d4c6c4d8c02c08ebd1ae6d083b8033e50",
     "implements": "",
-    "facets": "44aa0349583f55f3ed19f8e784cd916b3efbde11d73465f2c97217d9b3c1afed"
+    "facets": "44aa0349583f55f3ed19f8e784cd916b3efbde11d73465f2c97217d9b3c1afed",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "cde6901f9c221bd9",
+          "optional": false
+        },
+        {
+          "entry": "ba8e9219f353bfd0",
+          "optional": false
+        },
+        {
+          "entry": "009dd77a69189312",
+          "optional": false
+        },
+        {
+          "entry": "113558717c475f00",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "15688f8feac0c5d9"
+      ]
+    }
   },
   "solana.org/scope.story.onlyActions": {
     "version": "1.0.0",
     "sha256": "76da907c0752892833c487ba52636b33df2b1707e13f65098531382d28ab1e0d",
     "implements": "",
-    "facets": "eaf0373c886f7d706c35272f96c161c32bde059851f828f1d00eac4b9175550b"
+    "facets": "eaf0373c886f7d706c35272f96c161c32bde059851f828f1d00eac4b9175550b",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "cde6901f9c221bd9",
+          "optional": false
+        },
+        {
+          "entry": "113558717c475f00",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "83776b89eeb65967"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "5ee216e3cb55f8d3"
+      ]
+    }
   },
   "solana.org/scope.story.onlyPublisher": {
     "version": "1.0.0",
     "sha256": "0e39f7c0e1d78d9caa3ec0564a6fa6d8c2599b53ed52d54f9caf37c310c73b9f",
     "implements": "",
-    "facets": "0e3871fe2123e211d79dda5bf43acf0b16b1ff8b7f7d26875e92d5a98b9ed888"
+    "facets": "0e3871fe2123e211d79dda5bf43acf0b16b1ff8b7f7d26875e92d5a98b9ed888",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "f7dd5c52456b8dc6",
+          "optional": false
+        },
+        {
+          "entry": "113558717c475f00",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "83776b89eeb65967"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "5ee216e3cb55f8d3"
+      ]
+    }
   },
   "solana.org/scope.story.sendToLabeled": {
     "version": "1.0.0",
     "sha256": "1908d0bddef2ee602c6ee8f68a94fd2027c356bf3f8512f8880729e02eefb651",
     "implements": "",
-    "facets": "257f0973b7b860271c6063105efe57aa22666fc340f2bd1a9d69a84c38c7a969"
+    "facets": "257f0973b7b860271c6063105efe57aa22666fc340f2bd1a9d69a84c38c7a969",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "cde6901f9c221bd9",
+          "optional": false
+        },
+        {
+          "entry": "113558717c475f00",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "5ee216e3cb55f8d3"
+      ]
+    }
   },
   "solana.org/scope.story.stopFollowing": {
     "version": "1.0.0",
     "sha256": "aca39ebd9b9352951e66e8d22c332ebce52aa7bf27fc9ab726cf979f91ebf884",
     "implements": "",
-    "facets": "97d86e9ffd005999938d58dbfe58f422ebabf1a19d58db7509692576d8777ecd"
+    "facets": "97d86e9ffd005999938d58dbfe58f422ebabf1a19d58db7509692576d8777ecd",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "b28b6a71f79c531b"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/scope.widen": {
     "version": "1.1.0",
     "sha256": "2033ffdb089668fa3ee0f4e63421e3afbd9dbc63523857fb7e08fe07137f2ae5",
     "implements": "",
-    "facets": "0e93b64ed7973f6e4b324a29f2f175692c1c2dc2bb2943ea9e9366f5998d5936"
+    "facets": "0e93b64ed7973f6e4b324a29f2f175692c1c2dc2bb2943ea9e9366f5998d5936",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "b1d99f521bd0503a",
+          "optional": false
+        },
+        {
+          "entry": "113558717c475f00",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "5ee216e3cb55f8d3"
+      ]
+    }
   },
   "solana.org/splStakePool.liquid": {
     "version": "2.1.0",
     "sha256": "34291cd0ac75207e16bd6ca77cddf693d1e99b1d7b7653b44eff659a5e52f1c4",
     "implements": "solana.org/stake.liquid@^2.1",
-    "facets": "25e73657175e8ef70712ea321caa31f07c89867c494c9cf9a4a13e80e1fe7ced"
+    "facets": "fc9edb34a4e4bed2018136f0d08b6c2bdb1041b072f86db9207d131df3f1a7ca",
+    "layout": {
+      "recipe": "59adc69b77912281",
+      "postConditions": [
+        "b15ab11129231784"
+      ]
+    }
   },
   "solana.org/splStakePool.liquid.quote": {
     "version": "2.0.0",
     "sha256": "6ff9fa6850d1ee6495bddc293a7026d08d3b2d9df592af19ec023ac05e8ddbb5",
     "implements": "solana.org/stake.liquid.quote@^2",
-    "facets": "306b986119dd10ad4122beab560665271df031b2e4c474a08591b8e040cadbfe"
+    "facets": "cf1e6f05786335d64c7e9bc877c87d2b4912402bc44e1d3152b9f1935b06f5b9",
+    "layout": {
+      "recipe": "c7b8b43aa6b2344a",
+      "postConditions": []
+    }
   },
   "solana.org/splStakePool.liquid.value": {
     "version": "1.0.3",
     "sha256": "e35211ba3b89b4c5f5ecd2959d385397a1cefd4e1b4140b4762187f43966d976",
     "implements": "solana.org/stake.liquid.value@^1.1",
-    "facets": "cb020295f498098e3819ff0e310b4a15e0d61cc9a5c0082cad168ebc48bc5caa"
+    "facets": "5b164647b1356fd2c46bf7ab12ad0b842b2454b55f6fee6195f5adbe490e0a85",
+    "layout": {
+      "recipe": "7f78acdb2587e84b",
+      "postConditions": []
+    }
   },
   "solana.org/splToken.balance": {
     "version": "1.0.2",
     "sha256": "38eb0a8d948be524e29a444c032640ee998e11b4847dd8d5e697bf6276119222",
     "implements": "solana.org/token.balance@^1",
-    "facets": "b822dede55915b78c105f8c75601a52014b70d9abec91af6ab2dfdba070b2014"
+    "facets": "d057d5c8133e2473685b6db7c80a262353680aad2611d1e9b915564f881e8d27",
+    "layout": {
+      "recipe": "70aa75a4967cc699",
+      "postConditions": []
+    }
   },
   "solana.org/splToken.burn": {
     "version": "1.0.4",
     "sha256": "0d19de586e374934e273b94605fab5686d33f0d1ca4bf83e62c9ad010d97ce3a",
     "implements": "solana.org/token.burn@^1.1",
-    "facets": "cafe21a76a69f509f75310ed36519b93c4ebea6ee0156d37e7ca66143d269cf2"
+    "facets": "573c130f37afb65a327a445e6c731228e01bc6a840620653442c6c3e907a8fac",
+    "layout": {
+      "recipe": "ec5777f914a0f1e4",
+      "postConditions": [
+        "5b86242a3b3e336e"
+      ]
+    }
   },
   "solana.org/splToken.close": {
     "version": "1.1.0",
     "sha256": "d574d09d924ac4df7884ce29fbf16946012503410292e545f3fcb49679661d83",
     "implements": "solana.org/token.close@^1.1",
-    "facets": "d3d59d39e1d8365da3001f66d728c97407217338ba77d6097c575f7950288456"
+    "facets": "483eb43d883db0d27358281bf4c003d05bfdb356cb2ff5644b338a426e6470e5",
+    "layout": {
+      "recipe": "5611e8217dbb01ed",
+      "postConditions": [
+        "5b86242a3b3e336e"
+      ]
+    }
   },
   "solana.org/splToken.create": {
     "version": "3.1.8",
     "sha256": "00c2cf53fd8dffe563bfadaff01ddcbb80f57432a27d4756069a8a52359bf034",
     "implements": "solana.org/token.create@^3.3",
-    "facets": "e2ce15e38ae32ef810436ebb05b4351e207ed6b4270579c532b4b60036b10680"
+    "facets": "365a2a0dc55a662b411e59fc6bd8784fd2b787840de1da613ac0aadc1dd11fc3",
+    "layout": {
+      "recipe": "13cdc03f9b8250ef",
+      "postConditions": [
+        "cc65aeb22c2498cd"
+      ]
+    }
   },
   "solana.org/splToken.create.quote": {
     "version": "1.0.1",
     "sha256": "74ee2f2cab9b2b941c9c2038217ad96f4b9fcc799d87bdfa725d87e2e11c9eff",
     "implements": "solana.org/token.create.quote@^1",
-    "facets": "2cf90f159c28f928580f6006ecc7b947a11ef5d06753f0cdd8145b803e8c06cf"
+    "facets": "e7a7627f8c02599cc25554cbd10107c5487a289f55b6aae6555ee160dca24967",
+    "layout": {
+      "recipe": "488ffe7746f43f02",
+      "postConditions": []
+    }
   },
   "solana.org/splToken.mint": {
     "version": "1.0.5",
     "sha256": "046dfa1b25ef0424acf68c544d6a0d5dff8c34f2e17c9d037d06546bf4b42ff8",
     "implements": "solana.org/token.mint@^1.3",
-    "facets": "8936c2891f87587a43dd190e45667f7c57ffc53a955abaa674f2d1c9f7ba99df"
+    "facets": "70672eaa4eb53cf0340cd152e14e5612536c6422275e306986ec39f994609397",
+    "layout": {
+      "recipe": "c829e1f8fc215b51",
+      "postConditions": [
+        "738943238b5b013a"
+      ]
+    }
   },
   "solana.org/splToken.payment": {
     "version": "1.0.3",
     "sha256": "95953f2fdafdab214961a8be3643e05a58e586da7ad2f5e51d3b1e29fb53e1e2",
     "implements": "solana.org/token.payment@^1",
-    "facets": "bb45ea7d177f2301349d39ee987ac293f03d12192cd6573433ab4523c838aceb"
+    "facets": "f0931e877b1da7cbc81fb8a1c3d2e1f98b883586d6b7557eba02a61cc71aace8",
+    "layout": {
+      "recipe": "63d462eee0ef43e3",
+      "postConditions": []
+    }
   },
   "solana.org/splToken.paymentAll": {
     "version": "1.1.0",
     "sha256": "ed6473cf4f012200863e8e2946c2e48e9ffb163b14efb7849aedc27c2099b9aa",
     "implements": "solana.org/token.paymentAll@^1",
-    "facets": "170d84c3c4f2d91e5daed99f39762a5b0324d623a1fa350fc7843ac40247e9c2"
+    "facets": "6d635890e214e38487595a656141bd832707279be479869afc386acc36f8f520",
+    "layout": {
+      "recipe": "d6f5d5fc6d999e7d",
+      "postConditions": [
+        "738943238b5b013a"
+      ]
+    }
   },
   "solana.org/splToken.transfer": {
     "version": "1.0.5",
     "sha256": "020778b8691dd9abdff3d74571f4795bb9bb26de4675cf13f769737949c1ca42",
     "implements": "solana.org/token.transfer@^1.1",
-    "facets": "bf8b78d5154c93bf359cdb725c63eaf1c623116038458ef48a712af3865513ee"
+    "facets": "28889424ffceffd34f9bd20690d5af5d1bf396fbb5053bea140c7fa05b77f021",
+    "layout": {
+      "recipe": "63d462eee0ef43e3",
+      "postConditions": [
+        "5024020767f8b78c"
+      ]
+    }
   },
   "solana.org/splToken.transfer.memo": {
     "version": "1.0.5",
     "sha256": "0f8d89c642d24605b8dc0c3489c855093ad616a1fece1afcc5154d46695d03a9",
     "implements": "solana.org/token.transfer@^1.1",
-    "facets": "d6f23cce5de3361a1233a73c41db15e2bf88ce51f31479137b20aa7b65611bd0"
+    "facets": "e92548d4a0b14078f76c32f6f52f8f7403d5eb28dff91515517c32b3e49b67be",
+    "layout": {
+      "recipe": "17854cbebf1c136a",
+      "postConditions": [
+        "5024020767f8b78c"
+      ]
+    }
   },
   "solana.org/splToken.transferAll": {
     "version": "1.1.0",
     "sha256": "3d3f9e83ccd2de6ada53b970d0405de8212308643fd691ac8b626b028ddea05f",
     "implements": "solana.org/token.transferAll@^1.1",
-    "facets": "d27d01f13eb10902dd01992c4f2b2270b5bfe9000e6e8398b651fbde8e99f895"
+    "facets": "e6784c66b44d52c65473cebe0c1b8b1c63f546a9a2b645ae50ee5ac3bf9a1820",
+    "layout": {
+      "recipe": "d6f5d5fc6d999e7d",
+      "postConditions": [
+        "738943238b5b013a"
+      ]
+    }
   },
   "solana.org/squads.v4.activateBatch": {
     "version": "1.0.0",
     "sha256": "c4efe9d0fe5b97860a2a3aa7c5d460e4f15528b77860f7b58504c5e316e5c12f",
     "implements": "solana.org/multisig.activateBatch@^1",
-    "facets": "97e0313411a51f855dabea80ac62c98004f2847f7839408a43bda5f2d247efa8"
+    "facets": "b3ecdcc8e8a1f78473967e43fdebbffb4f9f68fa45e8182f6f8be4e92da5f249",
+    "layout": {
+      "recipe": "813a2e473abd834b",
+      "postConditions": [
+        "7db760ec39517aac"
+      ]
+    }
   },
   "solana.org/squads.v4.addToBatch": {
     "version": "1.1.2",
     "sha256": "56724ddbfa74fbddef80e6a287824bc921abaf7728e9281ac14b0ead33602563",
     "implements": "solana.org/multisig.addToBatch@^1.1",
-    "facets": "a789886c0184a44a8c9d09e7fece553002e67581372a23faae6230d9331da662"
+    "facets": "066a9af6f6ecdbd2c29ce2516635959e5cd4ffae78598b5613e27aace55b1992",
+    "layout": {
+      "recipe": "28a59d883ad6fd1c",
+      "postConditions": [
+        "7db760ec39517aac"
+      ]
+    }
   },
   "solana.org/squads.v4.approve": {
     "version": "2.1.0",
     "sha256": "f7c6f5b24bd2f0cbb28040fd2fa02837475d863a055b5fd32ef07f916fc88f9c",
     "implements": "solana.org/multisig.approve@^2.1",
-    "facets": "aec047aa8b3a2eb5627bdafd423e9b5703bb7f98a649f511630c677aad7d004e"
+    "facets": "b5a426b9c8f142f375c74e5270b8aa37632762a6b2ee245d4045e03223a1726a",
+    "layout": {
+      "recipe": "2593b1b3411d3490",
+      "postConditions": [
+        "7db760ec39517aac"
+      ]
+    }
   },
   "solana.org/squads.v4.approveBatch": {
     "version": "2.0.1",
     "sha256": "b3cd6dc761ebf2b1b8898f5838accce3371042ef727d7b403f85cd401189805c",
     "implements": "solana.org/multisig.approveBatch@^2",
-    "facets": "745b19bebb7852ffaa2958bd64ad9602e22a2a2a28f18ae33620a79da6a00bf4"
+    "facets": "8c872ae1bf5c4b74f3b56e9298810fc4f4ca71bc44c1465759d846e9bcb1c776",
+    "layout": {
+      "recipe": "35d20f6cf7f27854",
+      "postConditions": [
+        "3c84cbc34947a0b0"
+      ]
+    }
   },
   "solana.org/squads.v4.approveConfig": {
     "version": "1.0.6",
     "sha256": "a9d381bed92db59fdce04278e092f2a7c725e969f52685caa9befbe926a3d52f",
     "implements": "solana.org/multisig.approveConfig@^1.2",
-    "facets": "979c021c98ff09bff105b7cbfc0fd40fe5d6583724946c97a9c56eaa0c6afb2c"
+    "facets": "641771c76427278144585402706e1ba288d80e19523e7f99465890b3c445ce33",
+    "layout": {
+      "recipe": "29a323cf4f6f4590",
+      "postConditions": [
+        "7db760ec39517aac"
+      ]
+    }
   },
   "solana.org/squads.v4.batch": {
     "version": "2.0.0",
     "sha256": "97e87570e941f09213876293bd872095179a283420e402457c5cf17988023eff",
     "implements": "solana.org/multisig.batch@^2",
-    "facets": "c17eeaaf931c0e90eb133694ce55201fdada191c1efcf30feb3e20eeeda497a6"
+    "facets": "626301585907c75db1246d34b68937481fb2dc684e711a2a66431228097797f9",
+    "layout": {
+      "recipe": "ed537718ce804662",
+      "postConditions": []
+    }
   },
   "solana.org/squads.v4.batch.part": {
     "version": "1.0.0",
     "sha256": "b752ed82ed9ae0b7fc660a2ae9d4deb3bd2f3d0f00183280790f20b3d0ad2aa2",
     "implements": "solana.org/multisig.batch.part@^1",
-    "facets": "59951becc5a3fe40b8a0034b862adf4ec0f65e4357dba6dd033583c328b57f83"
+    "facets": "13b3d781975384f3fb47064d4b769cfc10678a28af373d39163db4f90fa7f847",
+    "layout": {
+      "recipe": "ccd7a5d432f66539",
+      "postConditions": []
+    }
   },
   "solana.org/squads.v4.cancel": {
     "version": "1.2.0",
     "sha256": "b71fcc1e821e9f694f108aefc95c70b76bca9450f4dc7fa9e44335bc31b7a800",
     "implements": "solana.org/multisig.cancel@^1",
-    "facets": "54f947b60cf1e3465c8b5c0a3985fe473231f1b0204721514984bd8f8ddc49a0"
+    "facets": "1613a3f931d8363d5d29efb5b6a84fffe5b7e2980907e0b0a4a60503dfb5ad62",
+    "layout": {
+      "recipe": "e4173fc4384c15bc",
+      "postConditions": [
+        "7db760ec39517aac"
+      ]
+    }
   },
   "solana.org/squads.v4.closeReview": {
     "version": "1.1.0",
     "sha256": "b768ea0ff0c9880e7c164eeaaf0a36bef147064f4d0136e563d105d147d931b3",
     "implements": "solana.org/multisig.closeReview@^1",
-    "facets": "74ee08a2100d461778a6fb71c552fbddaac40a11d0bbc491fa679560e56e6975"
+    "facets": "f959d57687d0d36c2f653f7f8b69b25e79ebc8dbf8c7a82310e5a49dd01dea10",
+    "layout": {
+      "recipe": "9e4c1ca47d021ec6",
+      "postConditions": [
+        "c2e674214130908f"
+      ]
+    }
   },
   "solana.org/squads.v4.create": {
     "version": "2.0.4",
     "sha256": "b4ab9ba302eebb44a39c54b306bf400bd9db51c2421b3ff7e8ff59814a968d5c",
     "implements": "solana.org/multisig.create@^2.1",
-    "facets": "4ed8a993c7aff81f0d162b940de3d68976b3373ad37aa0c8a1f58488d3fcd0eb"
+    "facets": "be65b813d208b3ecb8ad1a12eee2a130a775c6dcebbdedbaf879a9e369f205e8",
+    "layout": {
+      "recipe": "d7826adcd30289d5",
+      "postConditions": [
+        "7db760ec39517aac"
+      ]
+    }
   },
   "solana.org/squads.v4.createBatch": {
     "version": "1.0.1",
     "sha256": "6d38b1c1e6465fd23f2882e8bb51a09a162edaaef6a983e2c38eb7c9aa335bc7",
     "implements": "solana.org/multisig.createBatch@^1",
-    "facets": "cb65306182ca73922bdf967e80de015c53819a6766fb831c8ff8ea348c3b99f9"
+    "facets": "939ba938e6d4c27782f7775c76370e8702184555fd97a82fde2683922072ad8c",
+    "layout": {
+      "recipe": "be6e0f79a100a0f0",
+      "postConditions": [
+        "7db760ec39517aac"
+      ]
+    }
   },
   "solana.org/squads.v4.execute": {
     "version": "4.0.0",
     "sha256": "0c7d4262f899d2ffa82aba7ca11a808489591b63fe4ef0ae1309dea5b5e6c71b",
     "implements": "solana.org/multisig.execute@^4",
-    "facets": "86095c837bf6585928dfb99a534af3923a1314afb8d70c147ac0f08625bcd23c"
+    "facets": "25d8492d03e5604adec7edbaec4e4510b29d1a8daca6fce13a29dd9a7982aab1",
+    "layout": {
+      "recipe": "25fc95d71c6f7be6",
+      "postConditions": [
+        "7db760ec39517aac"
+      ]
+    }
   },
   "solana.org/squads.v4.executeBatch": {
     "version": "2.0.0",
     "sha256": "1ef035b72f21f2c0ca89306db61528ed214f8d5a47bd404a103e213c187e2d74",
     "implements": "solana.org/multisig.executeBatch@^2",
-    "facets": "3bdb577b874325adfa6a4d300cc126a9327ac979616e90b39bcfb9de19d0c1f5"
+    "facets": "82077929283dd188a9af075d30dc8d3c1d3744d9887cf82944f8a674f55c3b00",
+    "layout": {
+      "recipe": "fcd1f2d58d50b979",
+      "postConditions": [
+        "7db760ec39517aac"
+      ]
+    }
   },
   "solana.org/squads.v4.executeConfig": {
     "version": "1.1.5",
     "sha256": "f083204da2b3db9649736bfbac27c044d76b417284fd1458db7224fc585176ce",
     "implements": "solana.org/multisig.executeConfig@^1.2",
-    "facets": "93f1523358c2b2242f9bb5a995834d44cbe7fb2fbc437501d986b154074f4c70"
+    "facets": "f5875012351fb181cca0db875ec826a164aa5f5015c5ec21a461fc9880a841a7",
+    "layout": {
+      "recipe": "0d643bf3dca30eda",
+      "postConditions": [
+        "7db760ec39517aac"
+      ]
+    }
   },
   "solana.org/squads.v4.proposals": {
     "version": "3.0.0",
     "sha256": "ecb7f9773a4cfc88f749e235123d4ead442012452fead46392adfee7ec0f762f",
     "implements": "solana.org/multisig.proposals@^4",
-    "facets": "18eddba68941f6b41e5412f38044db77914625b89e80718caff7d34bcd01c754"
+    "facets": "b77fda5cfa4c8585e2052b75936cbc1a7406d71a8025ba8c1419f9ac6893ad06",
+    "layout": {
+      "recipe": "c69dec4df268194d",
+      "postConditions": []
+    }
   },
   "solana.org/squads.v4.propose": {
     "version": "1.4.6",
     "sha256": "be6c72cec28115153cc086426bc7cdf2fe80721b23434e08ffde9ef9437327ac",
     "implements": "solana.org/multisig.propose@^1.5",
-    "facets": "7e2dc07f18e47099413802b2515fa39d4cda2fa22954f74691778e5f1ff101d0"
+    "facets": "be1d442787ef124fba5f9b102f2e1d5f0a34c390d7f5d958f1de7f7284531b2d",
+    "layout": {
+      "recipe": "154dfba62de2406b",
+      "postConditions": [
+        "7db760ec39517aac"
+      ]
+    }
   },
   "solana.org/squads.v4.propose.quote": {
     "version": "1.0.3",
     "sha256": "0cd6b1970b3e706ff97ae3997066b2d0b985f4e7680bf5a7245b4907188eccb2",
     "implements": "solana.org/multisig.propose.quote@^1",
-    "facets": "977046e1a0b2a02c3b9a307aa3cac0979a0085f7cd51afb6f4052e9ebe19eb24"
+    "facets": "1ebabde161e0c6228a38de727e5220115a90dc0feb61740232483839191011f9",
+    "layout": {
+      "recipe": "94eb88bef7a7b7e5",
+      "postConditions": []
+    }
   },
   "solana.org/squads.v4.proposeAddMember": {
     "version": "1.1.5",
     "sha256": "22a749a5be95c981fe10549195e34a12e482af397a973659edd570c03726fac6",
     "implements": "solana.org/multisig.proposeAddMember@^1.2",
-    "facets": "62a516e2418e1ac97fd6902f1df7ca3dead3bbabc7c4c333d9d8f806b141e605"
+    "facets": "4084dd0768d49e7524820431c0a7b89e5d707947d4f1c35d289216c989645657",
+    "layout": {
+      "recipe": "9cb4288d61f02e50",
+      "postConditions": [
+        "7db760ec39517aac"
+      ]
+    }
   },
   "solana.org/squads.v4.proposeRemoveMember": {
     "version": "1.1.5",
     "sha256": "3ec2370e696b03a23ba0e53c10409ff5fea5e1daf397d1b219749fb23d4a959c",
     "implements": "solana.org/multisig.proposeRemoveMember@^1.2",
-    "facets": "d0d9522621dacec6b860a70143731309b4db7523cb72bbb1e35f8e99c8435109"
+    "facets": "200807dffe8f1ca7785e00a29b7e3b6a175e5da24fa224d579321018483698fc",
+    "layout": {
+      "recipe": "6646f07bee03d399",
+      "postConditions": [
+        "7db760ec39517aac"
+      ]
+    }
   },
   "solana.org/squads.v4.proposeThreshold": {
     "version": "1.1.5",
     "sha256": "fcdc7a74f4db2f250d7e411bd13d066c949667591bd585d6a651c81290af1f60",
     "implements": "solana.org/multisig.proposeThreshold@^1.2",
-    "facets": "75641784dc13de217dfc9cc174ddfd3c3718835a96b7d47643d66795f40aa33c"
+    "facets": "5c80b67cabaae77dc40dbbfc0f0751c720040d184c9490fb6d37a240a8a8b14d",
+    "layout": {
+      "recipe": "f332b14d27a7ca06",
+      "postConditions": [
+        "7db760ec39517aac"
+      ]
+    }
   },
   "solana.org/squads.v4.proposeTimeLock": {
     "version": "1.1.5",
     "sha256": "ea60c106794e5f3f2095edc47ede344705c3dca88d1e8345fe6a4a25f7b8c733",
     "implements": "solana.org/multisig.proposeTimeLock@^1.2",
-    "facets": "f4cd723c94e479616a4b83a8792ac13ce3a7de995f1e8be3e14a76ec9169bd72"
+    "facets": "ef0c36160a798b52f7a458c16fd92384f6537628b3be0f43c2616df38b2add2b",
+    "layout": {
+      "recipe": "7ccc4f20fe1eca8e",
+      "postConditions": [
+        "7db760ec39517aac"
+      ]
+    }
   },
   "solana.org/squads.v4.reject": {
     "version": "1.2.0",
     "sha256": "4be427d053e33042b6dfa229706af10478531bb5fe7aadbe7341a4d68f2df92f",
     "implements": "solana.org/multisig.reject@^1",
-    "facets": "31894fc26f9d32097f9c9c88774b4e0bd9244be092a23aa76cf607d61f1a128c"
+    "facets": "234fc1c5dbc0b0519dbaa920e4d4331b4259f2ff6c1adefc074a70a7213d66d3",
+    "layout": {
+      "recipe": "089d2e1f52f8f66d",
+      "postConditions": [
+        "7db760ec39517aac"
+      ]
+    }
   },
   "solana.org/squads.v4.state": {
     "version": "1.1.0",
     "sha256": "7c5c40f211b703407da1d19b1a287c6cb451cae2bfccf2d62cc1d4c0343cef07",
     "implements": "solana.org/multisig.state@^1",
-    "facets": "4d82aa3c5e6d930f8b0e496b299aa7954e1ff6cc72feb552e994ee3ebf911b48"
+    "facets": "f6b652bbdbb4641ad37f4def624c8805ca73582f04fef32f622e98b27a3fe817",
+    "layout": {
+      "recipe": "8c43c54413485286",
+      "postConditions": []
+    }
   },
   "solana.org/squads.v4.storedIntent": {
     "version": "3.0.0",
     "sha256": "dc83a21a2ae94720c1bf18485471b8cb863930456c0d2ac05edefc0419dca1cb",
     "implements": "solana.org/multisig.storedIntent@^3",
-    "facets": "cbc65166cd1aae66279c398440b08408b9ccd0588f46033e4f6a85096cd3698b"
+    "facets": "6e358d29559ff9efa3a4352ba35fcadab0b10d148ff12f9dc07935a855fc6c37",
+    "layout": {
+      "recipe": "5e7b975085316c40",
+      "postConditions": []
+    }
   },
   "solana.org/stake.deactivate": {
     "version": "1.3.0",
     "sha256": "68dd5e828cdfcde2d4655d7a337ffc047416af3a23680c0e159ac2ba79ab45cf",
     "implements": "",
-    "facets": "f995cb24db7d788fe22b9149481bd228b35e898c27254a0d19de8c53b1899e48"
+    "facets": "f995cb24db7d788fe22b9149481bd228b35e898c27254a0d19de8c53b1899e48",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "2daa7d54cf34ef95",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/stake.delegate": {
     "version": "2.0.0",
     "sha256": "e41984741c11dd40c7175c459e50c85f7957aae5f9c1e9dded1b4ca9a0093bc1",
     "implements": "",
-    "facets": "a60f3b67f17e65b0a8cbc2add870c9e2fa4ac8b0a1b8238f64cd72fda57248df"
+    "facets": "a60f3b67f17e65b0a8cbc2add870c9e2fa4ac8b0a1b8238f64cd72fda57248df",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "30ab0beb4a1f5a85",
+          "optional": false
+        },
+        {
+          "entry": "ae03e80149b42e88",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "2daa7d54cf34ef95"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "5ff527866705407f",
+        "84b03ee0bb1e2cfc",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/stake.liquid": {
     "version": "2.1.0",
     "sha256": "bede85ba95738c7979ceb0d800987c88df4f1eb21cdde0e4e11a380e22a4fb76",
     "implements": "",
-    "facets": "72e274b19313c4402c8ede2e724669c4b1d11a61be32eb8001e88f1161ea8308"
+    "facets": "72e274b19313c4402c8ede2e724669c4b1d11a61be32eb8001e88f1161ea8308",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "bec49857bfdb01bb",
+          "optional": false
+        },
+        {
+          "entry": "ae03e80149b42e88",
+          "optional": false
+        },
+        {
+          "entry": "69a3ba2b1beb6bb0",
+          "rank": "higher",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "21b6de81f6537bb4"
+      ],
+      "measuredOutputs": [
+        "801bb8158dee162e"
+      ],
+      "postConditions": [
+        "5ff527866705407f",
+        "c40135560a95cd27",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/stake.liquid.quote": {
     "version": "2.0.0",
     "sha256": "822977a343f9a364a59cc30c5a27e5ed807097e1de1d56e61f5ab5c40fa39af2",
     "implements": "",
-    "facets": "0f7bec1bb18360da2918c05771efc592882559a2fa5f834cd6421e71cced5c2c"
+    "facets": "0f7bec1bb18360da2918c05771efc592882559a2fa5f834cd6421e71cced5c2c",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "bec49857bfdb01bb",
+          "optional": false
+        },
+        {
+          "entry": "ae03e80149b42e88",
+          "optional": false
+        },
+        {
+          "entry": "b507065f07e85b22",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "6d91b31f0072a888",
+        "21b6de81f6537bb4"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/stake.liquid.value": {
     "version": "1.1.0",
     "sha256": "c7d2dba7628444dea469fa7a08f2b935d0189f0e0c8ca8cdfd30cc22fe4311a1",
     "implements": "",
-    "facets": "5e75ac7e37d4c57eb4fc52ae51369ef3e1d3594523775d51fde00a02911570b2"
+    "facets": "5e75ac7e37d4c57eb4fc52ae51369ef3e1d3594523775d51fde00a02911570b2",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "bec49857bfdb01bb",
+          "optional": false
+        },
+        {
+          "entry": "95507d3a768fc367",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "7f9138cda36daad7",
+        "21b6de81f6537bb4"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/stake.list": {
     "version": "1.1.0",
     "sha256": "8475fd1ca475a2274108d3b38f8adc6bf1619a8363de3af0a643b148ce591117",
     "implements": "",
-    "facets": "cfa15d8b3901c151396ce15894ee56f3c69be7f3454877481fb87ff0f0a83dc3"
+    "facets": "cfa15d8b3901c151396ce15894ee56f3c69be7f3454877481fb87ff0f0a83dc3",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "148a26d75ea13ace",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "16ade93d936f82fd",
+        "133e06503b701293",
+        "44cf8b348be313aa",
+        "cc7fef7f51f0e3f0"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/stake.withdraw": {
     "version": "1.0.0",
     "sha256": "b3ab21a408df20f11142fe96337494a5f09d69ea74f615880759cd592c69c2f7",
     "implements": "",
-    "facets": "1dc1e11d2d4ff9048cf2ea60bbe88ffa5786ef7090f14a6c957f6a400499cc1a"
+    "facets": "1dc1e11d2d4ff9048cf2ea60bbe88ffa5786ef7090f14a6c957f6a400499cc1a",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "2daa7d54cf34ef95",
+          "optional": false
+        },
+        {
+          "entry": "ae03e80149b42e88",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "72dbe64a687bcf99",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/stake.withdraw.quote": {
     "version": "1.0.0",
     "sha256": "ffbeb271fa5abc57a6230a626bf76673cd146b11e8e142f9b6116786a89ade13",
     "implements": "",
-    "facets": "b213a04378100b741c75319080d7ca99d9168909e5f552e9b6e8536318e8950b"
+    "facets": "b213a04378100b741c75319080d7ca99d9168909e5f552e9b6e8536318e8950b",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "2daa7d54cf34ef95",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "ae03e80149b42e88"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/stakeProgram.deactivate": {
     "version": "1.0.5",
     "sha256": "48a2213060395d4f394757036d68b2959139ed4bd3a95f398b8fd2ce37b35ee6",
     "implements": "solana.org/stake.deactivate@^1.3",
-    "facets": "53351c60aec52156096adfd2efab8cc05c33053d6ac248550dc1ddea20fc9863"
+    "facets": "4cafdc1980bd5ccd6636fcba37bbdfd79b1f54fd2693f061220aca31cdb58032",
+    "layout": {
+      "recipe": "8299d7ab1865834a",
+      "postConditions": [
+        "53f85ee16793ad4f"
+      ]
+    }
   },
   "solana.org/stakeProgram.delegate": {
     "version": "2.0.0",
     "sha256": "c5817ec3f32d1e715a01caa9b52a763ab76e01c075b4313cda81639d77193c18",
     "implements": "solana.org/stake.delegate@^2",
-    "facets": "6a7f41932335463dd3802e31df89485aadca1aad042b1b28d88c1683d178df8a"
+    "facets": "53bb7b85eddedd4f9df6284a68e9e497a398e7d799257d35081400275f49dfc6",
+    "layout": {
+      "recipe": "e0a9be062b4c1aa8",
+      "postConditions": [
+        "5e22e95ba04d6104"
+      ]
+    }
   },
   "solana.org/stakeProgram.list": {
     "version": "1.0.2",
     "sha256": "da1c505f23f646ccd283b55c9f75f0765a3fbc667ccc69c2e258f152a70d457b",
     "implements": "solana.org/stake.list@^1.1",
-    "facets": "a7152af3a872037b61bed81fc0838cf5d6f2a03d08f43eaad5776c579c3e2fb2"
+    "facets": "640e9ed008d5a07db2ba850a65772ecf93fe7061e13a91abc1e0c8e400c4d333",
+    "layout": {
+      "recipe": "6eafbf53b3cb7e87",
+      "postConditions": []
+    }
   },
   "solana.org/stakeProgram.withdraw": {
     "version": "1.0.0",
     "sha256": "afeeeaa261eaa1592a13f041995dfb5cc6f68f31a898a79ad637a5c6920adb83",
     "implements": "solana.org/stake.withdraw@^1",
-    "facets": "34b277c49e594c59d395d854ec9baebbd1ce4d1199bd4cfc826bf20676471e2f"
+    "facets": "b3e11aef7e1fea04fd823d0974203d1e7bd5a6eb8500291d49a104c63f37cc92",
+    "layout": {
+      "recipe": "02584922f3f53465",
+      "postConditions": [
+        "53f85ee16793ad4f"
+      ]
+    }
   },
   "solana.org/stakeProgram.withdraw.quote": {
     "version": "1.0.0",
     "sha256": "0d5e0425771d87d90da7ccc2dc7bc2372f84ce15b853cb44b74f3cc72b8da1e4",
     "implements": "solana.org/stake.withdraw.quote@^1",
-    "facets": "0328c03a12c97df1c52ebee4c914f3613cbb82c241317a8a336688286e63f77e"
+    "facets": "96c20972dd8ae44041251708dec079827e0d9618ac4343ec2676cb87149abe55",
+    "layout": {
+      "recipe": "96367c7a2a524496",
+      "postConditions": []
+    }
   },
   "solana.org/system.token.payment": {
     "version": "1.0.2",
     "sha256": "9ffacfb5a30135dca5d36bbf2ba102fc87f40bd7a0a7c6fdc3828eab566510f7",
     "implements": "solana.org/token.payment@^1",
-    "facets": "a1d466bd582a08e74a5930344363d207ef0ee12f9d73dcbc70c86c4bd08a238c"
+    "facets": "6ec532b874380515954d3377d1c81cfaf1ca6693ca022ff58cc33d7ec4c6c904",
+    "layout": {
+      "recipe": "714b5c4644778d2c",
+      "postConditions": []
+    }
   },
   "solana.org/system.token.transfer": {
     "version": "1.0.3",
     "sha256": "6f4b2af101dc89696ee4fe1f126b9ea0943c80d7b1f2782bc228a66b0d22cce8",
     "implements": "solana.org/token.transfer@^1.1",
-    "facets": "de98e59d9c44d0a1dc9ba2e4f5b88bca6d4ae531a1d0efd51c44b47b702f013a"
+    "facets": "fff0ecd466a868562895f9e38c4a4139da2b38b52e869c1e1300466064f1bf31",
+    "layout": {
+      "recipe": "714b5c4644778d2c",
+      "postConditions": [
+        "5024020767f8b78c"
+      ]
+    }
   },
   "solana.org/system.token.transfer.memo": {
     "version": "1.0.3",
     "sha256": "3ea742e8985bebecbf60c014ba1c2e908dd1994db57c4e723f40381c6bbdbc80",
     "implements": "solana.org/token.transfer@^1.1",
-    "facets": "de7435663b4170c7adeca39bb3c980df4d98106793d0ca14ba157e5bdf4f13c9"
+    "facets": "ca617ae450779f4e40d7a4f7f1a562d7c0f6e907bc40b7b35765b242f3724440",
+    "layout": {
+      "recipe": "5d26dc3ff7c2effd",
+      "postConditions": [
+        "5024020767f8b78c"
+      ]
+    }
   },
   "solana.org/token.balance": {
     "version": "1.0.0",
     "sha256": "e8e5066fc2569309e1e4a4c30541e14db735daa8c48636e37897d256e2184a4d",
     "implements": "",
-    "facets": "c202f5aa9f51b4cf1a3ef33a0971dea18640e056b3a8425a71f57b51b3cdbdf0"
+    "facets": "c202f5aa9f51b4cf1a3ef33a0971dea18640e056b3a8425a71f57b51b3cdbdf0",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "148a26d75ea13ace",
+          "optional": false
+        },
+        {
+          "entry": "009dd77a69189312",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "17d8652c03d3e9ab"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/token.burn": {
     "version": "1.1.0",
     "sha256": "0e8939a5dc7714daff0a10263474bb0109b7e843b8639d349c5f97c579562f81",
     "implements": "",
-    "facets": "70c65d8fb1c9e7d24abeb3f01ab2f45528f1ac3df302d786b0d39a50e22be289"
+    "facets": "70c65d8fb1c9e7d24abeb3f01ab2f45528f1ac3df302d786b0d39a50e22be289",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "009dd77a69189312",
+          "optional": false
+        },
+        {
+          "entry": "17d8652c03d3e9ab",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "25379fa6003ca5a0",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/token.close": {
     "version": "1.1.0",
     "sha256": "09e562ece8d2080b26dcd8d5a948ae9d5bf5dd7238dab58a30521fc03db3f6f7",
     "implements": "",
-    "facets": "6637011101d37ce58dd599fd446627b9d15c43e2696e7d4341b45f610e17709f"
+    "facets": "6637011101d37ce58dd599fd446627b9d15c43e2696e7d4341b45f610e17709f",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "009dd77a69189312",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "ee93f05e7ac2e283",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/token.create": {
     "version": "3.3.0",
     "sha256": "f8793150f3f696c5368b44633bd5d9cc51c23d0df2361c64e365590da59e8d0c",
     "implements": "",
-    "facets": "62b045b75d4ac488c790dece81585ac1c1adab80f241737fd26a1c27f4bc2b7b"
+    "facets": "62b045b75d4ac488c790dece81585ac1c1adab80f241737fd26a1c27f4bc2b7b",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "e5481937e39cf8e9",
+          "optional": false
+        },
+        {
+          "entry": "ed3b973dc020506b",
+          "optional": false
+        },
+        {
+          "entry": "03b8eea2ad555487",
+          "optional": false
+        },
+        {
+          "entry": "d574ada087b7a400",
+          "optional": false
+        },
+        {
+          "entry": "22b74cf44c847f90",
+          "optional": false
+        },
+        {
+          "entry": "a0613e14ac59787a",
+          "optional": false
+        },
+        {
+          "entry": "f7d002d6174919ee",
+          "optional": false
+        },
+        {
+          "entry": "00452779636a63c8",
+          "optional": false
+        },
+        {
+          "entry": "e4b06fad5ea5ef2c",
+          "rank": "lower",
+          "optional": false
+        },
+        {
+          "entry": "770604262776367d",
+          "optional": true
+        },
+        {
+          "entry": "cd72dcb1d7b9e972",
+          "optional": true
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "97b55bdcbae2f567",
+        "57ef5d09eb0fe32b",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/token.create.quote": {
     "version": "1.0.0",
     "sha256": "0d14b7a3361ba2f5cbcd43fdc58b035fccaad10eecb48bc956f92a1555c5d0e9",
     "implements": "",
-    "facets": "fbf06955a3fdff41dc2ad2a946902f7ea01eeae336d8585771b7e842bbc74c9a"
+    "facets": "fbf06955a3fdff41dc2ad2a946902f7ea01eeae336d8585771b7e842bbc74c9a",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "03b8eea2ad555487",
+          "optional": false
+        },
+        {
+          "entry": "d574ada087b7a400",
+          "optional": false
+        },
+        {
+          "entry": "22b74cf44c847f90",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "e84e1740c04486af",
+        "15d25a5abe0a02ad"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/token.metadata": {
     "version": "1.0.0",
     "sha256": "4deef09a77f130a31920de5a9e1329400afd5daeea20b4de1fc33fbe32c60a6c",
     "implements": "",
-    "facets": "db03a7a33cca1111e768a59b1c76dc0230373c39827f6bdba604c490cbf72663"
+    "facets": "db03a7a33cca1111e768a59b1c76dc0230373c39827f6bdba604c490cbf72663",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "009dd77a69189312",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "03b8eea2ad555487",
+        "d574ada087b7a400",
+        "22b74cf44c847f90",
+        "28eed8032f329352"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/token.mint": {
     "version": "1.3.0",
     "sha256": "eeaf8d5b0f7ab40cf5d2db7eb5a9a1a788608c414debe5ff121d9df079ac7a31",
     "implements": "",
-    "facets": "7c3e7d4242521b728b6d84781be29022428532988f159bbaa3162056cade2142"
+    "facets": "7c3e7d4242521b728b6d84781be29022428532988f159bbaa3162056cade2142",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "009dd77a69189312",
+          "optional": false
+        },
+        {
+          "entry": "af608c6dd5356256",
+          "optional": false
+        },
+        {
+          "entry": "17d8652c03d3e9ab",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "2eedca9dddbeb82f",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/token.netPayment": {
     "version": "1.0.0",
     "sha256": "b59a62d9969ca8923e8a2cab8ad5027bf6cde11f285c8e12d535689242d3f213",
     "implements": "",
-    "facets": "d08507a6440e4f0938aa5e40134f7a35a3369d5e946b6d7de22e0996199d34fd"
+    "facets": "d08507a6440e4f0938aa5e40134f7a35a3369d5e946b6d7de22e0996199d34fd",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "5a26afafdc5479a3",
+          "optional": false
+        },
+        {
+          "entry": "af608c6dd5356256",
+          "optional": false
+        },
+        {
+          "entry": "009dd77a69189312",
+          "optional": false
+        },
+        {
+          "entry": "86419d0edbf962d7",
+          "optional": false
+        },
+        {
+          "entry": "aa7c5cb922d06ea7",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "4845d4231aaf2b73",
+        "e208f082c3ea15f0",
+        "3c4cc8df727b2dc6"
+      ]
+    }
   },
   "solana.org/token.payment": {
     "version": "1.0.0",
     "sha256": "beb02fed77b075bb949a95700d6d8dcd9273f886218cb74a7f7e2d203af3f410",
     "implements": "",
-    "facets": "2a72f3ac272eaef393986ee9c9d390c127b2e78f5a7dc4512974fd03c65c7d4a"
+    "facets": "2a72f3ac272eaef393986ee9c9d390c127b2e78f5a7dc4512974fd03c65c7d4a",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "5a26afafdc5479a3",
+          "optional": false
+        },
+        {
+          "entry": "af608c6dd5356256",
+          "optional": false
+        },
+        {
+          "entry": "009dd77a69189312",
+          "optional": false
+        },
+        {
+          "entry": "86419d0edbf962d7",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "4845d4231aaf2b73",
+        "e208f082c3ea15f0",
+        "f66e39b51390ac42"
+      ]
+    }
   },
   "solana.org/token.paymentAll": {
     "version": "1.0.0",
     "sha256": "1851828f50f2facfc760eca679cc44bda98115d4684fc3859a31b99ab3aa0d60",
     "implements": "",
-    "facets": "66c9e99e97b2c3f37a9e28eb008c524bda92c840be8ff691e778f7947e12352a"
+    "facets": "66c9e99e97b2c3f37a9e28eb008c524bda92c840be8ff691e778f7947e12352a",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "5a26afafdc5479a3",
+          "optional": false
+        },
+        {
+          "entry": "af608c6dd5356256",
+          "optional": false
+        },
+        {
+          "entry": "009dd77a69189312",
+          "optional": false
+        },
+        {
+          "entry": "aa7c5cb922d06ea7",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "c0b8849dd8607e07",
+        "e208f082c3ea15f0",
+        "f66e39b51390ac42"
+      ]
+    }
   },
   "solana.org/token.swap": {
     "version": "2.2.0",
     "sha256": "0d5d7cb654ddd7551f1d86a09afd7f935c8ac4aea8c9c43f021e4639fe42925c",
     "implements": "",
-    "facets": "ea311c44fcb2f1f6979ae00df4019926c4685ddd87097fd8f4936c8065028b3a"
+    "facets": "ea311c44fcb2f1f6979ae00df4019926c4685ddd87097fd8f4936c8065028b3a",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "ee5aea0397ef34fd",
+          "optional": false
+        },
+        {
+          "entry": "ba0505b80a946063",
+          "optional": false
+        },
+        {
+          "entry": "17d8652c03d3e9ab",
+          "optional": false
+        },
+        {
+          "entry": "cfa8c375d0e585a1",
+          "rank": "higher",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [
+        "90cf82834cde4078"
+      ],
+      "postConditions": [
+        "f86bc94c58a8fb1c",
+        "8b8a7dab0bab0cd5",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/token.swap.quote": {
     "version": "2.0.0",
     "sha256": "4dee7365b1791f437098b440ee63e88fef2dc0594739764b82b4697dac213bce",
     "implements": "",
-    "facets": "22fda81b48b3e54f6bfacc347f1dbe46a98e76e010d7c7bade063c7071e5c044"
+    "facets": "22fda81b48b3e54f6bfacc347f1dbe46a98e76e010d7c7bade063c7071e5c044",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "ee5aea0397ef34fd",
+          "optional": false
+        },
+        {
+          "entry": "ba0505b80a946063",
+          "optional": false
+        },
+        {
+          "entry": "54014ad4bf3db9ad",
+          "optional": false
+        },
+        {
+          "entry": "b507065f07e85b22",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "e696b9461c0a2964"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/token.swap.route": {
     "version": "1.0.0",
     "sha256": "efb945addd9ce7bb8c63ce36484f1e6e97e03bf7f5bd4bb03aef742ac15539aa",
     "implements": "",
-    "facets": "f3927c4eb1b5a4118207160ca0de9b4ea0b8cd60d4e64cb8e202c5e3d646f55c"
+    "facets": "f3927c4eb1b5a4118207160ca0de9b4ea0b8cd60d4e64cb8e202c5e3d646f55c",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "ee5aea0397ef34fd",
+          "optional": false
+        },
+        {
+          "entry": "ba0505b80a946063",
+          "optional": false
+        },
+        {
+          "entry": "54014ad4bf3db9ad",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "bec49857bfdb01bb"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/token.transfer": {
     "version": "1.1.0",
     "sha256": "db4ac12f95e17ae6a0ae9797d55d00c1075adc371bfa852d73f8a75c0440d4c1",
     "implements": "",
-    "facets": "fc055f461e50bab7d63f67747870478615de39c14b2c3428fed59b2c40652eaa"
+    "facets": "fc055f461e50bab7d63f67747870478615de39c14b2c3428fed59b2c40652eaa",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "5a26afafdc5479a3",
+          "optional": false
+        },
+        {
+          "entry": "af608c6dd5356256",
+          "optional": false
+        },
+        {
+          "entry": "009dd77a69189312",
+          "optional": false
+        },
+        {
+          "entry": "86419d0edbf962d7",
+          "optional": false
+        },
+        {
+          "entry": "16ddfef6452aaa02",
+          "optional": true
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "4845d4231aaf2b73",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/token.transferAll": {
     "version": "1.1.0",
     "sha256": "9e23b00d6fc971d4954acabf1c722c35109a9201541811a5a255c82f3e313720",
     "implements": "",
-    "facets": "f70cf883b56a2523b294c0bb0eb18a4c87b56442ab3326910e2b243e2ac6d189"
+    "facets": "f70cf883b56a2523b294c0bb0eb18a4c87b56442ab3326910e2b243e2ac6d189",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "5a26afafdc5479a3",
+          "optional": false
+        },
+        {
+          "entry": "af608c6dd5356256",
+          "optional": false
+        },
+        {
+          "entry": "009dd77a69189312",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "c0b8849dd8607e07",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/token2022.balance": {
     "version": "1.0.2",
     "sha256": "ccf4e9d2c5db10f5566c112e26211d990937ae0037ba4d4b78ad30f89b8f3bc6",
     "implements": "solana.org/token.balance@^1",
-    "facets": "a1b8f1952740141c0f5bf37105a83bec983ce94772173812401627d52a574bac"
+    "facets": "d102c925510b5690e30548c5cb6be15e40451fc0f505c26deb3a7a50d5cb0003",
+    "layout": {
+      "recipe": "86026dcb1ce711c9",
+      "postConditions": []
+    }
   },
   "solana.org/token2022.burn": {
     "version": "1.0.4",
     "sha256": "f87f99d66ca380010f05623fecfecf5b5b3fc37870e460302096979954828df8",
     "implements": "solana.org/token.burn@^1.1",
-    "facets": "49929bffe85ffa7c9ca701c468d5473d41eb452c3e403c763c178fb7205feb13"
+    "facets": "584567b4aabc1695251bd08bb158cd79315d00d6f4b08e65cfe3055330ff5aff",
+    "layout": {
+      "recipe": "4130dacd5e57afa7",
+      "postConditions": [
+        "aff105f52ddb405d"
+      ]
+    }
   },
   "solana.org/token2022.close": {
     "version": "1.1.0",
     "sha256": "e8851e7dab37d689d7b093391590150728c9d0f24c983801aacfbe9ff90c5cf5",
     "implements": "solana.org/token.close@^1.1",
-    "facets": "8ad21f2715d4cb3e3fe1a79d9689b5978bf6c163022accd79176a34da73520be"
+    "facets": "e7f44fd2281bdc66b57397f8e7c24a43974b6af7c34175ed895baa3925edbac6",
+    "layout": {
+      "recipe": "74c5796ba2865bf8",
+      "postConditions": [
+        "aff105f52ddb405d"
+      ]
+    }
   },
   "solana.org/token2022.create": {
     "version": "3.1.8",
     "sha256": "8442354d0c6c7f4e51855182ee018431a5960f2e229a7724429d3badb80f2998",
     "implements": "solana.org/token.create@^3.3",
-    "facets": "f2dedf0d77d520ea4064fb6909f769c2b7a1f3837f90db04c1b8d6a2737a0f99"
+    "facets": "e84457da4bb4b3566c833d794eaacd9a062933b95ddffcf4759269ef03fbade6",
+    "layout": {
+      "recipe": "e6b7e581fe0cfc50",
+      "postConditions": [
+        "9d22af1173478480"
+      ]
+    }
   },
   "solana.org/token2022.create.quote": {
     "version": "1.0.1",
     "sha256": "67c3457df9eef16b4b47af7f9e821a8b3577904a4e137df9c6836d6936423b5e",
     "implements": "solana.org/token.create.quote@^1",
-    "facets": "bb04c1c204734f8978912d95c5177833d7ce16d47ec6e283c006599f826f01bb"
+    "facets": "03208f6dfdeabecbe2d87acfd5962c732169cd5e522352eb0b036e833dcfa853",
+    "layout": {
+      "recipe": "ee6f5a4c3a6df9b0",
+      "postConditions": []
+    }
   },
   "solana.org/token2022.metadata": {
     "version": "1.0.2",
     "sha256": "b0d13f3355275890a42a38741cc77a6faaa88c1e798fb5f7f7f586b78eda83f1",
     "implements": "solana.org/token.metadata@^1",
-    "facets": "413f0abfe91d62d9ee7f015360b1e9507a4b0aa6e7cfab8d93b9a4fafed50900"
+    "facets": "382fe9129684e5c627fc6ca90f2a54137f12854e75f9339705a1df3d493d9c22",
+    "layout": {
+      "recipe": "89fd4bf1588c3b85",
+      "postConditions": []
+    }
   },
   "solana.org/token2022.mint": {
     "version": "1.0.5",
     "sha256": "c8d349668e627d47c230cecd7a2a5141a69b0c3671b9181fd800f8aacd14a32f",
     "implements": "solana.org/token.mint@^1.3",
-    "facets": "1340e4d9b3fb92e5a2bba9051a68ffee5c14cf216f00dd78eea0e0706ebfac95"
+    "facets": "3446f800efd02a32dfddd7b640f7bed72c0692717f37f43c02350f20dcde23e2",
+    "layout": {
+      "recipe": "af8819c22b9c96cc",
+      "postConditions": [
+        "86b145348f9b46b9"
+      ]
+    }
   },
   "solana.org/token2022.netPayment": {
     "version": "1.0.2",
     "sha256": "b9993636b9c844803852fd406134981e0cc5e2124f42909dce6613d5d3cd51b8",
     "implements": "solana.org/token.netPayment@^1",
-    "facets": "a9021120497044ef05d95d633ff1dc888d21a5012bb8fbdc90c604b5d79bcc42"
+    "facets": "300ff7c3b3384bc0d1fd71b68d2b6ca00643c16072adf27508df050d63f7d1e4",
+    "layout": {
+      "recipe": "e9e166b93b908881",
+      "postConditions": [
+        "f3f736be478a851a"
+      ]
+    }
   },
   "solana.org/token2022.paymentAll": {
     "version": "1.1.0",
     "sha256": "01acb97bc5036e7ab0128fda87e4615bd7d13b649fd45fc80cc1e020e8b0321c",
     "implements": "solana.org/token.paymentAll@^1",
-    "facets": "4e7a15ec5ea5ea71f38e2d782d29d4479d7ff3f38d83baa592c3e57707d13c74"
+    "facets": "2839bdf2f5550b8fc0dd22ab41d9ea1d7291564435089d55dc820770b91d47ce",
+    "layout": {
+      "recipe": "38f9acc533caf312",
+      "postConditions": [
+        "86b145348f9b46b9"
+      ]
+    }
   },
   "solana.org/token2022.transfer": {
     "version": "1.1.2",
     "sha256": "ffb03ffff72c892a193a5c99ea4d302e0f52b18b6e2ef8e4a5b61d5ef92aad0c",
     "implements": "solana.org/token.transfer@^1.1",
-    "facets": "af212fc641e02f292ef9cf21ecf252ff3fa44207692217aba7b1568262a080b0"
+    "facets": "b43753136ddefb92beefe0206bc2e4a98a267c7d91228525d8051284265fdea1",
+    "layout": {
+      "recipe": "873aea968ac35a77",
+      "postConditions": [
+        "5024020767f8b78c",
+        "f3f736be478a851a"
+      ]
+    }
   },
   "solana.org/token2022.transfer.withTransferFee": {
     "version": "1.1.0",
     "sha256": "78bf08028f5fedb482f1248ac4093f35a7d27b6d89fe693ba8b531fd0924d35e",
     "implements": "solana.org/token.transfer@^1.1",
-    "facets": "91ac5291819b6066944678d8ca6a301d7088c49726a5158a238d5600651fc021"
+    "facets": "f53ec62cc85a8b08267f6d234e298026a9e2ac3809d636a21ecc154e2c8a8a6c",
+    "layout": {
+      "recipe": "873aea968ac35a77",
+      "postConditions": [
+        "f3f736be478a851a"
+      ]
+    }
   },
   "solana.org/token2022.transferAll": {
     "version": "1.2.0",
     "sha256": "54d98d8add07ca15af5b7b981f530d1b3b9e5730f50e3a68b8aa38caefc3b3d9",
     "implements": "solana.org/token.transferAll@^1.1",
-    "facets": "7640b3c7e2032c8aca90cf94e19d5367b52c383dd370a0ad2259e65e71ec3318"
+    "facets": "12b3f60f1df3c2951d8763a5c2ba74b19f0bea15bf15e4fc49152b1f8da5c9ae",
+    "layout": {
+      "recipe": "38f9acc533caf312",
+      "postConditions": [
+        "86b145348f9b46b9"
+      ]
+    }
   },
   "solana.org/token2022.transferAll.withTransferFee": {
     "version": "1.2.0",
     "sha256": "32f1ae19ac52164bb70b0aac8d5f1a22054480495c880236eee2156679e0c466",
     "implements": "solana.org/token.transferAll@^1.1",
-    "facets": "a5e98f68bf921691e0e23053aa6c5a07015cc1bee4ad1e46e8517952ed1eb31a"
+    "facets": "145175fc328ca1f434b1bef5206d84604fa0430311a33b9087d7a8984eed9bb5",
+    "layout": {
+      "recipe": "38f9acc533caf312",
+      "postConditions": [
+        "86b145348f9b46b9"
+      ]
+    }
   },
   "solana.org/vault.cancelRequest": {
     "version": "1.2.0",
     "sha256": "0dfa5f53699c541101b43da2d3e91f6e8958776892a35565c1cd0527ab886f0e",
     "implements": "",
-    "facets": "a25461f20d7813549bea3ec8642af0a438f20b3701d994b9c839e23715cfb6d7"
+    "facets": "a25461f20d7813549bea3ec8642af0a438f20b3701d994b9c839e23715cfb6d7",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "8bb7225cbdf691d0",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "7dd3f4532c0cd16f",
+        "f3bb1422b9ae7996"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "fae075562d9163ac",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/vault.deposit": {
     "version": "1.3.0",
     "sha256": "0cf588519bbfa0855a9c5a624b5eac5fcd824653de82b81edce0e120a4733934",
     "implements": "",
-    "facets": "4fc0923a1012f1bb5a9c3b664430f5b562701740f6ed449bcd0646066e2fb6d1"
+    "facets": "4fc0923a1012f1bb5a9c3b664430f5b562701740f6ed449bcd0646066e2fb6d1",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "8bb7225cbdf691d0",
+          "optional": false
+        },
+        {
+          "entry": "1cc187d77e63058f",
+          "optional": false
+        },
+        {
+          "entry": "86419d0edbf962d7",
+          "optional": false
+        },
+        {
+          "entry": "f06ff070b24af927",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "5cf6f755cb55b26d"
+      ],
+      "measuredOutputs": [
+        "a5eaf512ba86b10f",
+        "3196c23ad6364acd"
+      ],
+      "postConditions": [
+        "4845d4231aaf2b73",
+        "6d729637085c5c9c",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/vault.deposit.quote": {
     "version": "1.0.0",
     "sha256": "f2da1e3f76117187f26a785234d90dc19148c7029f9353b1a9364cfb4bfd2024",
     "implements": "",
-    "facets": "5b48106a60d2df98e15a2c98f88886bef884cedc6d2860ec3bd1b70a5345056d"
+    "facets": "5b48106a60d2df98e15a2c98f88886bef884cedc6d2860ec3bd1b70a5345056d",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "8bb7225cbdf691d0",
+          "optional": false
+        },
+        {
+          "entry": "1cc187d77e63058f",
+          "optional": false
+        },
+        {
+          "entry": "17d8652c03d3e9ab",
+          "optional": false
+        },
+        {
+          "entry": "b507065f07e85b22",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "63e7a69cfc31b75f",
+        "5cf6f755cb55b26d"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/vault.list": {
     "version": "1.0.0",
     "sha256": "b36ba28e661e05b46d5c8d2a461be6e916c20e6995e2481e73f4a826d691301e",
     "implements": "",
-    "facets": "eea9794b4d6e0438cae9c0612fb597cfe672d527cad8ea17385a06d742f19b6e"
+    "facets": "eea9794b4d6e0438cae9c0612fb597cfe672d527cad8ea17385a06d742f19b6e",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "1cc187d77e63058f",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "418666b0f78793a5"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/vault.position": {
     "version": "1.2.0",
     "sha256": "a5b586262b7b98f39df02e0b08dc9ce3362fde71fd5169b595ab0920b9495282",
     "implements": "",
-    "facets": "6c5bab84447a028776855a3d0a3ab13a4077417e7dd5c69503756a358a6f1769"
+    "facets": "6c5bab84447a028776855a3d0a3ab13a4077417e7dd5c69503756a358a6f1769",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "148a26d75ea13ace",
+          "optional": false
+        },
+        {
+          "entry": "8bb7225cbdf691d0",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "2730da6aebc1fb53",
+        "dc5bc4f199197ec5",
+        "5cf6f755cb55b26d",
+        "1cc187d77e63058f"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/vault.redemption": {
     "version": "1.0.0",
     "sha256": "fe02147688001fd302c8719a1357816b9a0e2bc33f8fd7d27dd2694b26e3a65d",
     "implements": "",
-    "facets": "0999d0549c25b9338db778a4c80a47c43be786ec49dd26957ced32bc38719a6e"
+    "facets": "0999d0549c25b9338db778a4c80a47c43be786ec49dd26957ced32bc38719a6e",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "8bb7225cbdf691d0",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "7dd3f4532c0cd16f",
+        "84db270f1cc39441"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/vault.requestDeposit": {
     "version": "1.2.0",
     "sha256": "569e229d5f18d3fc9c3e72c4a469c282aa2c6890f9b3530bc1b1abbdc011cba9",
     "implements": "",
-    "facets": "c569b386fc8b5246cc04f1b2beb91cbe4de9c4c178d4bd52923e12df35b2f014"
+    "facets": "c569b386fc8b5246cc04f1b2beb91cbe4de9c4c178d4bd52923e12df35b2f014",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "8bb7225cbdf691d0",
+          "optional": false
+        },
+        {
+          "entry": "1cc187d77e63058f",
+          "optional": false
+        },
+        {
+          "entry": "86419d0edbf962d7",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "5cf6f755cb55b26d"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "4845d4231aaf2b73",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/vault.requestWithdrawal": {
     "version": "1.2.0",
     "sha256": "2be7b3b2bc223d7946a24a005c7ce3e98f91cdb1932f7446982da699a179bd71",
     "implements": "",
-    "facets": "f9ee11cc826db231828e339c50829e01613566384596b93a0f10eaed57de7765"
+    "facets": "f9ee11cc826db231828e339c50829e01613566384596b93a0f10eaed57de7765",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "8bb7225cbdf691d0",
+          "optional": false
+        },
+        {
+          "entry": "1cc187d77e63058f",
+          "optional": false
+        },
+        {
+          "entry": "03dc50a519958679",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "7dd3f4532c0cd16f",
+        "aff88d676e422174",
+        "f3bb1422b9ae7996"
+      ],
+      "measuredOutputs": [],
+      "postConditions": [
+        "84bdf8bab33ca3d8",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/vault.withdraw": {
     "version": "1.4.0",
     "sha256": "771351359e7be34bba309a6ab38577b714d5c0adb2caa0ac87e1239a49065f28",
     "implements": "",
-    "facets": "90dbddaa8c1f1d879e5f2ba12e068164752caef42e008751a483a0945c8e97ea"
+    "facets": "90dbddaa8c1f1d879e5f2ba12e068164752caef42e008751a483a0945c8e97ea",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "9b29228f22587aef",
+          "optional": false
+        },
+        {
+          "entry": "8bb7225cbdf691d0",
+          "optional": false
+        },
+        {
+          "entry": "1cc187d77e63058f",
+          "optional": false
+        },
+        {
+          "entry": "fdcf6dac0171ad35",
+          "optional": false
+        },
+        {
+          "entry": "d705dff7b9fc2cae",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "5cf6f755cb55b26d"
+      ],
+      "measuredOutputs": [
+        "389a5273d4b08637",
+        "bbae3e2887fdfda7"
+      ],
+      "postConditions": [
+        "ddfa028c8359ce10",
+        "8b8a7dab0bab0cd5",
+        "e208f082c3ea15f0"
+      ]
+    }
   },
   "solana.org/vault.withdraw.quote": {
     "version": "1.0.0",
     "sha256": "821c3d67d5f5ae2c35bdd525e256ce012ee6e6e958ac90931b3ab2e20e3af82a",
     "implements": "",
-    "facets": "d5a472d14a0029fb5627d7e9d982fded4bbc4368099b1b8f3ef7e015c038bda9"
+    "facets": "d5a472d14a0029fb5627d7e9d982fded4bbc4368099b1b8f3ef7e015c038bda9",
+    "layout": {
+      "flags": 1,
+      "inputs": [
+        {
+          "entry": "8bb7225cbdf691d0",
+          "optional": false
+        },
+        {
+          "entry": "1cc187d77e63058f",
+          "optional": false
+        },
+        {
+          "entry": "2859f23cb9161eb8",
+          "optional": false
+        },
+        {
+          "entry": "b507065f07e85b22",
+          "optional": false
+        }
+      ],
+      "outputs": [
+        "951120391364bd9c"
+      ],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/vector.account.close": {
     "version": "1.1.0",
     "sha256": "adfa81af946a0afa2fe5f077d634b28ecfa6d02cb2377ee0fa023eaac8efb670",
     "implements": "solana.org/vector.close@^1.0.1",
-    "facets": "b4b034e98da807d2c3e6b8d281508d471fce50739076f87314077936f98efcdc"
+    "facets": "ee12eea9703561d701c0181417bd7251d0eca4c0c0cf99581351ebab8af3d1de",
+    "layout": {
+      "recipe": "9c291c08029d3c3f",
+      "postConditions": [
+        "4dfcdd0d12748ec4"
+      ]
+    }
   },
   "solana.org/vector.account.closeNonce": {
     "version": "1.0.2",
     "sha256": "ab60a9144ce8b5998cdc3f7aff71da766434aeea7d96ee9f833225a59027ef3a",
     "implements": "solana.org/vector.closeNonce@^1",
-    "facets": "fcc92acea6014f109306a54b0047a477a9251aeca4ef8fb1a7de29bc5498e487"
+    "facets": "ff776c641be47babee559caca9de2e5cb9fc9380fe79d1c7b2c69f9595fe0eac",
+    "layout": {
+      "recipe": "c15497e8b6e65f42",
+      "postConditions": [
+        "4dfcdd0d12748ec4"
+      ]
+    }
   },
   "solana.org/vector.account.migrate": {
     "version": "2.0.3",
     "sha256": "ea0bc048b7e22011eceba5af6c591daf3fdcadb691c24e5c243eeec471d1affc",
     "implements": "solana.org/vector.migrate@^2",
-    "facets": "f9622673e481d8d55d2e6878f2b6567e7b04dc2f94d0051c7b9999bb86061e33"
+    "facets": "4ca7ba4a427b59152a6382a5ad526108d56c2ba0221197dc9c2744f26d582d2c",
+    "layout": {
+      "recipe": "6172866b6176bd82",
+      "postConditions": [
+        "4dfcdd0d12748ec4"
+      ]
+    }
   },
   "solana.org/vector.account.migrateOwn": {
     "version": "1.0.3",
     "sha256": "544d4382975e8f90647361a8f4ba8f1913b9934857b477782f8a0a3fee8af604",
     "implements": "solana.org/vector.migrate@^2",
-    "facets": "201ca7258d9e42689302d19da1b6c0aa1a91b49d85705c40af916420871d52cf"
+    "facets": "24710af39905eb1fbb4c09e34b1a6dd44f7bdc61315538280b6d430be1150e42",
+    "layout": {
+      "recipe": "1050ba93bbcdcaa7",
+      "postConditions": [
+        "4dfcdd0d12748ec4"
+      ]
+    }
   },
   "solana.org/vector.account.withdraw": {
     "version": "1.1.2",
     "sha256": "c47ef34bb60c7e6468e29f73751144a56a8b6e86147a68e5fe0f4bfea34d2c32",
     "implements": "solana.org/token.transfer@^1.1",
-    "facets": "cf09ef0c2af058092f64cb6fc74537270b25a66410bd0f23e2744d9e3ecd9eaf"
+    "facets": "01ee71aaee0987337897bf462d567fbb71ef57aedc27ee87ae7e55b01ffe21fc",
+    "layout": {
+      "recipe": "184f77a66b062366",
+      "postConditions": [
+        "5024020767f8b78c"
+      ]
+    }
   },
   "solana.org/vector.close": {
     "version": "1.0.1",
     "sha256": "98a954cf013dbdca8d7b0490f3c9d12aad6089c81f76150049584a29910c1606",
     "implements": "",
-    "facets": "696d9429168802dc57e540d59b39adec0885254fc3aa5cc037abb9e90b592b20"
+    "facets": "696d9429168802dc57e540d59b39adec0885254fc3aa5cc037abb9e90b592b20",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "f1d87e72d64a86be",
+          "optional": false
+        },
+        {
+          "entry": "683ca085d47d059b",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/vector.closeNonce": {
     "version": "1.0.0",
     "sha256": "04a8d1631cbe3e4939d97af8b8030fc7b54342a8d8b6cb4bf4f9bf969cea9b6c",
     "implements": "",
-    "facets": "9c1c238d60b639dee71159cd4b2d34a9b21f36a60532b09acd60958c384e3c2f"
+    "facets": "9c1c238d60b639dee71159cd4b2d34a9b21f36a60532b09acd60958c384e3c2f",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "f1d87e72d64a86be",
+          "optional": false
+        },
+        {
+          "entry": "321916f0732c613d",
+          "optional": false
+        },
+        {
+          "entry": "683ca085d47d059b",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   },
   "solana.org/vector.migrate": {
     "version": "2.0.0",
     "sha256": "128137d0cafc236ada6ab0e4605c2dc4318fcaba09bbf91eaf7ad20f7907ec9b",
     "implements": "",
-    "facets": "b0d0aaf06c6ca8f081fac9441968fa86d65b21b3ad9c51d6e49c2fc9a33a6463"
+    "facets": "b0d0aaf06c6ca8f081fac9441968fa86d65b21b3ad9c51d6e49c2fc9a33a6463",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "f1d87e72d64a86be",
+          "optional": false
+        },
+        {
+          "entry": "bfd2d1d54a99b7f7",
+          "optional": false
+        },
+        {
+          "entry": "370c7a3c2e1a0245",
+          "optional": false
+        },
+        {
+          "entry": "330f5fec3477e553",
+          "optional": true
+        },
+        {
+          "entry": "11bcfa0c853985f5",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": []
+    }
   }
 }

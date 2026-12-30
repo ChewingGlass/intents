@@ -110,6 +110,7 @@ pub fn lint(tree: &Tree, level: UxLevel) -> Linted<'_> {
         report: source.report.clone(),
     });
     let snapshots = crate::snapshots::stale_reports(tree, &compiled.catalog);
+    let incompatible = crate::snapshots::incompatible_reports(tree, &compiled.catalog);
     let unnamed_programs = unnamed_program_reports(tree, &compiled.catalog);
 
     let reports = compiled
@@ -119,6 +120,7 @@ pub fn lint(tree: &Tree, level: UxLevel) -> Linted<'_> {
         .chain(ux.reports)
         .chain(sources)
         .chain(snapshots)
+        .chain(incompatible)
         .chain(unnamed_programs)
         .collect();
 

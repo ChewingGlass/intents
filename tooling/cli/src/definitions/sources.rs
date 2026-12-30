@@ -37,6 +37,9 @@ pub struct LockedHead {
     pub sha256: String,
     pub implements: String,
     pub facets: String,
+    /// What a later version must keep to stay in this major. A lock from before it holds none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<crate::layouts::Layout>,
 }
 
 pub type Lock = BTreeMap<String, LockedHead>;
