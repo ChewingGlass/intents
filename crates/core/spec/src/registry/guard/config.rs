@@ -14,7 +14,7 @@ use crate::{document, Address, Entry, SpecError, Table};
 
 /// The value of `ConfigV1.version` before the config became a document. A document's header holds
 /// the spec version instead, and this byte names the guard's own version.
-pub const GUARD_CONFIG_VERSION: u8 = 2;
+pub const GUARD_CONFIG_VERSION: u8 = 3;
 
 /// The most that a mint may lose in a window that decays linearly. `Percent` counts basis points of
 /// the holdings at the start of the call.
@@ -36,6 +36,9 @@ pub struct TimingRuleV1 {
     pub interface: [u8; 32],
     pub delay: PodU32,
     pub cooldown: PodU32,
+    /// The unix seconds of the write that last raised the delay. A schedule made before it does not
+    /// count, so no schedule made under a shorter delay can meet a longer one.
+    pub delay_since: PodU64,
 }
 
 const BASIS_POINTS: u64 = 10_000;
@@ -247,7 +250,25 @@ impl MintRuleV1 {
 impl TimingRuleV1 {
     /// The rule of an interface that no rule names: no delay and no cooldown.
     pub fn none(interface: [u8; 32]) -> Self {
-        Self { interface, delay: PodU32::new(0), cooldown: PodU32::new(0) }
+        Self { interface, delay: PodU32::new(0), cooldown: PodU32::new(0), delay_since: PodU64::new(0) }
+    }
+
+    /// This rule as a write at `now` stores it over `stored`, the rule of its interface before the
+    /// write. A delay above the stored delay starts at `now`. Any other delay keeps the stored start.
+    pub fn stamped(self, stored: Option<&Self>, now: u64) -> Self {
+        let raised = self.delay.get() > stored.map_or(0, |rule| rule.delay.get());
+        let delay_since = match (raised, stored) {
+            (true, _) => now,
+            (false, Some(stored)) => stored.delay_since.get(),
+            (false, None) => 0,
+        };
+
+        Self { delay_since: PodU64::new(delay_since), ..self }
+    }
+
+    /// Whether a schedule made at `scheduled_at` counts toward the delay.
+    pub fn counts_schedule_at(&self, scheduled_at: u64) -> bool {
+        scheduled_at >= self.delay_since.get()
     }
 
     /// Why this rule could refuse the call that changes or removes the guard, or `None`.
@@ -415,7 +436,7 @@ mod tests {
     }
 
     pub(crate) fn timing(interface: u8, delay: u32) -> TimingRuleV1 {
-        TimingRuleV1 { interface: [interface; 32], delay: PodU32::new(delay), cooldown: PodU32::new(0) }
+        TimingRuleV1 { delay: PodU32::new(delay), ..TimingRuleV1::none([interface; 32]) }
     }
 
     pub(crate) fn config(unlisted: Unlisted, mints: &[MintRuleV1], timings: &[TimingRuleV1]) -> Vec<u8> {
@@ -476,7 +497,7 @@ mod tests {
         assert_eq!(added(removal(0, 1)), Some(RulesProblem::TimedGuardRemoval));
         for interface in DEFENCE_INTERFACE_KEYS {
             assert_eq!(added(TimingRuleV1 { interface, ..timing(1, 1) }), Some(RulesProblem::TimedDefence));
-            let cooled = TimingRuleV1 { interface, delay: PodU32::new(0), cooldown: PodU32::new(1) };
+            let cooled = TimingRuleV1 { cooldown: PodU32::new(1), ..TimingRuleV1::none(interface) };
             assert_eq!(added(cooled), Some(RulesProblem::TimedDefence));
         }
         let schedule_cooldown = TimingRuleV1 { delay: PodU32::new(0), cooldown: PodU32::new(1), ..schedule };
@@ -500,6 +521,17 @@ mod tests {
         let longer = TimingRuleV1 { delay: PodU32::new(61), ..removal };
         assert_eq!(added_timing_problem(&[longer], &[removal]), Some(RulesProblem::TimedGuardRemoval));
         assert_eq!(without.no_wider_than(&stored), Ok(true));
+    }
+
+    #[test]
+    fn a_raised_delay_starts_at_the_write_and_any_other_delay_keeps_its_start() {
+        let stored = timing(1, 60).stamped(None, 100);
+        let at = |delay: u32| timing(1, delay).stamped(Some(&stored), 500).delay_since.get();
+
+        assert_eq!(stored.delay_since.get(), 100);
+        assert_eq!(timing(1, 0).stamped(None, 100).delay_since.get(), 0);
+        assert_eq!((at(61), at(60), at(30), at(0)), (500, 100, 100, 100));
+        assert!(stored.counts_schedule_at(100) && !stored.counts_schedule_at(99));
     }
 
     #[test]

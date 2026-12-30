@@ -25,8 +25,8 @@ fn config_error(_: intents_spec::SpecError) -> Error {
 
 /// The schedule bytes of a counter while the before hook runs. A delayed run takes its schedule out,
 /// so that no later run reuses it. A run without a delay leaves any schedule of its action in place.
-/// That entry lets nothing run without a new text that the owner signs, and it counts if a delay
-/// comes back.
+/// That entry lets nothing run without a new text that the owner signs. A delay that comes back
+/// starts later than the entry, so the entry does not count toward it.
 pub struct LiveSchedules<'a> {
     bytes: &'a mut [u8],
     len: usize,
@@ -66,7 +66,8 @@ pub fn timing<'c>(config: &GuardConfig<'c>, key: &[u8; 32]) -> Result<Option<&'c
     config.timing(key).map_err(config_error)
 }
 
-/// Fails unless the step's delay passed since `scheduled_at` and its cooldown passed since its stamp.
+/// Fails unless the step's delay passed since `scheduled_at`, the schedule is not older than the
+/// delay, and the cooldown passed since its stamp.
 pub fn check_timing(
     timing: Option<&TimingRuleV1>,
     cooldowns: &[StampV1],
@@ -78,6 +79,7 @@ pub fn check_timing(
     let delay = u64::from(timing.delay.get());
     if delay != 0 {
         let scheduled_at = scheduled_at.ok_or(GuardError::Delay)?;
+        require!(timing.counts_schedule_at(scheduled_at), GuardError::ScheduledBeforeDelay);
         require!(now.saturating_sub(scheduled_at) >= delay, GuardError::Delay);
     }
 

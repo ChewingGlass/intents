@@ -2148,13 +2148,18 @@ a cluster that holds no old guard account. The ship deploy refuses while one exi
    id, so a new version of either document is another action. No hash of an action crosses an
    interface. A step that reads an earlier step holds a zero in place of each chained amount, so it
    matches no entry, and a delayed interface runs only as a step of its own.
-4. A schedule has no end. The step can run from the delay after the schedule. Only a step whose
+4. A schedule has no end. The step can run from the delay after the schedule. Each timing rule
+   holds `delay_since`, the time of the write that last raised its delay. The guard sets it from the
+   clock and takes no argument for it. An entry made before it does not count, and the hook refuses
+   the step with `ScheduledBeforeDelay`. So a schedule made while an interface had no delay, or a
+   shorter one, cannot meet a delay that the owner adds later. The owner cancels such an entry and
+   schedules the action again. A lower or an unchanged delay keeps `delay_since`. Only a step whose
    interface has a delay walks the entries in the before hook, so a long list slows no other step,
    the owner's defence included. A schedule and a cancel walk the entries, at about 90 compute
    units for each entry, so a cancel of an entry behind about 14,000 others does not fit in one
    transaction. A delayed run removes its matching entry. A run without a delay leaves any entry of
-   its action. That entry runs nothing without a new text of the owner, and it counts if a delay
-   comes back. The hook moves the later entries up and shrinks the counter.
+   its action. That entry runs nothing without a new text of the owner, and it does not count when
+   a delay comes back. The hook moves the later entries up and shrinks the counter.
 5. The scope authority or the wallet removes an entry with `guard.cancelSchedule`, which states the
    action, so its text shows what it cancels. A cancel only removes, so the registry renders its
    action with no scope, approval, pause or version age check (`NestedRules::Cancelled`). A block of

@@ -69,6 +69,17 @@ describe("delayFindings", () => {
     expect(found.dangers).toEqual([]);
   });
 
+  it("says that a longer wait restarts the waiting actions of its kind", () => {
+    const existing: NamedDelay[] = [{ id: LABELS_ADD, delaySeconds: HOUR }];
+    const notes = (seconds: number) =>
+      delayFindings([delay("labels.add", seconds)], existing, state(), catalog).notes;
+
+    expect(notes(2 * HOUR)).toContainEqual(
+      expect.stringMatching(/A longer wait restarts each waiting/)
+    );
+    expect(notes(HOUR / 2)).toHaveLength(1);
+  });
+
   it("refuses a wait of 30 days or more, which a waiting scope change might not meet", () => {
     const found = delayFindings([delay("labels.add", 30 * 24 * HOUR)], [], state(), catalog);
 

@@ -174,7 +174,12 @@ mod tests {
             rule(2, 3600, MintMode::Amount, 1_500_000_000),
             rule(3, 86_400, MintMode::Percent, 2_500),
         ];
-        let timings = [TimingRule { interface: [4; 32], delay: PodU32::new(60), cooldown: PodU32::new(30) }];
+        let timings = [TimingRule {
+            interface: [4; 32],
+            delay: PodU32::new(60),
+            cooldown: PodU32::new(30),
+            delay_since: PodU64::new(1_200),
+        }];
         let builder = Builder::<GuardConfigDoc> {
             version: intents_spec::registry::guard::GUARD_CONFIG_VERSION,
             unlisted: Checked::new(Unlisted::Refuse),

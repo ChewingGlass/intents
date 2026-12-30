@@ -10,6 +10,7 @@ use intents_spec::wire::{Builder, Checked, PodU64};
 use intents_spec::Address as SpecAddress;
 
 use super::rules::RuleSet;
+use crate::clock::Now;
 use crate::error::GuardError;
 use crate::state::{address, config_rules, Config, ConfigV2, RegistryScope};
 
@@ -35,11 +36,11 @@ impl Configure {
     }
 }
 
-/// Writes `next`. A frozen scope keeps its config. A `narrowOnly` scope only narrows the config that
-/// it has, and an editable scope with a loosening delay only narrows the config that its guard names.
-/// A wider config then waits in the registry: the authority removes the guard, changes the config,
-/// and adds the guard again.
-pub fn write_rules(ctx: &mut Context<Configure>, next: &RuleSet) -> Result<()> {
+/// Writes `next`, and starts each raised delay at the clock's time. A frozen scope keeps its config.
+/// A `narrowOnly` scope only narrows the config that it has, and an editable scope with a loosening
+/// delay only narrows the config that its guard names. A wider config then waits in the registry: the
+/// authority removes the guard, changes the config, and adds the guard again.
+pub fn write_rules(ctx: &mut Context<Configure>, next: RuleSet) -> Result<()> {
     let Configure { authority, scope, config, .. } = &mut ctx.accounts;
     let guards = scope.guards().map_err(|_| GuardError::BadScope)?;
     let guard = guards.iter().find(|target| target.program == SpecAddress(crate::ID.to_bytes())).copied();
@@ -51,14 +52,16 @@ pub fn write_rules(ctx: &mut Context<Configure>, next: &RuleSet) -> Result<()> {
 
     let stored = config.existing().map(config_rules).transpose()?;
     let stored_timings = stored.as_ref().map(GuardConfig::timings).transpose().map_err(|_| GuardError::BadConfig)?;
+    let stored_timings = stored_timings.unwrap_or_default();
+    let next = next.stamped(stored_timings, Now::read()?.unix_seconds);
     let problem = rules_problem(next.unlisted, &next.mints, &next.timings)
-        .or_else(|| added_timing_problem(&next.timings, stored_timings.unwrap_or_default()));
+        .or_else(|| added_timing_problem(&next.timings, stored_timings));
     if let Some(problem) = problem {
         return Err(refusal(problem).into());
     }
 
     let generation = stored.as_ref().map_or(0, GuardConfig::generation).checked_add(1);
-    let bytes = config_bytes(address(scope.account()), generation.ok_or(ProgramError::ArithmeticOverflow)?, next)?;
+    let bytes = config_bytes(address(scope.account()), generation.ok_or(ProgramError::ArithmeticOverflow)?, &next)?;
     let written = GuardConfig::parse(&bytes).map_err(|_| GuardError::BadConfig)?;
     let allowed = match &stored {
         Some(stored) => {

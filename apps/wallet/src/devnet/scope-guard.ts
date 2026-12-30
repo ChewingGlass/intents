@@ -22,18 +22,19 @@ const DOCUMENT_MAGIC = Uint8Array.of(0x49, 0x4e, 0x54, 0x4e);
 const DOCUMENT_KIND_OFFSET = 5;
 const GUARD_CONFIG_KIND = 5;
 const CONFIG_VERSION_OFFSET = 8;
-const CONFIG_VERSION = 2;
+const CONFIG_VERSION = 3;
 const UNLISTED_OFFSET = 9;
 const MINTS_TABLE_OFFSET = 50;
 const TIMINGS_TABLE_OFFSET = 53;
 const TABLE_REFERENCE_LENGTH = 3;
 const MINT_LENGTH = 48;
-const TIMING_LENGTH = 40;
+const TIMING_LENGTH = 48;
 const WINDOW_OFFSET = 32;
 const MODE_OFFSET = 36;
 const LIMIT_OFFSET = 40;
 const DELAY_OFFSET = 32;
 const COOLDOWN_OFFSET = 36;
+const DELAY_SINCE_OFFSET = 40;
 const PERCENT_DECIMALS = 2;
 
 const MODES: Readonly<Record<number, GuardCap["mode"]>> = { 1: "amount", 2: "percent" };
@@ -56,6 +57,8 @@ export interface GuardTiming {
   interfaceKey: string;
   delaySeconds: number;
   cooldownSeconds: number;
+  /// When the delay last rose, in Unix seconds. A schedule made before it does not count.
+  delaySince: number;
 }
 
 export interface GuardConfig {
@@ -99,6 +102,7 @@ function timing(document: Uint8Array, view: DataView, at: number): GuardTiming {
     interfaceKey: base58(document.subarray(at, at + DELAY_OFFSET)),
     delaySeconds: view.getUint32(at + DELAY_OFFSET, true),
     cooldownSeconds: view.getUint32(at + COOLDOWN_OFFSET, true),
+    delaySince: Number(view.getBigUint64(at + DELAY_SINCE_OFFSET, true)),
   };
 }
 

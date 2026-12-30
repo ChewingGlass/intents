@@ -58,6 +58,8 @@ pub enum GuardError {
     TimedGuardRemoval,
     #[msg("An action that only cancels or tightens cannot have a delay or a cooldown, because either can slow the owner's defence")]
     TimedDefence,
+    #[msg("The action was scheduled before its delay was set or raised, so cancel it and schedule it again")]
+    ScheduledBeforeDelay,
 }
 
 #[cfg(test)]

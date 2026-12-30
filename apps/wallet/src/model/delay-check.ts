@@ -101,12 +101,21 @@ export function delayFindings(
       : []),
     ...unstated,
   ];
-  const notes = added
-    .filter((delay) => delay.delaySeconds > 0)
-    .map(
+  const raised = added.filter((delay) =>
+    existing.some((old) => old.id === delay.id && old.delaySeconds < delay.delaySeconds)
+  );
+  const notes = [
+    ...added
+      .filter((delay) => delay.delaySeconds > 0)
+      .map(
+        (delay) =>
+          `${title(delay.id)} will then wait ${durationWords(delay.delaySeconds)} each time: you schedule it, wait, then sign it again.`
+      ),
+    ...raised.map(
       (delay) =>
-        `${title(delay.id)} will then wait ${durationWords(delay.delaySeconds)} each time: you schedule it, wait, then sign it again.`
-    );
+        `A longer wait restarts each waiting ${title(delay.id)}: cancel it and schedule it again.`
+    ),
+  ];
   const dangers =
     after.lock !== "editable" && added.length > 0
       ? [

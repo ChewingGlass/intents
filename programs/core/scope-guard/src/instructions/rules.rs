@@ -102,7 +102,11 @@ impl TimingRuleArgs {
     }
 
     fn rule(&self) -> TimingRuleV1 {
-        TimingRuleV1 { interface: self.interface, delay: PodU32::new(self.delay), cooldown: PodU32::new(self.cooldown) }
+        TimingRuleV1 {
+            delay: PodU32::new(self.delay),
+            cooldown: PodU32::new(self.cooldown),
+            ..TimingRuleV1::none(self.interface)
+        }
     }
 }
 
@@ -193,6 +197,17 @@ impl RuleSet {
 
         Ok(())
     }
+
+    /// These rules as a write at `now` stores them over `stored`. Each timing carries the start of
+    /// its delay forward, or starts it at `now` when the delay rises.
+    pub fn stamped(self, stored: &[TimingRuleV1], now: u64) -> Self {
+        let held = |interface: &[u8; 32]| {
+            stored.binary_search_by_key(interface, |rule| rule.interface).ok().and_then(|at| stored.get(at))
+        };
+        let timings = self.timings.into_iter().map(|rule| rule.stamped(held(&rule.interface), now)).collect();
+
+        Self { timings, ..self }
+    }
 }
 
 #[cfg(test)]
@@ -229,5 +244,21 @@ mod tests {
 
         assert_eq!(rules.timings.iter().map(|rule| rule.interface[0]).collect::<Vec<_>>(), [3, 7]);
         assert!(rules.remove_timing(&[9; 32]).is_err());
+    }
+
+    #[test]
+    fn a_write_starts_only_a_raised_delay() {
+        let timing = |interface: u8, delay: u32| TimingRuleArgs { interface: [interface; 32], delay, cooldown: 0 };
+        let mut first = RuleSet::none();
+        first.set_timing(&timing(1, 60));
+        first.set_timing(&timing(2, 60));
+        let stored = first.stamped(&[], 100).timings;
+
+        let mut next = RuleSet { unlisted: Unlisted::Unlimited, mints: Vec::new(), timings: stored.clone() };
+        next.set_timing(&timing(1, 90));
+        next.set_timing(&timing(3, 0));
+        let starts: Vec<u64> = next.stamped(&stored, 500).timings.iter().map(|rule| rule.delay_since.get()).collect();
+
+        assert_eq!(starts, [500, 100, 0]);
     }
 }

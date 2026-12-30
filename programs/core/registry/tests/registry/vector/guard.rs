@@ -153,9 +153,9 @@ fn timing(interface: &[u8], delay: u32, cooldown: u32) -> Result<TimingRule, Fai
     let interface = Interface::parse(interface).map_err(|error| failure(format!("{error:?}")))?;
 
     Ok(TimingRule {
-        interface: scope_guard::interface_key(interface.id()),
         delay: PodU32::new(delay),
         cooldown: PodU32::new(cooldown),
+        ..TimingRule::none(scope_guard::interface_key(interface.id()))
     })
 }
 

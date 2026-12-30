@@ -76,11 +76,7 @@ impl Guarded {
         let step = self.setup.step("system.token.transfer", &system_program(), AMOUNT).unwrap();
         let interface = Interface::parse(&step.documents.interface).unwrap();
 
-        TimingRule {
-            interface: scope_guard::interface_key(interface.id()),
-            delay: PodU32::new(delay),
-            cooldown: PodU32::new(0),
-        }
+        TimingRule { delay: PodU32::new(delay), ..TimingRule::none(scope_guard::interface_key(interface.id())) }
     }
 
     /// Configures the guard as the scope's authority, registers `from`'s counter, then adds the

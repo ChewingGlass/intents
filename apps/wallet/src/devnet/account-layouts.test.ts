@@ -94,7 +94,9 @@ describe("the config account of the scope guard", () => {
         { mint: address(2), windowSeconds: 3600, mode: "amount", limit: 1_500_000_000n },
         { mint: address(3), windowSeconds: 86_400, mode: "percent", limit: 2500n },
       ],
-      timings: [{ interfaceKey: address(4), delaySeconds: 60, cooldownSeconds: 30 }],
+      timings: [
+        { interfaceKey: address(4), delaySeconds: 60, cooldownSeconds: 30, delaySince: 1200 },
+      ],
     });
   });
 });

@@ -60,7 +60,7 @@ const wallet = {
 const schedule = (entries: GuardSchedule["entries"], guarded = true): GuardSchedule => ({
   scope: "Own",
   guarded,
-  timings: [{ interfaceKey: "labels", delaySeconds: HOUR, cooldownSeconds: 0 }],
+  timings: [{ interfaceKey: "labels", delaySeconds: HOUR, cooldownSeconds: 0, delaySince: 0 }],
   entries,
   cooldowns: [],
 });

@@ -12,7 +12,7 @@ const MINT_LENGTH = 48;
 /// A config account that caps SOL at 5 SOL in 60 seconds and `TOKEN` at 2.5% in an hour, with one
 /// timing and `unlisted` for every other mint.
 function guardConfig(unlisted = 0): Uint8Array {
-  const documentLength = MINTS_AT + 2 * MINT_LENGTH + 40;
+  const documentLength = MINTS_AT + 2 * MINT_LENGTH + 48;
   const bytes = new Uint8Array(DOCUMENT_OFFSET + documentLength);
   const view = new DataView(bytes.buffer);
   bytes.set([0x02, 0x13, 0x8d, 0x0b, 0x47, 0x6a, 0xd3, 0xa6]);
@@ -20,7 +20,7 @@ function guardConfig(unlisted = 0): Uint8Array {
 
   const document = new DataView(bytes.buffer, DOCUMENT_OFFSET);
   bytes.set([0x49, 0x4e, 0x54, 0x4e, 1, 5], DOCUMENT_OFFSET);
-  bytes.set([2, unlisted], DOCUMENT_OFFSET + 8);
+  bytes.set([3, unlisted], DOCUMENT_OFFSET + 8);
   document.setUint16(50, MINTS_AT, true);
   document.setUint8(52, 2);
   document.setUint16(53, MINTS_AT + 2 * MINT_LENGTH, true);

@@ -17,8 +17,8 @@ const schedule = (overrides: Partial<GuardSchedule> = {}): GuardSchedule => ({
   scope: "scope",
   guarded: true,
   timings: [
-    { interfaceKey: "labels", delaySeconds: HOUR, cooldownSeconds: 0 },
-    { interfaceKey: "sends", delaySeconds: 24 * HOUR, cooldownSeconds: 600 },
+    { interfaceKey: "labels", delaySeconds: HOUR, cooldownSeconds: 0, delaySince: 0 },
+    { interfaceKey: "sends", delaySeconds: 24 * HOUR, cooldownSeconds: 600, delaySince: 0 },
   ],
   entries: [],
   cooldowns: [],
@@ -61,6 +61,18 @@ describe("stepWait", () => {
     expect(stepWait(held, labels, 1000 + HOUR).kind).toBe("unscheduled");
   });
 
+  it("names a schedule made before the delay rose as stale", () => {
+    const timings = [
+      { interfaceKey: "labels", delaySeconds: HOUR, cooldownSeconds: 0, delaySince: 1001 },
+    ];
+    const held = schedule({ timings, entries: [{ action: "AAEC", at: 1000 }] });
+
+    expect(stepWait(held, labels, 1000 + YEAR)).toEqual({ kind: "stale", delaySeconds: HOUR });
+    expect(waitingRows(held, read(["AAEC", action("Alice")]), 1000 + YEAR)).toMatchObject([
+      { kind: "known", ready: false, stale: true },
+    ]);
+  });
+
   it("names a step that reads an earlier step as one that no schedule can state", () => {
     expect(stepWait(schedule(), { action: null, interfaceKey: "labels" }, 0)).toEqual({
       kind: "unschedulable",
@@ -99,12 +111,15 @@ describe("waitingRows", () => {
         action: action("Alice"),
         readyAt: 1000 + HOUR,
         ready: true,
+        stale: false,
       },
     ]);
   });
 
   it("names one ready time for an unreadable action when every delay is the same", () => {
-    const timings = [{ interfaceKey: "labels", delaySeconds: HOUR, cooldownSeconds: 0 }];
+    const timings = [
+      { interfaceKey: "labels", delaySeconds: HOUR, cooldownSeconds: 0, delaySince: 0 },
+    ];
     const [row] = waitingRows(
       schedule({ timings, entries: [{ action: "x", at: 500 }] }),
       read(["x", "unreadable"]),

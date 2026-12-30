@@ -49,7 +49,7 @@ pub mod scope_guard {
     pub fn configure(ctx: &mut Context<Configure>, args: ConfigureArgs) -> Result<()> {
         let next = RuleSet::of(&args)?;
 
-        write_rules(ctx, &next)
+        write_rules(ctx, next)
     }
 
     /// Sets the cap of one mint, and keeps the other rules.
@@ -57,14 +57,14 @@ pub mod scope_guard {
         let mut next = ctx.accounts.stored_rules()?;
         next.set_mint(&rule)?;
 
-        write_rules(ctx, &next)
+        write_rules(ctx, next)
     }
 
     pub fn remove_mint_rule(ctx: &mut Context<Configure>, mint: Address) -> Result<()> {
         let mut next = ctx.accounts.stored_rules()?;
         next.remove_mint(&mint)?;
 
-        write_rules(ctx, &next)
+        write_rules(ctx, next)
     }
 
     /// Sets the delay and the cooldown of one interface, and keeps the other rules.
@@ -72,14 +72,14 @@ pub mod scope_guard {
         let mut next = ctx.accounts.stored_rules()?;
         next.set_timing(&args.rule()?);
 
-        write_rules(ctx, &next)
+        write_rules(ctx, next)
     }
 
     pub fn remove_timing(ctx: &mut Context<Configure>, interface: InterfaceRef) -> Result<()> {
         let mut next = ctx.accounts.stored_rules()?;
         next.remove_timing(&interface.key())?;
 
-        write_rules(ctx, &next)
+        write_rules(ctx, next)
     }
 
     /// Sets what a mint that no rule names may lose: nothing, or any amount.
@@ -87,7 +87,7 @@ pub mod scope_guard {
         let mut next = ctx.accounts.stored_rules()?;
         next.unlisted = rules::unlisted(unlisted)?;
 
-        write_rules(ctx, &next)
+        write_rules(ctx, next)
     }
 
     pub fn register(ctx: &mut Context<Register>) -> Result<()> {

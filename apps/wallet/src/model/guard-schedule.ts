@@ -50,13 +50,22 @@ export type ReadAction = ScheduledAction | "unreadable";
 export type StepWait =
   | { kind: "undelayed" }
   | { kind: "unscheduled"; delaySeconds: number }
+  /// The schedule is older than the delay, so it cannot run. A cancel and a new schedule restart it.
+  | { kind: "stale"; delaySeconds: number }
   /// The step reads an earlier step, so no schedule can state it.
   | { kind: "unschedulable"; delaySeconds: number }
   | { kind: "waiting"; delaySeconds: number; readyAt: number }
   | { kind: "ready"; delaySeconds: number; readyAt: number };
 
+const timingOf = (schedule: GuardSchedule, interfaceKey: string): GuardTiming | undefined =>
+  schedule.timings.find((timing) => timing.interfaceKey === interfaceKey);
+
 export const delayOf = (schedule: GuardSchedule, interfaceKey: string): number =>
-  schedule.timings.find((timing) => timing.interfaceKey === interfaceKey)?.delaySeconds ?? 0;
+  timingOf(schedule, interfaceKey)?.delaySeconds ?? 0;
+
+/// Whether `entry` was made before the delay of `interfaceKey` rose, so the guard does not count it.
+const isStale = (schedule: GuardSchedule, interfaceKey: string, entry: ScheduleEntry): boolean =>
+  entry.at < (timingOf(schedule, interfaceKey)?.delaySince ?? 0);
 
 /// Where `step` stands, as the guard's before hook decides it.
 export function stepWait(schedule: GuardSchedule, step: GuardStep, nowSeconds: number): StepWait {
@@ -66,6 +75,7 @@ export function stepWait(schedule: GuardSchedule, step: GuardStep, nowSeconds: n
 
   const entry = schedule.entries.find(({ action }) => action === step.action);
   if (entry === undefined) return { kind: "unscheduled", delaySeconds };
+  if (isStale(schedule, step.interfaceKey, entry)) return { kind: "stale", delaySeconds };
 
   const readyAt = entry.at + delaySeconds;
   return { kind: nowSeconds < readyAt ? "waiting" : "ready", delaySeconds, readyAt };
@@ -107,6 +117,8 @@ export type WaitingRow =
       action: ScheduledAction;
       readyAt: number;
       ready: boolean;
+      /// Made before the delay rose, so it never runs.
+      stale: boolean;
     }
   | { kind: "unreadable"; entry: ScheduleEntry; ready: UnknownReady };
 
@@ -121,7 +133,8 @@ function rowOf(
     return [{ kind: "unreadable", entry, ready: unknownReady(schedule, entry) }];
 
   const readyAt = entry.at + delayOf(schedule, read.interfaceKey);
-  return [{ kind: "known", entry, action: read, readyAt, ready: now >= readyAt }];
+  const stale = isStale(schedule, read.interfaceKey, entry);
+  return [{ kind: "known", entry, action: read, readyAt, ready: !stale && now >= readyAt, stale }];
 }
 
 /// Each schedule of the counter with the action that it states, sorted by the time that it is ready.

@@ -16,7 +16,7 @@ pub const SQUADS_BUILDER: Address = program("Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZ
 
 /// Anchor numbers `GuardError` in order from 1.
 const FIRST_GUARD_CODE: u32 = 1;
-const GUARD_ERRORS: [ErrorText; 27] = [
+const GUARD_ERRORS: [ErrorText; 28] = [
     text(
         "Delay",
         "this action waits: schedule the same action, then run it once its wait passes; a step that reads an earlier step cannot be scheduled, so send it alone",
@@ -47,6 +47,10 @@ const GUARD_ERRORS: [ErrorText; 27] = [
     text("DelayedSchedule", "guard.schedule cannot have a delay"),
     text("TimedGuardRemoval", "scope.removeGuard cannot have a delay or a cooldown"),
     text("TimedDefence", "an action that only cancels or tightens cannot have a delay or a cooldown"),
+    text(
+        "ScheduledBeforeDelay",
+        "this action was scheduled before its wait was set or made longer, so cancel it and schedule it again",
+    ),
 ];
 
 /// Anchor's first custom error code.

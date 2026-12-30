@@ -100,9 +100,11 @@ function rowText(row: WaitingRow, wallet: WalletState): { title: string; detail:
     case "known":
       return {
         title: displayOf(row.action, wallet),
-        detail: row.ready
-          ? "Ready. It runs when you sign it."
-          : `Ready at ${timeText(row.readyAt)}.`,
+        detail: row.stale
+          ? "Scheduled before its wait was set or made longer, so it cannot run. Cancel it and schedule it again."
+          : row.ready
+            ? "Ready. It runs when you sign it."
+            : `Ready at ${timeText(row.readyAt)}.`,
       };
     case "unreadable":
       return {

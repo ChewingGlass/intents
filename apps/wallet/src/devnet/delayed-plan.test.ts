@@ -31,7 +31,7 @@ const label = {
 const schedule = (overrides: Partial<GuardSchedule> = {}): GuardSchedule => ({
   scope: "own",
   guarded: true,
-  timings: [{ interfaceKey: "labels", delaySeconds: HOUR, cooldownSeconds: 0 }],
+  timings: [{ interfaceKey: "labels", delaySeconds: HOUR, cooldownSeconds: 0, delaySince: 0 }],
   entries: [],
   cooldowns: [],
   ...overrides,
@@ -53,7 +53,7 @@ describe("delayCheck", () => {
     const { delayCheck } = await import("@/devnet/delayed-plan");
     const entry = (at: number) => [{ action: "AAEC", at }];
 
-    read.mockResolvedValue(schedule({ entries: entry(NOW - 365 * 24 * HOUR) }));
+    read.mockResolvedValue(schedule({ entries: entry(0) }));
     expect(await delayCheck([label], session, 0)).toEqual({
       kind: "ready",
       waited: { delaySeconds: HOUR },
@@ -63,6 +63,18 @@ describe("delayCheck", () => {
     await expect(delayCheck([label], session, 0)).rejects.toThrow(
       /This action is scheduled. It is ready at/
     );
+  });
+
+  it("refuses a schedule made before the wait was set or made longer", async () => {
+    const { delayCheck } = await import("@/devnet/delayed-plan");
+    const timings = [
+      { interfaceKey: "labels", delaySeconds: HOUR, cooldownSeconds: 0, delaySince: NOW - 10 },
+    ];
+
+    read.mockResolvedValue(
+      schedule({ timings, entries: [{ action: "AAEC", at: NOW - 2 * HOUR }] })
+    );
+    await expect(delayCheck([label], session, 0)).rejects.toThrow(/Cancel it under Waiting/);
   });
 
   it("refuses a schedule that the guard or the page could not keep", async () => {

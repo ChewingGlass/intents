@@ -77,6 +77,13 @@ export async function delayCheck(
         reason: `This action is scheduled. It is ready at ${timeText(wait.readyAt)}.`,
       });
 
+    if (wait.kind === "stale")
+      return fail({
+        kind: "wallet",
+        reason:
+          "This action was scheduled before its wait was set or made longer, so it cannot run. Cancel it under Waiting, then schedule it again.",
+      });
+
     if (wait.kind === "unschedulable")
       return fail({
         kind: "wallet",

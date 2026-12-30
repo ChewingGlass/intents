@@ -442,6 +442,7 @@ fn timing(interface: u8, delay: u32, cooldown: u32) -> TimingRule {
         interface: scope_guard::interface_key(&step(interface, 0).documents.interface),
         delay: PodU32::new(delay),
         cooldown: PodU32::new(cooldown),
+        delay_since: PodU64::new(0),
     }
 }
 
@@ -742,8 +743,8 @@ fn a_schedule_has_no_end() {
     harness.send_sol(SOL, 0).unwrap();
 }
 
-/// A run without a delay reads no schedule, so its entry stays. The entry lets nothing run without a
-/// new text of the owner, and it counts when a delay comes back. A delayed run then takes it once.
+/// A run without a delay reads no schedule, so its entry stays. A delay that comes back starts after
+/// the entry, so the entry lets nothing run until a cancel and a new schedule.
 #[test]
 fn a_run_without_a_delay_leaves_its_schedule() {
     let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 10, 0)]).unwrap();
@@ -753,10 +754,48 @@ fn a_run_without_a_delay_leaves_its_schedule() {
     harness.send_sol(SOL, 0).unwrap();
     assert_eq!(harness.counter_len(), scheduled);
 
+    harness.advance_seconds(1);
     harness.set_timing(1, 10, 0).unwrap();
     harness.advance_seconds(10);
-    harness.send_sol(SOL, 0).unwrap();
+    assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::ScheduledBeforeDelay));
+    assert_eq!(harness.counter_len(), scheduled);
+}
+
+/// A schedule made before a delay is added does not meet it, and one made after it does once its
+/// wait passes.
+#[test]
+fn only_a_schedule_made_after_the_delay_was_added_counts() {
+    let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[]).unwrap();
+    harness.schedule(1).unwrap();
+    harness.advance_seconds(1);
+    harness.set_timing(1, 10, 0).unwrap();
+    harness.advance_seconds(10);
+    assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::ScheduledBeforeDelay));
+
+    harness.cancel(harness.principal.pubkey(), 1).unwrap();
+    harness.schedule(1).unwrap();
     assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
+    harness.advance_seconds(10);
+    harness.send_sol(SOL, 0).unwrap();
+}
+
+/// A raised delay restarts each waiting schedule of its interface. A lowered or an unchanged delay
+/// keeps them.
+#[test]
+fn a_raised_delay_restarts_the_waiting_schedules_and_a_lowered_one_keeps_them() {
+    let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 10, 0)]).unwrap();
+    harness.schedule(1).unwrap();
+    harness.advance_seconds(1);
+    harness.set_timing(1, 10, 5).unwrap();
+    harness.set_timing(1, 5, 0).unwrap();
+    harness.advance_seconds(5);
+    harness.send_sol(SOL, 0).unwrap();
+
+    harness.schedule(1).unwrap();
+    harness.advance_seconds(1);
+    harness.set_timing(1, 20, 0).unwrap();
+    harness.advance_seconds(20);
+    assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::ScheduledBeforeDelay));
 }
 
 /// The guard's schedule and cancels need the signature of the registry's executor PDA, so only a
