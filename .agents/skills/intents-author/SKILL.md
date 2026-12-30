@@ -324,10 +324,11 @@ the `implementations` map of `chewing.glass/programs/kamino/program.json` for a 
   text prints the principal as its book label or `my vault`, and its own scope as `my scope`
   (DESIGN.md 4.5, "Own labels"). So print a signer input or a scope input as a placeholder, such
   as `under scope {inputs.scope}`, and the text reads `under scope "my scope"` for the signer's own
-  scope and the address for any other scope. Leave out a signer input only when the sentence
-  stays true for every signer, such as `open this bunker as {inputs.name}` in place of
-  `open bunker {inputs.owner} as {inputs.name}`. Keep an input that can name another party's
-  account, such as a recipient, a followed scope or the wallet of a guard counter.
+  scope and the address for any other scope. Keep the signer input in the text, such as
+  `open bunker {inputs.owner} as {inputs.name}`. It reads `open bunker "my vault"` for the signer.
+  Nested in a proposal of another vault, it names that vault. A text with no signer input, such as
+  `open this bunker`, reads as the voter's own bunker there. Keep an input that can name another
+  party's account, such as a recipient, a followed scope or the wallet of a guard counter.
 - A request, which the provider settles after the transaction, says `later` in its display, such
   as `paid later in {inputs.asset}`. Each implementation's message then says `later` too, such as
   `Hastra pays later, with no deadline` (`unstatedSettlement`).

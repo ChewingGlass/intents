@@ -384,10 +384,10 @@
     }
   },
   "solana.org/intents.bunker.open": {
-    "version": "1.1.0",
-    "sha256": "cc69bdd746053c1fe315966198cc0486d8d1dfb9b4b959f2caf0cfc1f9250490",
+    "version": "1.0.3",
+    "sha256": "1e2488ab5c4ee86179b1d023e624e6c9e6e1cbfbd8e5d35ae56edede4c3eae69",
     "implements": "solana.org/bunker.open@^1.0.1",
-    "facets": "8010f4ff06895e82ae8fdb58d407cc4355103c44897e86daf815cb530f014f43",
+    "facets": "887ef8242e7f16d0379657831cc768b40713967e0e4200bc3a4b1c1c89ea016d",
     "layout": {
       "recipe": "8b3799fcd2a4d15b",
       "postConditions": [

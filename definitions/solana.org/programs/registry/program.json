@@ -104,7 +104,7 @@
         }
       ],
       "implements": "solana.org/bunker.open@^1.0.1",
-      "message": "open this bunker as {inputs.name}, where the name is public on-chain"
+      "message": "open bunker {inputs.owner} as {inputs.name}, where the name is public on-chain"
     },
     "labels.add": {
       "instruction": "registry.add_labels",

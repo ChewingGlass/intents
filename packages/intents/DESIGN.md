@@ -1365,9 +1365,9 @@ window does not prove when the owner signed.
 2. The owner signs one flow text: `solana.org/bunker.open`, which writes the wallet's name
    (`Bunker <index>` or a typed name) to its own label book, then `scope.widen` and `scope.narrow`
    when the owner chose custom entries. `openBunkerPlan` builds the plan. The open text reads
-   `open this bunker as "Bunker 0", where the name is public on-chain`. The bunker is the signer, so
-   the text prints no address for it. Later texts print the stored name in place of the system
-   wallet, and `my scope` in place of the own scope, which needs no stored label.
+   `open bunker "my vault" as "Bunker 0", where the name is public on-chain`. Later texts print the
+   stored name in place of the system wallet, and `my scope` in place of the own scope, which needs
+   no stored label.
 
 The create never writes custom entries, because the own scope address commits only to its owner.
 The client refuses a custom set that removes every entry that permits `scope.widen`. A shared scope

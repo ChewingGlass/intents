@@ -2,11 +2,11 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "solana.org/intents.bunker.open",
-  "version": "1.1.0",
+  "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "solana.org/bunker.open@^1.0.1",
   "restrictions": "notStated",
-  "message": "open this bunker as {inputs.name}, where the name is public on-chain",
+  "message": "open bunker {inputs.owner} as {inputs.name}, where the name is public on-chain",
   "recipe": {
     "kind": "static",
     "accounts": [
