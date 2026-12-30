@@ -221,3 +221,69 @@ fn no_text_adds_an_own_label() {
     let labels = intents_spec::registry::labels::Labels::parse(&data).unwrap();
     assert_eq!(labels.label_of(&spec_address(&vault)), Some("Ops vault"));
 }
+
+const MEMO_TRANSFER: &str =
+    include_str!("../../../../../../definitions/solana.org/compiled/implementations/system/token/transfer/memo.json");
+
+/// The vault's SOL send with `memo`, as a proposal holds it.
+fn memo_send(setup: &Setup, memo: &str) -> String {
+    let inputs = format!(
+        r#"{{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{SOL}", "memo": "{memo}" }}"#,
+        setup.vault, setup.to,
+    );
+
+    stated_text("token.transfer", "system.token.transfer.memo", &inputs)
+}
+
+/// A stored transaction whose memo reads as an own label, as a proposal from before the refusal holds
+/// it. The nested text of a vote prints it, so the planner refuses the vote, and a new proposal of it.
+/// A vote that the planner planned before states the outputs that it read from the stored call, so
+/// it fails with `WrongOutputs`.
+#[test]
+fn a_vote_on_a_stored_memo_that_reads_as_an_own_label_is_refused() {
+    let mut member = Member::new(Scoping::Open).unwrap();
+    let fee_payer = member.payer().pubkey();
+    let memo_catalog = |setup: &Setup| {
+        let mut catalog = catalog(&setup.organization);
+        catalog.compile_interface(definitions::TOKEN_TRANSFER).unwrap();
+        catalog.compile_implementation(MEMO_TRANSFER).unwrap();
+
+        catalog
+    };
+    let setup = &mut member.squads;
+    let memo = memo_catalog(setup).compile_implementation(MEMO_TRANSFER).unwrap().bytes.clone();
+    let interface_index = setup.organization.index(DocumentKind::Interface, "token.transfer");
+    let memo_index = setup.organization.index(DocumentKind::Implementation, "system.token.transfer.memo");
+    setup.organization.publish(&mut setup.svm, "system.token.transfer.memo", &memo, Some(interface_index)).unwrap();
+    let version = crate::fixture::DocumentTarget::of(&memo).unwrap().version;
+    let approval = setup.organization.approval(&interface_index, &memo_index);
+    setup.organization.approve(&mut setup.svm, &approval, &version).unwrap();
+
+    let options = ProposalOptions { registry_rent_payer: Some(fee_payer), ..ProposalOptions::default() };
+    let refused = propose(
+        &member.squads,
+        memo_catalog(&member.squads),
+        &memo_send(&member.squads, "my vault"),
+        &fee_payer,
+        &options,
+    );
+    assert!(format!("{:?}", refused.unwrap_err()).contains("OwnLabelText"));
+
+    let shown = memo_send(&member.squads, "my vaulx");
+    let plan = propose(&member.squads, memo_catalog(&member.squads), &shown, &fee_payer, &options).unwrap();
+    member.land(&plan).unwrap();
+    let vote = member.vote_plan(Vote::Approve, NEXT_INDEX).unwrap();
+
+    let index = NEXT_INDEX.to_le_bytes();
+    let seeds: [&[u8]; 4] = [b"multisig", &member.squads.multisig.to_bytes(), b"transaction", &index];
+    let stored = Address::find_program_address(&seeds, &solana(&squads::SQUADS_PROGRAM)).0;
+    let mut account = member.squads.svm.get_account(&stored).unwrap();
+    let at = account.data.windows(8).position(|window| window == b"my vaulx").unwrap();
+    account.data[at..at + 8].copy_from_slice(b"my vault");
+    member.squads.svm.set_account(stored, account).unwrap();
+
+    let planned = member.vote_plan(Vote::Approve, NEXT_INDEX).unwrap_err();
+    assert!(format!("{planned:?}").contains("OwnLabelText"), "{planned:?}");
+    let stale = member.land(&vote).unwrap_err();
+    assert!(stale.is(RegistryError::WrongOutputs), "{stale}");
+}

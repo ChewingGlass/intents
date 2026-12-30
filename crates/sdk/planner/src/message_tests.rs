@@ -157,6 +157,31 @@ fn a_text_input_that_reads_as_an_own_label_is_refused() {
     assert!(render("my vault rent").unwrap().ends_with("; memo \"my vault rent\""));
 }
 
+/// A name whose label prints a string input that reads as an own label is refused, as the message is.
+#[test]
+fn a_name_rendered_from_an_own_label_text_is_refused() {
+    let chain = chain_with_mint(mint(&[]));
+    let mut named: serde_json::Value = serde_json::from_str(TRANSFER).unwrap();
+    named["names"] = serde_json::json!([{ "address": "{inputs.to}", "label": "{inputs.memo}" }]);
+    let named = named.to_string();
+    let names = |memo: &str| {
+        let intent = INTENT.replace(r#""memo": null"#, &format!(r#""memo": "{memo}""#));
+        let compiled = Compiled::compile(&named, &intent);
+        let nobody = Address::default();
+        let payers = Payers { fee: &nobody, rent: &nobody };
+        let mut recipe =
+            Recipe::parse(&compiled.interface, &compiled.implementation, &compiled.intent, payers).unwrap();
+        assert!(matches!(recipe.resolve(&chain).unwrap(), Resolution::Complete));
+
+        Values::new(&recipe, &chain)
+            .own_names()
+            .map(|names| names.into_iter().map(|name| name.label).collect::<Vec<_>>())
+    };
+
+    assert_eq!(names("Treasury"), Ok(vec!["Treasury".to_owned()]));
+    assert_eq!(names("my vault"), Err(RenderError::OwnLabelText));
+}
+
 /// A scope of another kind names no own accounts, so it never prints as `my scope`.
 #[test]
 fn only_an_own_scope_names_own_accounts() {

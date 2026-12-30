@@ -486,3 +486,54 @@ fn check_render_with_its_execute_leaves_a_swapped_account_to_execute() {
     let failed = rendered.setup.send(&swapped).unwrap_err();
     assert!(failed.is(RegistryError::WrongRecipeAccount), "{failed}");
 }
+
+/// `system.token.transfer.memo` with a name of the recipient that its memo labels. The registry
+/// renders the names before the message.
+fn named_by_memo() -> &'static str {
+    let document =
+        include_str!("../../../../../definitions/solana.org/compiled/implementations/system/token/transfer/memo.json");
+    let mut json: serde_json::Value = serde_json::from_str(document).unwrap();
+    json["names"] = serde_json::json!([{ "address": "{inputs.to}", "label": "{inputs.memo}" }]);
+
+    Box::leak(json.to_string().into_boxed_str())
+}
+
+/// A name whose label prints a string input that reads as an own label would read as the signer's
+/// vault, so the planner and the registry refuse the text.
+#[test]
+fn a_name_rendered_from_an_own_label_text_is_refused() {
+    let mut rendered = Rendered::of(named_by_memo());
+    let terms = rendered.terms();
+    let setup = &rendered.setup;
+    let text = |memo: &str| {
+        format!(
+            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/token.transfer@^1",
+                 "implementation": "solana.org/system.token.transfer.memo@^1",
+                 "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{SOL}", "memo": "{memo}" }} }}"#,
+            setup.from.pubkey(),
+            setup.to.pubkey(),
+        )
+    };
+    let planned = |memo: &str| {
+        let documents = setup.published.compile(&text(memo), &setup.fee_payer.pubkey()).unwrap();
+        intents_program_testing::prepare(&setup.svm, &documents.built_only())
+    };
+
+    let refused = planned("my vault").unwrap_err();
+    assert!(refused.to_string().contains(r#"reads as "my vault""#), "{refused}");
+    let named = planned("my vaulx").unwrap();
+    assert!(named.message.contains(&format!("{} (", setup.to.pubkey())), "{}", named.message);
+
+    let mut built = planned("my vaulx").unwrap().transaction.instructions;
+    for instruction in &mut built {
+        while let Some(at) = instruction.data.windows(8).position(|window| window == b"my vaulx") {
+            instruction.data[at..at + 8].copy_from_slice(b"my vault");
+        }
+    }
+    let step = setup.supplied_step(&text("my vault"), built, false).unwrap();
+    let step = TestStep { message_accounts: vec![spec_address(&setup.published.organization.address)], ..step };
+    let bundle = setup.bundle_with(&[step], &terms).unwrap();
+
+    let failed = rendered.check(&bundle, BundleForm::Steps, "text").unwrap_err();
+    assert!(failed.is(RegistryError::BadMessage), "{failed}");
+}

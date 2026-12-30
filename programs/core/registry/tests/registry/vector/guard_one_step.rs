@@ -1468,3 +1468,85 @@ pub(crate) fn pinned_costs() -> Result<ScheduleCosts, Failure> {
 
     Ok(ScheduleCosts { schedule: schedule_cost, cancel })
 }
+
+const MEMO_TRANSFER: &str =
+    include_str!("../../../../../../definitions/solana.org/compiled/implementations/system/token/transfer/memo.json");
+
+/// The `guard.schedule` inputs and the stated action of a SOL send of a tenth of a SOL with `memo`.
+fn memo_send(one: &OneStep, memo: &str) -> (String, Vec<u8>) {
+    let (vault, recipient, mint) = (one.vault(), one.setup.recipient, Address::default());
+    let inputs =
+        format!(r#"{{"from":"{vault}","to":"{recipient}","mint":"{mint}","amount":"{TENTH_SOL}","memo":"{memo}"}}"#);
+    let action = format!(
+        r#"{{"interface":"solana.org/token.transfer@^1","implementation":"solana.org/system.token.transfer.memo@^1","inputs":{inputs}}}"#
+    );
+    let request = intent_text("token.transfer", "system.token.transfer.memo", &inputs);
+    let mut compiled = catalog(&one.setup.published.organization);
+    compiled.compile_interface(definitions::TOKEN_TRANSFER).unwrap();
+    compiled.compile_implementation(MEMO_TRANSFER).unwrap();
+    let intent = compiled.compile_intent(&request).unwrap();
+    let version = |kind, id: &intents_spec::wire::DocumentIdV1| intents_engine::version_address(kind, id).unwrap();
+    let versions = intents_spec::IntentVersions {
+        interface: version(
+            DocumentKind::Interface,
+            intents_spec::Interface::parse(&intent.interface.bytes).unwrap().id(),
+        ),
+        implementation: version(
+            DocumentKind::Implementation,
+            intents_spec::Implementation::parse(&intent.implementation.bytes).unwrap().id(),
+        ),
+    };
+
+    (action, intents_spec::Versioned { versions, bytes: &intent.bytes }.to_vec())
+}
+
+/// A stored action whose memo reads as an own label, as a schedule from before the refusal holds it.
+/// `guard.cancelSchedule` prints the action in a nested text, so the planner, the verifier and the
+/// registry refuse it.
+/// `guard.cancelByVersion` prints no action, so it still cancels the schedule.
+#[test]
+fn a_stored_action_whose_memo_reads_as_an_own_label_is_cancelled_by_its_versions() {
+    let (mut one, _) = delayed_send();
+    one.publish_extra("token.transfer", "system.token.transfer.memo", (definitions::TOKEN_TRANSFER, MEMO_TRANSFER))
+        .unwrap();
+    let (scope, vault) = (one.own_scope(), one.vault());
+    let (stated, _) = memo_send(&one, "my vaulx");
+    one.run("schedule", &format!(r#"{{"wallet":"{vault}","scope":"{scope}","action":{stated}}}"#)).unwrap();
+
+    let cancel = |stated: &str| format!(r#"{{"authority":"{vault}","scope":"{scope}","action":{stated}}}"#);
+    let plan = one.plan("cancelSchedule", &cancel(&stated)).unwrap();
+
+    let counter = counter_address(&scope, &vault);
+    let mut account = one.setup.svm.get_account(&counter).unwrap();
+    let at = account.data.windows(8).position(|window| window == b"my vaulx").unwrap();
+    account.data[at..at + 8].copy_from_slice(b"my vault");
+    one.setup.svm.set_account(counter, account).unwrap();
+
+    let (own, action) = memo_send(&one, "my vault");
+    let refused = one.plan("cancelSchedule", &cancel(&own)).unwrap_err();
+    assert!(refused.to_string().contains("OwnLabelText"), "{refused}");
+
+    let mut tampered = plan.clone();
+    for instruction in &mut tampered.transaction.instructions {
+        instruction.data = replaced(&instruction.data, b"my vaulx", b"my vault");
+    }
+    let verified = intents_program_testing::verify(&one.setup.svm, &tampered.transaction).unwrap_err();
+    assert!(format!("{verified:?}").contains("OwnLabelText"), "{verified:?}");
+    let rendered = one.sign_and_send(&tampered).unwrap_err();
+    assert!(rendered.is(RegistryError::BadMessage), "{rendered}");
+    assert!(format!("{rendered:?}").contains("OwnLabelText"), "{rendered:?}");
+
+    one.run("cancelByVersion", &cancel_by_version_inputs(&one, &action)).unwrap();
+    let none = one.run("cancelByVersion", &cancel_by_version_inputs(&one, &action)).unwrap_err();
+    assert!(none.is(GuardError::NotScheduled), "{none}");
+}
+
+/// `bytes` with each `from` replaced by `to`, of the same length.
+fn replaced(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
+    let mut out = bytes.to_vec();
+    while let Some(at) = out.windows(from.len()).position(|window| window == from) {
+        out[at..at + from.len()].copy_from_slice(to);
+    }
+
+    out
+}
