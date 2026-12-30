@@ -10,6 +10,7 @@ import { Collapsible } from "@solana/ui/collapsible";
 import { Suggestion } from "@solana/ui/suggestion";
 import { type MouseEvent, useState } from "react";
 
+import { MAKE_LABELS_WAIT } from "@/devnet/label-delay";
 import { NOT_POSSIBLE, notPossibleFor } from "@/model/not-possible";
 import { SEND_TO_LABELED } from "@/model/scope-state";
 import { LABELED_ONLY, LIMIT_SENDS, ONLY_SENDS, placementOf, type ScopeCommand } from "./commands";
@@ -45,6 +46,7 @@ const FIRST: readonly string[] = [
   ...SEND_TO_LABELED.map((id) => `solana.org/${id}`),
   "solana.org/scope.story.limitSend",
   "solana.org/guard.limitOutflow",
+  "solana.org/guard.delayAction",
   "solana.org/scope.story.onlyActions",
   "solana.org/scope.story.blockAction",
 ];
@@ -92,14 +94,19 @@ export function ScopeIdeas(props: {
 }) {
   const [more, setMore] = useState(false);
   const goals = props.actions.filter((action) => !PLUMBING.has(action.id));
-  const ideas = ordered(goals).map((action) => {
+  const ideas = ordered(goals).flatMap((action) => {
     const request = IDEA_COMMANDS[action.id];
     const placed = request === undefined ? null : placementOf(request, props.context);
-    return {
-      action,
+    const idea = {
+      key: action.id,
       placement: placed ?? commandAt(action, props.context.offered),
       title: placed === null ? ideaTitle(action) : placedTitle(placed),
     };
+    const labelsWait = placementOf(MAKE_LABELS_WAIT, props.context);
+    // The labeled-only limit holds only while a new label waits, so the delay on labels follows it.
+    return action.id === `solana.org/${SEND_TO_LABELED[0]}` && labelsWait !== null
+      ? [idea, { key: "labels-wait", placement: labelsWait, title: "Make new labels wait" }]
+      : [idea];
   });
   const keepFocus = (event: MouseEvent) => event.preventDefault();
   const shown = more ? ideas : ideas.slice(0, SHOWN_IDEAS);
@@ -109,7 +116,7 @@ export function ScopeIdeas(props: {
       <Suggestion.Root aria-label="Ideas">
         {shown.map((idea) => (
           <Suggestion.Item
-            key={idea.action.id}
+            key={idea.key}
             onMouseDown={keepFocus}
             onClick={() => props.onPlace(idea.placement)}
           >

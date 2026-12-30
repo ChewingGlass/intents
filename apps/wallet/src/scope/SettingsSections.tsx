@@ -10,6 +10,7 @@ import { SCOPE_LOCK_LABEL } from "@/devnet/scope";
 import { durationText, estimatedText, useSlotTime } from "@/devnet/version-age";
 import type { Catalog } from "@/model/publisher-catalog";
 import { type ScopeRules, scopePermits, scopeRulesOf } from "@/model/scope-rule";
+import { ActionDelaysRow } from "./ActionDelaysRow";
 import { ALLOW_LESS_ONLY, FREEZE, STOP_FOLLOWING, setting } from "./commands";
 import { GuardRows } from "./GuardRows";
 import { Section } from "./Section";
@@ -91,6 +92,7 @@ export function TimingSection() {
           locked={locked}
           starts={[{ label: "Change the wait", command: setting("setMinimumVersionAge") }]}
         />
+        <ActionDelaysRow locked={locked} />
         <SettingRow
           title="Automatic updates"
           value={automaticUpdates(catalog, scopeRulesOf(governing))}

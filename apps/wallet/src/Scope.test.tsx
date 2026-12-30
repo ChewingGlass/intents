@@ -264,11 +264,12 @@ describe("the scope page's bar", () => {
     const ideas = screen.getByLabelText("Ideas");
     const first = within(ideas)
       .getAllByRole("button")
-      .slice(0, 4)
+      .slice(0, 5)
       .map((chip) => chip.textContent);
     expect(first).toEqual([
       "Allow everything from …",
       "Only allow sends to labeled addresses",
+      "Make new labels wait",
       "Limit sends to …",
       "Let at most … leave every …",
     ]);
@@ -293,9 +294,9 @@ describe("the scope page's bar", () => {
   it("explains a goal that is not possible yet", async () => {
     renderScopePage();
     await settle();
-    typeInBar("timelock my sends");
+    typeInBar("ask for a second key");
 
-    expect(screen.getByText(/Not possible yet: delay one action/)).toBeTruthy();
+    expect(screen.getByText(/Not possible yet: require a second key/)).toBeTruthy();
   });
 });
 

@@ -15,12 +15,6 @@ export const NOT_POSSIBLE: readonly NotPossible[] = [
       "A spending cap names one token at a time, up to 32 tokens. Nothing adds the value of different tokens together.",
   },
   {
-    title: "Delay one action before it runs",
-    keywords: ["timelock", "time lock", "delay an action", "wait before sending"],
-    reason:
-      "The spending cap can delay an action (solana.org/guard.delayAction). A delayed action then runs only after a schedule, and this wallet cannot schedule one yet, so the action would never run from here.",
-  },
-  {
     title: "Delay every action",
     keywords: ["timelock all", "delay all", "delay everything"],
     reason: "Nothing can delay every action. A delay names one action at a time, up to 32.",
@@ -39,7 +33,8 @@ export const NOT_POSSIBLE: readonly NotPossible[] = [
   {
     title: "Wait before sending to a new address",
     keywords: ["new address", "new recipient"],
-    reason: "Nothing can delay a send by its recipient.",
+    reason:
+      "Nothing delays a send by its recipient. Only allow sends to labeled addresses, then make new labels wait: a new address then waits for its label.",
   },
 ];
 

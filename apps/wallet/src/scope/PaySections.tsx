@@ -4,12 +4,43 @@
 
 import { Button } from "@solana/ui/button";
 
+import { MAKE_LABELS_WAIT, useLabelDelay } from "@/devnet/label-delay";
+import { durationWords } from "@/model/duration";
 import { reachSentence } from "@/model/reach-sentence";
 import { payReach, sendLimits } from "@/model/send-limits";
 import { ScopeGuards } from "@/ScopeSettings";
 import { LABELED_ONLY, LIMIT_SENDS } from "./commands";
 import { Section } from "./Section";
 import { useScopePage } from "./scope-page-context";
+
+/// A label that is added counts for "only to labeled addresses" at once, so that limit holds only
+/// while a new label waits.
+function LabelWait(props: { editable: boolean }) {
+  const page = useScopePage();
+  const delay = useLabelDelay(page.own.address, page.wallet.vault);
+  if (delay === undefined) return null;
+  if (delay > 0)
+    return <p className="type-body-sm text-subtle">New labels wait {durationWords(delay)}.</p>;
+
+  return (
+    <div className="flex flex-col gap-2xs">
+      <p className="type-body-sm text-subtle">
+        A label that you add counts at once. Make new labels wait, so a stolen key cannot add a
+        label and pay it at once.
+      </p>
+      {props.editable && (
+        <Button
+          size="sm"
+          variant="secondary"
+          className="self-start"
+          onClick={() => page.start(MAKE_LABELS_WAIT)}
+        >
+          Make new labels wait
+        </Button>
+      )}
+    </div>
+  );
+}
 
 export function PaySections() {
   const page = useScopePage();
@@ -21,6 +52,7 @@ export function PaySections() {
   const unlimited = rows.some((row) => row.reach === "anyone" || row.reach === "labeled");
   const editable = page.readOnly === null && page.governing === page.own;
   const labeled = page.wallet.book.length;
+  const toLabeled = rows.some((row) => row.reach === "labeled");
 
   return (
     <>
@@ -35,6 +67,7 @@ export function PaySections() {
             Only allow sends to labeled addresses
           </Button>
         )}
+        {toLabeled && <LabelWait editable={page.readOnly === null} />}
       </Section>
       <Section
         title="How much can leave"

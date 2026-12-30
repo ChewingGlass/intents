@@ -53,6 +53,7 @@ import {
 } from "./earlier-steps";
 import { type Flow, type LandedCommand, useFlow } from "./Flow";
 import { LandedLabels, UnlabeledLine } from "./LabelAddresses";
+import { LabelWaitFollowUp } from "./LabelWaitFollowUp";
 import { LandedCard } from "./LandedCard";
 import { PHONE_QUERY, useMediaQuery } from "./media";
 import { CommandPreview } from "./Preview";
@@ -433,6 +434,11 @@ export function IntentPanel(props: Props) {
                 onXRay={command.landed.definition === null ? null : toggleXRay}
               />
               <LandedLabels landed={command.landed} context={context} onLanded={props.onLanded} />
+              <LabelWaitFollowUp
+                landed={command.landed}
+                context={context}
+                onPlace={command.place}
+              />
             </>
           ) : null
         }
