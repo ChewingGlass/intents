@@ -1,13 +1,14 @@
 //! The nested text of an intent that a stored transaction runs later: the intent that a multisig
 //! proposal stores, or that a vote approves. The intent did not run. Its outputs are the ones that
-//! the stored `execute` states, and `execute` compares them with its build when it runs.
+//! the stored `execute` states, and `execute` compares them with its build when it runs. An intent
+//! that no stored `execute` holds, such as a scheduled action, prints its outputs as unmeasured.
 
 use alloc::string::String;
 
 use intents_engine::{Chain, Recipe};
 use intents_spec::Address;
 
-use crate::{intent_outputs, Name, RenderError, Values};
+use crate::{Name, OutputValues, RenderError, Values};
 
 /// A nested intent: its documents, its intent, and its outputs.
 #[derive(Clone, Copy)]
@@ -15,7 +16,7 @@ pub struct NestedIntent<'a> {
     pub interface: &'a [u8],
     pub implementation: &'a [u8],
     pub intent: &'a [u8],
-    pub outputs: &'a [u8],
+    pub outputs: OutputValues<'a>,
 }
 
 /// The nested text ([`crate::MessagePart::nested_text`]), with the outer message's `names`.
@@ -28,7 +29,7 @@ pub fn nested_intent_text<C: Chain>(
     let payers = intents_engine::Payers { fee: &nobody, rent: &nobody };
     let recipe = Recipe::parse_published(nested.interface, nested.implementation, nested.intent, payers)?;
 
-    if recipe.stated_intent()?.is_some() || !intent_outputs(&recipe, nested.outputs)?.is_empty() {
+    if recipe.stated_intent()?.is_some() || !nested.outputs.intent_hashes(&recipe)?.is_empty() {
         return Err(RenderError::NestedIntent);
     }
 

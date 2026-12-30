@@ -78,17 +78,6 @@ fn optional_input(recipe: &Recipe<'_>, name: &[u8]) -> Result<Option<u64>, PlanE
     }
 }
 
-/// The account that pays for the stated intent: the builder call's stated payer, or the rent payer
-/// of a static recipe, which states no payer. A static recipe's stated intent only names the action
-/// that it schedules, such as `guard.schedule`, and runs later in a text of its own.
-fn stated_payer(recipe: &Recipe<'_>) -> Result<Address, PlanError> {
-    match (recipe.stated_payer()?, recipe.implementation().recipe()?) {
-        (Some(payer), _) => Ok(*payer),
-        (None, RecipeKind::Static) => Ok(*recipe.payers().rent),
-        (None, _) => Err(PlanError::StatedRecipe),
-    }
-}
-
 impl StatedExecutePlanner {
     /// `None` when the recipe states no intent.
     pub(crate) fn new(recipe: &Recipe<'_>) -> Result<Option<Self>, PlanError> {
@@ -97,7 +86,7 @@ impl StatedExecutePlanner {
         Ok(Some(Self {
             intent: stated.bytes.to_vec(),
             versions: stated.versions,
-            vault: stated_payer(recipe)?,
+            vault: *recipe.stated_payer()?.ok_or(PlanError::StatedRecipe)?,
             runner: recipe.stated_signer_program()?.copied(),
             terms: StoredTerms::of(recipe)?,
             rounds: BuilderRounds::default(),

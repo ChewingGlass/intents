@@ -10,7 +10,9 @@
 use alloc::vec::Vec;
 
 use super::cursor::ByteCursor;
-use super::execute_args::{counted_slice, ExecuteArgsInPlace, StepView, EXECUTE_FIXED_ACCOUNTS};
+#[cfg(not(target_os = "solana"))]
+use super::execute_args::ExecuteArgsView;
+use super::execute_args::{counted_slice, AccountCount, ExecuteArgsInPlace, StepView, EXECUTE_FIXED_ACCOUNTS};
 use crate::builder::AccountMetaV1;
 use crate::{SpecError, EXECUTE};
 
@@ -143,6 +145,11 @@ impl<'a> StoredExecute<'a> {
         self.expires_at
     }
 
+    /// Whether the call holds its intent and nothing else, as [`Self::of_intent`] writes it.
+    pub fn states_only_its_intent(&self) -> bool {
+        *self == Self { step: StepView { intent: self.step.intent, ..BARE_STEP }, expires_at: 0 }
+    }
+
     /// The indexes in the instruction's accounts of the step's interface version and implementation
     /// version. A step's accounts start with the two indexes, then the two versions.
     pub fn version_indexes(&self) -> Option<[usize; 2]> {
@@ -150,6 +157,40 @@ impl<'a> StoredExecute<'a> {
         let index = |position: u8| EXECUTE_FIXED_ACCOUNTS.checked_add(usize::from(position));
 
         Some([index(interface)?, index(implementation)?])
+    }
+}
+
+const BARE_STEP: StepView<'static> = StepView {
+    intent: &[],
+    outputs: &[],
+    builder_stated: &[],
+    rent_cap: 0,
+    accounts: &[],
+    chain_len: AccountCount::new(0),
+    supplied: &[],
+    nested_calls: &[],
+    builder_program_data: AccountCount::new(0),
+    chained: None,
+};
+
+#[cfg(not(target_os = "solana"))]
+impl StoredExecute<'_> {
+    /// The data of a stored `execute` that holds only `intent`. A static recipe that states an
+    /// intent nests this call, because no stored `execute` runs after it. The text then states no
+    /// value that a later run would check.
+    pub fn of_intent(intent: &[u8]) -> Result<Vec<u8>, SpecError> {
+        let step = StepView { intent, ..BARE_STEP };
+        let args = ExecuteArgsView {
+            steps: alloc::vec![step],
+            expires_at: 0,
+            issued_at: 0,
+            principal: None,
+            relay_fee: None,
+            guards: Vec::new(),
+            labels: None,
+        };
+
+        args.instruction_data()
     }
 }
 

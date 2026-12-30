@@ -5,7 +5,7 @@
 use serde_json::{Map, Value};
 
 use intents_engine::{output_len, Chain, Computed, EngineError, NoAccounts, Payers, Recipe, Resolution};
-use intents_render::{Column, Values};
+use intents_render::{Column, OutputValues, Values};
 use intents_spec::{Address, RecipeKind, ValueType};
 
 use crate::read_json::encode_outputs;
@@ -225,7 +225,7 @@ impl<'a> Reader<'a> {
     fn render<C: Chain>(&mut self, outputs: Vec<u8>, chain: &C) -> Result<ReadStep, PlanError> {
         check_outputs(&self.recipe, &outputs)?;
 
-        let values = Values { outputs: &outputs, ..Values::new(&self.recipe, chain) };
+        let values = Values { outputs: OutputValues::Stated(&outputs), ..Values::new(&self.recipe, chain) };
         let missing: Vec<Address> =
             values.amount_mints()?.into_iter().filter(|mint| chain.account(mint).is_none()).collect();
 

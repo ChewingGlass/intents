@@ -8,7 +8,8 @@ use core::num::NonZeroU64;
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
 use intents_render::{
-    base58, printed_text, BundleText, ChainedText, Name, NameSource, RelayLine, RenderError, RentLine, Values,
+    base58, printed_text, BundleText, ChainedText, Name, NameSource, OutputValues, RelayLine, RenderError, RentLine,
+    Values,
 };
 use intents_spec::registry::checks::MAX_CHECKED_TEXT_LEN;
 use intents_spec::registry::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
@@ -55,7 +56,7 @@ impl StepPart<'_, '_> {
         let values = Values {
             recipe: self.recipe,
             chain: &chain,
-            outputs: self.outputs,
+            outputs: OutputValues::Stated(self.outputs),
             nested: nested.as_deref(),
             names: &labeled,
             chained: self.chained,

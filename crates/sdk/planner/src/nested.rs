@@ -6,12 +6,12 @@
 use intents_engine::{Chain, Payers, Recipe, StoredCall};
 use intents_render::{
     intent_outputs, nested_intent_display, nested_intent_text, unchecked_message_text, Column, Name, NestedIntent,
-    Values,
+    OutputValues, Values,
 };
 use intents_spec::builder::AccountMetaV1;
 use intents_spec::invocation::nested_call::{NestedCallView, StoredExecute};
 use intents_spec::wire::DocumentKind;
-use intents_spec::{Address, Implementation, IntentVersions, Interface, Versioned};
+use intents_spec::{Address, Implementation, IntentVersions, Interface, RecipeKind, Versioned};
 
 use crate::registry::{index_address, read_version};
 use crate::{AccountMeta, PlanError};
@@ -29,6 +29,14 @@ pub(crate) struct NestedCall {
 }
 
 impl NestedCall {
+    /// The call of a static recipe that states `action`, which holds only the intent
+    /// ([`StoredExecute::of_intent`]). No stored `execute` runs it, so it names no accounts.
+    pub(crate) fn stated_action(action: Versioned<'_>) -> Result<Self, PlanError> {
+        let data = StoredExecute::of_intent(action.bytes)?;
+
+        Ok(Self { data, versions: action.versions, indexes: None, accounts: Vec::new() })
+    }
+
     /// The call that a stored transaction already holds.
     pub(crate) fn stored(call: Versioned<'_>) -> Self {
         Self { data: call.bytes.to_vec(), versions: call.versions, indexes: None, accounts: Vec::new() }
@@ -117,7 +125,7 @@ impl<'n> NestingStep<'n, '_> {
     /// `names` are the outer message's. [`Column::Display`] renders each nested intent's display.
     pub(crate) fn text<C: Chain>(&self, chain: &C, names: &[Name], column: Column) -> Result<NestedText, PlanError> {
         let texts = self.messages()?.into_iter().map(|message| match message {
-            NamedMessage::Execute(call) => stored_text(call, chain, names, column),
+            NamedMessage::Execute(call) => self.stored_text(call, chain, names, column),
             NamedMessage::Unchecked(hash) => {
                 Ok(NestedText::Rendered(RenderedNested { text: Some(unchecked_text(&hash, column)), accounts: vec![] }))
             }
@@ -201,27 +209,52 @@ fn execute_output(call: &Versioned<'_>) -> [u8; 32] {
     StoredCall::Execute { data: call.bytes, versions: &call.versions }.output()
 }
 
-fn stored_text<C: Chain>(
-    call: Versioned<'_>,
+impl NestingStep<'_, '_> {
+    fn stored_text<C: Chain>(
+        &self,
+        call: Versioned<'_>,
+        chain: &C,
+        names: &[Name],
+        column: Column,
+    ) -> Result<NestedText, PlanError> {
+        let stored = StoredExecute::parse(call.bytes)?;
+        let missing = absent(chain, [call.versions.interface, call.versions.implementation]);
+
+        if !missing.is_empty() {
+            return Ok(NestedText::Missing(missing));
+        }
+
+        let nested = NestedIntent {
+            interface: read_version(chain, &call.versions.interface)?,
+            implementation: read_version(chain, &call.versions.implementation)?,
+            intent: stored.step().intent,
+            outputs: self.outputs_of(&stored)?,
+        };
+
+        rendered(&nested, chain, names, column)
+    }
+
+    /// A static recipe that states an intent stores no `execute`, so nothing checks the outputs of
+    /// its call later. The call states none, and its text prints them as unmeasured.
+    fn outputs_of<'s>(&self, stored: &StoredExecute<'s>) -> Result<OutputValues<'s>, PlanError> {
+        let unstored =
+            self.recipe.stated_intent()?.is_some() && self.recipe.implementation().recipe()? == RecipeKind::Static;
+
+        match unstored {
+            true if stored.states_only_its_intent() => Ok(OutputValues::Unmeasured),
+            true => Err(PlanError::NestedCallDiffers),
+            false => Ok(OutputValues::Stated(stored.step().outputs)),
+        }
+    }
+}
+
+fn rendered<C: Chain>(
+    nested: &NestedIntent<'_>,
     chain: &C,
     names: &[Name],
     column: Column,
 ) -> Result<NestedText, PlanError> {
-    let stored = StoredExecute::parse(call.bytes)?;
-    let step = stored.step();
-    let missing = absent(chain, [call.versions.interface, call.versions.implementation]);
-
-    if !missing.is_empty() {
-        return Ok(NestedText::Missing(missing));
-    }
-
-    let nested = NestedIntent {
-        interface: read_version(chain, &call.versions.interface)?,
-        implementation: read_version(chain, &call.versions.implementation)?,
-        intent: step.intent,
-        outputs: step.outputs,
-    };
-    let accounts = amount_mints(&nested, chain)?;
+    let accounts = amount_mints(nested, chain)?;
     let missing = absent(chain, accounts.iter().copied());
 
     if !missing.is_empty() {
@@ -229,8 +262,8 @@ fn stored_text<C: Chain>(
     }
 
     let text = match column {
-        Column::Display => nested_intent_display(&nested, chain, names)?,
-        Column::Message => nested_intent_text(&nested, chain, names)?,
+        Column::Display => nested_intent_display(nested, chain, names)?,
+        Column::Message => nested_intent_text(nested, chain, names)?,
     };
 
     Ok(NestedText::Rendered(RenderedNested { text: Some(text), accounts }))
@@ -248,9 +281,9 @@ fn amount_mints<C: Chain>(nested: &NestedIntent<'_>, chain: &C) -> Result<Vec<Ad
     let recipe = Recipe::parse_published(nested.interface, nested.implementation, nested.intent, payers)?;
     let values = Values { outputs: nested.outputs, ..Values::new(&recipe, chain) };
 
-    Ok(match nested.outputs.is_empty() {
-        true => values.input_mints()?,
-        false => values.amount_mints()?,
+    Ok(match nested.outputs {
+        OutputValues::Stated(outputs) if !outputs.is_empty() => values.amount_mints()?,
+        OutputValues::Stated(_) | OutputValues::Unmeasured => values.input_mints()?,
     })
 }
 
@@ -270,7 +303,7 @@ pub fn stored_display<C: Chain>(
     intent: &[u8],
     chain: &C,
 ) -> Result<StoredDisplay, PlanError> {
-    let nested = NestedIntent { interface, implementation, intent, outputs: &[] };
+    let nested = NestedIntent { interface, implementation, intent, outputs: OutputValues::Stated(&[]) };
     let missing = absent(chain, amount_mints(&nested, chain)?);
 
     if !missing.is_empty() {

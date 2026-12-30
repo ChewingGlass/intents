@@ -31,11 +31,40 @@ pub struct Typed<'v> {
     pub decimals: Option<u8>,
 }
 
+/// The outputs that a message prints.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OutputValues<'r> {
+    /// The interface's outputs, in order, in borsh.
+    Stated(&'r [u8]),
+    /// The outputs of a nested intent that no stored `execute` runs, such as the action that a
+    /// schedule states. A template prints each one as [`UNMEASURED_OUTPUT`], and nothing else reads them.
+    Unmeasured,
+}
+
+pub const UNMEASURED_OUTPUT: &[u8] = b"(measured when it runs)";
+
+impl OutputValues<'_> {
+    /// Each hash that the intent outputs hold ([`intent_outputs`]). An unmeasured output names no
+    /// stored call, so an interface with an intent output fails.
+    pub fn intent_hashes(&self, recipe: &Recipe<'_>) -> Result<Vec<[u8; 32]>, RenderError> {
+        let Self::Stated(outputs) = self else {
+            let outputs = recipe.interface().outputs()?;
+            let names_a_call = outputs
+                .iter()
+                .map(OutputV1::value_type)
+                .any(|kind| kind.is_ok_and(|kind| kind.base == BaseType::Intent));
+
+            return if names_a_call { Err(RenderError::Unresolved) } else { Ok(Vec::new()) };
+        };
+
+        intent_outputs(recipe, outputs)
+    }
+}
+
 pub struct Values<'r, 'a, C> {
     pub recipe: &'r Recipe<'a>,
     pub chain: &'r C,
-    /// The interface's outputs, in order, in borsh.
-    pub outputs: &'r [u8],
+    pub outputs: OutputValues<'r>,
     /// The nested texts of the step's nested calls ([`crate::nested_intent_text`]), joined in order,
     /// which the stated intent input and the intent outputs print. The caller checked each call
     /// against its output. A nested block ends a template, so one placeholder prints them all.
@@ -49,7 +78,7 @@ pub struct Values<'r, 'a, C> {
 impl<'r, 'a, C> Values<'r, 'a, C> {
     /// The values of `recipe` on `chain`, with no outputs, nested call, or names.
     pub fn new(recipe: &'r Recipe<'a>, chain: &'r C) -> Self {
-        Self { recipe, chain, outputs: &[], nested: None, names: &[], chained: &[] }
+        Self { recipe, chain, outputs: OutputValues::Stated(&[]), nested: None, names: &[], chained: &[] }
     }
 }
 
@@ -81,7 +110,8 @@ impl<'r, C: Chain> Values<'r, '_, C> {
 
     /// An intent output reads as the text of the nested calls.
     pub fn output(&self, index: Index<Outputs>) -> Result<Typed<'r>, RenderError> {
-        let mut reader = Reader::new(self.outputs);
+        let OutputValues::Stated(outputs) = self.outputs else { return Err(RenderError::Unresolved) };
+        let mut reader = Reader::new(outputs);
         let outputs = self.recipe.interface().outputs()?;
         let earlier = outputs.get(..usize::from(index)).ok_or(SpecError::BadIndex)?;
         let output = outputs.get(usize::from(index)).ok_or(SpecError::BadIndex)?;

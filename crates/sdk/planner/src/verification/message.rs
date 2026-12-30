@@ -7,7 +7,7 @@ use crate::labels::book_names;
 use crate::nested::{NestedText, NestingStep};
 use crate::shielded::{self};
 use crate::PlanError;
-use intents_render::{Column, MessagePart, Name, Values};
+use intents_render::{Column, MessagePart, Name, OutputValues, Values};
 
 use super::decode::{account, decode, document, indexed_instructions, versions};
 use super::{
@@ -91,7 +91,7 @@ pub(super) fn part<C: Chain>(
     };
 
     let values = Values {
-        outputs: verify.outputs,
+        outputs: OutputValues::Stated(verify.outputs),
         nested: nested.as_deref(),
         names: &names,
         chained: &chained,

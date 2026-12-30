@@ -6,7 +6,7 @@
 //! has not run. The data that the text reads is the chain's data now.
 
 use intents_engine::{Chain, Payers, Resolution};
-use intents_render::{ChainedText, Column, MessagePart, Name, Values};
+use intents_render::{ChainedText, Column, MessagePart, Name, OutputValues, Values};
 use intents_spec::invocation::direct_args::DirectStepView;
 use intents_spec::invocation::execute_args::{ChainedInputV1, ExecuteArgsView, LabelHintsView};
 use intents_spec::wire::DocumentKind;
@@ -247,7 +247,7 @@ fn display<C: Chain>(
     let nesting = NestingStep { recipe: &recipe, outputs: verify.outputs, calls: &verify.nested };
     let NestedText::Rendered(nested) = nesting.text(chain, &names, Column::Display)? else { return Err(bad()) };
     let values = Values {
-        outputs: verify.outputs,
+        outputs: OutputValues::Stated(verify.outputs),
         names: &names,
         nested: nested.text.as_deref(),
         chained: &chained,

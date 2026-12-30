@@ -109,3 +109,17 @@ fn the_version_indexes_follow_the_fixed_accounts() {
     assert_eq!(StoredExecute::parse(&data).unwrap().version_indexes(), Some([9, 10]));
     assert_eq!(StoredExecute::parse(&args().instruction_data().unwrap()).unwrap().version_indexes(), None);
 }
+
+#[test]
+fn a_call_of_an_intent_alone_states_nothing_else() {
+    let data = StoredExecute::of_intent(b"intent").unwrap();
+    let bare = StoredExecute::parse(&data).unwrap();
+    assert!(bare.states_only_its_intent());
+    assert_eq!(bare.step().intent, b"intent");
+
+    let with_outputs = ExecuteArgsView { steps: std::vec![StepView { outputs: &[1], ..step() }], ..args() };
+    let stored = with_outputs.instruction_data().unwrap();
+    assert!(!StoredExecute::parse(&stored).unwrap().states_only_its_intent());
+    let expiring = ExecuteArgsView { expires_at: 5, ..args() }.instruction_data().unwrap();
+    assert!(!StoredExecute::parse(&expiring).unwrap().states_only_its_intent());
+}

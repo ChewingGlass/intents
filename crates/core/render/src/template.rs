@@ -14,7 +14,7 @@ use intents_spec::values::mint::NATIVE_MINT;
 use intents_spec::{Address, BaseType, Placeholder, Template, TemplatePart};
 
 use crate::chained::ChainedText;
-use crate::values::{Typed, Value, Values};
+use crate::values::{OutputValues, Typed, Value, Values, UNMEASURED_OUTPUT};
 use crate::RenderError;
 
 /// Room for the values of a template beyond its own bytes, so that most renders allocate once.
@@ -76,6 +76,10 @@ impl<C: Chain> Values<'_, '_, C> {
                     line_break_after_block(&mut after_block, out);
                     out.extend_from_slice(text);
                 }
+                TemplatePart::Placeholder(placeholder) if self.unmeasured(placeholder) => {
+                    line_break_after_block(&mut after_block, out);
+                    out.extend_from_slice(UNMEASURED_OUTPUT);
+                }
                 TemplatePart::Placeholder(placeholder) => {
                     let typed = self.typed(placeholder)?;
 
@@ -103,6 +107,7 @@ impl<C: Chain> Values<'_, '_, C> {
         for part in parts {
             match part.map_err(|_| RenderError::BadTemplate)? {
                 TemplatePart::OptionalEnd => return Ok(false),
+                TemplatePart::Placeholder(placeholder) if self.unmeasured(placeholder) => return Ok(true),
                 TemplatePart::Placeholder(placeholder) if !matches!(self.typed(placeholder)?.value, Value::Absent) => {
                     return Ok(true);
                 }
@@ -119,6 +124,10 @@ impl<C: Chain> Values<'_, '_, C> {
             Placeholder::ImplementationInput(index) => self.implementation_input(index),
             Placeholder::Output(index) => self.output(index),
         }
+    }
+
+    fn unmeasured(&self, placeholder: Placeholder) -> bool {
+        matches!((placeholder, self.outputs), (Placeholder::Output(_), OutputValues::Unmeasured))
     }
 
     fn chained_placeholder(&self, placeholder: Placeholder) -> Option<&ChainedText<'_>> {

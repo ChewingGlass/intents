@@ -46,4 +46,4 @@ pub use names::{Name, NameSource};
 pub use nested::{nested_intent_display, unchecked_message_text};
 pub use nested::{nested_intent_text, NestedIntent};
 pub use template::{base58, decimal_digits, hex_bytes, hex_text, printed_text, quoted, with_decimals, Column};
-pub use values::{intent_outputs, Reader, Typed, Value, Values};
+pub use values::{intent_outputs, OutputValues, Reader, Typed, Value, Values, UNMEASURED_OUTPUT};

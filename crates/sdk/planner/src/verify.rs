@@ -15,7 +15,7 @@ use intents_engine::DeclaredKind;
 use intents_guards::{
     declared_authorities_hold, sol_controller, sol_held, span_signers, Guard, GuardError, GuardedAccount, Meta,
 };
-use intents_render::Values;
+use intents_render::{OutputValues, Values};
 
 /// An account of the transaction before and after it. An account that does not exist has no
 /// lamports and no data.
@@ -68,6 +68,7 @@ pub(crate) fn guarded<'a>(address: &'a Address, account: &'a Account) -> Guarded
 /// reads are addresses and amounts, which need no account data.
 pub(crate) struct Verification<'v, 'a> {
     values: Values<'v, 'a, NoAccounts>,
+    outputs: &'v [u8],
     snapshots: &'v [Snapshot],
     instructions: &'v [Instruction],
     fee: u64,
@@ -88,12 +89,13 @@ impl<'v, 'a> Verification<'v, 'a> {
         instructions: &'v [Instruction],
         fee: u64,
     ) -> Result<Self, PlanError> {
-        let values = Values { outputs, ..Values::new(recipe, &NoAccounts) };
+        let values = Values { outputs: OutputValues::Stated(outputs), ..Values::new(recipe, &NoAccounts) };
         let account_kinds = recipe.account_kinds()?.collect::<Result<_, _>>()?;
         let signer_inputs = signer_inputs(recipe)?;
 
         Ok(Self {
             values,
+            outputs,
             snapshots,
             instructions,
             fee,
@@ -186,7 +188,7 @@ impl<'v, 'a> Verification<'v, 'a> {
         let signer_inputs: Vec<_> = self.values.recipe.present_signers()?.collect::<Result<_, _>>()?;
         let guard = Guard {
             recipe: self.values.recipe,
-            outputs: self.values.outputs,
+            outputs: self.outputs,
             accounts: &before,
             rent_cap: 0,
             signers: &signers,
@@ -394,7 +396,7 @@ impl<'v, 'a> Verification<'v, 'a> {
     /// The lamports before the transaction of the token accounts of `owner` that a `closes`
     /// postcondition closes and that end with none.
     fn closed_to(&self, owner: &Address) -> u64 {
-        let Ok(conditions) = self.values.recipe.conditions(self.values.outputs) else { return 0 };
+        let Ok(conditions) = self.values.recipe.conditions(self.outputs) else { return 0 };
         let closed_mints: Vec<Address> = conditions
             .filter_map(|condition| condition.ok()?.closes())
             .filter(|closed| closed.owner == owner)
@@ -442,7 +444,7 @@ impl<'v, 'a> Verification<'v, 'a> {
 
     /// The owner and the mint of each `closes`.
     fn closes_conditions(&self) -> Vec<Holding<&Address>> {
-        let Ok(conditions) = self.values.recipe.conditions(self.values.outputs) else { return Vec::new() };
+        let Ok(conditions) = self.values.recipe.conditions(self.outputs) else { return Vec::new() };
 
         conditions.filter_map(|condition| condition.ok()?.closes()).collect()
     }

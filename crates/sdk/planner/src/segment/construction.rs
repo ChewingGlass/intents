@@ -225,10 +225,14 @@ impl<'a> SegmentPlanner<'a> {
         }
 
         match self.recipe.implementation().recipe()? {
-            RecipeKind::Static => match StatedExecutePlanner::new(&self.recipe)? {
-                Some(stating) if self.nested.is_empty() => self.plan_stated_execute(stating, earlier),
-                _ => self.simulate_segment(Built::from_static(&self.recipe, earlier.chain)?, earlier),
-            },
+            RecipeKind::Static => {
+                let action = self.recipe.stated_intent()?.filter(|_| self.nested.is_empty());
+                if let Some(action) = action {
+                    self.nested = vec![NestedCall::stated_action(action)?];
+                }
+
+                self.simulate_segment(Built::from_static(&self.recipe, earlier.chain)?, earlier)
+            }
             RecipeKind::Program => match StatedExecutePlanner::new(&self.recipe)? {
                 Some(stating) if self.nested.is_empty() => self.plan_stated_execute(stating, earlier),
                 _ => self.simulate_builder(earlier),
@@ -268,17 +272,7 @@ impl<'a> SegmentPlanner<'a> {
             StatedExecuteStep::Planned(nested) => {
                 self.nested = vec![nested];
 
-                return match self.recipe.implementation().recipe()? {
-                    RecipeKind::Static => {
-                        self.simulate_segment(Built::from_static(&self.recipe, earlier.chain)?, earlier)
-                    }
-                    RecipeKind::Program
-                    | RecipeKind::Remote
-                    | RecipeKind::RemoteTransaction
-                    | RecipeKind::Shielded
-                    | RecipeKind::Read
-                    | RecipeKind::RemoteOutputs => self.simulate_builder(earlier),
-                };
+                return self.simulate_builder(earlier);
             }
         };
 

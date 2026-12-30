@@ -10,7 +10,7 @@ use intents_compiler::{Catalog, Field, IdRange};
 use intents_engine::{AccountData, Chain, Payers, Recipe};
 use intents_planner::json::{from_base58, from_hex, hex};
 use intents_render::parse::{decimal_digits, read_template, Printed};
-use intents_render::{base58, Column, Name, NameSource, Value, Values};
+use intents_render::{base58, Column, Name, NameSource, OutputValues, Value, Values};
 use intents_spec::chain::token::TOKEN_PROGRAM;
 use intents_spec::registry::labels::check_label_for_address;
 use intents_spec::template::unambiguous::Slot;
@@ -112,7 +112,12 @@ impl Sample<'_> {
         let outputs = self.outputs(random, &mut book)?;
         let names = book.names();
         let mints = Mints::new();
-        let values = Values { outputs: &outputs, nested: Some(NESTED), names: &names, ..Values::new(&recipe, &mints) };
+        let values = Values {
+            outputs: OutputValues::Stated(&outputs),
+            nested: Some(NESTED),
+            names: &names,
+            ..Values::new(&recipe, &mints)
+        };
 
         read_back(&values, &book)
     }

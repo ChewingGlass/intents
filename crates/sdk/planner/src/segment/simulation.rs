@@ -12,7 +12,7 @@ use crate::version_age::check_principal;
 use crate::SignerInput;
 use crate::{Account, FixedMessage, PlanError, Simulation, Transaction};
 use intents_engine::SignerKind;
-use intents_render::{Column, Name, Values};
+use intents_render::{Column, Name, OutputValues, Values};
 use intents_spec::Versioned;
 
 use super::result::snapshot_of;
@@ -106,7 +106,7 @@ impl<'a> SegmentPlanner<'a> {
 
         let chained = self.chained_texts();
         let values = Values {
-            outputs: &built.outputs,
+            outputs: OutputValues::Stated(&built.outputs),
             nested: nested.text.as_deref(),
             names: &names,
             chained: &chained,

@@ -6,16 +6,20 @@
 //!
 //! A nested intent cannot hold an intent of its own. Its `execute` data does not name its documents.
 //! A vote binds them through the intent output, and a new stored message names them in its accounts.
+//!
+//! A static recipe that states an intent, such as a schedule, stores no `execute`. Nothing later
+//! checks the outputs of its call, so the call holds the intent alone and its text prints each
+//! output as unmeasured.
 
 use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_engine::{Payers, Recipe, StoredCall};
-use intents_render::{intent_outputs, Name, Values};
+use intents_render::{intent_outputs, Name, OutputValues, Values};
 use intents_spec::builder::AccountMetaV1;
 use intents_spec::invocation::nested_call::{NestedCalls, StoredExecute, NESTED_DOCUMENT_ACCOUNTS};
-use intents_spec::{Address as SpecAddress, IntentVersions, Runs};
+use intents_spec::{Address as SpecAddress, IntentVersions, RecipeKind, Runs};
 
 use crate::error::RegistryError;
 use crate::instructions::StepCore;
@@ -73,12 +77,19 @@ pub struct NestedCall<'a> {
     version_addresses: IntentVersions,
 }
 
+/// What runs a nested call later: a stored `execute`, or nothing.
+#[derive(Clone, Copy)]
+enum Stored {
+    Execute,
+    Nothing,
+}
+
 /// The payer of a nested intent, which is not known until the intent runs.
 const NOBODY: SpecAddress = SpecAddress([0; 32]);
 
 /// A nested call that passed [`check`], with the recipe that its text renders from.
 pub struct CheckedCall<'c> {
-    outputs: &'c [u8],
+    outputs: OutputValues<'c>,
     approved: ApprovedRecipe<'c>,
 }
 
@@ -115,8 +126,13 @@ impl<'a> NestedCall<'a> {
     /// Fails unless the documents are approved under `cutoff` and the intent is one that `execute`
     /// can run with no supplied instructions.
     #[inline(never)]
-    fn check(&self, rules: NestedRules<'_>, cutoff: &ReleaseCutoff) -> Result<CheckedCall<'_>> {
+    fn check(&self, rules: NestedRules<'_>, cutoff: &ReleaseCutoff, stored: Stored) -> Result<CheckedCall<'_>> {
         let step = self.stored.step();
+        let outputs = match stored {
+            Stored::Execute => OutputValues::Stated(step.outputs),
+            Stored::Nothing if self.stored.states_only_its_intent() => OutputValues::Unmeasured,
+            Stored::Nothing => return Err(RegistryError::NestedCallDiffers.into()),
+        };
         let payers = Payers { fee: &NOBODY, rent: &NOBODY };
         let approved = self.versions.recipe(step.intent, payers, step.builder_stated, ChainedMask::NONE, cutoff)?;
         let recipe = approved.recipe();
@@ -124,14 +140,14 @@ impl<'a> NestedCall<'a> {
         let runs = recipe.implementation().runs().map_err(refused)? == Runs::Execute && !recipe.interface().is_read();
         let built = StepBuild::of(recipe)?.rebuilt();
         require!(runs && built, RegistryError::WrongRecipeKind);
-        refuse_nested(recipe, step.outputs)?;
+        refuse_nested(recipe, outputs)?;
 
         match rules {
             NestedRules::Executed => Ok(()),
             NestedRules::Rendered(scope, book) => scope::check(scope, recipe, ChainedMask::NONE, &book),
         }?;
 
-        Ok(CheckedCall { outputs: step.outputs, approved })
+        Ok(CheckedCall { outputs, approved })
     }
 }
 
@@ -159,6 +175,10 @@ pub fn check<'c>(
 ) -> Result<Vec<CheckedCall<'c>>> {
     let stated = recipe.stated_intent().map_err(refused)?;
     let hashes = intent_outputs(recipe, outputs).map_err(|_| RegistryError::WrongOutputs)?;
+    let stored = match (&stated, recipe.implementation().recipe().map_err(refused)?) {
+        (Some(_), RecipeKind::Static) => Stored::Nothing,
+        _ => Stored::Execute,
+    };
 
     match stated {
         Some(stated) => {
@@ -180,7 +200,7 @@ pub fn check<'c>(
     let may_skip = stated.is_none() && matches!(rules, NestedRules::Executed);
     require!(may_skip || hashes.is_empty() || hashes.len() == nested.len(), RegistryError::UncheckedOutput);
 
-    nested.iter().map(|call| call.check(rules, cutoff)).collect()
+    nested.iter().map(|call| call.check(rules, cutoff, stored)).collect()
 }
 
 /// The nested texts of `nested`, one a line, or `None` for a step with no nested call.
@@ -201,8 +221,8 @@ pub fn text(nested: &[CheckedCall<'_>], names: &[Name], text_accounts: &PassedAc
 }
 
 /// Fails when the recipe names a nested call.
-fn refuse_nested(recipe: &Recipe<'_>, outputs: &[u8]) -> Result<()> {
-    let hashes = intent_outputs(recipe, outputs).map_err(|_| RegistryError::WrongOutputs)?;
+fn refuse_nested(recipe: &Recipe<'_>, outputs: OutputValues<'_>) -> Result<()> {
+    let hashes = outputs.intent_hashes(recipe).map_err(|_| RegistryError::WrongOutputs)?;
     let stated = recipe.stated_intent().map_err(refused)?;
     require!(stated.is_none() && hashes.is_empty(), RegistryError::NestedIntent);
 
