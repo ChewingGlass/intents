@@ -103,6 +103,11 @@ struct Recorded {
     accounts: AccountMap,
 }
 
+/// The wallet of the recorded history, which signs the vote.
+fn voter() -> [Address; 1] {
+    [from_base58(VOTER).unwrap()]
+}
+
 fn recorded(call: &LandedCall<'_>) -> Recorded {
     recorded_from(call, VECTOR_VOTE_ACCOUNTS)
 }
@@ -112,8 +117,7 @@ fn recorded_from(call: &LandedCall<'_>, recording: &str) -> Recorded {
     let mut accounts = AccountMap::default();
 
     for _ in 0..=MAX_RENDER_ROUNDS {
-        let principal: Vec<Address> = call.principal().into_iter().collect();
-        match render_landed_call(call, &accounts, &[], Reviewer::of(&principal)).unwrap() {
+        match render_landed_call(call, &accounts, &[], Reviewer::of(&voter())).unwrap() {
             LandedCallStep::Done(rendered) => return Recorded { rendered: *rendered, accounts },
             LandedCallStep::Fetch(addresses) => {
                 let unrecorded: Vec<String> =
@@ -172,7 +176,8 @@ fn a_verified_call_renders_with_no_label_of_the_book() {
     let approve = wallet_call(&calls);
     let Recorded { rendered, accounts } = recorded(&approve.call);
     let covered = labels_covered(true);
-    let render = |covered| as_signed(&approve.call, rendered.clone(), &accounts, &[], covered).unwrap();
+    let render =
+        |covered| as_signed(&approve.call, rendered.clone(), &accounts, &[], covered, Reviewer::of(&voter())).unwrap();
 
     assert_eq!(covered, Some(false));
     assert!(rendered.part.text().contains("\"Ops multisig\""), "{}", rendered.part.text());
@@ -185,6 +190,26 @@ fn a_verified_call_renders_with_no_label_of_the_book() {
     assert!(!unlabeled.part.text().contains(VOTER), "{}", unlabeled.part.text());
 }
 
+/// The history of another wallet renders the vote with no own label, because that wallet does not
+/// hold the vote's principal. The call renders without its book, whose label of the voter is
+/// `my vault` too.
+#[test]
+fn another_wallets_history_prints_no_own_label() {
+    let read = vector_vote();
+    let calls = vector_calls(&read);
+    let approve = wallet_call(&calls);
+    let Recorded { accounts, .. } = recorded(&approve.call);
+    let other = [Address([9; 32])];
+    let LandedCallStep::Done(rendered) =
+        render_landed_call(&approve.call.without_book(), &accounts, &[], Reviewer::of(&other)).unwrap()
+    else {
+        panic!("the recorded accounts render the vote")
+    };
+    let text = rendered.part.text();
+
+    assert!(!text.contains("my vault") && text.contains(VOTER), "{text}");
+}
+
 /// A call that no verifier ran has no signature to check. Its labels print as before.
 #[test]
 fn a_call_with_no_verifier_keeps_its_labels() {
@@ -195,7 +220,10 @@ fn a_call_with_no_verifier_keeps_its_labels() {
     let covered = labels_covered(false);
 
     assert_eq!(covered, None);
-    assert_eq!(as_signed(&approve.call, rendered.clone(), &accounts, &[], covered).unwrap(), rendered);
+    assert_eq!(
+        as_signed(&approve.call, rendered.clone(), &accounts, &[], covered, Reviewer::of(&voter())).unwrap(),
+        rendered
+    );
 }
 
 /// A call that cannot render without the labels is an error. It never prints the labeled text.
@@ -206,7 +234,8 @@ fn a_call_that_needs_more_reads_to_drop_its_labels_is_an_error() {
     let approve = wallet_call(&calls);
     let Recorded { rendered, .. } = recorded(&approve.call);
 
-    let refused = as_signed(&approve.call, rendered, &AccountMap::default(), &[], Some(false)).unwrap_err();
+    let refused = as_signed(&approve.call, rendered, &AccountMap::default(), &[], Some(false), Reviewer::of(&voter()))
+        .unwrap_err();
 
     assert_eq!(refused, "the text cannot render without the labels of today's book");
 }
@@ -220,7 +249,8 @@ fn a_nested_intent_prints_the_labels_of_its_parents_text_only_when_they_are_prov
     let approve = wallet_call(&calls);
     let Recorded { rendered, accounts } = recorded(&approve.call);
     let labeled = "transfer 1 SOL from treasury to Bob";
-    let render = |covered| as_signed(&approve.call, rendered.clone(), &accounts, &[], covered).unwrap();
+    let render =
+        |covered| as_signed(&approve.call, rendered.clone(), &accounts, &[], covered, Reviewer::of(&voter())).unwrap();
 
     assert!(rendered.part.text().contains(labeled), "{}", rendered.part.text());
     assert_eq!(render(Some(true)), rendered);

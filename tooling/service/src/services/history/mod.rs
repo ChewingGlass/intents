@@ -26,7 +26,7 @@ use solana_signature::Signature;
 
 use intents_chain::SignedEntry;
 use intents_check_call::vector::VectorPrograms;
-use intents_planner::{DirectSigners, LandedCall, Name};
+use intents_planner::{DirectSigners, LandedCall, Name, Reviewer};
 use intents_registry_client::find_program_address;
 
 use intents_spec::invocation::direct_args::CheckDirectView;
@@ -160,7 +160,9 @@ async fn read_entries<'e>(
     let calls: Vec<Vec<Result<IntentCall<'_>, String>>> =
         landed.iter().map(|landed| landed.intent_calls(&programs, wallet)).collect();
     let page_calls = render::page_calls(&calls);
-    let mut rendered = render::render_page(&service.chain, &page_calls, display_names).await?.into_iter();
+    let held = held_accounts(wallet, &programs);
+    let reviewer = Reviewer::of(&held);
+    let mut rendered = render::render_page(&service.chain, &page_calls, display_names, reviewer).await?.into_iter();
 
     Ok(landed
         .iter()
@@ -282,6 +284,14 @@ fn cover(call: &ProgramCall, programs: &VectorPrograms, wallet: &Address) -> Cov
         Some(&VERIFY_TAG) => Cover::OtherVerify,
         Some(_) | None => Cover::Uncovered,
     }
+}
+
+/// The accounts of the history's wallet: `wallet`, and the system address that the Vector program
+/// derives from it when it is a Vector account.
+fn held_accounts(wallet: &Address, programs: &VectorPrograms) -> Vec<Address> {
+    let system = find_program_address(&[&wallet.0], &programs.core).ok();
+
+    [*wallet].into_iter().chain(system).collect()
 }
 
 /// Whether `wallet` is the Vector account or its system address, which the Vector program derives
