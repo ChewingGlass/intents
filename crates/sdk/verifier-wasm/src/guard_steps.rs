@@ -6,9 +6,10 @@
 //! for a request alone, because the service cannot prepare a delayed step before its schedule: the
 //! simulation runs the guard's hooks, and they refuse it.
 
-use intents_compiler::{Catalog, Sha256Hasher};
+use intents_compiler::{Catalog, IdRange, Sha256Hasher};
 use intents_engine::Payers;
 use intents_planner::{json::base58, LandedCall};
+use intents_registry_client::organization_address;
 use intents_spec::invocation::execute_args::ChainedInputV1;
 use intents_spec::registry::guard_hook::{step_digest, ChainedSourceV1};
 use intents_spec::registry::scope_rule::interface_key;
@@ -93,6 +94,23 @@ pub(crate) fn guard_steps(
 /// The scope key of the interface at its major version, which a timing rule names.
 pub(crate) fn interface_scope_key(interface: &DocumentIdV1) -> [u8; 32] {
     interface_key::<Sha256Hasher>(&interface.publisher, &interface.name_hash, interface.version.major.get())
+}
+
+/// The scope key of an interface that the input names as `{ "interface": "<id>@^<major>" }`, so a
+/// page can name the action of each timing rule. The answer is `{ "key": base58 }`.
+pub(crate) fn interface_key_json(bytes: &[u8]) -> Value {
+    let key = || -> Result<[u8; 32], String> {
+        let request: Value = serde_json::from_slice(bytes).map_err(error)?;
+        let range = IdRange::parse(crate::review::text(&request, "interface")?)?;
+        let publisher = organization_address(&range.id.organization).map_err(error)?;
+
+        Ok(interface_scope_key(&range.id.document_id(publisher, range.lowest)))
+    };
+
+    match key() {
+        Ok(key) => json!({ "key": base58(&Address(key)) }),
+        Err(message) => json!({ "error": { "code": "interfaceKey", "message": message } }),
+    }
 }
 
 /// The guard's view of each intent of a request, whose intents name exact versions. The input's

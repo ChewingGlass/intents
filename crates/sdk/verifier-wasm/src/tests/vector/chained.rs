@@ -204,3 +204,16 @@ fn a_request_with_exact_versions_has_the_digests_of_its_review() {
     let refused = crate::guard_steps::guard_steps_json(&encoded(ranged.to_string().as_bytes(), &chain));
     assert_eq!(refused["error"]["code"], "guardSteps", "{refused}");
 }
+
+/// The key of an interface that a page names by its id and major version is the key that a reviewed
+/// step of that interface answers.
+#[test]
+fn an_interface_named_by_its_major_has_the_key_of_its_steps() {
+    let fixture = flow(None);
+    let reviewed = fixture.review(&fixture.request);
+    let input = json!({ "interface": "solana.org/token.transfer@^1" }).to_string();
+    let answer = crate::guard_steps::interface_key_json(input.as_bytes());
+
+    assert_eq!(answer["key"], reviewed["reviewed"]["guardSteps"][1]["interfaceKey"], "{answer}");
+    assert_eq!(crate::guard_steps::interface_key_json(b"{}")["error"]["code"], "interfaceKey");
+}

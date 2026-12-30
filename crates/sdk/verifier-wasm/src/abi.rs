@@ -2,7 +2,7 @@ use std::sync::{Mutex, PoisonError};
 
 use crate::address::program_address_json_answer;
 use crate::amounts::intent_amounts_json;
-use crate::guard_steps::guard_steps_json;
+use crate::guard_steps::{guard_steps_json, interface_key_json};
 use crate::landed::landed_json_answer;
 use crate::registry_interface::registry_interface_json;
 use crate::relay::vector_relay_json_answer;
@@ -73,6 +73,15 @@ pub extern "C" fn registry_interface() -> usize {
 #[no_mangle]
 pub extern "C" fn guard_steps() -> usize {
     let answer = guard_steps_json(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
+    write_output(answer)
+}
+
+/// The scope key of an interface at a major version, which a timing rule of a guard names. The
+/// input of this call is JSON, not the layout above.
+#[allow(unsafe_code, reason = "a WebAssembly export needs `#[no_mangle]`")]
+#[no_mangle]
+pub extern "C" fn interface_key() -> usize {
+    let answer = interface_key_json(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
     write_output(answer)
 }
 

@@ -5,6 +5,7 @@ import { ApprovedRelayTransaction } from "#/relay";
 import {
   parseGuardSteps,
   parseIntentAmounts,
+  parseInterfaceKey,
   parseLanded,
   parseProgramAddress,
   parseRegistryInterface,
@@ -160,6 +161,13 @@ export class Verifier {
     const input = new TextEncoder().encode(JSON.stringify({ transaction, intents }));
 
     return parseLanded(this.#module.call(input, "landed"));
+  }
+
+  /// The scope key of `interface`, named as `<id>@^<major>`, which a guard's timing rule names.
+  interfaceKey(interface_: string): string {
+    const input = new TextEncoder().encode(JSON.stringify({ interface: interface_ }));
+
+    return parseInterfaceKey(this.#module.call(input, "interfaceKey"));
   }
 
   /// The program address of `seeds` under `program`, derived here rather than read from a service,

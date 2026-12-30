@@ -8,6 +8,7 @@ const ENTRIES = [
   "registryInterface",
   "intentAmounts",
   "guardSteps",
+  "interfaceKey",
   "programAddress",
   "vectorRelay",
   "vectorSignedMessage",

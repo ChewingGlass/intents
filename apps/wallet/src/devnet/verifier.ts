@@ -137,6 +137,11 @@ export async function guardStepsOf(request: GuardStepsRequest): Promise<GuardSte
   return (await verifier()).guardSteps(request, RPC_URL);
 }
 
+/// The scope key of `interface`, named as `<id>@^<major>`, which a guard's timing rule names.
+export async function interfaceKeyOf(interface_: string): Promise<string> {
+  return (await verifier()).interfaceKey(interface_);
+}
+
 export async function resolveIntentAmounts(intent: IntentAmountsRequest, payer: string) {
   return (await verifier()).resolveIntentAmounts(intent, payer, RPC_URL);
 }

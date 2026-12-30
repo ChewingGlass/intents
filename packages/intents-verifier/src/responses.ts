@@ -251,6 +251,14 @@ export function parseGuardSteps(value: unknown): { fetch: string[] } | { guardSt
   throw new VerifyError("badOutput", "the verifier returned invalid guard steps");
 }
 
+export function parseInterfaceKey(value: unknown): string {
+  const response = answer(value);
+
+  if (typeof response.key === "string") return response.key;
+
+  throw new VerifyError("badOutput", "the verifier returned no interface key");
+}
+
 export function parseProgramAddress(value: unknown): string {
   const response = answer(value);
 

@@ -64,6 +64,7 @@ test("the rebuilt module preserves its exports and the public verifier API", asy
     "registry_interface",
     "intent_amounts",
     "guard_steps",
+    "interface_key",
     "vector_signed_message",
     "vector_wallet",
     "output",
@@ -100,6 +101,14 @@ test("the rebuilt module preserves its exports and the public verifier API", asy
       "https://rpc.example"
     ),
     (error: unknown) => error instanceof VerifyError && error.code === "guardSteps"
+  );
+  assert.throws(
+    () => verifier.interfaceKey("token.transfer"),
+    (error: unknown) => error instanceof VerifyError && error.code === "interfaceKey"
+  );
+  assert.match(
+    verifier.interfaceKey("solana.org/token.transfer@^1"),
+    /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
   );
 });
 

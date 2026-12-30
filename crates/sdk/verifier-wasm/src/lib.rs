@@ -46,8 +46,8 @@ mod vector_wallet;
 mod verification;
 
 pub use abi::{
-    guard_steps, input, intent_amounts, landed, output, registry_interface, signing_review, vector_relay,
-    vector_signed_message, vector_wallet, verify,
+    guard_steps, input, intent_amounts, interface_key, landed, output, registry_interface, signing_review,
+    vector_relay, vector_signed_message, vector_wallet, verify,
 };
 pub use input::{Input, InputError};
 pub use verification::{step, Step, StepError};
