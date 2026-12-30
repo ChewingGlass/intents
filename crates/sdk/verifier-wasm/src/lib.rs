@@ -28,6 +28,7 @@
 mod abi;
 mod address;
 mod amounts;
+mod guard_steps;
 mod input;
 mod landed;
 mod registry_interface;

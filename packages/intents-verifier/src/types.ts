@@ -95,6 +95,16 @@ export interface ReviewedVectorText {
   /// transaction with this commitment.
   commitment: string;
   serviceChosen: VectorServiceChoices;
+  /// What the scope guard sees of each step, in the order of the steps. A direct op runs no guard
+  /// hook, so its list is empty.
+  guardSteps: GuardStep[];
+}
+
+/// The digest that `guard.schedule` names for a step, and the scope key of the step's interface,
+/// which a timing rule of the guard's config names. Both are base58.
+export interface GuardStep {
+  digest: string;
+  interfaceKey: string;
 }
 
 export type VectorTextReviewStep = { fetch: string[] } | { reviewed: ReviewedVectorText };

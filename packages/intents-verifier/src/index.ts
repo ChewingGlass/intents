@@ -6,6 +6,7 @@ export type { ReviewedTransaction, SigningReviewRequest } from "#/signing-review
 export type { SigningRpc } from "#/signing-rpc";
 export type {
   Account,
+  GuardStep,
   LandedIntentInput,
   LandedIntentOutputs,
   ReviewedVectorText,

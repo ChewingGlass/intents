@@ -20,6 +20,7 @@ use intents_spec::{registry::scope::Scope, Address, Now, StatedTimes, UnixSecond
 use intents_vector_text::{vector_message_suffix, MessageAge, MessageWindow};
 use serde_json::{json, Value};
 
+use crate::guard_steps::{guard_steps, GuardStep};
 use crate::relay::reviewed_commitment;
 use crate::request_documents::{compile_requested, error, Bound, PassedIntent, RequestedIntent};
 use crate::review::{address, text, Review};
@@ -180,7 +181,7 @@ impl VectorReview<'_> {
             return Ok(Review::Fetch(addresses));
         }
 
-        self.finish(&reviewed)
+        self.finish(&reviewed, &requested)
     }
 
     /// The fee payer that the request names, unless a relay pays. The system wallet pays the rent of
@@ -299,7 +300,7 @@ impl VectorReview<'_> {
 
     /// The text that the registry renders from the steps, which `Verify` must hold, with the
     /// wallet's suffix after it.
-    fn finish(&self, steps: &[ReviewedStep]) -> Result<Review, String> {
+    fn finish(&self, steps: &[ReviewedStep], requested: &[RequestedIntent]) -> Result<Review, String> {
         let system = self.wallet.addresses.system;
         let operation = &self.operation;
         let window = MessageWindow::new(
@@ -332,6 +333,10 @@ impl VectorReview<'_> {
 
         let display = steps.iter().map(|step| step.display.as_str()).collect::<Vec<_>>().join("; ");
         let guarantees: Vec<&Vec<String>> = steps.iter().map(|step| &step.guarantees).collect();
+        let guard_steps = match operation.hooked {
+            true => guard_steps(self.input, &operation.steps, requested)?,
+            false => Vec::new(),
+        };
 
         Ok(Review::Done(json!({
             "text": text,
@@ -340,6 +345,7 @@ impl VectorReview<'_> {
             "systemWallet": base58(&system),
             "feePayer": base58(&fee_payer),
             "commitment": reviewed_commitment(self.transaction)?,
+            "guardSteps": guard_steps.iter().map(GuardStep::json).collect::<Vec<_>>(),
             "serviceChosen": {
                 "issuedAt": operation.issued_at,
                 "expiresAt": operation.expires_at,

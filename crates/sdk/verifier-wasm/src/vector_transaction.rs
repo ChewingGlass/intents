@@ -37,6 +37,9 @@ pub(crate) struct VectorOperation<'t> {
     pub(crate) relay_lamports: Option<NonZeroU64>,
     /// The account that pays each step's rent.
     pub(crate) rent_payer: Address,
+    /// Whether the steps run through `execute`, whose guard hooks check each step's delay. A direct op
+    /// runs no hook.
+    pub(crate) hooked: bool,
 }
 
 /// The parts of `Verify` after its fixed accounts.
@@ -111,6 +114,7 @@ impl VectorLayout<'_> {
             authority: system,
             relay_lamports,
             rent_payer: *rent_payer,
+            hooked: true,
         })
     }
 
@@ -146,6 +150,7 @@ impl VectorLayout<'_> {
             authority,
             relay_lamports,
             rent_payer: authority,
+            hooked: false,
         })
     }
 

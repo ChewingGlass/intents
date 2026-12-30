@@ -13,6 +13,7 @@ const reviewed = {
   feePayer: "payer",
   commitment: "reviewed",
   serviceChosen: { issuedAt: 1, expiresAt: 61, relayLamports: null },
+  guardSteps: [{ digest: "digest", interfaceKey: "key" }],
 };
 
 test("a Vector text review answer parses only with every field", () => {
@@ -24,6 +25,10 @@ test("a Vector text review answer parses only with every field", () => {
   );
   assert.throws(
     () => parseVectorTextReview({ reviewed: { ...reviewed, commitment: undefined } }),
+    VerifyError
+  );
+  assert.throws(
+    () => parseVectorTextReview({ reviewed: { ...reviewed, guardSteps: [{ digest: "digest" }] } }),
     VerifyError
   );
   assert.throws(

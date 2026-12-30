@@ -132,3 +132,37 @@ fn a_reference_does_not_review_as_a_stated_amount() {
         assert_eq!(fixture.review(&request)["error"]["code"], "signingReview");
     }
 }
+
+/// The review names the digest that `guard.schedule` takes for each step, from the shared function
+/// that the registry calls. The second step reads the first one's output, so its digest covers the
+/// first digest.
+#[test]
+fn each_step_has_the_digest_that_the_guard_schedules() {
+    use intents_compiler::Sha256Hasher;
+    use intents_spec::registry::guard_hook::{step_digest, ChainedSourceV1};
+
+    use crate::guard_steps::interface_scope_key;
+
+    let fixture = flow(None);
+    let answer = fixture.review(&fixture.request);
+    let system = fixture.system;
+    let commands: Vec<Value> = [pull(system), transfer_of_the_pull(system)].iter().map(in_base_units).collect();
+    let source = plan_source(&commands, Payers { fee: &FEE_PAYER, rent: &system }).to_string();
+    let catalog = catalog();
+    let compiled = catalog.compile_plan(&source).unwrap().intents;
+    let documents = |at: usize| [compiled[at].interface.document_id, compiled[at].implementation.document_id];
+    let first = step_digest::<Sha256Hasher>(&compiled[0].bytes, &documents(0), &[]);
+    let source =
+        ChainedSourceV1 { input: REQUESTED.input.into(), output: REQUESTED.output.into(), source_digest: first };
+    let second = step_digest::<Sha256Hasher>(&compiled[1].bytes, &documents(1), &[source]);
+    let named = |digest: [u8; 32], at: usize| {
+        json!({
+            "digest": base58(&Address(digest)),
+            "interfaceKey": base58(&Address(interface_scope_key(&compiled[at].interface.document_id))),
+        })
+    };
+
+    assert_eq!(compiled[1].chained, [REQUESTED]);
+    assert_ne!(first, step_digest::<Sha256Hasher>(&compiled[1].bytes, &documents(1), &[]));
+    assert_eq!(answer["reviewed"]["guardSteps"], json!([named(first, 0), named(second, 1)]), "{answer}");
+}

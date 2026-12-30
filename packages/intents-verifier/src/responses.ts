@@ -1,5 +1,6 @@
 import { VerifyError } from "#/error";
 import type {
+  GuardStep,
   LandedIntentOutputs,
   ShieldedStatement,
   SignedForm,
@@ -159,6 +160,9 @@ function serviceChoices(value: unknown): value is VectorServiceChoices {
   );
 }
 
+const guardStep = (value: unknown): value is GuardStep =>
+  record(value) && typeof value.digest === "string" && typeof value.interfaceKey === "string";
+
 export function parseVectorTextReview(value: unknown): VectorTextReviewStep {
   const response = answer(value);
   if (strings(response.fetch)) return { fetch: response.fetch };
@@ -173,7 +177,9 @@ export function parseVectorTextReview(value: unknown): VectorTextReviewStep {
     typeof result.systemWallet === "string" &&
     typeof result.feePayer === "string" &&
     typeof result.commitment === "string" &&
-    serviceChoices(result.serviceChosen)
+    serviceChoices(result.serviceChosen) &&
+    Array.isArray(result.guardSteps) &&
+    result.guardSteps.every(guardStep)
   ) {
     return {
       reviewed: {
@@ -184,6 +190,7 @@ export function parseVectorTextReview(value: unknown): VectorTextReviewStep {
         feePayer: result.feePayer,
         commitment: result.commitment,
         serviceChosen: result.serviceChosen,
+        guardSteps: result.guardSteps,
       },
     };
   }

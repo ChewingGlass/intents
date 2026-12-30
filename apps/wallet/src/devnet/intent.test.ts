@@ -106,6 +106,7 @@ describe("plan", () => {
       feePayer: "x",
       commitment: "c",
       serviceChosen: { issuedAt: 1, expiresAt: 2, relayLamports: null },
+      guardSteps: [],
     });
     const { plan } = await import("@/devnet/intent");
 
@@ -122,6 +123,7 @@ describe("the relay fee", () => {
     feePayer: "kora",
     commitment: "c",
     serviceChosen: { issuedAt: 1, expiresAt: 2, relayLamports },
+    guardSteps: [],
   });
 
   it("is accepted up to the page's limit", async () => {
@@ -150,6 +152,7 @@ const REVIEWED = {
   feePayer: "kora",
   commitment: "c",
   serviceChosen: { issuedAt: 1, expiresAt: 2, relayLamports: null },
+  guardSteps: [],
 };
 
 const newKey = (address: string) => ({

@@ -78,7 +78,7 @@ pub use decompile::{
     DecompileError, IntentDocumentBytes, Organizations,
 };
 pub use encoding::Shape;
-pub use id::{parse_version, Id, IdRange};
+pub use id::{parse_version, Id, IdRange, Sha256Hasher};
 pub use implementation::CompiledImplementation;
 pub use intent::{version_address, CompiledIntent};
 pub use interface::CompiledInterface;
