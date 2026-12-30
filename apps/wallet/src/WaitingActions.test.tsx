@@ -83,6 +83,7 @@ it("runs a ready action and cancels it by the action itself", () => {
 
   fireEvent.click(within(list).getByRole("button", { name: "Cancel" }));
   const review = JSON.parse(screen.getByRole("status", { name: "Review" }).textContent ?? "");
+  expect(within(list).queryByRole("button", { name: "Run" })).toBeNull();
   expect(review.intents).toEqual([
     {
       interface: "solana.org/guard.cancelSchedule@^1",

@@ -199,6 +199,8 @@ export function WaitingActions(props: { wallet: WalletState; onLanded: (landed: 
   );
 }
 
+/// A row whose text is in review hides its buttons, so the text takes the width of the row. The review
+/// has its own Sign and Cancel.
 function RowItem(props: {
   row: WaitingRow;
   wallet: WalletState;
@@ -221,7 +223,7 @@ function RowItem(props: {
         </List.Description>
         {props.review}
       </List.Content>
-      <List.Actions>{props.buttons}</List.Actions>
+      {props.review === null && <List.Actions>{props.buttons}</List.Actions>}
     </List.Item>
   );
 }
@@ -327,27 +329,29 @@ function ScopeChangeRow(props: {
         </List.Description>
         {props.review}
       </List.Content>
-      <List.Actions>
-        <div className="flex gap-2xs">
-          {waiting !== null && readiness === "ready" && (
-            <Button
-              size="sm"
-              onClick={() =>
-                context.onReview({
-                  key: CHANGE_KEY,
-                  intents: waiting.intents,
-                  landed: waiting.display,
-                })
-              }
-            >
-              Finish
+      {props.review === null && (
+        <List.Actions>
+          <div className="flex gap-2xs">
+            {waiting !== null && readiness === "ready" && (
+              <Button
+                size="sm"
+                onClick={() =>
+                  context.onReview({
+                    key: CHANGE_KEY,
+                    intents: waiting.intents,
+                    landed: waiting.display,
+                  })
+                }
+              >
+                Finish
+              </Button>
+            )}
+            <Button size="sm" variant="secondary" onClick={() => context.onReview(cancel)}>
+              Cancel
             </Button>
-          )}
-          <Button size="sm" variant="secondary" onClick={() => context.onReview(cancel)}>
-            Cancel
-          </Button>
-        </div>
-      </List.Actions>
+          </div>
+        </List.Actions>
+      )}
     </List.Item>
   );
 }
