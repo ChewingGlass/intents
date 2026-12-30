@@ -1,6 +1,7 @@
 //! A loosening of a scope that waits for the scope's delay.
 
 use anchor_lang::prelude::*;
+use intents_spec::limits::GUARD_TIMING_LIMIT_SECONDS;
 
 pub use intents_spec::registry::scope::SCOPE_CHANGE_SEED;
 const VERSION: u8 = 1;
@@ -32,11 +33,12 @@ impl ScopeChangeV1 {
         self.version == VERSION && self.reserved == [0; 7]
     }
 
-    /// The change is ready one delay after it was recorded, and stays ready for one more delay.
-    /// The window scales with the delay, so an owner who chose a long delay also has long to apply.
+    /// The change is ready one delay after it was recorded. It stays ready for one more delay, and
+    /// at least for `GUARD_TIMING_LIMIT_SECONDS`, so that its second run can meet any guard timing.
     pub fn readiness(&self, now: u64, delay_seconds: u64) -> Result<Readiness> {
         let ready_at = self.recorded_at.get().checked_add(delay_seconds).ok_or(ProgramError::ArithmeticOverflow)?;
-        let expires_at = ready_at.checked_add(delay_seconds).ok_or(ProgramError::ArithmeticOverflow)?;
+        let window = delay_seconds.max(u64::from(GUARD_TIMING_LIMIT_SECONDS));
+        let expires_at = ready_at.checked_add(window).ok_or(ProgramError::ArithmeticOverflow)?;
 
         Ok(match now {
             now if now < ready_at => Readiness::Waiting,
@@ -52,4 +54,27 @@ pub enum Readiness {
     Ready,
     /// A run of the change records it again.
     Expired,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A guard delay or cooldown is shorter than `GUARD_TIMING_LIMIT_SECONDS`, so a second run that
+    /// waits for one still lands while the change is ready, however short the scope's delay is.
+    #[test]
+    fn a_change_stays_ready_for_the_longest_guard_timing() {
+        let limit = u64::from(GUARD_TIMING_LIMIT_SECONDS);
+        let change = ScopeChangeV1::new([1; 32], 1_000);
+        let at = |now: u64, delay: u64| change.readiness(now, delay).unwrap();
+
+        assert_eq!(at(1_000 + 3_599, 3_600), Readiness::Waiting);
+        assert_eq!(at(1_000 + 3_600, 3_600), Readiness::Ready);
+        assert_eq!(at(1_000 + 3_600 + limit - 1, 3_600), Readiness::Ready);
+        assert_eq!(at(1_000 + 3_600 + limit, 3_600), Readiness::Expired);
+
+        let long = 2 * limit;
+        assert_eq!(at(1_000 + long + long - 1, long), Readiness::Ready);
+        assert_eq!(at(1_000 + long + long, long), Readiness::Expired);
+    }
 }

@@ -3,7 +3,7 @@ import { base58, toBase64 } from "@intents/client/encoding";
 import { describe, expect, it } from "vitest";
 
 import { REGISTRY } from "./registry-labels";
-import { changeWindow, parsePendingChange, readinessAt } from "./scope-change";
+import { GUARD_TIMING_LIMIT_SECONDS, changeWindow, parsePendingChange, readinessAt } from "./scope-change";
 
 function changeAccount(digestByte: number): Uint8Array {
   const bytes = new Uint8Array(56);
@@ -32,11 +32,20 @@ describe("the pending change of a scope", () => {
     ).toThrow();
   });
 
-  it("is ready for one delay after the delay", () => {
+  it("stays ready for the longest guard timing after a short delay", () => {
     const window = changeWindow({ digest: "", recordedAt: 0 }, 2);
 
     expect(readinessAt(window, 7_199)).toBe("waiting");
     expect(readinessAt(window, 7_200)).toBe("ready");
-    expect(readinessAt(window, 14_400)).toBe("expired");
+    expect(readinessAt(window, 7_200 + GUARD_TIMING_LIMIT_SECONDS - 1)).toBe("ready");
+    expect(readinessAt(window, 7_200 + GUARD_TIMING_LIMIT_SECONDS)).toBe("expired");
+  });
+
+  it("stays ready for one more delay after a long delay", () => {
+    const hours = 1_000;
+    const window = changeWindow({ digest: "", recordedAt: 0 }, hours);
+
+    expect(readinessAt(window, 2 * hours * 3_600 - 1)).toBe("ready");
+    expect(readinessAt(window, 2 * hours * 3_600)).toBe("expired");
   });
 });

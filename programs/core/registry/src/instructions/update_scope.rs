@@ -1,6 +1,7 @@
 //! A change to a scope by its authority. A tightening applies at once. While the scope's delay is
 //! nonzero, the first run of a loosening records it as pending, and only a second run of the same
-//! update between one and two delays later applies it. The scope authority cancels a pending update.
+//! update while it is ready applies it (`ScopeChangeV1::readiness`). The scope authority cancels a
+//! pending update.
 //! Each update is checked before the delay, so an invalid one never waits. An added allow entry
 //! loosens and an added restriction tightens. A widening with no entry loosens, so a narrow-only
 //! scope refuses every widening that adds no restriction. A removed allow entry tightens and a removed

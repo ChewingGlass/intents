@@ -1918,7 +1918,9 @@ zero, a loosening of an editable scope waits: a widening, a longer maximum messa
 guard, a change of the followed scope, a lower minimum version or builder age, and a shorter delay. A new authority waits under every lock,
 because it could cancel the owner's pending changes. The first run of the change records its digest
 and ready time in the scope's pending account, `["scope_change", scope]`. A second run of the same
-change at or after the ready time applies it, and an earlier run refuses. `scope.cancelChange`
+change at or after the ready time applies it, and an earlier run refuses. The change stays ready for
+one more delay, and at least for 30 days, the longest delay or cooldown of a guard. A second run that
+waits for the guard then always lands in time. `scope.cancelChange`
 clears the pending change, and a different loosening replaces it. A loosening delay that applies
 also clears it, so a longer delay cannot make an expired change ready again. A tightening applies at
 once. The authority pays the pending account's rent when it sets a delay, so a loosening moves no

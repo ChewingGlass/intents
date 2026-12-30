@@ -288,13 +288,15 @@ fn a_raised_lock_refuses_a_ready_loosening() {
     assert_eq!(delayed.entries().unwrap(), 1);
 }
 
-/// A ready change stays ready for one delay. A later run records it again.
+/// A ready change stays ready for one delay, and at least for the longest guard timing, so a second
+/// run that waits for a guard can land. A later run records it again.
 #[test]
-fn a_ready_loosening_expires_one_delay_after_it_is_ready() {
+fn a_ready_loosening_expires_after_the_longest_guard_timing() {
+    let limit = i64::from(intents_spec::limits::GUARD_TIMING_LIMIT_SECONDS);
     let mut delayed = Delayed::new().unwrap();
     delayed.change(widen()).unwrap();
 
-    delayed.advance(2 * DELAY_SECONDS);
+    delayed.advance(DELAY_SECONDS + limit);
     delayed.change(widen()).unwrap();
     assert_eq!(delayed.entries().unwrap(), 1);
     assert!(delayed.pending());

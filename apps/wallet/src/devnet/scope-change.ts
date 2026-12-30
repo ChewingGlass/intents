@@ -47,12 +47,16 @@ export function parsePendingChange({ owner, data }: PageAccount): PendingChange 
 
 export type ChangeReadiness = "waiting" | "ready" | "expired";
 
-/// When a pending change can run, in unix seconds. It stays ready for one more delay.
+/// The longest delay or cooldown of a guard (`GUARD_TIMING_LIMIT_SECONDS`).
+export const GUARD_TIMING_LIMIT_SECONDS = 30 * 24 * 60 * 60;
+
+/// When a pending change can run, in unix seconds. It stays ready for one more delay, and at least
+/// for the longest guard timing, so a second run that waits for the guard still lands in time.
 export function changeWindow(change: PendingChange, loosenDelayHours: number) {
   const delay = loosenDelayHours * SECONDS_PER_HOUR;
   const readyAt = change.recordedAt + delay;
 
-  return { readyAt, expiresAt: readyAt + delay };
+  return { readyAt, expiresAt: readyAt + Math.max(delay, GUARD_TIMING_LIMIT_SECONDS) };
 }
 
 export function readinessAt(
