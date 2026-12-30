@@ -588,7 +588,7 @@ function WalletPage(props: {
           vault={props.wallet.vault}
           activity={props.activity}
           wallet={props.wallet}
-          emptyText="What you do in this session shows here."
+          emptyText="No activity yet."
         />
       </div>
     </Page>

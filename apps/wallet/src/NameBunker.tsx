@@ -35,9 +35,7 @@ export function NameBunkerCallout(props: Unnamed) {
   return (
     <Alert.Root tone="info">
       <Alert.Title>This bunker has no name</Alert.Title>
-      <Alert.Description>
-        Until you name it, what you sign and your activity show its address.
-      </Alert.Description>
+      <Alert.Description>What you sign shows its address until you name it.</Alert.Description>
       <div className="flex gap-xs">
         <NameBunkerButton {...props} />
         <Button

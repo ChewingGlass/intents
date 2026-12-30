@@ -28,7 +28,7 @@ export function SignatureConfirmation() {
             <KeyIcon aria-hidden />
             <AlertDialog.Title>Sign this message?</AlertDialog.Title>
             <AlertDialog.Description>
-              Your key signs exactly this message. Your passkey asks you to confirm next.
+              Your passkey asks you to confirm next.
             </AlertDialog.Description>
             <div className="mt-md flex max-h-80 flex-col gap-xs overflow-auto text-start">
               {request?.texts.map((text, index) => (

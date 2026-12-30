@@ -145,8 +145,7 @@ function SignedTextOf(props: { intent: HistoryIntent }) {
       <TextBox text={intent.message} />
       {intent.signed === false && (
         <p className="type-body-xs text-subtle">
-          Your labels changed after you signed, so this shows full addresses. What you signed showed
-          some of them by name.
+          Your labels changed since you signed, so this shows full addresses.
         </p>
       )}
     </div>
