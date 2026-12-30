@@ -31,10 +31,7 @@ export function EarlierIntents({ earlier, rendered, onAdd, onRemoveLast }: Props
           ))}
         </Rows>
       )}
-      <Card.Description>
-        The form below is intent {earlier.length + 1}. One transaction runs every intent of the plan
-        in order.
-      </Card.Description>
+      <Card.Description>One transaction runs every intent of the plan, in order.</Card.Description>
       <div className="flex flex-wrap gap-xs">
         <Button size="sm" variant="secondary" disabled={onAdd === null} onClick={() => onAdd?.()}>
           Add an intent after this one

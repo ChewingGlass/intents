@@ -40,7 +40,7 @@ export function ChainField({ input, sources, picked, onPick }: Props) {
       {picked !== null && (
         <Field.Description>
           The registry puts in what intent {picked.from.intent + 1} adds when the transaction lands.
-          The text names the source and states no number.
+          The signed text states no number.
         </Field.Description>
       )}
     </>

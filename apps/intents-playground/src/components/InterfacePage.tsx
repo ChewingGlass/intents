@@ -137,9 +137,8 @@ function ReadNote() {
     <Panel>
       <Card.Title>Read</Card.Title>
       <Card.Description>
-        This interface reads chain state and builds no transaction. Nothing signs it, and its
-        outputs prove nothing onchain. A transaction that uses them bounds its amounts with its own
-        guarantees.
+        This interface reads chain state and builds no transaction. Its outputs prove nothing
+        onchain.
       </Card.Description>
     </Panel>
   );
@@ -200,12 +199,7 @@ function GuaranteeList(props: { conditions: string[] }) {
 function Implementations({ candidates, candidatesFailure, selected, onSelect }: Props) {
   return (
     <Panel className="min-w-0">
-      <Card.Group>
-        <Card.Title>Implementations</Card.Title>
-        <Card.Description>
-          The service checks each one's `applies` hints against the inputs.
-        </Card.Description>
-      </Card.Group>
+      <Card.Title>Implementations</Card.Title>
 
       {candidatesFailure !== null && (
         <LoadFailure

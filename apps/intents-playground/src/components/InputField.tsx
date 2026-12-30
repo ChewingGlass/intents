@@ -74,10 +74,7 @@ export function InputField(props: Props) {
     return (
       <Field.Root>
         <InputLabel name={input.name} tags={["intent"]} />
-        <Field.Description>
-          The intent that this one states, in base units. The message shows its outcome and
-          guarantees.
-        </Field.Description>
+        <Field.Description>The intent that this one states, in base units.</Field.Description>
         <Textarea
           rows={6}
           className="type-mono-xs"
@@ -115,7 +112,7 @@ function ValueField({ input, values, wallets, suggestions, chaining, onChange }:
     <Field.Root invalid={malformed}>
       <InputLabel name={input.name} tags={tags} />
       {input.amountMint !== null && picked === null && (
-        <Field.Description>{amountHint(input.amountMint)}</Field.Description>
+        <Field.Description>A decimal, such as 1.5.</Field.Description>
       )}
 
       {sources.length > 0 && (
@@ -192,10 +189,4 @@ function ValueControl(props: {
       )}
     </div>
   );
-}
-
-function amountHint(mint: string): string {
-  return mint.startsWith("{outputs.")
-    ? "A decimal, such as 1.5. The service reads the decimals of the account that the implementation binds to the mint."
-    : "A decimal, such as 1.5. The service reads the mint's decimals.";
 }

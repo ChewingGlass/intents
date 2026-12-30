@@ -24,10 +24,7 @@ export function FeePayerField(props: {
     <Field.Root invalid={props.value !== "" && problem !== undefined}>
       <Field.Label>Fee payer</Field.Label>
       {props.wallets.length === 0 && (
-        <Field.Description>
-          Type an address, or connect a wallet. The plan reads the account and spends nothing until
-          a wallet signs.
-        </Field.Description>
+        <Field.Description>The plan spends nothing until a wallet signs.</Field.Description>
       )}
       {props.wallets.length > 0 && (
         <ChoiceSelect
