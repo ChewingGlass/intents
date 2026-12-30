@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 use anchor_lang::wincode::config::serialize_into;
 use anchor_lang::{AnchorSerialize, Context, TryAccounts, BORSH_CONFIG};
 use bytemuck::bytes_of;
-use intents_spec::builder::ResultKind;
+use intents_spec::builder::PassedAccountIndex;
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
 use pinocchio::cpi::{set_return_data, MAX_RETURN_DATA};
@@ -12,7 +12,7 @@ const _: () = assert!(intents_spec::builder::MAX_RETURN_DATA == MAX_RETURN_DATA)
 use solana_instruction::syscalls::get_stack_height;
 
 use crate::address::{from_spec, to_spec};
-use crate::layout::{self, Section};
+use crate::layout::{self, PassedPositions, Section, Written};
 use crate::meta::RENT_PAYER;
 use crate::refusal::{Requested, Stop};
 use crate::result_account::{self, PassedRole};
@@ -50,10 +50,9 @@ struct PassedAccounts<'a> {
     extra: &'a [AccountView],
 }
 
-impl PassedAccounts<'_> {
-    /// The position of `address` in the builder instruction. The rent payer's placeholder is the
-    /// last account.
-    fn index(&self, address: &Address) -> Option<u8> {
+impl PassedPositions for PassedAccounts<'_> {
+    /// The rent payer's placeholder is the last account.
+    fn position(&self, address: &Address) -> Option<u8> {
         let position = match *address == RENT_PAYER {
             true => self.named.len(),
             false => self.named.iter().position(|account| account.address() == address)?,
@@ -62,11 +61,13 @@ impl PassedAccounts<'_> {
         u8::try_from(self.implementation_accounts.checked_add(position)?).ok()
     }
 
-    /// The count of the builder instruction's accounts, the last one included.
+    /// The last account is included.
     fn count(&self) -> usize {
         self.implementation_accounts.saturating_add(self.named.len()).saturating_add(1)
     }
+}
 
+impl PassedAccounts<'_> {
     /// The result account, once `program` owns it. The library allocates it on the first build.
     #[allow(clippy::disallowed_methods, reason = "the role of a passed account finds the result")]
     fn owned_result_account(
@@ -80,7 +81,7 @@ impl PassedAccounts<'_> {
         };
 
         let view = *self.named.get(slot.position).ok_or(BuildError::WrongAccounts)?;
-        let index = self.index(view.address()).ok_or(BuildError::TooLarge)?;
+        let index = self.position(view.address()).ok_or(BuildError::TooLarge)?;
         let owned = result_account::claim(&view, slot, program, rent_payer)?;
 
         Ok(owned.then_some(IndexedAccount { view, index }))
@@ -138,7 +139,12 @@ impl<'a> Build<'a> {
         let passed = named.get(implementation_accounts..).ok_or(BuildError::WrongAccounts)?;
         let extra_count = passed.len().checked_sub(usize::from(signing_count)).ok_or(BuildError::WrongAccounts)?;
         let (extra, signing) = passed.split_at(extra_count);
-        let signing = signing.iter().map(|account| *account.address()).collect();
+        let accounts = PassedAccounts { implementation_accounts, named, extra };
+        let signing = signing
+            .iter()
+            .filter_map(|account| accounts.position(account.address()))
+            .map(PassedAccountIndex::new)
+            .collect();
 
         let stated = match mode {
             Mode::Staged { .. } if !choices.is_empty() => return Err(BuildError::WrongBumps),
@@ -146,14 +152,7 @@ impl<'a> Build<'a> {
             Mode::Executed { .. } => StatedBytes::Stated { bytes: choices, used: 0 },
         };
 
-        Ok(Self {
-            mode,
-            accounts: PassedAccounts { implementation_accounts, named, extra },
-            requested: Vec::new(),
-            section: Section::new(signing),
-            outputs: Vec::new(),
-            stated,
-        })
+        Ok(Self { mode, accounts, requested: Vec::new(), section: Section::new(signing), outputs: Vec::new(), stated })
     }
 
     /// The program address of `seeds` under `program`, with the canonical bump.
@@ -238,7 +237,7 @@ impl<'a> Build<'a> {
             return Err(BuildError::AfterRequest);
         }
 
-        self.section.push(program, accounts, data)
+        self.section.push(&self.accounts, program, accounts, data)
     }
 
     /// Writes `outputs` in borsh. The fields of the type are the interface's outputs, in its order.
@@ -277,35 +276,20 @@ impl<'a> Build<'a> {
             StatedBytes::Stated { bytes, used } if *used == bytes.len() => bytes,
             StatedBytes::Stated { .. } => return Err(BuildError::WrongBumps),
         };
-        let account_count = self.accounts.count();
-        let built = || {
-            layout::built(&self.section, &self.outputs, stated, |address| self.accounts.index(address), account_count)
-        };
+        let built = Written::Built { section: &self.section, outputs: &self.outputs, stated };
 
         match self.mode {
             Mode::Staged { scratch, scratch_index } if self.requested.is_empty() => {
-                write_pointed(scratch, scratch_index, ResultKind::Built, &built()?)
+                write_pointed(scratch, scratch_index, &built)
             }
-            Mode::Staged { scratch, scratch_index } => write_pointed(
-                scratch,
-                scratch_index,
-                ResultKind::MoreAccounts,
-                &layout::more_accounts(&self.requested)?,
-            ),
+            Mode::Staged { scratch, scratch_index } => {
+                write_pointed(scratch, scratch_index, &Written::MoreAccounts(&self.requested))
+            }
             Mode::Executed { rent_payer, program } => {
-                let result = built()?;
-
-                if let Some(account) = self.accounts.owned_result_account(&program, &rent_payer)? {
-                    return write_pointed(account.view, account.index, ResultKind::Built, &result);
+                match self.accounts.owned_result_account(&program, &rent_payer)? {
+                    Some(account) => write_pointed(account.view, account.index, &built),
+                    None => write_returned(&built),
                 }
-
-                if result.len() > MAX_RETURN_DATA {
-                    return Err(BuildError::TooLarge);
-                }
-
-                set_return_data(&result);
-
-                Ok(())
             }
         }
     }
@@ -315,7 +299,7 @@ impl<'a> Build<'a> {
     pub fn refuse(self, code: &str, message: &str) -> Result<(), BuildError> {
         match self.mode {
             Mode::Staged { scratch, scratch_index } => {
-                write_pointed(scratch, scratch_index, ResultKind::Refused, &layout::refused(code, message)?)
+                write_pointed(scratch, scratch_index, &Written::Refused { code, message, run_first: &[] })
             }
             Mode::Executed { .. } => Err(BuildError::Refused),
         }
@@ -326,9 +310,9 @@ impl<'a> Build<'a> {
     pub fn refuse_running_first(self, code: &str, message: &str, action: &RunFirst<'_>) -> Result<(), BuildError> {
         match self.mode {
             Mode::Staged { scratch, scratch_index } => {
-                let refused = [layout::refused(code, message)?, action.bytes()?].concat();
+                let run_first = action.bytes()?;
 
-                write_pointed(scratch, scratch_index, ResultKind::Refused, &refused)
+                write_pointed(scratch, scratch_index, &Written::Refused { code, message, run_first: &run_first })
             }
             Mode::Executed { .. } => Err(BuildError::Refused),
         }
@@ -337,18 +321,22 @@ impl<'a> Build<'a> {
 
 /// Writes `result` into scratch or the result account, and a `ResultPointerV1` to it in return data.
 #[allow(clippy::disallowed_methods, reason = "the builder writes its result into an account that no struct names")]
-fn write_pointed(
-    mut account: AccountView,
-    account_index: u8,
-    kind: ResultKind,
-    result: &[u8],
-) -> Result<(), BuildError> {
-    let pointer = layout::pointer(kind, account_index, result.len())?;
+fn write_pointed(mut account: AccountView, account_index: u8, result: &Written<'_>) -> Result<(), BuildError> {
     let mut data = account.try_borrow_mut().map_err(|_| BuildError::ScratchBorrowed)?;
-    data.get_mut(..result.len()).ok_or(BuildError::TooLarge)?.copy_from_slice(result);
+    let len = result.write(&mut data)?;
     drop(data);
 
-    set_return_data(bytes_of(&pointer));
+    set_return_data(bytes_of(&layout::pointer(result.kind(), account_index, len)?));
+
+    Ok(())
+}
+
+/// Writes `result` in return data. The buffer sits in this frame, so the result costs no heap.
+#[inline(never)]
+fn write_returned(result: &Written<'_>) -> Result<(), BuildError> {
+    let mut buffer = [0; MAX_RETURN_DATA];
+    let len = result.write(&mut buffer)?;
+    set_return_data(buffer.get(..len).ok_or(BuildError::TooLarge)?);
 
     Ok(())
 }
