@@ -2212,6 +2212,11 @@
       "code": 6091,
       "name": "LabelBookFull",
       "msg": "The label book holds the most labels it can. Remove one first"
+    },
+    {
+      "code": 6092,
+      "name": "TooManyAddedScopeEntries",
+      "msg": "Add at most 19 entries in one change"
     }
   ],
   "types": [

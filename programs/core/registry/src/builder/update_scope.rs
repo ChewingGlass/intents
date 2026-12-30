@@ -12,7 +12,7 @@ use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 use intents_render::base58;
 use intents_spec::registry::scope::{
-    EntryEffect, ScopeLimit, ScopeLock, MAX_NEW_SCOPE_ENTRIES, MAX_SCOPE_ENTRIES, SCOPE_SEED,
+    EntryEffect, ScopeLimit, ScopeLock, MAX_ADDED_SCOPE_ENTRIES, MAX_NEW_SCOPE_ENTRIES, MAX_SCOPE_ENTRIES, SCOPE_SEED,
 };
 use intents_spec::registry::scope_rule::{EntryPrefix, ScopeRule};
 
@@ -263,8 +263,13 @@ impl StoredScope {
         ScopeAccount::load(*view).map(Self).map_err(|_| Refusal::NoScope.into())
     }
 
-    /// Refuses `added` entries that would pass `MAX_SCOPE_ENTRIES`.
+    /// Refuses more than `MAX_ADDED_SCOPE_ENTRIES` in one change, and `added` entries that would pass
+    /// `MAX_SCOPE_ENTRIES`, as `update_scope` does.
     pub(crate) fn holds_more(&self, added: usize) -> core::result::Result<(), Refusal> {
+        if added > MAX_ADDED_SCOPE_ENTRIES {
+            return Err(Refusal::TooManyAddedScopeEntries);
+        }
+
         match self.0.as_slice().len().saturating_add(added) <= MAX_SCOPE_ENTRIES {
             true => Ok(()),
             false => Err(Refusal::TooManyScopeEntries),

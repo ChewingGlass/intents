@@ -1880,7 +1880,9 @@ removed entry moves the later entries down, and a replacement takes the place of
 The heap holds only the entries that the update adds or replaces.
 
 A scope holds at most `MAX_SCOPE_ENTRIES` (1,024) entries, and a widening past them fails with
-`TooManyScopeEntries`. A narrowing through the registry's builder reads every entry, at about 190
+`TooManyScopeEntries`. One widening adds at most `MAX_ADDED_SCOPE_ENTRIES` (19) entries, because one
+instruction grows an account by at most 10,240 bytes. A larger one fails with
+`TooManyAddedScopeEntries` before any delay, and the builder and the wallet refuse it first. A narrowing through the registry's builder reads every entry, at about 190
 CU each, so it reaches the 1.4 million CU of a transaction near 7,000 entries. At 1,023 entries a
 `scope.narrow` of one rule costs about 242,000 CU, a `scope.widen` by one about 102,000 CU, and a
 send of a wallet that follows the scope about 48,600 CU against 44,200 CU at 48 entries. A new

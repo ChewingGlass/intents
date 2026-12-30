@@ -654,3 +654,16 @@ fn measure_scope_intents_by_the_number_of_entries() {
         );
     }
 }
+
+/// The builder refuses a widening that one instruction cannot apply, so the owner never signs it.
+#[test]
+fn widen_refuses_more_entries_than_one_change_adds() {
+    let mut changes = ScopeChanges::new(scope_definitions!("widen")).unwrap();
+    let scope = changes.payer_scope(vec![rule_entry("org:solana.foundation")]).unwrap();
+    let vault = changes.vault();
+    let entries: Vec<String> = (0..20).map(|at| format!(r#""org:o{at}.org""#)).collect();
+    let inputs = format!(r#"{{"authority":"{vault}","scope":"{scope}","entries":[{}]}}"#, entries.join(","));
+
+    let refused = changes.run("widen", &inputs).unwrap_err();
+    assert!(refused.to_string().contains("tooManyAddedScopeEntries"), "{refused}");
+}

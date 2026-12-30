@@ -34,6 +34,7 @@ pub enum Refusal {
     DelayedAllowOnly,
     MissingEntryWord,
     TooManyScopeEntries,
+    TooManyAddedScopeEntries,
 }
 
 impl intents_builder::refusal::Refuses for Refusal {
@@ -66,6 +67,7 @@ impl intents_builder::refusal::Refuses for Refusal {
             Self::AllowsOnlyThese => refused("allowsOnlyThese", "the scope allows these rules and no other already"),
             Self::MissingEntryWord => refused("missingEntryWord", "an item of the list does not name the input that its restriction limits, such as an action with no recipient that a limit can name"),
             Self::TooManyScopeEntries => refused("tooManyScopeEntries", "this scope holds the most entries it can, so remove one first"),
+            Self::TooManyAddedScopeEntries => refused("tooManyAddedScopeEntries", "add at most 19 entries in one change"),
             Self::DelayedAllowOnly => refused("delayedAllowOnly", "the loosening delay holds back a rule that the scope lacks, so allow it first, then run this again"),
         }
     }

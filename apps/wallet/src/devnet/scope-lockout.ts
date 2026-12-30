@@ -18,7 +18,13 @@ import { guardRuleWarnings } from "@/devnet/guard-wallet";
 import { readHeldScope } from "@/devnet/held-scope";
 import { readBook } from "@/devnet/registry-labels";
 import { rentExemption } from "@/devnet/rpc";
-import { ENTRY_LENGTH, MAX_SCOPE_ENTRIES, readScope, type ScopeView } from "@/devnet/scope";
+import {
+  ENTRY_LENGTH,
+  MAX_ADDED_SCOPE_ENTRIES,
+  MAX_SCOPE_ENTRIES,
+  readScope,
+  type ScopeView,
+} from "@/devnet/scope";
 import type { Session } from "@/devnet/session";
 import { type DelayFindings, delayFindings } from "@/model/delay-check";
 import type { Catalog } from "@/model/publisher-catalog";
@@ -237,6 +243,10 @@ export async function checkScopeText(
   if (entriesAfter(before, intents) > MAX_SCOPE_ENTRIES)
     fail({ kind: "wallet", reason: TOO_MANY_ENTRIES });
 
+  const widens = ofOwn.filter(runs("scope.widen"));
+  if (widens.some(({ inputs }) => texts(inputs.entries).length > MAX_ADDED_SCOPE_ENTRIES))
+    fail({ kind: "wallet", reason: TOO_MANY_ADDED });
+
   const outcome = classifyScopeText(before, intents, catalog);
   if (outcome?.kind === "stranding") fail({ kind: "wallet", reason: outcome.reason });
 
@@ -253,6 +263,7 @@ export async function checkScopeText(
 }
 
 export const TOO_MANY_ENTRIES = "This scope holds the most entries it can. Remove one first.";
+export const TOO_MANY_ADDED = `Add at most ${MAX_ADDED_SCOPE_ENTRIES} entries in one change.`;
 
 /// How many entries the own scope holds after `intents`. The registry counts the entries that a
 /// loosening adds on its first run too, so a delay does not hold them back here.

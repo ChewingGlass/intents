@@ -212,6 +212,15 @@ describe("the check of a planned text", () => {
     });
   });
 
+  it("refuses a widening that adds more entries than one change can", async () => {
+    const entries = Array.from({ length: 20 }, (_, at) => `org:org${at}`);
+    const widen = intent("scope.widen", { scope: "Own", entries });
+
+    await expect(checkScopeLockout([widen], session)).rejects.toMatchObject({
+      failure: { reason: "Add at most 19 entries in one change." },
+    });
+  });
+
   it("answers a freeze with the bunker's name, so the owner confirms it", async () => {
     const freeze = intent("scope.setLock", { scope: "Own", lock: "frozen" });
 

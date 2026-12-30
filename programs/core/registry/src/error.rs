@@ -188,4 +188,6 @@ pub enum RegistryError {
     TooManyScopeEntries,
     #[msg("The label book holds the most labels it can. Remove one first")]
     LabelBookFull,
+    #[msg("Add at most 19 entries in one change")]
+    TooManyAddedScopeEntries,
 }

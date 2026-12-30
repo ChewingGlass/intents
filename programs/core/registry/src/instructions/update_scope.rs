@@ -16,7 +16,9 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use anchor_lang::{wincode, AccountClose, BORSH_CONFIG};
 use bytemuck::bytes_of;
-use intents_spec::registry::scope::{EntryEffect, ScopeEntry, ScopeHeader, ScopeLock, MAX_SCOPE_ENTRIES};
+use intents_spec::registry::scope::{
+    EntryEffect, ScopeEntry, ScopeHeader, ScopeLock, MAX_ADDED_SCOPE_ENTRIES, MAX_SCOPE_ENTRIES,
+};
 use intents_spec::wire::{Checked, PodU16, PodU64};
 
 use crate::error::RegistryError;
@@ -171,6 +173,7 @@ impl ScopeUpdate {
             }
             Self::SetAuthority(authority) => require!(*authority != Address::default(), RegistryError::WrongAuthority),
             Self::Widen(added) => {
+                require!(added.len() <= MAX_ADDED_SCOPE_ENTRIES, RegistryError::TooManyAddedScopeEntries);
                 let count = scope.as_slice().len().saturating_add(added.len());
                 require!(count <= MAX_SCOPE_ENTRIES, RegistryError::TooManyScopeEntries);
             }

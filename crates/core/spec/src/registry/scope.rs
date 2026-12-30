@@ -372,6 +372,9 @@ pub const MAX_SCOPE_ENTRIES: usize = 1024;
 /// account by at most `ACCOUNT_GROWTH_PER_INSTRUCTION`. `create_own_scope` copies every default.
 pub const MAX_NEW_SCOPE_ENTRIES: usize =
     (ACCOUNT_GROWTH_PER_INSTRUCTION - SCOPE_HEADER_LEN).div_euclid(SCOPE_ENTRY_LEN);
+/// The most entries that one widening adds, because one instruction grows an account by at most
+/// `ACCOUNT_GROWTH_PER_INSTRUCTION`.
+pub const MAX_ADDED_SCOPE_ENTRIES: usize = ACCOUNT_GROWTH_PER_INSTRUCTION.div_euclid(SCOPE_ENTRY_LEN);
 
 const _: () = {
     assert!(SCOPE_HEADER_LEN == 536);
@@ -388,6 +391,8 @@ const _: () = {
     assert!(core::mem::offset_of!(ScopeEntry, reserved) == 523);
     assert!(RULE_LEN == 216);
     assert!(MAX_NEW_SCOPE_ENTRIES == 18);
+    assert!(MAX_ADDED_SCOPE_ENTRIES == 19);
+    assert!(matches!(MAX_ADDED_SCOPE_ENTRIES.checked_sub(MAX_NEW_SCOPE_ENTRIES), Some(1)));
     assert!(MAX_NEW_SCOPE_ENTRIES <= MAX_SCOPE_ENTRIES);
     assert!(Cluster::Mainnet.scope_default_rules().len() <= MAX_NEW_SCOPE_ENTRIES);
     assert!(Cluster::Devnet.scope_default_rules().len() <= MAX_NEW_SCOPE_ENTRIES);

@@ -137,3 +137,39 @@ fn measure_removing_ten_entries_of_a_scope() {
         println!("MEASURE remove 10 of {held}: {}", outcome(scope.change(&mut setup, narrow, &scope.admin)));
     }
 }
+
+/// One instruction grows an account by at most 10,240 bytes, so a widening of more than 19 entries
+/// is refused before any delay, also under one.
+#[test]
+fn a_widening_of_more_entries_than_one_instruction_grows_is_refused() {
+    let twenty = || ScopeUpdate::Widen((0..20).map(|at| entry(&format!("org:o{at}"), vec![])).collect());
+
+    let (mut setup, scope) = scope_of(2);
+    let refused = scope.change(&mut setup, twenty(), &scope.admin).unwrap_err();
+    assert!(refused.is(RegistryError::TooManyAddedScopeEntries), "{refused}");
+
+    scope.change(&mut setup, ScopeUpdate::SetLoosenDelay(1), &scope.admin).unwrap();
+    let refused = scope.change(&mut setup, twenty(), &scope.admin).unwrap_err();
+    assert!(refused.is(RegistryError::TooManyAddedScopeEntries), "{refused}");
+
+    let nineteen = ScopeUpdate::Widen((0..19).map(|at| entry(&format!("org:o{at}"), vec![])).collect());
+    scope.change(&mut setup, nineteen, &scope.admin).unwrap();
+}
+
+/// A loosening waits under the delay. When a tightening fills the scope in the wait, the second
+/// run of the loosening is refused.
+#[test]
+fn a_waiting_widening_is_refused_when_the_scope_filled_in_the_wait() {
+    let (mut setup, scope) = scope_of(MAX_SCOPE_ENTRIES - 1);
+    scope.change(&mut setup, ScopeUpdate::SetLoosenDelay(1), &scope.admin).unwrap();
+    scope.change(&mut setup, widen(MAX_SCOPE_ENTRIES), &scope.admin).unwrap();
+
+    let deny = super::scope_restrictions::restriction(entry("org:filler.org", vec![]));
+    scope.change(&mut setup, ScopeUpdate::Widen(vec![deny]), &scope.admin).unwrap();
+    let mut clock = setup.svm.get_sysvar::<solana_clock::Clock>();
+    clock.unix_timestamp = clock.unix_timestamp.saturating_add(3_600);
+    setup.svm.set_sysvar(&clock);
+
+    let refused = scope.change(&mut setup, widen(MAX_SCOPE_ENTRIES), &scope.admin).unwrap_err();
+    assert!(refused.is(RegistryError::TooManyScopeEntries), "{refused}");
+}
