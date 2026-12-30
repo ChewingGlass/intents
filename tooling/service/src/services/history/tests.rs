@@ -162,7 +162,8 @@ fn the_verifiers_check_marks_a_call_as_signed_and_a_call_without_one_is_not() {
 }
 
 /// The verifier checked a text that the chain no longer holds, so no label of today's book is
-/// known to be the signed one. The call renders with no label of the book.
+/// known to be the signed one. The call renders with no label of the book. The principal prints
+/// as its own label, which comes from no book.
 #[test]
 fn a_verified_call_renders_with_no_label_of_the_book() {
     let read = vector_vote();
@@ -178,12 +179,9 @@ fn a_verified_call_renders_with_no_label_of_the_book() {
 
     let unlabeled = render(covered);
 
-    assert!(
-        !unlabeled.part.text().contains("Ops multisig") && !unlabeled.part.text().contains("my vault"),
-        "{}",
-        unlabeled.part.text()
-    );
-    assert!(unlabeled.part.text().contains(VOTER), "{}", unlabeled.part.text());
+    assert!(!unlabeled.part.text().contains("Ops multisig"), "{}", unlabeled.part.text());
+    assert!(unlabeled.part.text().contains("as \"my vault\""), "{}", unlabeled.part.text());
+    assert!(!unlabeled.part.text().contains(VOTER), "{}", unlabeled.part.text());
 }
 
 /// A call that no verifier ran has no signature to check. Its labels print as before.

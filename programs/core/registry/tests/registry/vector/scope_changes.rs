@@ -171,7 +171,7 @@ fn create_makes_the_signed_scope_of_the_system_address() {
     let inputs = format!(r#"{{"creator":"{vault}","index":"3","entries":["org:solana.org","{CAPPED}"]}}"#);
     let text = changes.run("create", &inputs).unwrap();
 
-    assert!(text.contains(&format!("create scope 3 of {vault} with authority {vault}, lock editable")), "{text}");
+    assert!(text.contains("create scope 3 of \"my vault\" with authority \"my vault\", lock editable"), "{text}");
     assert!(text.contains("org:solana.org") && text.contains("amount <= 1.5 and mint =="), "{text}");
     let scope = Address::find_program_address(&[SCOPE_SEED, vault.as_ref(), &[3, 0]], &registry::ID).0;
     let stored = changes.stored(&scope).unwrap();
@@ -194,7 +194,10 @@ fn widen_adds_an_amount_limit_in_its_mints_decimals_and_refuses_another_spelling
     let text = changes
         .run("widen", &format!(r#"{{"authority":"{vault}","scope":"{scope}","entries":["{CAPPED}"]}}"#))
         .unwrap();
-    assert!(text.contains(&format!(r#"add entries to scope {scope} as {vault}: "{CAPPED}"; pay at most"#)), "{text}");
+    assert!(
+        text.contains(&format!(r#"add entries to scope {scope} as "my vault": "{CAPPED}"; pay at most"#)),
+        "{text}"
+    );
     assert!(text.contains("pay at most 0.05 SOL of rent"), "{text}");
     let stored = changes.stored(&scope).unwrap();
     assert_eq!(stored.rules.len(), 2);
@@ -211,7 +214,7 @@ fn widen_adds_a_limit_to_the_label_book() {
     let text =
         changes.run("widen", &format!(r#"{{"authority":"{vault}","scope":"{scope}","entries":["{known}"]}}"#)).unwrap();
 
-    assert!(text.contains(&format!(r#"add entries to scope {scope} as {vault}: "{known}""#)), "{text}");
+    assert!(text.contains(&format!(r#"add entries to scope {scope} as "my vault": "{known}""#)), "{text}");
     let data = changes.setup.svm.get_account(&scope).unwrap().data;
     let stored = Scope::parse(&data).unwrap();
     let limits: Vec<_> = stored.entries.iter().flat_map(|entry| entry.limits().unwrap().to_vec()).collect();
@@ -257,7 +260,7 @@ fn set_lock_moves_the_lock_and_names_the_lock_that_it_replaces() {
 
     assert!(
         text.contains(&format!(
-            "set lock of scope {scope} to narrowOnly as {vault}, in place of editable; this cannot be undone"
+            "set lock of scope {scope} to narrowOnly as \"my vault\", in place of editable; this cannot be undone"
         )),
         "{text}"
     );
@@ -349,7 +352,7 @@ fn follow_names_the_scope_that_it_replaces() {
     assert!(text.contains(WAITS_FOR_A_SECOND_SIGNATURE), "{text}");
     assert_eq!(changes.stored(&scope).unwrap().header.follows(), Some(spec_address(&followed)));
     let text = changes.run("follow", &format!(r#"{{"authority":"{vault}","scope":"{scope}"}}"#)).unwrap();
-    assert!(text.contains(&format!("to follow none as {vault}, in place of {followed}")), "{text}");
+    assert!(text.contains(&format!("to follow none as \"my vault\", in place of {followed}")), "{text}");
     assert_eq!(changes.stored(&scope).unwrap().header.follows(), None);
 }
 
@@ -362,10 +365,16 @@ fn a_wallet_follows_a_scope_with_its_own_scope_and_leaves_it() {
     let vault = changes.vault();
     let own = own_scope::address(&vault);
 
-    changes.run("follow", &format!(r#"{{"authority":"{vault}","scope":"{own}","follows":"{followed}"}}"#)).unwrap();
+    let follow = format!(r#"{{"authority":"{vault}","scope":"{own}","follows":"{followed}"}}"#);
+    let text = changes.run("follow", &follow).unwrap();
+    assert!(text.contains(&format!("set scope \"my scope\" to follow {followed} as \"my vault\"")), "{text}");
     assert_eq!(changes.stored(&own).unwrap().header.follows(), Some(spec_address(&followed)));
 
-    changes.run("follow", &format!(r#"{{"authority":"{vault}","scope":"{own}"}}"#)).unwrap();
+    let text = changes.run("follow", &format!(r#"{{"authority":"{vault}","scope":"{own}"}}"#)).unwrap();
+    assert!(
+        text.contains(&format!("set scope \"my scope\" to follow none as \"my vault\", in place of {followed}")),
+        "{text}"
+    );
     assert_eq!(changes.stored(&own).unwrap().header.follows(), None);
 }
 
@@ -400,7 +409,7 @@ fn set_authority_hands_the_scope_to_the_new_authority() {
         .run("setAuthority", &format!(r#"{{"authority":"{vault}","scope":"{scope}","newAuthority":"{next}"}}"#))
         .unwrap();
 
-    assert!(text.contains(&format!("to {next} as {vault}, in place of {vault}")), "{text}");
+    assert!(text.contains(&format!("to {next} as \"my vault\", in place of {vault}")), "{text}");
     assert!(text.contains("only the new authority can then change the scope"), "{text}");
     assert!(text.contains(WAITS_FOR_A_SECOND_SIGNATURE), "{text}");
     assert_eq!(changes.stored(&scope).unwrap().header.authority.0, next.to_bytes());
@@ -439,7 +448,7 @@ fn cancel_change_clears_the_pending_change() {
     let text = changes.run("cancelChange", &format!(r#"{{"authority":"{vault}","scope":"{scope}"}}"#)).unwrap();
     assert!(
         text.contains(&format!(
-            "cancel the change of scope {scope} that waits for the loosening delay as {vault}: \
+            "cancel the change of scope {scope} that waits for the loosening delay as \"my vault\": \
          the last recorded loosening or new authority"
         )),
         "{text}"

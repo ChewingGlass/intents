@@ -168,6 +168,10 @@ impl OwnScope {
         }
     }
 
+    pub fn address(&self) -> SpecAddress {
+        spec_address(self.0.address())
+    }
+
     fn check(principal: &SpecAddress, account: AccountView) -> Result<Self> {
         let scope = ScopeAccount::load(account)?;
         let own = scope.kind() == Ok(ScopeKind::Own) && scope.creator == *principal;

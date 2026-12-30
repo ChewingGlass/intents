@@ -91,7 +91,7 @@ fn a_vector_member_approves_a_transaction_that_its_owner_read() {
     let text = member.text(&plan).unwrap();
 
     let setup = &member.squads;
-    let read = format!("approve tx 2 of {} as {}{}\n\n", setup.multisig, setup.voter, setup.transfer_block());
+    let read = format!("approve tx 2 of {} as \"my vault\"{}\n\n", setup.multisig, setup.transfer_block());
     assert!(text.contains(&read), "{text}");
     assert!(Setup::fits_a_ledger(&text), "{} bytes", text.len());
     assert!(text.contains("\nValid: "), "{text}");

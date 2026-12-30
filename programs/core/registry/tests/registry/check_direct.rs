@@ -11,9 +11,9 @@
 use anchor_lang::{wincode, Address, BORSH_CONFIG};
 use anchor_v2_testing::{Keypair, Signer};
 use bytemuck::bytes_of;
-use intents_planner::{AccountMeta, IndexedInstructionsWriter, Instruction, Plan};
-use intents_program_testing::{definitions, prepare};
-use intents_render::{bundle_text, RelayLine, StepText};
+use intents_planner::{AccountMeta, IndexedInstructionsWriter, Instruction, Plan, PlanRequest};
+use intents_program_testing::{definitions, prepare, prepare_request};
+use intents_render::{bundle_text, MessagePart, RelayLine, StepText};
 use intents_spec::registry::checks::check_direct_data;
 use intents_spec::registry::scope::{ScopeGuardsV3, ScopeHeader, SCOPE_GUARDS_VERSION};
 use intents_spec::{AccountRole, MessageAge, MessageWindow, Now, StatedTimes, UnixSeconds};
@@ -112,8 +112,19 @@ impl Direct {
         prepare(&self.setup.svm, &documents).unwrap()
     }
 
+    /// The transfer's part as the planner renders it for the principal of the op.
+    fn part(&self) -> MessagePart {
+        let request = self.setup.intent("system.token.transfer", &system_program(), self.amount);
+        let documents = self.setup.published.compile(&request, &self.setup.fee_payer.pubkey()).unwrap();
+        let principal = spec_address(&self.principal.pubkey());
+        let request = PlanRequest { principal: Some(principal), ..documents.request() };
+        let plan = prepare_request(&self.setup.svm, &request, Vec::new()).unwrap();
+
+        plan.intents[0].part.clone()
+    }
+
     fn text(&self, relay_fee: Option<u64>) -> String {
-        let part = self.planned().intents[0].part.clone();
+        let part = self.part();
         let fee_payer = spec_address(&self.setup.fee_payer.pubkey());
         let relay = relay_fee.map(|lamports| RelayLine { lamports, recipient: &fee_payer });
         let window = MessageWindow::new(

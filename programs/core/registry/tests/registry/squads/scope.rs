@@ -322,7 +322,7 @@ fn a_scoped_member_rejects_an_out_of_scope_proposal_that_it_cannot_approve() {
 
     let reject = reject_plan(&member.squads, NEXT_INDEX, &fee_payer).unwrap();
     let setup = &member.squads;
-    let rejects = format!("\nreject tx {NEXT_INDEX} of {} as {}", setup.multisig, setup.voter);
+    let rejects = format!("\nreject tx {NEXT_INDEX} of {} as \"my vault\"", setup.multisig);
     assert!(member.text(&reject).unwrap().contains(&rejects));
     member.land(&reject).unwrap();
     assert!(proposal_names_voter(&member.squads, NEXT_INDEX));
@@ -359,7 +359,7 @@ fn a_scoped_member_cancels_an_approved_proposal() {
     approve_as_proposer(&mut member.squads).unwrap();
     let cancel = closing_vote_plan(&member.squads, "cancel", TRANSACTION_INDEX, &fee_payer).unwrap();
     let setup = &member.squads;
-    let cancels = format!("\ncancel tx {TRANSACTION_INDEX} of {} as {}", setup.multisig, setup.voter);
+    let cancels = format!("\ncancel tx {TRANSACTION_INDEX} of {} as \"my vault\"", setup.multisig);
     assert!(member.text(&cancel).unwrap().contains(&cancels));
     member.land(&cancel).unwrap();
 

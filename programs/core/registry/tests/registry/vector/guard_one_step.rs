@@ -407,7 +407,8 @@ fn the_first_cap_creates_the_config_and_the_counter_and_turns_the_guard_on() {
     let text = one.cap_sol(&scope, SOL).unwrap();
     println!("MEASURE first cap, one step on a fresh bunker: {} CU, {} text bytes", one.units, text.len());
 
-    assert!(text.contains(&format!("{BINDS}; create the counter of {vault} if missing")), "{text}");
+    assert!(text.contains("cap SOL in scope \"my scope\": "), "{text}");
+    assert!(text.contains(&format!("{BINDS}; create the counter of \"my vault\" if missing")), "{text}");
     assert!(text.len() <= MAX_TEXT_LEN);
     assert!(one.exists(&config_address(&scope)) && one.exists(&counter_address(&scope, &vault)));
     assert_eq!(one.guards(&scope), [the_scope_guard(&scope)]);
@@ -608,7 +609,8 @@ fn a_step_whose_rent_passes_the_signed_cap_fails() {
     );
     let plan = one.setup.planned(&[&documents], None).unwrap();
     let text = one.setup.prepare(&plan, None).unwrap().text;
-    assert!(text.contains("\n\nRent: up to 0.0") && text.contains(&format!("SOL from {vault}\n")), "{text}");
+    let rent = text.lines().find(|line| line.starts_with("Rent: up to 0.0"));
+    assert!(rent.is_some_and(|line| line.ends_with(" SOL")), "{text}");
 
     let lowered = crate::intents::with_steps(&plan, |step| StepView { rent_cap: step.rent_cap - 1, ..step }).unwrap();
     let transaction = one.setup.signed(&lowered, None).unwrap();
@@ -626,7 +628,7 @@ fn each_other_rule_action_is_a_first_step_on_a_fresh_bunker() {
     allow.edit_header(&scope, |header| header.enforcement = Enforcement::Enforced.into());
     let unguarded = allow.send_sol(TENTH_SOL).unwrap().compute_units_consumed;
     let text = allow.run("allowUnlistedTokens", &format!(r#"{{"authority":"{vault}","scope":"{scope}"}}"#)).unwrap();
-    assert!(text.contains(&format!("{BINDS}; create the counter of {vault} if missing")), "{text}");
+    assert!(text.contains(&format!("{BINDS}; create the counter of \"my vault\" if missing")), "{text}");
     assert_eq!(allow.guards(&scope), [the_scope_guard(&scope)]);
     let guarded = allow.send_sol(TENTH_SOL).unwrap().compute_units_consumed;
     allow.send_sol(2 * SOL).unwrap();
@@ -914,12 +916,11 @@ fn cancel_send(one: &OneStep, lamports: u64) -> String {
 #[test]
 fn a_cancelled_schedule_lets_nothing_run() {
     let (mut one, schedule) = delayed_send();
-    let vault = one.vault();
     one.run("schedule", &schedule).unwrap();
 
     let cancel = cancel_send(&one, TENTH_SOL);
     let text = one.run("cancelSchedule", &cancel).unwrap();
-    assert!(text.contains(&format!("cancel the schedule of {vault} under scope")), "{text}");
+    assert!(text.contains("cancel the schedule of \"my vault\" under scope \"my scope\" as \"my vault\""), "{text}");
     assert!(text.contains("transfer 0.1 SOL from"), "{text}");
     assert!(!text.contains("digest"), "{text}");
     one.wait(60);

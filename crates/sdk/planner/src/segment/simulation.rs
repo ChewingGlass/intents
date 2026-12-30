@@ -12,7 +12,7 @@ use crate::version_age::check_principal;
 use crate::SignerInput;
 use crate::{Account, FixedMessage, PlanError, Simulation, Transaction};
 use intents_engine::SignerKind;
-use intents_render::{Column, Name, Names, OutputValues, Values};
+use intents_render::{Column, Name, Names, OutputValues, OwnAccounts, Values};
 use intents_spec::Versioned;
 
 use super::result::snapshot_of;
@@ -44,7 +44,8 @@ impl<'a> SegmentPlanner<'a> {
         };
         let book = own_book(earlier.chain.base, earlier.terms.book.as_ref(), &owners)?;
         let derived = self.names(earlier.chain)?;
-        let names = Names { book, derived: &derived };
+        let own = self.bundle_principal(earlier)?.and_then(OwnAccounts::of);
+        let names = Names { book, own, derived: &derived };
 
         let (message, display) = match (
             self.nested_text(&built.outputs, earlier.chain, names, Column::Message)?,
@@ -158,7 +159,7 @@ impl<'a> SegmentPlanner<'a> {
         let step = StepPart { built: &built, program_data: &program_data, signer_inputs: &signer_inputs, result };
         let simulation = self.checks_simulation(step, earlier, observe.clone())?;
 
-        let labels = PlannedLabels::of(earlier.terms.book.as_ref(), names.book);
+        let labels = PlannedLabels::of(earlier.terms.book.as_ref());
         let message_accounts = message_accounts.into_iter().chain(labels.as_ref().map(|labels| labels.book)).collect();
         let checking = Checking {
             result,
@@ -246,6 +247,31 @@ impl<'a> SegmentPlanner<'a> {
         undeclared
             .into_iter()
             .try_for_each(|principal| check_principal(earlier.chain.base, principal, earlier.terms.age))
+    }
+
+    /// The principal that the bundle's `execute` or direct op names, whose own labels its text
+    /// prints. Without a declared principal, `execute` names the first principal of its steps. A
+    /// segment that the registry does not run names none.
+    fn bundle_principal<C: Chain>(&self, earlier: &Earlier<'_, C>) -> Result<Option<Address>, PlanError> {
+        if self.form == SegmentForm::BuiltOnly {
+            return Ok(None);
+        }
+
+        let earlier_principal =
+            earlier.terms.principal.or_else(|| earlier.steps.iter().find_map(ExecuteStep::first_principal));
+        if earlier_principal.is_some() {
+            return Ok(earlier_principal);
+        }
+
+        let payers = self.recipe.payers();
+        let mut signers = self.recipe.present_signers()?;
+
+        signers.try_fold(None, |found, signer| {
+            let signer = signer?;
+            let principal = signer.kind == SignerKind::Authority && !payers.pays(&signer.address);
+
+            Ok(found.or(principal.then_some(signer.address)))
+        })
     }
 
     fn unpaid<'s>(&self, signers: &'s [Address]) -> impl Iterator<Item = &'s Address> {

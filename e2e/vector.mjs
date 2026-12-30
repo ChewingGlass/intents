@@ -598,7 +598,7 @@ async function createOwn(owner, payer, index, { entries, relay = false, name } =
   const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: created.wallet, plan: opening, relay });
   console.log(prepared.text);
   expect(
-    prepared.text.includes(`open bunker ${created.systemWallet} as ${/\s/.test(label) ? `"${label}"` : label}, where`),
+    prepared.text.includes(`open this bunker as ${/\s/.test(label) ? `"${label}"` : label}, where`),
     "the text opens the bunker with its label"
   );
   expect(

@@ -15,10 +15,10 @@ use core::num::NonZeroU64;
 use anchor_lang::prelude::*;
 use anchor_lang::{wincode, BORSH_CONFIG};
 use intents_engine::Recipe;
-use intents_render::{BundleText, RelayLine};
+use intents_render::{BundleText, OwnAccounts, RelayLine};
 use intents_spec::registry::checks::MAX_CHECKED_TEXT_LEN;
 use intents_spec::registry::EXECUTE;
-use intents_spec::{Address as SpecAddress, Runs};
+use intents_spec::Runs;
 
 use crate::error::RegistryError;
 use crate::instructions::{BundleForm, CheckRenderArgs, ExecuteArgs, StepArgs, TextChecks, OWN_SCOPE};
@@ -47,7 +47,9 @@ pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Resul
 
     let principal = spec_address(&args.principal);
     let own_scope = *OWN_SCOPE.of(lookup.remaining).ok_or(RegistryError::ScopeMissing)?;
-    let binding = scope::binding(OwnScope::stated(&principal, own_scope)?, |address| lookup.view(address))?;
+    let stated = OwnScope::stated(&principal, own_scope)?;
+    let own = OwnAccounts::new(principal, spec_address(own_scope.address()));
+    let binding = scope::binding(stated, |address| lookup.view(address))?;
     let governing = binding.governing()?;
     let window = text::window(execute.issued_at, execute.expires_at, governing.maximum_age()?)?;
     let bundle = RenderedBundle {
@@ -55,7 +57,7 @@ pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Resul
         lookup: &lookup,
         scope: governing.scope(),
         cutoff: governing.cutoff(),
-        principal: &principal,
+        own,
         book: execute.book.as_ref(),
         checks: args.checks,
     };
@@ -117,14 +119,14 @@ struct RenderedBundle<'b> {
     lookup: &'b Lookup<'b>,
     scope: &'b ScopeAccount,
     cutoff: ReleaseCutoff,
-    principal: &'b SpecAddress,
+    own: OwnAccounts,
     book: Option<&'b Address>,
     checks: TextChecks,
 }
 
 impl RenderedBundle<'_> {
     fn book(&self) -> LabelBook<'_> {
-        LabelBook { owner: self.principal, book: self.book, accounts: self.passed }
+        LabelBook { owner: self.own.principal(), book: self.book, accounts: self.passed }
     }
 
     /// The step's text, once it is approved, unpaused and allowed by the scope, and each signer input
@@ -153,7 +155,7 @@ impl RenderedBundle<'_> {
         let recipe = self.with_table(approved, loaded.chain, &chained_inputs, step.outputs)?;
 
         let signers = present_signers(recipe)?;
-        check_signer_inputs(&signers, &[*self.principal], |address| self.lookup.view(address))?;
+        check_signer_inputs(&signers, &[*self.own.principal()], |address| self.lookup.view(address))?;
         let book = self.book();
         scope::check(self.scope, recipe, unmeasured, &book)?;
 
@@ -171,11 +173,11 @@ impl RenderedBundle<'_> {
             outputs: step.outputs,
             chained: &chained_inputs.texts(),
             book: self.book,
-            principal: self.principal,
+            own: self.own,
             text_accounts: self.passed,
         };
 
-        let principal_pays = spec_address(self.lookup.rent_payer.address()) == *self.principal;
+        let principal_pays = spec_address(self.lookup.rent_payer.address()) == *self.own.principal();
 
         part.write(written, text, NonZeroU64::new(step.rent_cap).filter(|_| principal_pays))
     }

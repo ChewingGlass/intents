@@ -106,9 +106,9 @@ impl MessagePart {
     }
 }
 
-/// The `Rent:` line of a signed Vector text. `payer` is the printed name of the rent payer.
-pub fn rent_line(rent_cap: u64, payer: &str) -> String {
-    rent_text(rent_cap, Some(payer))
+/// The `Rent:` line of a bundle's step, which the principal pays.
+pub fn rent_line(rent_cap: u64) -> String {
+    rent_text(rent_cap, None)
 }
 
 fn rent_text(rent_cap: u64, payer: Option<&str>) -> String {

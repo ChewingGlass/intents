@@ -63,12 +63,11 @@ impl ChainedFlow {
 
     /// The lines of a source that ensures `minimum`.
     fn source_text(&self, minimum: &str) -> String {
-        let setup = &self.rendered.setup;
-        let (from, to) = (setup.from.pubkey(), setup.to.pubkey());
+        let to = self.rendered.setup.to.pubkey();
 
         format!(
             "1. solana.org/test-remote-earn@1.0.0
-   {from} pays 1 of SOL, at least {minimum} to {from}, the rest to {to}
+   \"my vault\" pays 1 of SOL, at least {minimum} to \"my vault\", the rest to {to}
    
    Checked: guarantees, programs
    Builder: https://example.invalid/earn"
@@ -91,9 +90,8 @@ fn check_render_accepts_a_chained_input_that_names_its_source() {
     let steps = format!(
         "{}
 2. solana.org/system.token.transfer@1.0.3
-   transfer {{step 1 received}} SOL from {} to {}",
+   transfer {{step 1 received}} SOL from \"my vault\" to {}",
         flow.source_text("0.01"),
-        flow.rendered.setup.from.pubkey(),
         flow.rendered.setup.to.pubkey(),
     );
     let text = flow.text(&steps);
@@ -138,9 +136,8 @@ fn the_render_skips_a_minimum_of_a_chained_input() {
     let steps = format!(
         "{}
 2. solana.org/test-spend-sol@1.0.0
-   send {{step 1 received}} of SOL and of SOL from {} to {}; note 0.000000001",
+   send {{step 1 received}} of SOL and of SOL from \"my vault\" to {}; note 0.000000001",
         flow.source_text("0"),
-        setup.from.pubkey(),
         setup.to.pubkey(),
     );
     let text = flow.text(&steps);

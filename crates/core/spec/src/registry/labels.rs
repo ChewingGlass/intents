@@ -30,6 +30,10 @@ pub const OWN_LABEL: &str = "my vault";
 /// the owner of its book, so a signed text that prints it names the signer.
 pub const VAULT_LABEL_PREFIX: &str = "Vault ";
 
+/// The name that a text prints for the own scope of its signer, at `own_scope_seeds` of the
+/// signer. No book or list holds it, so a text that prints it names that scope.
+pub const OWN_SCOPE_LABEL: &str = "my scope";
+
 /// Whether `label` names only the owner of its book: [`VAULT_LABEL_PREFIX`] and digits in any case,
 /// or [`OWN_LABEL`].
 pub fn is_own_label(label: &str) -> bool {
@@ -245,7 +249,8 @@ pub fn check_label(label: &str) -> Result<(), LabelError> {
         return Err(LabelError::LabelLength);
     }
 
-    if label.eq_ignore_ascii_case("your vault") || label.eq_ignore_ascii_case("none") {
+    let reserved = ["your vault", "none", OWN_SCOPE_LABEL];
+    if reserved.iter().any(|word| label.eq_ignore_ascii_case(word)) {
         return Err(LabelError::ReservedLabel);
     }
 
@@ -359,6 +364,7 @@ mod tests {
         assert_eq!(check_label("USDС"), Err(LabelError::LabelText));
         assert_eq!(check_label("Your Vault"), Err(LabelError::ReservedLabel));
         assert_eq!(check_label("None"), Err(LabelError::ReservedLabel));
+        assert_eq!(check_label("My Scope"), Err(LabelError::ReservedLabel));
         assert_eq!(check_label_for_address(&Address([2; 32]), "SOL", None), Err(LabelError::ReservedLabel));
         assert_eq!(check_label_for_address(&crate::values::mint::NATIVE_MINT, "SOL", None), Ok(()));
         assert_eq!(check_kind("kamino.vault"), Ok(()));

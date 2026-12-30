@@ -1045,6 +1045,16 @@ vault`, in any case, for any address other than the owner of the book or list. T
 such an entry of an older book as its address, and never prints an implementation's `my vault`. So
 `my vault` in a signed text names the signer: for a bunker, its vault.
 
+**Own labels.** A bundle's text prints the principal as `my vault` and the principal's own scope as
+`my scope`, when the book holds no label for them. The own scope is the scope at `own_scope_seeds`
+of the principal under the registry. These names need no book entry, no write and no rent, and they
+cannot go stale. Each one stands alone, as a book label does. The registry passes the own scope
+that it checked, so it derives no address again. A client derives the scope from the principal
+(`OwnAccounts::of`). `check_label` refuses `my scope` for every address, so no book entry imitates
+it. A scope that is not the principal's own, such as a followed scope or a scope that the principal
+is the authority of, prints its book label or its address. A text with no principal has no own
+labels.
+
 So an attacker can make a text name the attacker's address by a trusted label only with a
 `labels.add` that the signer signed. That text prints each address that the book does not hold in
 full. An implementation's name prints beside its address, so it never reads as a book label. A
@@ -1223,7 +1233,7 @@ accounts, and the planner caps the transaction at 64 distinct accounts.
 | Line | Rendered by |
 | :-- | :-- |
 | The intent, or the ordered flow steps | Registry |
-| `Rent: up to <amount> SOL from <system wallet>` | Registry. The line is absent when the rent cap is 0. |
+| `Rent: up to <amount> SOL` | Registry. Only the system wallet pays a rent that the line states, so the line names no payer. The line is absent when the rent cap is 0 or when another account pays the rent. |
 | `Relay: <amount> SOL to <fee payer>` | Registry, from the relay fee |
 | `Network: <cluster>` | Verifier, from the build's cluster feature |
 | `Nonce: <base58>` | Verifier: the main nonce, or `SHA-256(lane nonce \|\| main nonce)` |
@@ -1232,7 +1242,7 @@ accounts, and the planner caps the transaction at 64 distinct accounts.
 ```text
 solana.org/system.token.transfer@1.0.3
 
-transfer 1 SOL from 4UaXVWLJcevmCuRWJNL7w9LEKmPZPWpmQvVi3MXTQTWb to A83uKesNqG6aqDmWtL33HBByxSQAvaghS5yasK3sryYS
+transfer 1 SOL from "my vault" to A83uKesNqG6aqDmWtL33HBByxSQAvaghS5yasK3sryYS
 
 Relay: 0.001 SOL to 25dqU2BT7tC3xVFTC6P69phkMyuJoYXSsFT26xuYnexA
 Network: localnet
@@ -1247,15 +1257,15 @@ the text of a step cannot print a heading. The `Rent:` line of a step is one of 
 
 ```text
 1. chewing.glass/orca.whirlpools.swap.toSol@2.2.0
-   swap 100 of <USDC mint> from <owner> for at least 0.52 SOL in Orca pool <pool>
+   swap 100 of <USDC mint> from "my vault" for at least 0.52 SOL in Orca pool <pool>
 2. solana.org/splStakePool.liquid@2.1.0
-   deposit {step 1 received} SOL from <owner> into stake pool <pool> for at least 0.4 ...
-   Rent: up to 0.002 SOL from <owner>
+   deposit {step 1 received} SOL from "my vault" into stake pool <pool> for at least 0.4 ...
+   Rent: up to 0.002 SOL
 ```
 
-The registry returns at most 1,024 bytes of text, so a flow holds at most 7 SOL sends of a wallet
-that its own book labels, as `"Bunker 0"`, with or without a relay fee. A wallet that prints as its
-address holds 6, or 5 with a relay fee. The scheme of the owner does not change these counts
+The registry returns at most 1,024 bytes of text, so a flow holds at most 7 SOL sends, with or
+without a relay fee. The wallet prints as its book label, such as `"Bunker 0"`, or as `"my vault"`,
+and never as its address. The scheme of the owner does not change these counts
 (`measure_the_most_sol_sends_in_one_flow`).
 
 An input that reads an output of an earlier step prints a reference in the place of its amount. The
@@ -1354,7 +1364,10 @@ window does not prove when the owner signed.
    existing shared scope, which the service checks is a registry scope.
 2. The owner signs one flow text: `solana.org/bunker.open`, which writes the wallet's name
    (`Bunker <index>` or a typed name) to its own label book, then `scope.widen` and `scope.narrow`
-   when the owner chose custom entries. `openBunkerPlan` builds the plan.
+   when the owner chose custom entries. `openBunkerPlan` builds the plan. The open text reads
+   `open this bunker as "Bunker 0", where the name is public on-chain`. The bunker is the signer, so
+   the text prints no address for it. Later texts print the stored name in place of the system
+   wallet, and `my scope` in place of the own scope, which needs no stored label.
 
 The create never writes custom entries, because the own scope address commits only to its owner.
 The client refuses a custom set that removes every entry that permits `scope.widen`. A shared scope

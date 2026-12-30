@@ -14,14 +14,14 @@ use crate::{MessagePart, RenderError};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StepText<'a> {
     pub part: &'a MessagePart,
-    /// The payer's label or address, when the principal pays the step's rent.
-    pub rent: Option<RentLine<'a>>,
+    /// The step's rent cap, when the principal pays the step's rent.
+    pub rent: Option<RentLine>,
 }
 
+/// The `Rent:` line names no payer, because only the principal pays a rent that the line states.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RentLine<'a> {
+pub struct RentLine {
     pub lamports: u64,
-    pub payer: &'a str,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,12 +107,12 @@ impl BundleText {
 
     /// Ends the step whose body starts at `body`. A flow indents each later line of the body. Then
     /// the rent line, when the principal pays the step's rent.
-    pub fn end_step(&self, body: usize, rent: Option<RentLine<'_>>, out: &mut Vec<u8>) {
+    pub fn end_step(&self, body: usize, rent: Option<RentLine>, out: &mut Vec<u8>) {
         if !self.flow {
             out.extend_from_slice(b"\n\n");
 
             if let Some(rent) = rent {
-                push_rent_line(out, rent.lamports, Some(rent.payer));
+                push_rent_line(out, rent.lamports, None);
                 out.push(b'\n');
             }
 
@@ -130,7 +130,7 @@ impl BundleText {
 
         if let Some(rent) = rent {
             out.extend_from_slice(FLOW_INDENT);
-            push_rent_line(out, rent.lamports, Some(rent.payer));
+            push_rent_line(out, rent.lamports, None);
         }
 
         out.push(b'\n');
@@ -202,14 +202,14 @@ mod tests {
     #[test]
     fn a_flow_prints_the_source_of_each_transfer() {
         let signer = base58(&Address([1; 32]));
-        let rent = Some(RentLine { lamports: 100_000_000, payer: "Bob" });
+        let rent = Some(RentLine { lamports: 100_000_000 });
         let parts = [format!("transfer 1 SOL from {signer} to Bob"), "transfer 3 SOL from Alice to Bob".into()];
         let parts = parts.map(transfer);
         let steps = [StepText { part: &parts[0], rent: None }, StepText { part: &parts[1], rent }];
 
         assert_eq!(
             bundle_text(&steps, None, window()),
-            Ok(format!("1. org/transfer@1.0.0\n   transfer 1 SOL from {signer} to Bob\n2. org/transfer@1.0.0\n   transfer 3 SOL from Alice to Bob\n   Rent: up to 0.1 SOL from Bob\n\n{WINDOW}"))
+            Ok(format!("1. org/transfer@1.0.0\n   transfer 1 SOL from {signer} to Bob\n2. org/transfer@1.0.0\n   transfer 3 SOL from Alice to Bob\n   Rent: up to 0.1 SOL\n\n{WINDOW}"))
         );
     }
 
@@ -285,13 +285,13 @@ mod tests {
     #[test]
     fn one_step_puts_the_rent_line_then_the_relay_line_before_the_window() {
         let transfer = part("org/transfer@1.0.0\n\ntransfer 1 SOL to Bob");
-        let rented = StepText { part: &transfer, rent: Some(RentLine { lamports: 2_039_280, payer: "vault" }) };
+        let rented = StepText { part: &transfer, rent: Some(RentLine { lamports: 2_039_280 }) };
         let relay = RelayLine { lamports: 5_000, recipient: &RECIPIENT };
         let recipient = base58(&RECIPIENT);
 
         assert_eq!(
             bundle_text(&[rented], Some(relay), window()),
-            Ok(format!("org/transfer@1.0.0\n\ntransfer 1 SOL to Bob\n\nRent: up to 0.00203928 SOL from vault\nRelay: 0.000005 SOL to {recipient}\n{WINDOW}"))
+            Ok(format!("org/transfer@1.0.0\n\ntransfer 1 SOL to Bob\n\nRent: up to 0.00203928 SOL\nRelay: 0.000005 SOL to {recipient}\n{WINDOW}"))
         );
     }
 
@@ -299,14 +299,14 @@ mod tests {
     fn a_flow_puts_the_relay_line_before_the_window() {
         let [transfer, swap] =
             ["org/transfer@1.0.0\n\ntransfer 1 SOL to Bob", "org/swap@1.0.0\n\nswap 2 SOL"].map(part);
-        let rented = StepText { part: &swap, rent: Some(RentLine { lamports: 100_000_000, payer: "Bob" }) };
+        let rented = StepText { part: &swap, rent: Some(RentLine { lamports: 100_000_000 }) };
         let steps = [step(&transfer), rented];
         let relay = RelayLine { lamports: 5_000, recipient: &RECIPIENT };
         let recipient = base58(&RECIPIENT);
 
         assert_eq!(
             bundle_text(&steps, Some(relay), window()),
-            Ok(format!("1. org/transfer@1.0.0\n   transfer 1 SOL to Bob\n2. org/swap@1.0.0\n   swap 2 SOL\n   Rent: up to 0.1 SOL from Bob\n\nRelay: 0.000005 SOL to {recipient}\n{WINDOW}"))
+            Ok(format!("1. org/transfer@1.0.0\n   transfer 1 SOL to Bob\n2. org/swap@1.0.0\n   swap 2 SOL\n   Rent: up to 0.1 SOL\n\nRelay: 0.000005 SOL to {recipient}\n{WINDOW}"))
         );
     }
 
@@ -333,7 +333,7 @@ mod tests {
         steps
             .iter()
             .flat_map(|step| {
-                let rent = step.rent.map(|rent| rent_line(rent.lamports, rent.payer));
+                let rent = step.rent.map(|rent| rent_line(rent.lamports));
 
                 core::iter::once(step.part.implementation.clone())
                     .chain(step.part.outcome.split('\n').map(String::from))
@@ -357,7 +357,7 @@ mod tests {
         ) {
             let steps: Vec<StepText<'_>> = parts
                 .iter()
-                .map(|(part, rent)| StepText { part, rent: rent.map(|lamports| RentLine { lamports: lamports.into(), payer: "Bob" }) })
+                .map(|(part, rent)| StepText { part, rent: rent.map(|lamports| RentLine { lamports: lamports.into() }) })
                 .collect();
             let relay = relay.map(|lamports| RelayLine { lamports: lamports.into(), recipient: &RECIPIENT });
             let text = bundle_text(&steps, relay, window()).unwrap();

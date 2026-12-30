@@ -41,7 +41,7 @@ pub use guarantee::REMOTE_BUILD;
 pub use intent::PayerNames;
 pub use intent::{network_name, printable, rent_line, sol, MessagePart};
 pub use intents_spec::time::utc_time;
-pub use names::{Name, Names};
+pub use names::{Name, Names, OwnAccounts};
 #[cfg(not(target_os = "solana"))]
 pub use nested::{nested_intent_display, unchecked_message_text};
 pub use nested::{nested_intent_text, NestedIntent};

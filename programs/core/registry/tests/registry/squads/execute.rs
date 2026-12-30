@@ -31,7 +31,7 @@ fn a_vector_member_executes_a_transaction_that_its_owner_read() {
     let plan = member.vote_plan(Vote::Execute, NEXT_INDEX).unwrap();
     let text = member.text(&plan).unwrap();
     let setup = &member.squads;
-    let read = format!("\n\nexecute tx 2 of {} as {}{}\n\n", setup.multisig, setup.voter, setup.transfer_block());
+    let read = format!("\n\nexecute tx 2 of {} as \"my vault\"{}\n\n", setup.multisig, setup.transfer_block());
     assert!(text.contains(&read), "{text}");
     assert!(Setup::fits_a_ledger(&text), "{} bytes", text.len());
 

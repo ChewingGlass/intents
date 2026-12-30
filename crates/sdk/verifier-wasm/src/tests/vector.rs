@@ -55,18 +55,17 @@ impl Flow {
         }
     }
 
-    fn texts(&self, system: Address) -> Vec<String> {
+    fn texts(&self) -> Vec<String> {
         let transfer = |amount: &str| {
             format!(
-                "solana.org/system.token.transfer@1.0.3\n\ntransfer {amount} SOL from {} to {}",
-                base58(&system),
+                "solana.org/system.token.transfer@1.0.3\n\ntransfer {amount} SOL from \"my vault\" to {}",
                 base58(&RECIPIENT)
             )
         };
 
         match self {
             Self::Transfers(count) => vec![transfer("1.5"); *count],
-            Self::Chained { .. } => vec![chained::pull_text(system), transfer("{step 1 received}")],
+            Self::Chained { .. } => vec![chained::pull_text(), transfer("{step 1 received}")],
         }
     }
 
@@ -338,7 +337,7 @@ impl Fixture {
         let steps = compiled
             .iter()
             .zip(&versions)
-            .zip(flow.texts(system))
+            .zip(flow.texts())
             .map(|((intent, versions), text)| Stated {
                 intent: intent.bytes.clone(),
                 versions: *versions,
@@ -438,8 +437,7 @@ fn a_vector_text_that_says_the_request_passes() {
     let text = answer["reviewed"]["text"].as_str().unwrap_or_else(|| panic!("{answer}"));
 
     assert_eq!(text, fixture.request["text"]);
-    let rent = format!("\n\nRent: up to 0.00203928 SOL from {}\nValid: ", base58(&fixture.system));
-    assert!(text.contains(&rent), "{text}");
+    assert!(text.contains("\n\nRent: up to 0.00203928 SOL\nValid: "), "{text}");
     assert!(text.contains("\nValid: until 20:01:00 UTC\nNetwork: localnet\nNonce: "), "{text}");
     assert_eq!(answer["reviewed"]["serviceChosen"]["relayLamports"], Value::Null);
 }

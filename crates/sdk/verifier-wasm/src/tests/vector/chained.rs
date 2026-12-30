@@ -71,8 +71,8 @@ pub(super) fn pull(system: Address) -> Value {
     })
 }
 
-pub(super) fn pull_text(system: Address) -> String {
-    format!("solana.org/test-pull-sol@1.0.0\n\npull 2 SOL to {}", base58(&system))
+pub(super) fn pull_text() -> String {
+    "solana.org/test-pull-sol@1.0.0\n\npull 2 SOL to \"my vault\"".to_owned()
 }
 
 pub(super) fn transfer_of_the_pull(system: Address) -> Value {

@@ -402,9 +402,11 @@ fn check_render_refuses_a_step_that_execute_cannot_build() {
     let answer = RemoteAnswer::transaction(frozen, Vec::new());
     let plan = prepare_answering(&setup.svm, &[&documents], vec![answer]).unwrap();
     let part = plan.intents[0].part.clone();
-    // A built-only plan states no onchain check, and the registry renders the checks of `execute`.
+    // A built-only plan states no onchain check and no principal. The registry renders the checks of
+    // `execute`, and prints its principal as `my vault`.
     let details = part.details.replace("Checked: none (simulation only)", "Checked: guarantees, programs");
-    let owner_text = rendered.text(&[MessagePart { details, ..part }], &terms);
+    let outcome = part.outcome.replace(&rendered.setup.from.pubkey().to_string(), "\"my vault\"");
+    let owner_text = rendered.text(&[MessagePart { details, outcome, ..part }], &terms);
 
     let failed = rendered.check(&bundle, BundleForm::Steps, &owner_text).unwrap_err();
     assert!(failed.is(RegistryError::WrongRecipeKind), "{failed}");

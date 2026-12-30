@@ -1,6 +1,5 @@
 use intents_engine::{Chain, Payers, Recipe, Resolution};
 use intents_spec::invocation::execute_args::ChainedInputV1;
-use intents_spec::registry::labels::Labels;
 use intents_spec::wire::DocumentKind;
 use intents_spec::{Address, IntentVersions, RecipeKind, Versioned};
 
@@ -8,7 +7,7 @@ use crate::labels::own_book;
 use crate::nested::{NestedText, NestingStep};
 use crate::shielded::{self};
 use crate::PlanError;
-use intents_render::{Column, MessagePart, Name, Names, OutputValues, Values};
+use intents_render::{Column, MessagePart, Name, Names, OutputValues, OwnAccounts, Values};
 
 use super::decode::{account, decode, document, indexed_instructions, versions};
 use super::{
@@ -21,6 +20,7 @@ use super::{
 pub(super) struct Labeled<'l> {
     book: Option<&'l Address>,
     owners: &'l [Address],
+    principal: Option<&'l Address>,
 }
 
 impl<'l> Labeled<'l> {
@@ -30,11 +30,14 @@ impl<'l> Labeled<'l> {
             None => signers,
         };
 
-        Self { book: call.book.as_ref(), owners }
+        Self { book: call.book.as_ref(), owners, principal: call.principal.as_ref() }
     }
 
-    pub(super) fn book<'c, C: Chain>(&self, chain: &'c C) -> Result<Option<Labels<'c>>, VerifyError> {
-        Ok(own_book(chain, self.book, self.owners)?)
+    /// The names that the registry renders the call's text with.
+    pub(super) fn names<'c, C: Chain>(&self, chain: &'c C, derived: &'c [Name]) -> Result<Names<'c>, VerifyError> {
+        let own = self.principal.copied().and_then(OwnAccounts::of);
+
+        Ok(Names { book: own_book(chain, self.book, self.owners)?, own, derived })
     }
 }
 
@@ -86,7 +89,7 @@ pub(super) fn part<C: Chain>(
     }
 
     let derived = own_names(&recipe, chain)?;
-    let names = Names { book: labeled.book(chain)?, derived: &derived };
+    let names = labeled.names(chain, &derived)?;
     let nesting = NestingStep { recipe: &recipe, outputs: verify.outputs, calls: &verify.nested };
     let nested = match nesting.text(chain, names, Column::Message)? {
         NestedText::Missing(addresses) => return Ok(Part::Missing(addresses)),

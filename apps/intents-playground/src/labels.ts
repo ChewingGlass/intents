@@ -51,6 +51,10 @@ export function labelProblem(label: string): string | null {
     return "A label is printable ASCII without |, { or }, and does not start or end with a space.";
   }
 
+  if (/^(none|your vault|my scope)$/i.test(label)) {
+    return "The registry keeps this label for its messages.";
+  }
+
   return null;
 }
 

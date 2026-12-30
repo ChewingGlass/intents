@@ -7,7 +7,7 @@ use core::num::NonZeroU64;
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
 use intents_render::{
-    base58, printed_text, BundleText, ChainedText, Name, Names, OutputValues, RelayLine, RenderError, RentLine, Values,
+    BundleText, ChainedText, Name, Names, OutputValues, OwnAccounts, RelayLine, RenderError, RentLine, Values,
 };
 use intents_spec::registry::checks::MAX_CHECKED_TEXT_LEN;
 use intents_spec::registry::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
@@ -31,7 +31,8 @@ pub(super) struct StepPart<'s, 'a> {
     pub outputs: &'s [u8],
     pub chained: &'s [ChainedText<'s>],
     pub book: Option<&'s Address>,
-    pub principal: &'s SpecAddress,
+    /// The principal and the own scope that the caller checked.
+    pub own: OwnAccounts,
     /// Every account that the verifier passes. The accounts that only the text reads, such as the
     /// label book, follow the accounts of the calls.
     pub text_accounts: &'s [AccountView],
@@ -44,11 +45,10 @@ impl StepPart<'_, '_> {
     pub fn write(&self, bundle: &mut BundleText, text: &mut Vec<u8>, rent: Option<NonZeroU64>) -> Result<()> {
         let chain = PassedAccounts::borrow(self.text_accounts)?;
 
-        let book = own_book(&chain, self.book, self.principal)?;
+        let book = own_book(&chain, self.book, self.own.principal())?;
         let book = book.as_ref().map(labels::list).transpose()?;
-        let principal_label = book.and_then(|book| book.label_of(self.principal)).map(printed_text);
         let derived = names(self.recipe, &chain)?;
-        let names = Names { book, derived: &derived };
+        let names = Names { book, own: Some(self.own), derived: &derived };
         let nested = nested::text(self.nested, names, &chain)?;
         let values = Values {
             recipe: self.recipe,
@@ -61,8 +61,7 @@ impl StepPart<'_, '_> {
         let body = bundle.start_step(values.implementation_line().map_err(not_rendered)?, text);
         values.body_into(text).map_err(not_rendered)?;
 
-        let payer = rent.map(|_| principal_label.unwrap_or_else(|| base58(self.principal)));
-        let rent = rent.zip(payer.as_deref()).map(|(lamports, payer)| RentLine { lamports: lamports.get(), payer });
+        let rent = rent.map(|lamports| RentLine { lamports: lamports.get() });
         bundle.end_step(body, rent, text);
 
         Ok(())

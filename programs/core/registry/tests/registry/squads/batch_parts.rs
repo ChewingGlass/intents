@@ -71,9 +71,9 @@ fn approve_in_parts(member: &mut Member, sends: &[TokenSend], parts: &[RangeIncl
         let approve = Action::approve_part(&member.squads, part.clone()).unwrap();
         let text = member.land_batch(&approve).unwrap();
         let (first, last) = (part.start(), part.end());
-        let (multisig, voter) = (member.squads.multisig, member.squads.voter);
+        let multisig = member.squads.multisig;
         let stated = format!(
-            "approve txs {first} to {last} of {size} in batch {BATCH} of {multisig} as {voter}; tx {size} casts the vote"
+            "approve txs {first} to {last} of {size} in batch {BATCH} of {multisig} as \"my vault\"; tx {size} casts the vote"
         );
         assert!(text.contains(&stated) && Setup::fits_a_ledger(&text), "{text}");
 
@@ -199,8 +199,8 @@ fn a_vector_member_who_closed_the_review_reads_the_batch_again() {
     approve_in_parts(&mut member, &sends, from_ref(&(1..=2)));
 
     let text = member.land_batch(&Action::plain("closeReview")).unwrap();
-    let (multisig, voter) = (member.squads.multisig, member.squads.voter);
-    assert!(text.contains(&format!("close the review of batch {BATCH} of {multisig} as {voter}")), "{text}");
+    let multisig = member.squads.multisig;
+    assert!(text.contains(&format!("close the review of batch {BATCH} of {multisig} as \"my vault\"")), "{text}");
     assert_eq!(review_rent(&member.squads), 0);
 
     let last = Action::approve_part(&member.squads, 3..=3).unwrap();

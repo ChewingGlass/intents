@@ -2,7 +2,7 @@
 //! implementation that a mint's transfer fee picks.
 
 use intents_engine::{EngineError, Payers, Recipe, Resolution};
-use intents_render::{Column, Name, Names, Values};
+use intents_render::{Column, Name, Names, OwnAccounts, Values};
 use intents_spec::chain::token::{ACCOUNT_TYPE_MINT, TOKEN_2022_PROGRAM, TOKEN_ACCOUNT_LEN};
 use intents_spec::registry::labels::{KindV1, LabelV1, Labels, LabelsHeaderV1, LABELS_DISCRIMINATOR};
 use intents_spec::Address;
@@ -84,7 +84,7 @@ fn book(entries: &[(&str, &str)]) -> Account {
 }
 
 fn book_names(book: &Account) -> Names<'_> {
-    Names { book: Some(Labels::parse(&book.data).unwrap()), derived: &[] }
+    Names { book: Some(Labels::parse(&book.data).unwrap()), own: None, derived: &[] }
 }
 
 #[test]
@@ -96,8 +96,42 @@ fn a_label_of_the_signers_book_prints_in_place_of_its_address() {
     let book = crate::labels::own_book(&chain, Some(&book_address), &[account(FROM)]).unwrap();
 
     assert_eq!(
-        message(TRANSFER, "null", &chain, Names { book, derived: &[] }).unwrap(),
+        message(TRANSFER, "null", &chain, Names { book, own: None, derived: &[] }).unwrap(),
         r#"transfer 100 BNKR from "my vault" to solflare-main"#
+    );
+}
+
+/// The principal and its own scope print as their own labels, in place of their addresses, unless the
+/// book labels them. `TO` stands for the own scope here.
+#[test]
+fn the_principal_and_its_own_scope_print_as_own_labels() {
+    let mut chain = chain_with_mint(mint(&[]));
+    let own = Some(OwnAccounts::new(account(FROM), account(TO)));
+
+    assert_eq!(
+        message(TRANSFER, "null", &chain, Names { book: None, own, derived: &[] }).unwrap(),
+        format!(r#"transfer 100 {MINT} from "my vault" to "my scope""#)
+    );
+
+    let book_address = intents_registry_client::labels_address(&account(FROM), "").unwrap();
+    chain.insert_fetched(&[book_address], vec![Some(book(&[(FROM, "Bunker 0")]))]);
+    let book = crate::labels::own_book(&chain, Some(&book_address), &[account(FROM)]).unwrap();
+
+    assert_eq!(
+        message(TRANSFER, "null", &chain, Names { book, own, derived: &[] }).unwrap(),
+        format!(r#"transfer 100 {MINT} from "Bunker 0" to "my scope""#)
+    );
+}
+
+/// A scope that is not the principal's own prints its address.
+#[test]
+fn another_scope_prints_its_address() {
+    let chain = chain_with_mint(mint(&[]));
+    let own = OwnAccounts::of(account(FROM));
+
+    assert_eq!(
+        message(TRANSFER, "null", &chain, Names { book: None, own, derived: &[] }).unwrap(),
+        format!(r#"transfer 100 {MINT} from "my vault" to {TO}"#)
     );
 }
 

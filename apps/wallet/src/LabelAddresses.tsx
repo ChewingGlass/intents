@@ -31,7 +31,7 @@ import { TOUCH_BUTTON } from "@/touch";
 const LANDED_OFFERS = 3;
 
 /// The registry refuses these labels for an address other than the book's owner or native SOL.
-const RESERVED = /^(none|your vault|my vault|vault \d+|sol)$/i;
+const RESERVED = /^(none|your vault|my vault|my scope|vault \d+|sol)$/i;
 
 interface Choice {
   row: UnnamedAddress;

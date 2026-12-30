@@ -6,14 +6,13 @@
 //! has not run. The data that the text reads is the chain's data now.
 
 use intents_engine::{Chain, Payers, Resolution};
-use intents_render::{ChainedText, Column, MessagePart, Name, Names, OutputValues, Values};
+use intents_render::{ChainedText, Column, MessagePart, Name, OutputValues, Values};
 use intents_spec::invocation::direct_args::DirectStepView;
 use intents_spec::invocation::execute_args::{ChainedInputV1, ExecuteArgsView};
 use intents_spec::wire::DocumentKind;
 use intents_spec::{AccountRole, Address, IntentVersions, EXECUTE};
 
 use crate::nested::{NestedText, NestingStep};
-use crate::registry::REGISTRY_PROGRAM;
 use crate::{AccountMeta, PlanError};
 
 use super::decode::{account, decode_step, decode_steps, document, full_intent, StepPayers};
@@ -134,14 +133,6 @@ impl<'d> LandedCall<'d> {
 
         Self { step: DecodedVerify { book, ..self.step.clone() } }
     }
-
-    /// The label that the call's book in `chain` gives `address`.
-    pub fn book_label<C: Chain>(&self, chain: &C, address: &Address) -> Option<String> {
-        let book = chain.account(&self.step.book.book?).filter(|account| *account.owner == REGISTRY_PROGRAM)?;
-        let labels = intents_spec::registry::labels::Labels::parse(book.data).ok()?;
-
-        labels.label_of(address).map(ToOwned::to_owned)
-    }
 }
 
 fn readonly(accounts: &[Address]) -> Vec<AccountMeta> {
@@ -245,7 +236,7 @@ fn display<C: Chain>(
         Presentation::Owner => &[],
     };
     let derived: Vec<Name> = own_names(&recipe, chain)?.into_iter().chain(display_names.iter().cloned()).collect();
-    let names = Names { book: shown.labeled.book(chain)?, derived: &derived };
+    let names = shown.labeled.names(chain, &derived)?;
     let nesting = NestingStep { recipe: &recipe, outputs: verify.outputs, calls: &verify.nested };
     let NestedText::Rendered(nested) = nesting.text(chain, names, Column::Display)? else { return Err(bad()) };
     let values = Values {
