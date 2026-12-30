@@ -210,7 +210,7 @@
           "message": "the pool is not an SPL stake pool"
         }
       ],
-      "message": "run epoch update of stake pool {inputs.pool}, which anyone can run and which moves no funds of {inputs.owner}",
+      "message": "run epoch update of stake pool {inputs.pool}, which anyone can run, and which moves no funds of {inputs.owner} beyond the rent of the builder's result account",
       "postConditions": [
         {
           "invokesOnly": [

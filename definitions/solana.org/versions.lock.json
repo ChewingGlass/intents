@@ -3488,9 +3488,9 @@
   },
   "solana.org/splStakePool.liquid.update": {
     "version": "1.0.0",
-    "sha256": "85d27c709f4d2af0591b9af58d17d3e0d2be4eb01a64d100aac5f28cfd8e24e0",
+    "sha256": "780206dd3f91f3d1e22cafa935b790fae3bca3b50b391721c2ff98bf2ff71233",
     "implements": "solana.org/stake.liquid.update@^1",
-    "facets": "362b3e182fd823ffdcaee93156f1fe384f852be5f355c453c0dd8502aa8174d9",
+    "facets": "1842d7ac7e1645a8aa3a1b730f17f7e3ac8dcc7af78184b794b4b8dff4babbfc",
     "layout": {
       "recipe": "7b9f18250bd26eb3",
       "postConditions": [
