@@ -278,17 +278,15 @@ impl<'a> Index<'a> {
     /// The version that the caret range `^lowest` resolves to: the highest live version that it
     /// covers, that is not above the head, and that `cutoff` admits. An index with no head releases
     /// nothing. A range whose versions are all too young fails with `VersionTooNew`.
+    /// Two binary searches bound the range, so the walk down reads only removed or too young versions.
     pub fn resolve_caret(&self, lowest: &SemverV1, cutoff: &ReleaseCutoff) -> Result<&'a VersionEntryV1> {
         let head = self.header.head().ok_or(RegistryError::InterfaceNotResolved)?;
-        let released = |entry: &&VersionEntryV1| {
-            let version = &entry.version;
-
-            !entry.removed.get()
-                && version.major == lowest.major
-                && compare_versions(version, lowest).is_ge()
-                && compare_versions(version, head).is_le()
-        };
-        let mut in_range = self.versions.iter().rev().filter(released).peekable();
+        let start = self.versions.partition_point(|entry| compare_versions(&entry.version, lowest).is_lt());
+        let end = self.versions.partition_point(|entry| {
+            entry.version.major.get() <= lowest.major.get() && compare_versions(&entry.version, head).is_le()
+        });
+        let range = self.versions.get(start..end).unwrap_or_default();
+        let mut in_range = range.iter().rev().filter(|entry| !entry.removed.get()).peekable();
         require!(in_range.peek().is_some(), RegistryError::InterfaceNotResolved);
 
         in_range.find(|entry| cutoff.admits_version(entry.released_at.get())).ok_or(RegistryError::VersionTooNew.into())
@@ -614,6 +612,98 @@ mod tests {
             };
 
             assert_eq!(case.resolved().map_err(|error| error.to_string()), expected);
+        }
+    }
+
+    /// The walk over every version that `resolve_caret` replaced, which the tests compare with.
+    fn resolved_by_walk<'a>(
+        index: &Index<'a>,
+        lowest: &SemverV1,
+        cutoff: &ReleaseCutoff,
+    ) -> Result<&'a VersionEntryV1> {
+        let head = index.header.head().ok_or(RegistryError::InterfaceNotResolved)?;
+        let released = |entry: &&VersionEntryV1| {
+            let version = &entry.version;
+
+            !entry.removed.get()
+                && version.major == lowest.major
+                && compare_versions(version, lowest).is_ge()
+                && compare_versions(version, head).is_le()
+        };
+        let mut in_range = index.versions.iter().rev().filter(released).peekable();
+        require!(in_range.peek().is_some(), RegistryError::InterfaceNotResolved);
+
+        in_range.find(|entry| cutoff.admits_version(entry.released_at.get())).ok_or(RegistryError::VersionTooNew.into())
+    }
+
+    type Resolution = core::result::Result<[u16; 3], String>;
+
+    fn numbers(entry: &VersionEntryV1) -> [u16; 3] {
+        [entry.version.major.get(), entry.version.minor.get(), entry.version.patch.get()]
+    }
+
+    fn resolution(index: &Index<'_>, lowest: &SemverV1, cutoff: &ReleaseCutoff) -> Resolution {
+        index.resolve_caret(lowest, cutoff).map(numbers).map_err(|error| error.to_string())
+    }
+
+    fn walked(index: &Index<'_>, lowest: &SemverV1, cutoff: &ReleaseCutoff) -> Resolution {
+        resolved_by_walk(index, lowest, cutoff).map(numbers).map_err(|error| error.to_string())
+    }
+
+    fn headed(versions: &[VersionEntryV1], head: SemverV1) -> Vec<u8> {
+        let mut bytes = index_bytes(versions, &[]);
+        let header: &mut VersionIndexV1 = bytemuck::from_bytes_mut(&mut bytes[..HEADER_LEN]);
+        header.has_head = PodBool::from(true);
+        header.head = head;
+
+        bytes
+    }
+
+    /// Many versions of a higher major, and many versions that are too young, above the version that
+    /// resolves.
+    #[test]
+    fn a_range_skips_higher_majors_and_young_versions() {
+        let old = (0..10).map(|patch| released(semver(1, 0, patch), 0, false));
+        let young = (10..200).map(|patch| released(semver(1, 0, patch), 90, false));
+        let higher = (0..300).map(|patch| released(semver(2, 0, patch), 0, false));
+        let versions: Vec<_> = old.chain(young).chain(higher).collect();
+        let bytes = headed(&versions, semver(2, 0, 299));
+        let index = parse(&bytes).unwrap();
+        let cutoff = versions_at(50, 100);
+
+        for (lowest, cutoff) in
+            [(semver(1, 0, 0), cutoff), (semver(1, 0, 0), ReleaseCutoff::NONE), (semver(2, 0, 7), cutoff)]
+        {
+            assert_eq!(resolution(&index, &lowest, &cutoff), walked(&index, &lowest, &cutoff));
+        }
+
+        assert_eq!(resolution(&index, &semver(1, 0, 0), &cutoff), Ok([1, 0, 9]));
+        assert_eq!(resolution(&index, &semver(1, 0, 0), &ReleaseCutoff::NONE), Ok([1, 0, 199]));
+        assert_eq!(resolution(&index, &semver(1, 0, 10), &cutoff).map_err(|_| ()), Err(()));
+    }
+
+    proptest::proptest! {
+        /// The binary searches resolve every range as the walk over every version did.
+        #[test]
+        fn a_range_resolves_as_the_walk_over_every_version(
+            stored in proptest::collection::btree_map((1u16..4, 0u16..4, 0u16..3), (0u64..120, proptest::bool::weighted(0.2)), 0..24),
+            head in (1u16..4, 0u16..4, 0u16..3),
+            has_head in proptest::bool::weighted(0.9),
+            lowest in (1u16..4, 0u16..4, 0u16..3),
+            minimum in 0u64..80,
+        ) {
+            let versions: Vec<_> = stored
+                .iter()
+                .map(|(&(major, minor, patch), &(at, removed))| released(semver(major, minor, patch), at, removed))
+                .collect();
+            let mut bytes = headed(&versions, semver(head.0, head.1, head.2));
+            let header: &mut VersionIndexV1 = bytemuck::from_bytes_mut(&mut bytes[..HEADER_LEN]);
+            header.has_head = PodBool::from(has_head);
+            let index = parse(&bytes).unwrap();
+            let lowest = semver(lowest.0, lowest.1, lowest.2);
+            let cutoff = versions_at(minimum, 100);
+
+            proptest::prop_assert_eq!(resolution(&index, &lowest, &cutoff), walked(&index, &lowest, &cutoff));
         }
     }
 
