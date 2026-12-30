@@ -365,9 +365,12 @@ impl ScopeEntry {
 /// Where the entries start, after the discriminator, the header and the `u32` entry count.
 pub const SCOPE_HEADER_LEN: usize = text_offset(8 + core::mem::size_of::<ScopeHeader>() + 4);
 pub const SCOPE_ENTRY_LEN: usize = 536;
-/// The most entries of the scope defaults. `create_own_scope` creates a scope that holds all of them
-/// in one instruction, which grows the new account by at most `ACCOUNT_GROWTH_PER_INSTRUCTION`.
-pub const MAX_SCOPE_DEFAULT_ENTRIES: usize =
+/// The most entries of a scope. `update_scope` copies the entries to the 32 KiB heap, and a copy of
+/// 59 entries fails, so 48 leave room for the update's arguments.
+pub const MAX_SCOPE_ENTRIES: usize = 48;
+/// The most entries of a scope that one instruction creates, because one instruction grows a new
+/// account by at most `ACCOUNT_GROWTH_PER_INSTRUCTION`. `create_own_scope` copies every default.
+pub const MAX_NEW_SCOPE_ENTRIES: usize =
     (ACCOUNT_GROWTH_PER_INSTRUCTION - SCOPE_HEADER_LEN).div_euclid(SCOPE_ENTRY_LEN);
 
 const _: () = {
@@ -384,9 +387,10 @@ const _: () = {
     assert!(core::mem::offset_of!(ScopeEntry, effect) == 522);
     assert!(core::mem::offset_of!(ScopeEntry, reserved) == 523);
     assert!(RULE_LEN == 216);
-    assert!(MAX_SCOPE_DEFAULT_ENTRIES == 18);
-    assert!(Cluster::Mainnet.scope_default_rules().len() <= MAX_SCOPE_DEFAULT_ENTRIES);
-    assert!(Cluster::Devnet.scope_default_rules().len() <= MAX_SCOPE_DEFAULT_ENTRIES);
+    assert!(MAX_NEW_SCOPE_ENTRIES == 18);
+    assert!(MAX_NEW_SCOPE_ENTRIES <= MAX_SCOPE_ENTRIES);
+    assert!(Cluster::Mainnet.scope_default_rules().len() <= MAX_NEW_SCOPE_ENTRIES);
+    assert!(Cluster::Devnet.scope_default_rules().len() <= MAX_NEW_SCOPE_ENTRIES);
     assert!(core::mem::size_of::<ScopeLimit>() == 68);
 };
 

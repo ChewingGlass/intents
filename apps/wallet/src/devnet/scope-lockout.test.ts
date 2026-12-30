@@ -194,6 +194,20 @@ describe("the check of a planned text", () => {
     });
   });
 
+  it("refuses a widening past the most entries that a scope holds, also under a delay", async () => {
+    const full = Array.from({ length: 46 }, (_, at) => ({ rule: `org:org${at}`, limits: [] }));
+    calls.readScope.mockResolvedValue({
+      ...scope,
+      loosenDelayHours: 24,
+      rules: [...scope.rules, ...full],
+    });
+    const widen = intent("scope.widen", { scope: "Own", entries: ["org:ore.com"] });
+
+    await expect(checkScopeLockout([widen], session)).rejects.toMatchObject({
+      failure: { reason: "This scope holds the most entries it can. Remove one first." },
+    });
+  });
+
   it("answers a freeze with the bunker's name, so the owner confirms it", async () => {
     const freeze = intent("scope.setLock", { scope: "Own", lock: "frozen" });
 

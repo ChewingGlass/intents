@@ -14,11 +14,11 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use anchor_lang::{wincode, AccountClose, BORSH_CONFIG};
 use bytemuck::bytes_of;
-use intents_spec::registry::scope::{ScopeEntry, ScopeHeader, ScopeLock};
+use intents_spec::registry::scope::{ScopeEntry, ScopeHeader, ScopeLock, MAX_SCOPE_ENTRIES};
 use intents_spec::wire::{Checked, PodU16, PodU64};
 
 use crate::error::RegistryError;
-use crate::scope_entry::{compile_entries, compile_entry, limits, maximum_age, ScopeEntryArgs};
+use crate::scope_entry::{compile_entry, limits, maximum_age, ScopeEntryArgs};
 use crate::state::scope::{set_entries, sort_unique, ScopeAccount};
 use crate::state::scope_change::{Readiness, ScopeChangeV1, SCOPE_CHANGE_SEED};
 use crate::state::{spec_address, MaybeCreated};
@@ -145,8 +145,11 @@ impl ScopeUpdate {
                 require!(lock.code() > scope.current_lock()?.code(), RegistryError::ScopeLocked);
             }
             Self::SetAuthority(authority) => require!(*authority != Address::default(), RegistryError::WrongAuthority),
-            Self::Widen(_)
-            | Self::Narrow(_)
+            Self::Widen(added) => {
+                let count = scope.as_slice().len().saturating_add(added.len());
+                require!(count <= MAX_SCOPE_ENTRIES, RegistryError::TooManyScopeEntries);
+            }
+            Self::Narrow(_)
             | Self::SetMaximumAge(_)
             | Self::RemoveGuard(_)
             | Self::SetFollows(None)
@@ -165,9 +168,9 @@ impl ScopeUpdate {
 
         Ok(match self {
             Self::Widen(added) => {
-                let added = compile_entries(added, remaining)?;
+                let mut entries = widened(scope.as_slice(), added, remaining)?;
+                let added = entries.get(scope.as_slice().len()..).unwrap_or_default();
                 let effect = Effect::loosens_if(added.is_empty() || added.iter().any(ScopeEntry::allows));
-                let mut entries = [scope.as_slice(), &added].concat();
                 sort_unique(&mut entries)?;
 
                 Revision { header, entries: Some(entries), effect }
@@ -238,38 +241,50 @@ impl ScopeUpdate {
     }
 }
 
+/// The stored entries, then the added ones, in one list that the heap holds once.
+fn widened(stored: &[ScopeEntry], added: &[ScopeEntryArgs], remaining: &[AccountView]) -> Result<Vec<ScopeEntry>> {
+    let mut entries = Vec::with_capacity(stored.len().saturating_add(added.len()));
+    entries.extend_from_slice(stored);
+    added.iter().try_for_each(|arg| {
+        entries.push(compile_entry(arg, remaining)?);
+
+        Ok::<_, Error>(())
+    })?;
+
+    Ok(entries)
+}
+
 /// The entries that a narrowing leaves. A removed restriction loosens the scope.
 struct Narrowed {
     entries: Vec<ScopeEntry>,
     removes_restriction: bool,
 }
 
+/// A replacement takes the place of its old entry, so the heap holds the entries once.
 fn narrowed(entries: &[ScopeEntry], args: &NarrowScopeArgs, remaining: &[AccountView]) -> Result<Narrowed> {
     let mut entries = entries.to_vec();
-    let mut replacements = Vec::with_capacity(args.replace.len());
 
     for change in &args.replace {
-        let old = remove_entry(&mut entries, &change.entry_hash)?;
+        let index = position_of(&entries, &change.entry_hash)?;
         let new = compile_entry(&change.new_entry, remaining)?;
+        let old = entries.get_mut(index).ok_or(RegistryError::InvalidScope)?;
         let allows = old.allows() && new.allows();
-        require!(allows && old.key == new.key && tightens(limits(&old)?, limits(&new)?)?, RegistryError::ScopeLocked);
-        replacements.push(new);
+        require!(allows && old.key == new.key && tightens(limits(old)?, limits(&new)?)?, RegistryError::ScopeLocked);
+        *old = new;
     }
 
     let mut removes_restriction = false;
     for hash in &args.remove {
-        removes_restriction |= !remove_entry(&mut entries, hash)?.allows();
+        removes_restriction |= !entries.swap_remove(position_of(&entries, hash)?).allows();
     }
-
-    entries.append(&mut replacements);
 
     Ok(Narrowed { entries, removes_restriction })
 }
 
-fn remove_entry(entries: &mut Vec<ScopeEntry>, hash: &[u8; 32]) -> Result<ScopeEntry> {
+fn position_of(entries: &[ScopeEntry], hash: &[u8; 32]) -> Result<usize> {
     let index = entries.iter().position(|entry| &anchor_lang::sha256(bytes_of(entry)) == hash);
 
-    Ok(entries.swap_remove(index.ok_or(RegistryError::InvalidScope)?))
+    index.ok_or_else(|| RegistryError::InvalidScope.into())
 }
 
 fn check_followed(target: &Address, scope: &ScopeAccount, remaining: &[AccountView]) -> Result<()> {

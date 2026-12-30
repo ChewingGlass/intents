@@ -50,6 +50,7 @@ mod scope_changes;
 mod scope_delay;
 mod scope_guards;
 pub(crate) mod scope_restrictions;
+mod scope_size;
 mod scope_stories;
 mod scope_story_settings;
 mod signature;

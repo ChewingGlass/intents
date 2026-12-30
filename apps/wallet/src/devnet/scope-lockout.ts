@@ -18,7 +18,7 @@ import { guardRuleWarnings } from "@/devnet/guard-wallet";
 import { readHeldScope } from "@/devnet/held-scope";
 import { readBook } from "@/devnet/registry-labels";
 import { rentExemption } from "@/devnet/rpc";
-import { ENTRY_LENGTH, readScope, type ScopeView } from "@/devnet/scope";
+import { ENTRY_LENGTH, MAX_SCOPE_ENTRIES, readScope, type ScopeView } from "@/devnet/scope";
 import type { Session } from "@/devnet/session";
 import { type DelayFindings, delayFindings } from "@/model/delay-check";
 import type { Catalog } from "@/model/publisher-catalog";
@@ -234,6 +234,9 @@ export async function checkScopeText(
       reason: `This bunker follows the scope at ${scope.follows}, which decides what it can do. A change of its own rules or guards does nothing while it follows. Stop following first.`,
     });
 
+  if (entriesAfter(before, intents) > MAX_SCOPE_ENTRIES)
+    fail({ kind: "wallet", reason: TOO_MANY_ENTRIES });
+
   const outcome = classifyScopeText(before, intents, catalog);
   if (outcome?.kind === "stranding") fail({ kind: "wallet", reason: outcome.reason });
 
@@ -247,6 +250,17 @@ export async function checkScopeText(
     notes: notes === null ? null : { ...notes, lines: [...notes.lines, ...delays.notes] },
     dangers: [...dangers, ...delays.dangers],
   };
+}
+
+export const TOO_MANY_ENTRIES = "This scope holds the most entries it can. Remove one first.";
+
+/// How many entries the own scope holds after `intents`. The registry counts the entries that a
+/// loosening adds on its first run too, so a delay does not hold them back here.
+export function entriesAfter(before: ScopeBefore, intents: readonly IntentRequest[]): number {
+  const undelayed = { ...before.state, loosenDelayHours: 0 };
+  const { state } = applyText(undelayed, before.labeled, intents, before.own);
+
+  return state.allows.length + state.restrictions.length;
 }
 
 /// What the guard's delays mean after `intents`, against the delays that the own scope's guard

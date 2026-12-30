@@ -30,6 +30,8 @@ const MINIMUM_BUILDER_AGE_OFFSET = ACCOUNT_PREFIX + 516;
 const GUARD_LENGTH = 98;
 const MAX_GUARDS = 4;
 export const ENTRY_LENGTH = 536;
+/// `MAX_SCOPE_ENTRIES` of the spec crate: the most entries that the registry lets a scope hold.
+export const MAX_SCOPE_ENTRIES = 48;
 const RULE_OFFSET = 32;
 const RULE_LENGTH_OFFSET = 248;
 const LIMIT_COUNT_OFFSET = 249;

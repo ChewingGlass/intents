@@ -6,8 +6,8 @@ use anchor_lang::AccountRealloc;
 use bytemuck::{Pod, Zeroable};
 use intents_spec::registry::scope::{
     Enforcement, Scope, ScopeDefaults, ScopeDefaultsHeader, ScopeEntry, ScopeGuardsV3, ScopeHeader, ScopeKind,
-    ScopeLock, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_HEADER_LEN, SCOPE_DISCRIMINATOR, SCOPE_HEADER_LEN,
-    SCOPE_VERSION,
+    ScopeLock, MAX_NEW_SCOPE_ENTRIES, SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_HEADER_LEN, SCOPE_DISCRIMINATOR,
+    SCOPE_HEADER_LEN, SCOPE_VERSION,
 };
 use intents_spec::wire::{Checked, PodU16, PodU32, PodU64};
 use intents_spec::{Address as SpecAddress, SpecError};
@@ -99,6 +99,13 @@ pub fn new_scope(
 /// The bytes of a scope or of the scope defaults with `entries` entries.
 pub fn space<H: SlabSchema + Pod + Zeroable>(entries: usize) -> Result<usize> {
     Slab::<H, ScopeEntry>::try_space_for(u32::try_from(entries).map_err(|_| RegistryError::InvalidScope)?)
+}
+
+/// The bytes of a new scope of `entries` entries, which one instruction can create.
+pub fn new_scope_space(entries: usize) -> Result<usize> {
+    require!(entries <= MAX_NEW_SCOPE_ENTRIES, RegistryError::TooManyScopeEntries);
+
+    space::<SpecHeader<ScopeHeader>>(entries)
 }
 
 /// Sorts `entries`, and refuses two equal entries.

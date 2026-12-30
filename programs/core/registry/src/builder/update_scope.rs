@@ -12,7 +12,9 @@ use bytemuck::bytes_of;
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 use intents_render::base58;
-use intents_spec::registry::scope::{EntryEffect, ScopeLimit, ScopeLock, SCOPE_SEED};
+use intents_spec::registry::scope::{
+    EntryEffect, ScopeLimit, ScopeLock, MAX_NEW_SCOPE_ENTRIES, MAX_SCOPE_ENTRIES, SCOPE_SEED,
+};
 use intents_spec::registry::scope_rule::{EntryPrefix, ScopeRule};
 
 use crate::builder::accounts::{push_instruction, REGISTRY};
@@ -33,6 +35,9 @@ pub fn create(build: &mut Build<'_>, creator: &Address, change: &ScopeCreationV1
     let lock = parse_lock(change.lock)?;
     let scope = build.program_address(&[SCOPE_SEED, creator.as_ref(), &change.index.to_le_bytes()], &REGISTRY)?;
     let entries = compile(build, &change.entries)?;
+    if entries.args.len() > MAX_NEW_SCOPE_ENTRIES {
+        return Err(Refusal::TooManyScopeEntries.into());
+    }
 
     let accounts = [Meta::writable_signer(creator), Meta::writable(&scope), Meta::readonly(&SYSTEM)];
     let args = CreateScopeArgs {
@@ -51,8 +56,9 @@ pub fn create(build: &mut Build<'_>, creator: &Address, change: &ScopeCreationV1
 }
 
 pub fn widen(build: &mut Build<'_>, authority: &Address, change: &ScopeWideningV1) -> Built {
-    StoredScope::read(build, &change.scope)?;
+    let stored = StoredScope::read(build, &change.scope)?;
     let entries = compile(build, &change.entries)?;
+    stored.holds_more(entries.args.len())?;
 
     widen_compiled(build, authority, &change.scope, entries)
 }
@@ -255,6 +261,14 @@ impl StoredScope {
         let view = views.first().ok_or(Refusal::NoScope)?;
 
         ScopeAccount::load(*view).map(Self).map_err(|_| Refusal::NoScope.into())
+    }
+
+    /// Refuses `added` entries that would pass `MAX_SCOPE_ENTRIES`.
+    pub(crate) fn holds_more(&self, added: usize) -> core::result::Result<(), Refusal> {
+        match self.0.as_slice().len().saturating_add(added) <= MAX_SCOPE_ENTRIES {
+            true => Ok(()),
+            false => Err(Refusal::TooManyScopeEntries),
+        }
     }
 
     /// Whether a change that allows more waits for the scope's loosening delay.

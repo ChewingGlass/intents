@@ -1842,8 +1842,8 @@ owner would create and does not fail the create transaction.
 and the entries. Only the registry admin writes it, with `set_scope_defaults`. A change applies to
 own scopes created after it. The default of every cluster is `org:solana.org` (4.23). Ship runs
 `intents set-scope-defaults` after it applies the definitions. The defaults hold at most
-`MAX_SCOPE_DEFAULT_ENTRIES` (18) entries. `create_own_scope` creates the scope with all of them in
-one instruction, and one instruction grows an account by at most 10,240 bytes.
+`MAX_NEW_SCOPE_ENTRIES` (18) entries, because `create_own_scope` creates the scope with all of
+them in one instruction.
 
 **Entries.** A rule has one canonical text:
 
@@ -1861,6 +1861,13 @@ rule can have several entries. Each entry is 536 bytes. The rule field holds 216
 longest rule: `impl:`, an organization of 64 bytes, a name of 128 bytes and `65535.65535.65535`.
 Thirteen reserved bytes keep the size a multiple of 8. An edit names the whole entry by its
 SHA-256, so a stale edit cannot select another entry.
+
+A scope holds at most `MAX_SCOPE_ENTRIES` (48) entries, and a widening past them fails with
+`TooManyScopeEntries`. `update_scope` copies the entries to the program's 32 KiB heap once, and a
+widening of a scope of 59 entries fails there. A new scope, from `scope_create` or the defaults,
+holds at most `MAX_NEW_SCOPE_ENTRIES` (18), because one instruction grows a new account by at most
+10,240 bytes. The scope check finds the entries of a key by binary search, so `execute` costs about
+the same at 2 and at 48 entries.
 
 **Limits.** An `interface:` or `impl:` entry holds up to four limits on the intent's inputs, such as
 `amount <= 1.5 and mint == <mint>`. An `org:` entry holds none.

@@ -2,7 +2,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_spec::registry::scope::{
-    ScopeDefaultsHeader, ScopeEntry, MAX_SCOPE_DEFAULT_ENTRIES, SCOPE_DEFAULTS_SEED, SCOPE_DEFAULTS_VERSION,
+    ScopeDefaultsHeader, ScopeEntry, MAX_NEW_SCOPE_ENTRIES, SCOPE_DEFAULTS_SEED, SCOPE_DEFAULTS_VERSION,
 };
 use intents_spec::wire::Reserved;
 
@@ -36,7 +36,7 @@ pub struct SetScopeDefaultsArgs {
 impl SetScopeDefaultsArgs {
     /// `create_own_scope` can copy every entry.
     pub fn check_count(&self) -> Result<()> {
-        require!(self.entries.len() <= MAX_SCOPE_DEFAULT_ENTRIES, RegistryError::TooManyScopeEntries);
+        require!(self.entries.len() <= MAX_NEW_SCOPE_ENTRIES, RegistryError::TooManyScopeEntries);
 
         Ok(())
     }

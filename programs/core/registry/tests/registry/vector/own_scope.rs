@@ -4,7 +4,7 @@
 
 use anchor_lang::InstructionData;
 use intents_spec::registry::scope::{
-    Enforcement, Scope, ScopeDefaults, ScopeKind, ScopeLock, MAX_SCOPE_DEFAULT_ENTRIES, SCOPE_CHANGE_SEED,
+    Enforcement, Scope, ScopeDefaults, ScopeKind, ScopeLock, MAX_NEW_SCOPE_ENTRIES, SCOPE_CHANGE_SEED,
     SCOPE_DEFAULTS_DISCRIMINATOR, SCOPE_DEFAULTS_HEADER_LEN, SCOPE_DEFAULTS_SEED, SCOPE_ENTRY_LEN, SCOPE_SEED,
 };
 use registry::instruction as ix;
@@ -312,7 +312,7 @@ fn the_scope_defaults_hold_the_rules_and_change_only_through_the_admin() {
 #[test]
 fn the_scope_defaults_hold_no_more_entries_than_an_own_scope_can_copy() {
     let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
-    let rules: Vec<String> = (0..=MAX_SCOPE_DEFAULT_ENTRIES).map(|at| format!("org:org{at}")).collect();
+    let rules: Vec<String> = (0..=MAX_NEW_SCOPE_ENTRIES).map(|at| format!("org:org{at}")).collect();
     let rules: Vec<&str> = rules.iter().map(String::as_str).collect();
     let refused = set_defaults(&mut setup.svm, &rules).unwrap_err();
     assert!(refused.is(RegistryError::TooManyScopeEntries), "{refused}");
@@ -321,7 +321,7 @@ fn the_scope_defaults_hold_no_more_entries_than_an_own_scope_can_copy() {
     let system = unscoped_wallet(&mut setup, Keypair::new()).unwrap();
     let payer = setup.payer.insecure_clone();
     create(&mut setup.svm, &payer, &system).unwrap();
-    assert_eq!(rules_of(&setup.svm.get_account(&address(&system)).unwrap().data).len(), MAX_SCOPE_DEFAULT_ENTRIES);
+    assert_eq!(rules_of(&setup.svm.get_account(&address(&system)).unwrap().data).len(), MAX_NEW_SCOPE_ENTRIES);
 }
 
 #[test]

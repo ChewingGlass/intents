@@ -1,13 +1,12 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_spec::registry::scope::{Enforcement, ScopeHeader, ScopeLock, SCOPE_SEED};
+use intents_spec::registry::scope::{Enforcement, ScopeLock, SCOPE_SEED};
 
 use crate::error::RegistryError;
 use crate::scope_entry::{compile_entries, maximum_age, ScopeEntryArgs};
 use crate::state::scope::{self as stored, new_scope, set_entries, ScopeAccount, ScopePlace};
 use crate::state::spec_address;
-use crate::state::spec_header::SpecHeader;
 
 #[derive(Accounts)]
 #[instruction(_args: CreateScopeArgs)]
@@ -17,7 +16,7 @@ pub struct CreateScope {
     #[account(
         init,
         payer = creator,
-        space = stored::space::<SpecHeader<ScopeHeader>>(_args.entries.len())?,
+        space = stored::new_scope_space(_args.entries.len())?,
         seeds = [SCOPE_SEED, creator.address().as_ref(), &_args.index.to_le_bytes()],
         bump
     )]

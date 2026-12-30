@@ -68,8 +68,9 @@ fn widen_by(
     amount_mints: &[Address],
     entries: &[String],
 ) -> Built {
-    StoredScope::read(build, &change.scope)?;
+    let stored = StoredScope::read(build, &change.scope)?;
     let compiled = compile(build, entries)?;
+    stored.holds_more(compiled.args.len())?;
     if !amount_mints.iter().all(|mint| compiled.amount_units.contains(mint)) {
         return Err(Refusal::AmountUnit.into());
     }
