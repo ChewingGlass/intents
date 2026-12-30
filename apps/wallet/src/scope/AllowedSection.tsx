@@ -29,7 +29,7 @@ export function AllowedSection() {
       state={
         rules.length === 0
           ? "This bunker can do nothing. Allow a publisher or an action below."
-          : `This bunker can take the actions of ${rules.length === 1 ? "1 rule" : `${rules.length} rules`}.`
+          : undefined
       }
     >
       {rows.length > 0 && (

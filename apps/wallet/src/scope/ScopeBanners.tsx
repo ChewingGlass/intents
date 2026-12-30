@@ -47,8 +47,8 @@ export function ScopeBanners() {
       {own.authority !== wallet.vault && (
         <Warning>
           <span className="wrap-anywhere">
-            Set by <Address value={own.authority} />. Only that key can change what this bunker can
-            do. Ask its owner to change it.
+            <Address value={own.authority} /> controls this scope. Only that key can change what
+            this bunker can do.
           </span>
         </Warning>
       )}
@@ -68,9 +68,7 @@ export function ScopeBanners() {
         </Warning>
       )}
       {own.lock === "frozen" && (
-        <Warning>
-          This bunker's scope is frozen. Nothing about what it can do changes again.
-        </Warning>
+        <Warning>This bunker's scope is frozen. What it can do cannot change again.</Warning>
       )}
     </>
   );

@@ -21,7 +21,7 @@ export function SettingRow(props: {
   value: ReactNode;
   protects: string;
   starts: readonly SettingStart[];
-  /// Why the setting cannot change now, or `null`.
+  /// Why the setting cannot change now, or `null`. A banner at the top of the page says why.
   locked: string | null;
 }) {
   const page = useScopePage();
@@ -34,7 +34,6 @@ export function SettingRow(props: {
           <InfoHint label={`About: ${props.title}`}>{props.protects}</InfoHint>
         </List.Title>
         <List.Description className="wrap-anywhere text-strong">{props.value}</List.Description>
-        {props.locked !== null && <List.Description>{props.locked}</List.Description>}
       </List.Content>
       {props.starts.length > 0 && props.locked === null && (
         <div className="flex flex-wrap gap-2xs">

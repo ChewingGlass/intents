@@ -5,6 +5,7 @@
 import { Button } from "@solana/ui/button";
 
 import { MAKE_LABELS_WAIT, useLabelDelay } from "@/devnet/label-delay";
+import { InfoHint } from "@/InfoHint";
 import { durationWords } from "@/model/duration";
 import { reachSentence } from "@/model/reach-sentence";
 import { payReach, sendLimits } from "@/model/send-limits";
@@ -24,9 +25,11 @@ function LabelWait(props: { editable: boolean }) {
 
   return (
     <div className="flex flex-col gap-2xs">
-      <p className="type-body-sm text-subtle">
-        A label that you add counts at once. Make new labels wait, so a stolen key cannot add a
-        label and pay it at once.
+      <p className="flex items-center gap-xs type-body-sm text-subtle">
+        A new label counts at once.
+        <InfoHint label="About: New labels">
+          A stolen key can add a label and pay it at once, unless new labels wait.
+        </InfoHint>
       </p>
       {props.editable && (
         <Button

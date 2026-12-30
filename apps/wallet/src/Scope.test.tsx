@@ -202,9 +202,8 @@ describe("the readable state of the scope page", () => {
     renderScopePage();
     await settle();
 
-    expect(screen.getAllByText(/Set by/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/controls this scope\. Only that key can change/)).toBeTruthy();
     expect(screen.queryByRole("combobox", { name: SCOPE_BAR })).toBeNull();
-    expect(screen.getAllByText(/Another key controls this scope/).length).toBeGreaterThan(0);
     expect(
       section("What this bunker can do").queryByRole("button", { name: /^Remove / })
     ).toBeNull();

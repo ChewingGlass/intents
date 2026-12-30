@@ -62,14 +62,7 @@ export function TimingSection() {
       : ` A builder update waits ${own.minimumBuilderAgeSlots} slots, ${estimatedText(own.minimumBuilderAgeSlots, slotTime)}.`;
 
   return (
-    <Section
-      title="When changes take effect"
-      state={
-        own.loosenDelayHours === 0
-          ? "A change that allows more applies as soon as you sign it."
-          : `A change that allows more waits ${hours(own.loosenDelayHours)}.`
-      }
-    >
+    <Section title="When changes take effect">
       <List.Root aria-label="When changes take effect">
         <SettingRow
           title="Wait before allowing more"
@@ -81,7 +74,7 @@ export function TimingSection() {
         <SettingRow
           title="Wait for new versions"
           value={minimum === 0 ? "Off" : `${durationText(minimum)}.${builder}`}
-          protects="Your bunker keeps the older version until a new one is this old, so a publisher has time to stop a bad update."
+          protects="Your bunker keeps the older version until a new one is this old. A publisher then has time to stop a bad update."
           locked={locked}
           starts={[{ label: "Change the wait", command: setting("setMinimumVersionAge") }]}
         />
@@ -104,7 +97,7 @@ export function MessagesSection() {
   const expiry = lifetimeText(own.maximumAge);
 
   return (
-    <Section title="Signed messages" state={`A message that you sign expires after ${expiry}.`}>
+    <Section title="Signed messages">
       <List.Root aria-label="Signed messages">
         <SettingRow
           title="Signed messages expire"

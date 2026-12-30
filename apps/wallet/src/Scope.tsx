@@ -39,7 +39,6 @@ import { IntentPanel, type Surface, surfaced } from "./Intent";
 import { Page } from "./Shell";
 
 const TITLE = "Scope";
-const SUBTITLE = "What this bunker can do, and who can change it.";
 
 const QUESTION = "What do you want this bunker to do or not do?";
 
@@ -77,7 +76,7 @@ export function ScopePage(props: PageProps) {
       );
     case "failed":
       return (
-        <Page title={TITLE} description={SUBTITLE}>
+        <Page title={TITLE}>
           <Warning>This bunker's scope did not load: {describeUnknown(scope.error)}</Warning>
           <Button className="self-start" variant="secondary" onClick={scope.retry}>
             Try again
@@ -152,16 +151,15 @@ function ScopeContent(props: PageProps & { own: ScopeView; governing: ScopeView 
 
   return (
     <ScopePageContext.Provider value={state}>
-      <Page title={TITLE} description={SUBTITLE}>
+      <Page title={TITLE}>
         <ScopeBanners />
         {catalogRead.isError && (
           <p className="type-body-sm text-danger">
-            The wallet could not read the registry's actions, so this page cannot say what this
-            bunker can do. Reload the page to try again.
+            The registry's actions did not load. Reload the page to try again.
           </p>
         )}
         <PublishersSection />
-        {state.readOnly === null ? (
+        {state.readOnly === null && (
           <IntentPanel
             scope={{ kind: "wallet" }}
             wallet={wallet}
@@ -169,8 +167,6 @@ function ScopeContent(props: PageProps & { own: ScopeView; governing: ScopeView 
             started={started}
             surface={SCOPE_SURFACE}
           />
-        ) : (
-          <p className="type-body-sm text-subtle">{state.readOnly}</p>
         )}
         <AllowedSection />
         <RestrictionsSection />

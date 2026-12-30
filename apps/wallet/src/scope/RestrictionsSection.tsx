@@ -18,7 +18,10 @@ export function RestrictionsSection() {
   const editable = page.readOnly === null && page.governing === page.own;
 
   return (
-    <Section title="What this bunker refuses" state="These hold whichever rule allows the action.">
+    <Section
+      title="What this bunker refuses"
+      info="A restriction holds whichever rule allows the action."
+    >
       <List.Root aria-label="Restrictions">
         {rows.map((row) => (
           <List.Item key={`${row.title}#${row.detail}`} className="flex-wrap">

@@ -44,12 +44,12 @@ export function ScopedBunker(props: { onOpened: (session: Session) => void }) {
   );
 }
 
-function capDescription(cap: string, lamports: string | null): string {
-  if (cap.trim() === "") return "Leave empty for no cap.";
+function capDescription(cap: string, lamports: string | null): string | null {
+  if (cap.trim() === "") return null;
 
   return lamports === null
     ? "Enter an amount above zero, with up to nine decimals."
-    : "A bunker with a cap can send only SOL. It cannot send any other token.";
+    : "With a cap, the bunker can send only SOL.";
 }
 
 function ScopedBunkerForm(props: { onOpened: (session: Session) => void }) {
@@ -75,20 +75,15 @@ function ScopedBunkerForm(props: { onOpened: (session: Session) => void }) {
     );
 
   const problem = rulesProblem(rulesOf(rules));
+  const capNote = capDescription(cap, guardLamports);
 
   return (
     <>
-      <Card.Description>
-        Your wallet creates a new scope and a new bunker that follows it. The new bunker can do only
-        what the scope allows.
-      </Card.Description>
+      <Card.Description>Your wallet opens a new bunker that follows a new scope.</Card.Description>
       <Field.Root>
         <Field.Label>Rules of the new scope</Field.Label>
         <Input id="scope-rules" value={rules} onChange={(event) => setRules(event.target.value)} />
-        <Field.Description>
-          It starts from this bunker's rules. Each rule starts with org:, interface: or impl:.
-          Separate rules with spaces.
-        </Field.Description>
+        <Field.Description>Separate rules with spaces.</Field.Description>
       </Field.Root>
       <Field.Root>
         <Field.Label>Most SOL it can send in {GUARD_WINDOW_SECONDS} seconds (optional)</Field.Label>
@@ -98,7 +93,7 @@ function ScopedBunkerForm(props: { onOpened: (session: Session) => void }) {
           placeholder="1"
           onChange={(event) => setCap(event.target.value)}
         />
-        <Field.Description>{capDescription(cap, guardLamports)}</Field.Description>
+        {capNote !== null && <Field.Description>{capNote}</Field.Description>}
       </Field.Root>
       {problem !== null && <Warning>{problem}</Warning>}
       {guardLamports !== null && <GuardCoverage rules={rulesOf(rules)} />}

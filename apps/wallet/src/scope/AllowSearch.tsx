@@ -40,9 +40,7 @@ export function AllowSearch(props: { scope: ScopeRules }) {
         )}
       </Field.Root>
       {query.trim() !== "" && options.length === 0 && (
-        <p className="type-body-xs text-subtle">
-          Nothing published matches this. Try a publisher's name, or write a rule in Advanced.
-        </p>
+        <p className="type-body-xs text-subtle">Nothing published matches this.</p>
       )}
       {GROUPS.map(({ kind, label }) => {
         const shown = options.filter((option) => option.kind === kind);

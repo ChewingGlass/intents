@@ -5,8 +5,8 @@ import { Address } from "@solana/ui/address";
 import { Badge } from "@solana/ui/badge";
 import { Button } from "@solana/ui/button";
 import { List } from "@solana/ui/list";
-
 import { changeWindow, usePendingChange, waitingChangeOf } from "@/devnet/scope-change";
+import { InfoHint } from "@/InfoHint";
 import { type CatalogPublisher, familiesText } from "@/model/publisher-catalog";
 import { publisherStatus, statusText } from "@/model/publisher-status";
 import { scopeRulesOf } from "@/model/scope-rule";
@@ -28,7 +28,7 @@ export function PublishersSection() {
   return (
     <Section
       title="Publishers"
-      state="Publishers write the actions that a bunker can take. Your bunker takes actions only from publishers that it allows."
+      info="Publishers write the actions that a bunker can take. A bunker takes actions only from the publishers that it allows."
     >
       <List.Root aria-label="Publishers">
         {publishers.map((publisher) => (
@@ -71,11 +71,13 @@ function PublisherRow(props: {
       <List.Content className="min-w-0">
         <List.Title className="flex flex-wrap items-center gap-2xs">
           {publisher.profile?.displayName ?? publisher.name}
+          {publisher.profile?.description !== undefined && (
+            <InfoHint label={`About: ${publisher.name}`}>
+              {`In its own words: ${publisher.profile.description}`}
+            </InfoHint>
+          )}
           <Badge tone={status.kind === "allowed" ? "success" : "neutral"}>{shownStatus}</Badge>
         </List.Title>
-        {publisher.profile?.description !== undefined && (
-          <List.Description>In its own words: {publisher.profile.description}</List.Description>
-        )}
         <List.Description className="wrap-anywhere">
           {actionsText(publisher.providers.length)}
           {families === "" ? "." : `: ${families}.`}
@@ -84,7 +86,6 @@ function PublisherRow(props: {
           Controlled by <Address value={publisher.controller} />
         </List.Description>
         <RestrictionsNote providers={publisher.providers} />
-        {page.readOnly !== null && <List.Description>{page.readOnly}</List.Description>}
       </List.Content>
       {editable && status.kind !== "waiting" && (
         <List.End>

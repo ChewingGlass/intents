@@ -7,6 +7,7 @@ import { Field } from "@solana/ui/field";
 import { Input } from "@solana/ui/input";
 import { useId, useState } from "react";
 
+import { InfoHint } from "@/InfoHint";
 import type { Catalog } from "@/model/publisher-catalog";
 import { parseRule, ruleOfEntry } from "@/model/scope-rule";
 import { addEntries } from "./commands";
@@ -93,7 +94,14 @@ function RuleField(props: {
 
   return (
     <Field.Root>
-      <Field.Label>Rules to add</Field.Label>
+      <span className="flex items-center gap-xs">
+        <Field.Label>Rules to add</Field.Label>
+        <InfoHint label="About: Rules to add">
+          {
+            'Separate rules with ";". Add limits after " where ", joined with " and ", such as "to in label book" or "amount <= 5 and mint == <mint>".'
+          }
+        </InfoHint>
+      </span>
       <Input
         id="advanced-rule"
         value={props.text}
@@ -106,10 +114,6 @@ function RuleField(props: {
           <option key={rule} value={rule} />
         ))}
       </datalist>
-      <Field.Description>
-        Separate rules with ";". Add limits after " where ", joined with " and ", such as "to in
-        label book" or "amount &lt;= 5 and mint == &lt;mint&gt;".
-      </Field.Description>
     </Field.Root>
   );
 }
