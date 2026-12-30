@@ -169,16 +169,19 @@ pub fn insert<H: SlabSchema + Pod, T: Pod>(
     Ok(())
 }
 
-/// Takes the `count` items at position `at` out of the tail. The items after them move down, and
-/// their rent goes to `recipient`.
+/// Takes the `count` items at position `at` out of the tail. The items after them move down, the
+/// length drops by `count` whatever spare bytes the account holds, and their rent goes to
+/// `recipient`.
 pub fn remove<H: SlabSchema + Pod, T: Pod>(
     account: &mut Slab<H, T>,
     at: usize,
     count: usize,
     recipient: AccountView,
 ) -> Result<()> {
+    let kept = account.as_slice().len().checked_sub(count).ok_or(ProgramError::InvalidAccountData)?;
     let moved = account.as_mut_slice().get_mut(at..).filter(|moved| moved.len() >= count);
     moved.ok_or(ProgramError::InvalidAccountData)?.copy_within(count.., 0);
+    account.truncate(kept);
     let len = count.checked_mul(core::mem::size_of::<T>()).ok_or(ProgramError::ArithmeticOverflow)?;
 
     shrink(account, len, recipient)

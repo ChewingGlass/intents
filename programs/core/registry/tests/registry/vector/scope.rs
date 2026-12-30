@@ -495,3 +495,22 @@ fn measure_a_send_past_five_entries_of_its_key() {
 
     println!("MEASURE send past five entries of its key: {} CU", sent.compute_units_consumed);
 }
+
+/// A scope whose data holds spare bytes after its last entry does not load, so no change can leave
+/// an entry in them.
+#[test]
+fn a_scope_with_spare_bytes_does_not_load() {
+    let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let scope = Scopes::new();
+    let rules = ["org:a.org", "org:b.org", "org:c.org"];
+    scope.create(&mut setup, rules.iter().map(|rule| entry(rule, vec![])).collect(), 300).unwrap();
+    let mut account = setup.svm.get_account(&scope.key).unwrap();
+    let middle = EntryName::of(&Scope::parse(&account.data).unwrap().entries[1]);
+    account.data.extend_from_slice(&[0; intents_spec::registry::scope::SCOPE_ENTRY_LEN]);
+    account.lamports = setup.svm.minimum_balance_for_rent_exemption(account.data.len());
+    setup.svm.set_account(scope.key, account).unwrap();
+
+    let narrow = NarrowScopeArgs { remove: vec![middle], replace: vec![] };
+    let refused = scope.change(&mut setup, ScopeUpdate::Narrow(narrow), &scope.admin).unwrap_err();
+    assert!(refused.is(RegistryError::InvalidScope), "{refused}");
+}
