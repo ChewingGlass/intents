@@ -58,7 +58,7 @@ export function RotationPage(props: {
   const frame = useStepFocus(phase.kind);
 
   return (
-    <Page title="Owner key" ofBunker description="Move the bunker to a new key.">
+    <Page title="Owner key" ofBunker info="Move this bunker to a new owner key.">
       <CurrentOwner />
       <Steps.Root value={stepOf(phase)} aria-label="Rotate the owner key">
         <Steps.List>
@@ -133,10 +133,7 @@ function PickWallet(props: { onPicked: (signer: OwnerSigner, wallet: UiWallet) =
   return (
     <Panel variant="elevated" size="sm">
       <Card.Title>Choose the wallet</Card.Title>
-      <Card.Description>
-        Pick the wallet that holds the new key. It signs a test message, then you move the bunker to
-        it. If the key is on another device, connect that device to this browser first.
-      </Card.Description>
+      <Card.Description>Pick the wallet that holds the new key.</Card.Description>
       {wallets.length === 0 && (
         <p className="type-body-sm text-subtle">No Solana wallet found in this browser.</p>
       )}
@@ -180,10 +177,7 @@ function TestMessage(props: { signer: OwnerSigner; onSigned: () => void }) {
   return (
     <Panel variant="elevated" size="sm">
       <Card.Title>Sign a test message</Card.Title>
-      <Card.Description>
-        The new key signs a message that moves nothing, to show that it can sign before you move the
-        bunker to it.
-      </Card.Description>
+      <Card.Description>The new key signs a message that moves nothing.</Card.Description>
       {signing.isError && <Failure title="The test message was not signed" error={signing.error} />}
       <Button className="self-start" loading={signing.isPending} onClick={() => signing.mutate()}>
         {signing.isError ? "Try again" : "Sign the test message"}
@@ -216,8 +210,8 @@ function Migrate(props: {
     <Panel variant="elevated" size="sm" className="min-w-0">
       <Card.Title>Move the bunker to the new key</Card.Title>
       <Card.Description>
-        You sign this with your current key. The bunker keeps its address, its funds and its scope.
-        The old key stops working for it as soon as this goes through.
+        The bunker keeps its address, its funds and its scope. The old key stops working for it when
+        this lands.
       </Card.Description>
       <Address value={signer.address} variant="field" />
       <Warning>
@@ -260,8 +254,7 @@ function Moved(props: {
     <Panel variant="elevated" size="sm">
       <Card.Title>The bunker moved</Card.Title>
       <Card.Description>
-        {props.wallet.name} now signs for this bunker, and the old key does not. The bunker&apos;s
-        address and its funds did not change.
+        {props.wallet.name} now signs for this bunker. The old key does not.
       </Card.Description>
       <Address value={props.signer.address} variant="field" />
       {connecting.isError && (
