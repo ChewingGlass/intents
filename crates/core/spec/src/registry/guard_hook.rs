@@ -30,6 +30,19 @@ pub fn executor_seeds(guard_program: &Address) -> [&[u8]; 2] {
     [EXECUTOR_SEED, &guard_program.0]
 }
 
+/// allow-verbose: a guard program builds its account lists from this ABI.
+/// The guard calls that the registry makes for a step that schedules or cancels an action. The
+/// executor PDA signs each one, as it signs the hooks. The data is the discriminator, then Borsh.
+///
+/// - `GUARD_SCHEDULE`, `action: Vec<u8>`: the executor, the wallet (signer), the scope, the counter
+///   (writable), the rent payer (writable signer), then the System program.
+/// - `GUARD_CANCEL`, `action: Vec<u8>`, and `GUARD_CANCEL_BY_VERSION`, the interface and the
+///   implementation version accounts: the executor, the authority (signer), the scope, the wallet
+///   (writable), then the counter (writable).
+pub const GUARD_SCHEDULE: [u8; 8] = [0x95, 0xcb, 0xe5, 0xd1, 0x2f, 0x33, 0xdd, 0xce];
+pub const GUARD_CANCEL: [u8; 8] = [0xe8, 0xdb, 0xdf, 0x29, 0xdb, 0xec, 0xdc, 0xbe];
+pub const GUARD_CANCEL_BY_VERSION: [u8; 8] = [0xfa, 0xd3, 0x14, 0xea, 0xd2, 0xe6, 0x55, 0xc4];
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable, Entry)]
 pub struct GuardClaimHeadV3 {

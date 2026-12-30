@@ -12,6 +12,7 @@ use anchor_lang::Address;
 use anchor_v2_testing::Signer;
 use intents_planner::AccountMeta;
 use intents_program_testing::{definitions, Documents};
+use intents_spec::registry::guard::schedule::ScheduleHeadV1;
 use intents_spec::registry::guard::{GuardCounter, GuardCounterDoc};
 use intents_spec::registry::guard_hook::EXECUTOR_SEED;
 use intents_spec::wire::PodU32;
@@ -155,23 +156,21 @@ impl Guarded {
         self.setup.send(&bundle)
     }
 
-    /// Schedules the stated action `action` as `from`, then waits `seconds`.
+    /// Writes the schedule of the stated action `action` into the counter, then waits `seconds`.
+    /// Only a step of `guard.schedule` writes one onchain, and this key signs no text.
     pub fn schedule(&mut self, action: Vec<u8>, seconds: u32) {
         let setup = &mut self.setup;
-        let schedule = SolanaInstruction {
-            program_id: scope_guard::ID,
-            accounts: vec![
-                SolanaMeta::new_readonly(setup.from.pubkey(), true),
-                SolanaMeta::new_readonly(self.scope, false),
-                SolanaMeta::new(self.counter, false),
-                SolanaMeta::new(setup.fee_payer.pubkey(), true),
-                SolanaMeta::new_readonly(Address::default(), false),
-            ],
-            data: anchor_lang::InstructionData::data(&scope_guard::instruction::Schedule { action }),
-        };
-        send(&mut setup.svm, &[schedule], &[&setup.fee_payer, &setup.from]).unwrap();
-
         let mut clock = setup.svm.get_sysvar::<solana_clock::Clock>();
+        let head = ScheduleHeadV1::new(u64::try_from(clock.unix_timestamp).unwrap(), &action).unwrap();
+        let mut account = setup.svm.get_account(&self.counter).unwrap();
+        account.data.extend_from_slice(bytemuck::bytes_of(&head));
+        account.data.extend_from_slice(&action);
+        let start = intents_builder::stored::tail_offset::<scope_guard::state::CounterV2>();
+        let tail_len = u32::try_from(account.data.len() - start).unwrap().to_le_bytes();
+        account.data[start - 4..start].copy_from_slice(&tail_len);
+        account.lamports = setup.svm.minimum_balance_for_rent_exemption(account.data.len());
+        setup.svm.set_account(self.counter, account).unwrap();
+
         clock.unix_timestamp = clock.unix_timestamp.saturating_add(i64::from(seconds));
         setup.svm.set_sysvar(&clock);
     }

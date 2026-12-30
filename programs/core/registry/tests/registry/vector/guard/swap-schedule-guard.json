@@ -1,0 +1,105 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "solana.org/test.swapScheduleGuard",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "solana.org/test.swapSchedule@^1",
+  "message": "check scope {inputs.scope} for {inputs.wallet}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "wallet",
+        "address": "{inputs.wallet}",
+        "signer": true,
+        "writable": true
+      },
+      {
+        "name": "scope",
+        "address": "{inputs.scope}"
+      },
+      {
+        "name": "counter",
+        "writable": true,
+        "address": {
+          "pda": {
+            "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "seeds": [
+              {
+                "value": "breaker",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.scope}",
+                "encoding": "address"
+              },
+              {
+                "value": "{inputs.wallet}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "rentPayer",
+        "address": "{payers.rent}",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "systemProgram",
+        "address": "11111111111111111111111111111111"
+      }
+    ],
+    "instructions": [
+      {
+        "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+        "accounts": [
+          "wallet",
+          "scope",
+          "wallet",
+          "counter"
+        ],
+        "data": [
+          {
+            "value": "e8dbdf29dbecdcbe",
+            "encoding": "hex"
+          },
+          {
+            "value": "{cancelled}",
+            "encoding": "hex"
+          }
+        ]
+      },
+      {
+        "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+        "accounts": [
+          "wallet",
+          "scope",
+          "counter",
+          "rentPayer",
+          "systemProgram"
+        ],
+        "data": [
+          {
+            "value": "95cbe5d12f33ddce",
+            "encoding": "hex"
+          },
+          {
+            "value": "{action}",
+            "encoding": "hex"
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm"
+      ]
+    }
+  ]
+}

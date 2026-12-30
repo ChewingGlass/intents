@@ -8,13 +8,16 @@ use intents_spec::{Intent, Versioned};
 
 use crate::clock::Now;
 use crate::error::GuardError;
-use crate::state::{counter_identity, counter_schedules, Counter};
+use crate::state::{counter_identity, counter_schedules, Counter, EXECUTOR};
 
 /// The wallet schedules the action that it states, and the delay of the action's interface counts
-/// from now. The registry renders the stated action in the text that the owner signs. The rent payer
-/// funds the part of the new entry's rent that the counter's spare rent does not cover.
+/// from now. Only the registry's `guard_schedule` signs as the executor, with the stated action that
+/// the registry renders in the text of the step. The rent payer funds the part of the new entry's
+/// rent that the counter's spare rent does not cover.
 #[derive(Accounts)]
 pub struct Schedule {
+    #[account(address = EXECUTOR)]
+    pub executor: Signer,
     #[account(address = counter_identity(&counter)?.wallet @ GuardError::WrongWallet)]
     pub wallet: Signer,
     #[account(address = counter_identity(&counter)?.scope @ GuardError::WrongScope)]

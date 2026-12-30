@@ -1,0 +1,63 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/guard.cancelByVersion",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/intents.guard.cancelByVersion": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    },
+    {
+      "name": "wallet",
+      "type": "address",
+      "default": "{inputs.authority}"
+    },
+    {
+      "name": "interfaceVersion",
+      "type": "address"
+    },
+    {
+      "name": "implementationVersion",
+      "type": "address"
+    }
+  ],
+  "outputs": [],
+  "display": "Cancel every schedule of interface version {inputs.interfaceVersion} and implementation version {inputs.implementationVersion} under scope {inputs.scope}",
+  "keywords": [
+    "scope",
+    "guard",
+    "cancel",
+    "version"
+  ],
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "interfaceVersion": "4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T",
+        "implementationVersion": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR"
+      },
+      "sentence": "Cancel every schedule of interface version 4Nd1…DB4T and implementation version 8qbH…VfeR under scope 9WzD…AWWM"
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "solana.org/{id}",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "{implements}",
+  "message": "{message}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "guard",
+        "address": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm"
+      },
+      {
+        "name": "executor",
+        "address": {
+          "pda": {
+            "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+            "seeds": [
+              {
+                "value": "executor",
+                "encoding": "utf8"
+              },
+              {
+                "value": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "wallet",
+        "address": "{inputs.wallet}",
+        "signer": true,
+        "writable": true
+      },
+      {
+        "name": "scope",
+        "address": "{inputs.scope}"
+      },
+      {
+        "name": "counter",
+        "writable": true,
+        "address": {
+          "pda": {
+            "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "seeds": [
+              {
+                "value": "breaker",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.scope}",
+                "encoding": "address"
+              },
+              {
+                "value": "{inputs.wallet}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "rentPayer",
+        "address": "{payers.rent}",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "systemProgram",
+        "address": "11111111111111111111111111111111"
+      }
+    ],
+    "instructions": [{instructions}]
+  }
+}

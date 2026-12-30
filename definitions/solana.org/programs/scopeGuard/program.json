@@ -16,13 +16,14 @@
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implementations": {
     "guard.schedule": {
-      "instruction": "scopeGuard.schedule",
+      "instruction": "registry.guard_schedule",
       "inputs": {
         "wallet": "accounts.wallet",
         "scope": "accounts.scope",
         "action": "data.action"
       },
       "accounts": {
+        "guard": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
         "counter": {
           "pda": {
             "instruction": "scopeGuard.register",
@@ -50,7 +51,7 @@
       ]
     },
     "guard.cancelSchedule": {
-      "instruction": "scopeGuard.cancel",
+      "instruction": "registry.guard_cancel",
       "inputs": {
         "authority": "accounts.authority",
         "scope": "accounts.scope",
@@ -58,6 +59,7 @@
         "action": "data.action"
       },
       "accounts": {
+        "guard": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
         "counter": {
           "pda": {
             "instruction": "scopeGuard.register",
@@ -71,6 +73,42 @@
       },
       "implements": "solana.org/guard.cancelSchedule@^1",
       "message": "cancel the schedule of {inputs.wallet} under scope {inputs.scope} as {inputs.authority}, and return the counter's spare rent to {inputs.wallet}{inputs.action}",
+      "accountKinds": [
+        {
+          "name": "scope breaker",
+          "accountType": "scopeGuard.CounterV2",
+          "authorities": [
+            {
+              "offset": "63"
+            }
+          ]
+        }
+      ]
+    },
+    "guard.cancelByVersion": {
+      "instruction": "registry.guard_cancel_by_version",
+      "inputs": {
+        "authority": "accounts.authority",
+        "scope": "accounts.scope",
+        "wallet": "accounts.wallet",
+        "interfaceVersion": "data.args.interface",
+        "implementationVersion": "data.args.implementation"
+      },
+      "accounts": {
+        "guard": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+        "counter": {
+          "pda": {
+            "instruction": "scopeGuard.register",
+            "account": "counter",
+            "seeds": {
+              "scope": "{inputs.scope}",
+              "wallet": "{inputs.wallet}"
+            }
+          }
+        }
+      },
+      "implements": "solana.org/guard.cancelByVersion@^1",
+      "message": "cancel each schedule of {inputs.wallet} under scope {inputs.scope} whose action has interface version {inputs.interfaceVersion} and implementation version {inputs.implementationVersion}, as {inputs.authority}, and return the counter's spare rent to {inputs.wallet}",
       "accountKinds": [
         {
           "name": "scope breaker",

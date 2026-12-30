@@ -117,7 +117,7 @@ mod tests {
         "WrongGuardConfig",
         "GuardConfigDiffers",
         "GuardOfFollowingScope",
-        "UnstatedSchedule",
+        "GuardCallDiffers",
     ];
 
     #[test]

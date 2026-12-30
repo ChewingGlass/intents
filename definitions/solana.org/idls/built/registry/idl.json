@@ -419,6 +419,208 @@
       ]
     },
     {
+      "name": "guard_cancel",
+      "discriminator": [
+        245,
+        107,
+        128,
+        250,
+        218,
+        176,
+        113,
+        102
+      ],
+      "accounts": [
+        {
+          "name": "guard"
+        },
+        {
+          "name": "executor",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  120,
+                  101,
+                  99,
+                  117,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "guard"
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "scope"
+        },
+        {
+          "name": "wallet",
+          "writable": true
+        },
+        {
+          "name": "counter",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "action",
+          "type": {
+            "vec": "u8"
+          }
+        }
+      ]
+    },
+    {
+      "name": "guard_cancel_by_version",
+      "discriminator": [
+        70,
+        26,
+        253,
+        208,
+        103,
+        187,
+        80,
+        184
+      ],
+      "accounts": [
+        {
+          "name": "guard"
+        },
+        {
+          "name": "executor",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  120,
+                  101,
+                  99,
+                  117,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "guard"
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "scope"
+        },
+        {
+          "name": "wallet",
+          "writable": true
+        },
+        {
+          "name": "counter",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "GuardCancelByVersionArgs"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "guard_schedule",
+      "discriminator": [
+        151,
+        65,
+        105,
+        30,
+        66,
+        185,
+        60,
+        105
+      ],
+      "accounts": [
+        {
+          "name": "guard"
+        },
+        {
+          "name": "executor",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  101,
+                  120,
+                  101,
+                  99,
+                  117,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "guard"
+              }
+            ]
+          }
+        },
+        {
+          "name": "wallet",
+          "signer": true
+        },
+        {
+          "name": "scope"
+        },
+        {
+          "name": "counter",
+          "writable": true
+        },
+        {
+          "name": "rent_payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "action",
+          "type": {
+            "vec": "u8"
+          }
+        }
+      ]
+    },
+    {
       "name": "initialize_config",
       "discriminator": [
         208,
@@ -1995,8 +2197,8 @@
     },
     {
       "code": 6089,
-      "name": "UnstatedSchedule",
-      "msg": "The step changed the schedules of a guard, and its recipe states no action that its text shows"
+      "name": "GuardCallDiffers",
+      "msg": "A step calls a guard's schedule or cancel more than once, outside the interface of that call, or with another action than it states"
     }
   ],
   "types": [
@@ -2921,6 +3123,25 @@
               "The positions of the accounts that the guard reads after the tracked accounts."
             ],
             "type": "bytes"
+          }
+        ]
+      }
+    },
+    {
+      "name": "GuardCancelByVersionArgs",
+      "docs": [
+        "The interface and the implementation version accounts of the cancelled actions."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "interface",
+            "type": "pubkey"
+          },
+          {
+            "name": "implementation",
+            "type": "pubkey"
           }
         ]
       }

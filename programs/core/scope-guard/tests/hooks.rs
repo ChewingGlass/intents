@@ -1,5 +1,5 @@
-//! The v3 hooks in LiteSVM. The SVM checks no signatures, so a top-level hook names the executor
-//! PDA as a signer, as the registry's `invoke_signed` does. A system or token transfer of the
+//! The v3 hooks in LiteSVM. The SVM checks no signatures, so a top-level hook, schedule or cancel
+//! names the executor PDA as a signer, as the registry's `invoke_signed` does. A system or token transfer of the
 //! principal between the two hooks stands in for the steps of an `execute` call.
 
 use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
@@ -15,7 +15,9 @@ use intents_spec::registry::scope::{
 };
 use intents_spec::wire::{DocumentIdV1, PodU16, PodU32, PodU64, Reserved};
 use intents_spec::Address as SpecAddress;
-use scope_guard::instructions::{ConfigureArgs, InterfaceRef, InterfaceTimingArgs, MintRuleArgs, TimingRuleArgs};
+use scope_guard::instructions::{
+    CancelByVersionArgs, ConfigureArgs, InterfaceRef, InterfaceTimingArgs, MintRuleArgs, TimingRuleArgs,
+};
 use scope_guard::state::{config_address, counter_address, MintRule, TimingRule, EXECUTOR, REGISTRY};
 use scope_guard::GuardError;
 use scope_guard::{MintMode, Unlisted};
@@ -129,6 +131,7 @@ impl Harness {
 
     fn schedule_instruction(&self, scope: Address, seed: u8) -> Instruction {
         let accounts = vec![
+            AccountMeta::new_readonly(EXECUTOR, true),
             AccountMeta::new_readonly(self.principal.pubkey(), true),
             AccountMeta::new_readonly(scope, false),
             AccountMeta::new(counter_address(&scope, &self.principal.pubkey()), false),
@@ -141,15 +144,33 @@ impl Harness {
     }
 
     fn cancel(&mut self, authority: Address, seed: u8) -> Result<Logs, String> {
+        let data = anchor_lang::InstructionData::data(&scope_guard::instruction::Cancel { action: stated(seed) });
+
+        self.send(&[self.cancel_instruction(EXECUTOR, authority, data)])
+    }
+
+    /// Cancels each schedule of the version accounts of `seed`.
+    fn cancel_by_version(&mut self, authority: Address, seed: u8) -> Result<Logs, String> {
+        let named = versions(seed);
+        let args = CancelByVersionArgs {
+            interface: Address::new_from_array(named.interface.0),
+            implementation: Address::new_from_array(named.implementation.0),
+        };
+        let data = anchor_lang::InstructionData::data(&scope_guard::instruction::CancelByVersion { args });
+
+        self.send(&[self.cancel_instruction(EXECUTOR, authority, data)])
+    }
+
+    fn cancel_instruction(&self, executor: Address, authority: Address, data: Vec<u8>) -> Instruction {
         let accounts = vec![
+            AccountMeta::new_readonly(executor, true),
             AccountMeta::new_readonly(authority, true),
             AccountMeta::new_readonly(self.scope, false),
             AccountMeta::new(self.principal.pubkey(), false),
             AccountMeta::new(self.counter(), false),
         ];
-        let data = anchor_lang::InstructionData::data(&scope_guard::instruction::Cancel { action: stated(seed) });
 
-        self.send(&[Instruction { program_id: scope_guard::ID, accounts, data }])
+        Instruction { program_id: scope_guard::ID, accounts, data }
     }
 
     fn release(&mut self) -> Result<Logs, String> {
@@ -502,7 +523,7 @@ fn an_account_of_another_scope_or_wallet_is_refused() {
 
     harness.send(&[before, after]).unwrap();
     let mut schedule = harness.schedule_instruction(harness.scope, 1);
-    schedule.accounts[1].pubkey = Address::new_unique();
+    schedule.accounts[2].pubkey = Address::new_unique();
     assert!(refused_by(&harness.send(&[schedule]), GuardError::WrongScope));
 }
 
@@ -740,6 +761,43 @@ fn a_run_takes_its_schedule_even_without_a_delay() {
     harness.set_timing(1, 10, 0).unwrap();
     harness.advance_seconds(10);
     assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
+}
+
+/// The guard's schedule and cancels need the signature of the registry's executor PDA, so only a
+/// registry step whose text renders the action changes the schedules.
+#[test]
+fn a_schedule_or_a_cancel_needs_the_executor() {
+    let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 10, 0)]).unwrap();
+    let mut unsigned = harness.schedule_instruction(harness.scope, 1);
+    unsigned.accounts[0].is_signer = false;
+    assert!(harness.send(&[unsigned]).is_err());
+
+    let mut other = harness.schedule_instruction(harness.scope, 1);
+    other.accounts[0].pubkey = harness.principal.pubkey();
+    assert!(harness.send(&[other]).is_err());
+
+    harness.schedule(1).unwrap();
+    let data = anchor_lang::InstructionData::data(&scope_guard::instruction::Cancel { action: stated(1) });
+    let wallet = harness.principal.pubkey();
+    let cancel = harness.cancel_instruction(harness.payer.pubkey(), wallet, data);
+    assert!(harness.send(&[cancel]).is_err());
+}
+
+/// A cancel by version removes each schedule of an action of the two version accounts, and leaves
+/// the others.
+#[test]
+fn a_cancel_by_version_removes_each_schedule_of_its_versions() {
+    let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 10, 0)]).unwrap();
+    harness.schedule(1).unwrap();
+    harness.schedule(2).unwrap();
+    let wallet = harness.principal.pubkey();
+
+    assert!(refused_by(&harness.cancel_by_version(harness.payer.pubkey(), 1), GuardError::NotCanceller));
+    harness.cancel_by_version(wallet, 1).unwrap();
+    assert!(refused_by(&harness.cancel_by_version(wallet, 1), GuardError::NotScheduled));
+    harness.advance_seconds(10);
+    assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
+    harness.cancel(harness.authority.pubkey(), 2).unwrap();
 }
 
 #[test]

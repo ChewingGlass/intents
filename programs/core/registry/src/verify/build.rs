@@ -127,11 +127,12 @@ impl<A: Addressed> Built<'_, A> {
 /// Whether `data` calls an administration instruction or changes a labels list. Those can be an
 /// intent's instructions, such as an approval that the registry builder builds. The list leaves out
 /// `initialize_config`, the buffer instructions, `set_scope_defaults`, `create_own_scope` and
-/// `set_builder_pin` on purpose, so no intent runs them.
+/// `set_builder_pin` on purpose, so no intent runs them. A guard call also passes
+/// `crate::verify::guard_calls::check`.
 fn is_administration(data: &[u8]) -> bool {
     use crate::instruction as registry;
 
-    const ADMINISTRATION: [&[u8]; 19] = [
+    const ADMINISTRATION: [&[u8]; 22] = [
         registry::AddLabels::DISCRIMINATOR,
         registry::RemoveLabels::DISCRIMINATOR,
         registry::Approve::DISCRIMINATOR,
@@ -151,6 +152,9 @@ fn is_administration(data: &[u8]) -> bool {
         registry::UpdateScope::DISCRIMINATOR,
         registry::ScopeCancelChange::DISCRIMINATOR,
         registry::ScopeEnsureGuard::DISCRIMINATOR,
+        registry::GuardSchedule::DISCRIMINATOR,
+        registry::GuardCancel::DISCRIMINATOR,
+        registry::GuardCancelByVersion::DISCRIMINATOR,
     ];
 
     ADMINISTRATION.iter().any(|discriminator| data.starts_with(discriminator))
@@ -202,7 +206,7 @@ mod tests {
     /// until it has a place.
     #[test]
     fn each_instruction_is_an_administration_call_or_left_out() {
-        const ADMINISTRATION: [&str; 19] = [
+        const ADMINISTRATION: [&str; 22] = [
             "add_labels",
             "remove_labels",
             "approve",
@@ -222,6 +226,9 @@ mod tests {
             "update_scope",
             "scope_cancel_change",
             "scope_ensure_guard",
+            "guard_schedule",
+            "guard_cancel",
+            "guard_cancel_by_version",
         ];
         const LEFT_OUT: [&str; 10] = [
             "initialize_config",

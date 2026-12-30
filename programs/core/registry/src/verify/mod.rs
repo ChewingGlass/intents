@@ -15,6 +15,7 @@ mod chained;
 mod check_direct;
 mod check_render;
 mod execute;
+pub(crate) mod guard_calls;
 mod guard_hooks;
 mod guards;
 mod nested;

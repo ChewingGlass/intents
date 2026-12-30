@@ -14,62 +14,44 @@ fn delayed_send(guarded: &mut Guarded, delay: u32) -> Result<String, Failure> {
     Ok(action)
 }
 
-/// Cancels the schedule of a 1 SOL send in a plain transaction that `signer` signs.
-fn cancel(guarded: &mut Guarded, signer: &Keypair) -> Result<TransactionMetadata, Failure> {
+/// The registry's cancel of the schedule of a 1 SOL send, with the executor unsigned, for a plain
+/// transaction that `signer` signs.
+fn unsigned_cancel(guarded: &Guarded, signer: &Keypair) -> Result<Instruction, Failure> {
     let wallet = guarded.setup.wallet.system_address();
     let counter = counter_address(&guarded.scope.key, &wallet);
-    let action = guarded.stated_send(SOL)?;
-    let instruction = guard_ix(
-        [
-            AccountMeta::new(signer.pubkey(), true),
-            AccountMeta::new_readonly(guarded.scope.key, false),
-            AccountMeta::new(wallet, false),
-            AccountMeta::new(counter, false),
-        ],
-        &anchor_lang::InstructionData::data(&scope_guard::instruction::Cancel { action }),
-    );
+    let target = crate::client::GuardCounter { scope: guarded.scope.key, wallet, counter };
+    let mut instruction = crate::client::guard_cancel(&target, &signer.pubkey(), guarded.stated_send(SOL)?);
+    if let Some(executor) = instruction.accounts.get_mut(1) {
+        executor.is_signer = false;
+    }
 
-    send(&mut guarded.setup.svm, &[instruction], &[signer])
+    Ok(instruction)
 }
 
 const DELAY: u32 = 2;
 const HALF_SOL: u64 = 500_000_000;
 
-/// The scope authority cancels a schedule without a text of the wallet, and the counter returns
-/// the schedule's rent to the wallet.
+/// Only `execute` signs as the guard's executor, so the scope authority cannot cancel a schedule in a
+/// plain transaction, through the registry or at the guard. The schedule still runs after its wait.
 #[test]
-fn the_scope_authority_cancels_a_schedule_and_its_rent_returns_to_the_wallet() {
+fn a_cancel_outside_execute_is_refused() {
     let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER).unwrap();
     let action = delayed_send(&mut guarded, DELAY).unwrap();
-    let wallet = guarded.setup.wallet.system_address();
-    let counter = counter_address(&guarded.scope.key, &wallet);
-    let empty = guarded.setup.svm.get_account(&counter).unwrap();
     schedule(&mut guarded, &action).unwrap();
-    let scheduled = guarded.setup.svm.get_account(&counter).unwrap();
-    assert!(scheduled.data.len() > empty.data.len() && scheduled.lamports > empty.lamports);
-
-    let before = lamports(&guarded.setup.svm, &wallet);
     let admin = guarded.scope.admin.insecure_clone();
-    cancel(&mut guarded, &admin).unwrap();
-    assert_eq!(guarded.setup.svm.get_account(&counter).unwrap().data.len(), empty.data.len());
-    assert_eq!(lamports(&guarded.setup.svm, &wallet) - before, scheduled.lamports - empty.lamports);
 
-    guarded.advance_seconds(i64::from(DELAY));
-    let refused = guarded.send_sol(SOL, None).unwrap_err();
-    assert!(refused.is(scope_guard::GuardError::Delay), "{refused}");
-    let missing = cancel(&mut guarded, &admin).unwrap_err();
-    assert!(missing.is(scope_guard::GuardError::NotScheduled), "{missing}");
-}
+    let through_registry = unsigned_cancel(&guarded, &admin).unwrap();
+    let refused = send(&mut guarded.setup.svm, std::slice::from_ref(&through_registry), &[&admin]).unwrap_err();
+    assert!(refused.error.contains("MissingRequiredSignature"), "{refused}");
 
-#[test]
-fn only_the_scope_authority_or_the_wallet_cancels_a_schedule() {
-    let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER).unwrap();
-    let action = delayed_send(&mut guarded, DELAY).unwrap();
-    schedule(&mut guarded, &action).unwrap();
-    let other = Keypair::new_from_array([0x61; 32]);
-    guarded.setup.svm.airdrop(&other.pubkey(), SOL).unwrap();
-    let refused = cancel(&mut guarded, &other).unwrap_err();
-    assert!(refused.is(scope_guard::GuardError::NotCanceller), "{refused}");
+    let mut direct = through_registry;
+    direct.program_id = scope_guard::ID;
+    direct.data = anchor_lang::InstructionData::data(&scope_guard::instruction::Cancel {
+        action: guarded.stated_send(SOL).unwrap(),
+    });
+    direct.accounts.remove(0);
+    let refused = send(&mut guarded.setup.svm, &[direct], &[&admin]).unwrap_err();
+    assert!(refused.error.contains("MissingRequiredSignature"), "{refused}");
 
     guarded.advance_seconds(i64::from(DELAY));
     guarded.send_sol(SOL, None).unwrap();

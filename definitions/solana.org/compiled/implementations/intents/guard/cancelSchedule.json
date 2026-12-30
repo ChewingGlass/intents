@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "solana.org/intents.guard.cancelSchedule",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "solana.org/guard.cancelSchedule@^1",
   "restrictions": "notStated",
@@ -10,6 +10,28 @@
   "recipe": {
     "kind": "static",
     "accounts": [
+      {
+        "name": "guard",
+        "address": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm"
+      },
+      {
+        "name": "executor",
+        "address": {
+          "pda": {
+            "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+            "seeds": [
+              {
+                "value": "executor",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{accounts.guard}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      },
       {
         "name": "authority",
         "address": "{inputs.authority}",
@@ -50,8 +72,10 @@
     ],
     "instructions": [
       {
-        "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
         "accounts": [
+          "guard",
+          "executor",
           "authority",
           "scope",
           "wallet",
@@ -59,7 +83,7 @@
         ],
         "data": [
           {
-            "value": "e8dbdf29dbecdcbe",
+            "value": "f56b80fadab07166",
             "encoding": "hex"
           },
           {
@@ -73,7 +97,7 @@
   "postConditions": [
     {
       "invokesOnly": [
-        "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm"
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
       ]
     }
   ],

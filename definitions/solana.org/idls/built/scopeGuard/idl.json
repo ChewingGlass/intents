@@ -21,6 +21,11 @@
       ],
       "accounts": [
         {
+          "name": "executor",
+          "signer": true,
+          "address": "BwABKHKwuMKZnqagRGk7keWdHnkL62KJNKHWpwdVk162"
+        },
+        {
           "name": "authority",
           "signer": true
         },
@@ -41,6 +46,51 @@
           "name": "action",
           "type": {
             "vec": "u8"
+          }
+        }
+      ]
+    },
+    {
+      "name": "cancel_by_version",
+      "discriminator": [
+        250,
+        211,
+        20,
+        234,
+        210,
+        230,
+        85,
+        196
+      ],
+      "accounts": [
+        {
+          "name": "executor",
+          "signer": true,
+          "address": "BwABKHKwuMKZnqagRGk7keWdHnkL62KJNKHWpwdVk162"
+        },
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "scope"
+        },
+        {
+          "name": "wallet",
+          "writable": true
+        },
+        {
+          "name": "counter",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "args",
+          "type": {
+            "defined": {
+              "name": "CancelByVersionArgs"
+            }
           }
         }
       ]
@@ -323,6 +373,11 @@
         206
       ],
       "accounts": [
+        {
+          "name": "executor",
+          "signer": true,
+          "address": "BwABKHKwuMKZnqagRGk7keWdHnkL62KJNKHWpwdVk162"
+        },
         {
           "name": "wallet",
           "signer": true
@@ -702,6 +757,25 @@
     }
   ],
   "types": [
+    {
+      "name": "CancelByVersionArgs",
+      "docs": [
+        "The version accounts of the actions that a cancel by version removes."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "interface",
+            "type": "pubkey"
+          },
+          {
+            "name": "implementation",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
     {
       "name": "ConfigV2",
       "docs": [

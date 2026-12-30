@@ -10,7 +10,7 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::invocation::cursor::ByteCursor;
 use crate::wire::{PodU16, PodU64, Reserved};
-use crate::{Entry, SpecError, Versioned};
+use crate::{Entry, IntentVersions, SpecError, Versioned};
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable, Entry)]
@@ -63,6 +63,11 @@ impl ScheduledAction<'_> {
         self.action.split_first_chunk::<64>().is_some_and(|(versions, intent)| {
             versions == bytemuck::bytes_of(&action.versions) && intent == action.bytes
         })
+    }
+
+    /// Whether the entry's action names the version accounts `versions`.
+    pub fn names(&self, versions: &IntentVersions) -> bool {
+        self.action.first_chunk::<64>().is_some_and(|named| named == bytemuck::bytes_of(versions))
     }
 }
 
@@ -159,6 +164,27 @@ pub fn remove(bytes: &mut [u8], action: &Versioned<'_>) -> Result<Option<Removed
     Ok(Some(removed))
 }
 
+/// Removes each entry whose action names `versions`, and returns the bytes that it freed. The kept
+/// entries move up in order, so the last freed bytes of `bytes` are free.
+pub fn remove_versions(bytes: &mut [u8], versions: &IntentVersions) -> Result<usize, SpecError> {
+    let mut read = 0usize;
+    let mut kept = 0usize;
+    while let Some(rest) = bytes.get(read..).filter(|rest| !rest.is_empty()) {
+        let entry = Schedules::new(rest).iter().next().ok_or(SpecError::Truncated)??;
+        let (len, removed) = (entry.entry_len(), entry.names(versions));
+        let end = read.checked_add(len).ok_or(SpecError::OutOfBounds)?;
+
+        if !removed {
+            bytes.copy_within(read..end, kept);
+            kept = kept.checked_add(len).ok_or(SpecError::OutOfBounds)?;
+        }
+
+        read = end;
+    }
+
+    Ok(read.saturating_sub(kept))
+}
+
 #[cfg(test)]
 mod tests {
     extern crate std;
@@ -216,6 +242,20 @@ mod tests {
     }
 
     #[test]
+    fn a_removal_by_versions_takes_each_entry_of_the_pair_and_keeps_the_order() {
+        let [first, second, third] = [stated(1, b"a"), stated(2, b"bb"), stated(1, b"ccc")];
+        let mut bytes = [entry(1, &first), entry(2, &second), entry(3, &third)].concat();
+        let len = bytes.len();
+        let freed = remove_versions(&mut bytes, &versions(1)).unwrap();
+
+        assert_eq!(freed, 2 * SCHEDULE_HEAD_LEN + first.len() + third.len());
+        bytes.truncate(len - freed);
+        assert_eq!(bytes, entry(2, &second));
+        assert_eq!(remove_versions(&mut bytes, &versions(1)), Ok(0));
+        assert_eq!(remove_versions(&mut bytes, &versions(2)), Ok(bytes.len()));
+    }
+
+    #[test]
     fn a_malformed_entry_ends_the_walk_with_its_error() {
         let action = stated(1, b"a");
         let mut reserved = entry(1, &action);
@@ -236,6 +276,8 @@ mod tests {
             let _ = Schedules::new(&bytes).find(&action);
             let mut copy = bytes.clone();
             let _ = remove(&mut copy, &action);
+            let mut copy = bytes.clone();
+            let _ = remove_versions(&mut copy, &versions(seed));
         }
 
         #[test]

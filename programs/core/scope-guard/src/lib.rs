@@ -103,6 +103,10 @@ pub mod scope_guard {
         instructions::cancel(ctx, action)
     }
 
+    pub fn cancel_by_version(ctx: &mut Context<Cancel>, args: CancelByVersionArgs) -> Result<()> {
+        instructions::cancel_by_version(ctx, args)
+    }
+
     pub fn release(ctx: &mut Context<Release>) -> Result<()> {
         instructions::release(ctx)
     }

@@ -136,8 +136,9 @@ mod tests {
         assert_eq!(solana_interface_key(b"guard.schedule", 2), SCHEDULE_V2_INTERFACE_KEY);
         assert_eq!(solana_interface_key(b"scope.removeGuard", 1), REMOVE_GUARD_INTERFACE_KEY);
 
-        let defence: [(&[u8], u16); 11] = [
+        let defence: [(&[u8], u16); 12] = [
             (b"guard.cancelSchedule".as_slice(), 1),
+            (b"guard.cancelByVersion".as_slice(), 1),
             (b"scope.cancelChange".as_slice(), 1),
             (b"scope.setLock".as_slice(), 1),
             (b"scope.story.freeze".as_slice(), 1),
@@ -151,6 +152,16 @@ mod tests {
         ];
         let keys = defence.map(|(name, major)| solana_interface_key(name, major));
         assert_eq!(keys, intents_spec::registry::guard::DEFENCE_INTERFACE_KEYS);
+    }
+
+    /// The registry calls the guard's schedule and cancels by the discriminators of the spec's ABI.
+    #[test]
+    fn the_guard_calls_of_the_registry_are_these_instructions() {
+        use intents_spec::registry::guard_hook::{GUARD_CANCEL, GUARD_CANCEL_BY_VERSION, GUARD_SCHEDULE};
+
+        assert_eq!(crate::instruction::Schedule::DISCRIMINATOR, GUARD_SCHEDULE);
+        assert_eq!(crate::instruction::Cancel::DISCRIMINATOR, GUARD_CANCEL);
+        assert_eq!(crate::instruction::CancelByVersion::DISCRIMINATOR, GUARD_CANCEL_BY_VERSION);
     }
 
     fn rule(mint: u8, window_seconds: u32, mode: MintMode, limit: u64) -> MintRule {

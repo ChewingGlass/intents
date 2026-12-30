@@ -7,7 +7,7 @@
     "approveNewVersions": false,
     "approvals": {
       "solana.org/intents.guard.cancelSchedule": [
-        "1.0.0"
+        "2.0.0"
       ]
     }
   },

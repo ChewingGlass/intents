@@ -89,11 +89,6 @@ impl GuardHooks {
         Ok(Self { guards, scope: governing.view(), principal, tracked, claim })
     }
 
-    /// The data length of each guard's counter. A schedule grows it, and a cancel shrinks it.
-    pub fn counter_lengths(&self) -> Vec<usize> {
-        self.guards.iter().map(|guard| guard.counter.data_len()).collect()
-    }
-
     /// The executor PDAs, which no built instruction may name.
     pub fn executors(&self) -> impl Iterator<Item = SpecAddress> + '_ {
         self.guards.iter().map(|guard| spec_address(guard.executor.address()))

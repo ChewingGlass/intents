@@ -1,0 +1,26 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/test.swapSchedule",
+  "version": "1.0.0",
+  "inputs": [
+    {
+      "name": "wallet",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "scope",
+      "type": "address"
+    }
+  ],
+  "outputs": [],
+  "display": "Check scope {inputs.scope}",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.wallet}"
+      }
+    }
+  ]
+}

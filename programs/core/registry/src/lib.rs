@@ -73,6 +73,18 @@ pub mod registry {
         instructions::scope_ensure_guard(ctx, guard)
     }
 
+    pub fn guard_schedule(ctx: &mut Context<GuardSchedule>, action: Vec<u8>) -> Result<()> {
+        instructions::guard_schedule(ctx, action)
+    }
+
+    pub fn guard_cancel(ctx: &mut Context<GuardCancel>, action: Vec<u8>) -> Result<()> {
+        instructions::guard_cancel(ctx, action)
+    }
+
+    pub fn guard_cancel_by_version(ctx: &mut Context<GuardCancel>, args: GuardCancelByVersionArgs) -> Result<()> {
+        instructions::guard_cancel_by_version(ctx, args)
+    }
+
     pub fn set_scope_defaults(ctx: &mut Context<SetScopeDefaults>, args: SetScopeDefaultsArgs) -> Result<()> {
         instructions::set_scope_defaults(ctx, args)
     }

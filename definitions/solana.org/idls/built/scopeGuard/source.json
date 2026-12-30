@@ -4,5 +4,5 @@
   "fetch": {
     "build": "programs/core/scope-guard"
   },
-  "sha256": "62191d28e4c331116c4060cb47ea260c8ca37f77163a34826d7da139a8bc4bae"
+  "sha256": "2d6483bb6a3f9209c7eabd6db19003742bd58a04cf8a4376435e8b036dcf9e7e"
 }

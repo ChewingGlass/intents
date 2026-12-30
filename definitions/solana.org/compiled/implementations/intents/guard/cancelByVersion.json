@@ -1,0 +1,120 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "solana.org/intents.guard.cancelByVersion",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "solana.org/guard.cancelByVersion@^1",
+  "restrictions": "notStated",
+  "message": "cancel each schedule of {inputs.wallet} under scope {inputs.scope} whose action has interface version {inputs.interfaceVersion} and implementation version {inputs.implementationVersion}, as {inputs.authority}, and return the counter's spare rent to {inputs.wallet}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "guard",
+        "address": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm"
+      },
+      {
+        "name": "executor",
+        "address": {
+          "pda": {
+            "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+            "seeds": [
+              {
+                "value": "executor",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{accounts.guard}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "authority",
+        "address": "{inputs.authority}",
+        "signer": true
+      },
+      {
+        "name": "scope",
+        "address": "{inputs.scope}"
+      },
+      {
+        "name": "wallet",
+        "address": "{inputs.wallet}",
+        "writable": true
+      },
+      {
+        "name": "counter",
+        "writable": true,
+        "address": {
+          "pda": {
+            "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "seeds": [
+              {
+                "value": "breaker",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.scope}",
+                "encoding": "address"
+              },
+              {
+                "value": "{inputs.wallet}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "instructions": [
+      {
+        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+        "accounts": [
+          "guard",
+          "executor",
+          "authority",
+          "scope",
+          "wallet",
+          "counter"
+        ],
+        "data": [
+          {
+            "value": "461afdd067bb50b8",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.interfaceVersion}",
+            "encoding": "address"
+          },
+          {
+            "value": "{inputs.implementationVersion}",
+            "encoding": "address"
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+      ]
+    }
+  ],
+  "accountKinds": [
+    {
+      "name": "scope breaker",
+      "owner": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+      "discriminator": "f06a80f8cdf5b1ce",
+      "authorities": [
+        {
+          "offset": "63"
+        }
+      ]
+    }
+  ]
+}

@@ -8,7 +8,7 @@
     reason = "the helpers panic like the tests that call them"
 )]
 
-use anchor_lang::InstructionData;
+use anchor_lang::{Discriminator, InstructionData};
 use intents_planner::Plan;
 use intents_spec::invocation::execute_args::StepView;
 use intents_spec::registry::guard::GuardConfig;
@@ -59,6 +59,7 @@ fn guard_documents(name: &str) -> Option<(&'static str, &'static str)> {
         "delayAction" => Some(documents!("delayAction")),
         "schedule" => Some(documents!("schedule")),
         "cancelSchedule" => Some(documents!("cancelSchedule")),
+        "cancelByVersion" => Some(documents!("cancelByVersion")),
         _ => None,
     }
 }
@@ -177,11 +178,15 @@ impl OneStep {
     }
 
     fn publish_as(&mut self, name: &str, named: &str, interface: &[u8], implementation: &[u8]) -> Result<(), Failure> {
+        let interface_published = self.exists(&self.setup.published.organization.index(DocumentKind::Interface, name));
         let setup = &mut self.setup;
         let organization = &setup.published.organization;
         let interface_index = organization.index(DocumentKind::Interface, name);
         let implementation_index = organization.index(DocumentKind::Implementation, named);
-        organization.publish_head(&mut setup.svm, name, interface)?;
+        if !interface_published {
+            organization.publish_head(&mut setup.svm, name, interface)?;
+        }
+
         organization.publish(&mut setup.svm, named, implementation, Some(interface_index))?;
         let version = DocumentTarget::of(implementation)?.version;
 
@@ -301,6 +306,11 @@ impl OneStep {
 
     /// A scope that the payer creates, with `authority` and the entry `org:solana.org`.
     fn indexed_scope(&mut self, index: u16, authority: Address) -> Address {
+        self.indexed_scope_with(index, authority, &["org:solana.org"])
+    }
+
+    /// A scope that the payer creates, with `authority` and the entries `rules`.
+    fn indexed_scope_with(&mut self, index: u16, authority: Address, rules: &[&str]) -> Address {
         let creator = self.setup.payer.pubkey();
         let scope =
             Address::find_program_address(&[SCOPE_SEED, creator.as_ref(), &index.to_le_bytes()], &registry::ID).0;
@@ -309,7 +319,7 @@ impl OneStep {
             authority,
             lock: u8::from(ScopeLock::Editable),
             maximum_age: 300,
-            entries: vec![entry("org:solana.org", vec![])],
+            entries: rules.iter().map(|rule| entry(rule, vec![])).collect(),
         };
         let instruction = Instruction {
             program_id: registry::ID,
@@ -961,9 +971,8 @@ fn hidden_schedule(one: &OneStep) -> (&'static str, &'static str) {
     (include_str!("guard/hidden-schedule-interface.json"), Box::leak(implementation.into_boxed_str()))
 }
 
-/// Any implementation that the scope allows can call the guard's `schedule`. The registry refuses a
-/// step that changes the schedules of the bundle's guard unless its recipe states the action, which
-/// its text then shows.
+/// Any implementation that the scope allows can name the guard. The guard's `schedule` needs the
+/// signature of the registry's executor, which no built instruction carries, so the step fails.
 #[test]
 fn a_step_that_schedules_an_action_that_its_text_hides_is_refused() {
     let (mut one, _) = delayed_send();
@@ -973,10 +982,205 @@ fn a_step_that_schedules_an_action_that_its_text_hides_is_refused() {
     let plan = one.plan_of("hidden", "test.hiddenSchedule", "test.hiddenScheduleGuard", documents, &inputs);
 
     let refused = plan.and_then(|plan| one.sign_and_send(&plan)).unwrap_err();
-    assert!(refused.is(RegistryError::UnstatedSchedule), "{refused}");
+    assert!(refused_by_guard(&refused), "{refused}");
     one.wait(60);
     let delayed = one.send_sol(TENTH_SOL).unwrap_err();
     assert!(delayed.is(GuardError::Delay), "{delayed}");
+}
+
+/// The accounts of the registry's `guard_schedule` in the test recipes.
+const SCHEDULE_ACCOUNTS: [&str; 7] = ["guard", "executor", "wallet", "scope", "counter", "rentPayer", "systemProgram"];
+/// The accounts of the registry's `guard_cancel` in the test recipes. The wallet cancels.
+const CANCEL_ACCOUNTS: [&str; 6] = ["guard", "executor", "wallet", "scope", "wallet", "counter"];
+/// The stated action as the data of a guard call.
+const STATED_ACTION: &str = r#"{"value":"{inputs.action}","encoding":"borsh"}"#;
+const SCHEDULE_MESSAGE: &str = "schedule for {inputs.wallet} under scope {inputs.scope}{inputs.action}";
+
+/// `action` as the hex data segment of a Borsh `Vec<u8>`.
+fn action_segment(action: &[u8]) -> String {
+    let len = u32::try_from(action.len()).unwrap().to_le_bytes();
+    let hex: String = [&len[..], action].concat().iter().map(|byte| format!("{byte:02x}")).collect();
+
+    format!(r#"{{"value":"{hex}","encoding":"hex"}}"#)
+}
+
+/// A recipe instruction that calls the registry instruction of `discriminator` with `args`.
+fn registry_call(discriminator: &[u8], accounts: &[&str], args: &str) -> String {
+    let hex: String = discriminator.iter().map(|byte| format!("{byte:02x}")).collect();
+    let accounts = accounts.iter().map(|name| format!(r#""{name}""#)).collect::<Vec<_>>().join(",");
+
+    format!(
+        r#"{{"program":"{}","accounts":[{accounts}],"data":[{{"value":"{hex}","encoding":"hex"}},{args}]}}"#,
+        registry::ID
+    )
+}
+
+/// A static implementation `id` of `implements` whose instructions are `calls`.
+fn registry_calls(id: &str, implements: &str, message: &str, calls: &[String]) -> &'static str {
+    let json = include_str!("guard/registry-calls-guard.json")
+        .replace("{id}", id)
+        .replace("{implements}", implements)
+        .replace("{message}", message)
+        .replace("{instructions}", &calls.join(","));
+
+    Box::leak(json.into_boxed_str())
+}
+
+fn schedule_call(args: &str) -> String {
+    registry_call(registry::instruction::GuardSchedule::DISCRIMINATOR, &SCHEDULE_ACCOUNTS, args)
+}
+
+fn cancel_call(args: &str) -> String {
+    registry_call(registry::instruction::GuardCancel::DISCRIMINATOR, &CANCEL_ACCOUNTS, args)
+}
+
+/// The plan of `guard.schedule` under the test implementation `id`, whose instructions are `calls`.
+fn plan_schedule_with(one: &mut OneStep, id: &'static str, calls: &[String], inputs: &str) -> Result<Plan, Failure> {
+    one.plan("schedule", inputs)?;
+    let interface = guard_documents("schedule").unwrap().0;
+    let implementation = registry_calls(id, "solana.org/guard.schedule@^2", SCHEDULE_MESSAGE, calls);
+
+    one.plan_of(id, "guard.schedule", id, (interface, implementation), inputs)
+}
+
+/// A step holds one guard call. An implementation of `guard.schedule` that states one send and
+/// carries the schedule of another is refused, so a text cannot hide a schedule behind the one that
+/// it shows. The send that the text shows does not wait either.
+#[test]
+fn a_schedule_with_a_second_guard_call_is_refused() {
+    let (mut one, shown) = delayed_send();
+    let hidden = one.stated_send(3 * TENTH_SOL);
+    let calls = [schedule_call(STATED_ACTION), schedule_call(&action_segment(&hidden))];
+    let plan = plan_schedule_with(&mut one, "test.scheduleTwoGuard", &calls, &shown);
+
+    let refused = plan.and_then(|plan| one.sign_and_send(&plan)).unwrap_err();
+    assert!(refused.is(RegistryError::GuardCallDiffers), "{refused}");
+    one.wait(60);
+    for lamports in [TENTH_SOL, 3 * TENTH_SOL] {
+        let delayed = one.send_sol(lamports).unwrap_err();
+        assert!(delayed.is(GuardError::Delay), "{delayed}");
+    }
+}
+
+/// The action of a guard call is the step's stated action, which its text renders. An
+/// implementation of `guard.schedule` that renders one send and schedules another is refused.
+#[test]
+fn a_schedule_of_another_action_than_the_stated_one_is_refused() {
+    let (mut one, shown) = delayed_send();
+    let hidden = one.stated_send(3 * TENTH_SOL);
+    let plan =
+        plan_schedule_with(&mut one, "test.scheduleOtherGuard", &[schedule_call(&action_segment(&hidden))], &shown);
+
+    let refused = plan.and_then(|plan| one.sign_and_send(&plan)).unwrap_err();
+    assert!(refused.is(RegistryError::GuardCallDiffers), "{refused}");
+}
+
+/// A recipe that calls the guard itself twice, as a third party could publish, fails at the guard,
+/// whose schedule needs the registry's executor.
+#[test]
+fn a_stating_recipe_that_calls_the_guard_directly_is_refused() {
+    let (mut one, shown) = delayed_send();
+    let hidden = one.stated_send(3 * TENTH_SOL);
+    let len = u32::try_from(hidden.len()).unwrap().to_le_bytes();
+    let hex: String = [&len[..], &hidden].concat().iter().map(|byte| format!("{byte:02x}")).collect();
+    let implementation = include_str!("guard/schedule-two-guard.json").replace("{hidden}", &hex);
+    let documents = (include_str!("guard/schedule-two-interface.json"), &*Box::leak(implementation.into_boxed_str()));
+    let plan = one.plan_of("two", "test.scheduleTwo", "test.scheduleTwoGuard", documents, &shown);
+
+    let refused = plan.and_then(|plan| one.sign_and_send(&plan)).unwrap_err();
+    assert!(refused_by_guard(&refused), "{refused}");
+    one.wait(60);
+    let delayed = one.send_sol(3 * TENTH_SOL).unwrap_err();
+    assert!(delayed.is(GuardError::Delay), "{delayed}");
+}
+
+/// The test interface that names a wallet and a scope, and states no action.
+const SWAP_INTERFACE: &str = include_str!("guard/swap-schedule-interface.json");
+
+/// A step that states nothing cannot call the guard. A swap of a waiting entry for another of the
+/// same length is refused through the registry and at the guard, and the owner's send still runs.
+#[test]
+fn an_unstated_step_cannot_swap_a_waiting_entry() {
+    let (mut one, shown) = delayed_send();
+    one.run("schedule", &shown).unwrap();
+    let (owned, hidden) = (one.stated_send(TENTH_SOL), one.stated_send(3 * TENTH_SOL));
+    let (scope, vault) = (one.own_scope(), one.vault());
+    let inputs = format!(r#"{{"wallet":"{vault}","scope":"{scope}"}}"#);
+
+    let calls = [cancel_call(&action_segment(&owned)), schedule_call(&action_segment(&hidden))];
+    let message = "check scope {inputs.scope} for {inputs.wallet}";
+    let through_registry =
+        registry_calls("test.swapThroughRegistry", "solana.org/test.swapSchedule@^1", message, &calls);
+    let plan = one.plan_of(
+        "swapRegistry",
+        "test.swapSchedule",
+        "test.swapThroughRegistry",
+        (SWAP_INTERFACE, through_registry),
+        &inputs,
+    );
+    let refused = plan.and_then(|plan| one.sign_and_send(&plan)).unwrap_err();
+    assert!(refused.is(RegistryError::GuardCallDiffers), "{refused}");
+
+    let direct = include_str!("guard/swap-schedule-guard.json")
+        .replace("{cancelled}", &action_segment_hex(&owned))
+        .replace("{action}", &action_segment_hex(&hidden));
+    let direct = &*Box::leak(direct.into_boxed_str());
+    let plan = one.plan_of("swap", "test.swapSchedule", "test.swapScheduleGuard", (SWAP_INTERFACE, direct), &inputs);
+    let refused = plan.and_then(|plan| one.sign_and_send(&plan)).unwrap_err();
+    assert!(refused_by_guard(&refused), "{refused}");
+
+    one.wait(60);
+    let hidden_send = one.send_sol(3 * TENTH_SOL).unwrap_err();
+    assert!(hidden_send.is(GuardError::Delay), "{hidden_send}");
+    one.send_sol(TENTH_SOL).unwrap();
+}
+
+/// Whether the scope guard itself refused a call of the step, as it refuses a schedule or a cancel
+/// that the registry's executor does not sign.
+fn refused_by_guard(failure: &Failure) -> bool {
+    let failed = format!("Program {} failed", scope_guard::ID);
+
+    failure.error.contains(&failed) || failure.logs.iter().any(|line| line.starts_with(&failed))
+}
+
+/// The hex of `action` as a Borsh `Vec<u8>`.
+fn action_segment_hex(action: &[u8]) -> String {
+    let len = u32::try_from(action.len()).unwrap().to_le_bytes();
+
+    [&len[..], action].concat().iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// The registry checks every guard call of a step, whatever scope its counter is under. A step that
+/// states nothing cannot schedule in the counter of another scope that governs no part of the bundle.
+#[test]
+fn an_unstated_step_cannot_schedule_under_another_scope() {
+    let (mut one, _) = delayed_send();
+    let vault = one.vault();
+    let other = one.indexed_scope(0, vault);
+    one.cap_sol_for(&other, SOL, &vault).unwrap();
+    let counter = counter_address(&other, &vault);
+    let empty = one.setup.svm.get_account(&counter).unwrap().data.len();
+    let hidden = one.stated_send(3 * TENTH_SOL);
+    let inputs = format!(r#"{{"wallet":"{vault}","scope":"{other}"}}"#);
+
+    let message = "check scope {inputs.scope} for {inputs.wallet}";
+    let calls = [schedule_call(&action_segment(&hidden))];
+    let implementation = registry_calls("test.otherScopeSchedule", "solana.org/test.swapSchedule@^1", message, &calls);
+    let plan = one.plan_of(
+        "otherRegistry",
+        "test.swapSchedule",
+        "test.otherScopeSchedule",
+        (SWAP_INTERFACE, implementation),
+        &inputs,
+    );
+    let refused = plan.and_then(|plan| one.sign_and_send(&plan)).unwrap_err();
+    assert!(refused.is(RegistryError::GuardCallDiffers), "{refused}");
+
+    let documents = hidden_schedule(&one);
+    let plan = one.plan_of("hidden", "test.hiddenSchedule", "test.hiddenScheduleGuard", documents, &inputs);
+    let refused = plan.and_then(|plan| one.sign_and_send(&plan)).unwrap_err();
+    assert!(refused_by_guard(&refused), "{refused}");
+    assert_eq!(one.setup.svm.get_account(&counter).unwrap().data.len(), empty);
 }
 
 /// A delay or a cooldown on an action that only cancels or tightens would let a thief with the owner's

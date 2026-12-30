@@ -370,3 +370,31 @@ impl Approval {
         registry_instruction(instruction::UnapproveVersion { args: version_args(version) }.data(), accounts)
     }
 }
+
+/// The registry's executor PDA of the scope guard. Only `execute` signs as it.
+pub fn guard_executor() -> Address {
+    let seeds: [&[u8]; 2] = [intents_spec::registry::guard_hook::EXECUTOR_SEED, scope_guard::ID.as_ref()];
+
+    Address::find_program_address(&seeds, &registry::ID).0
+}
+
+/// The scope guard accounts of a schedule or a cancel of `wallet` under `scope`.
+pub struct GuardCounter {
+    pub scope: Address,
+    pub wallet: Address,
+    pub counter: Address,
+}
+
+/// The registry's `guard_cancel` of `action` by `authority`, with the executor as a signer.
+pub fn guard_cancel(target: &GuardCounter, authority: &Address, action: Vec<u8>) -> Instruction {
+    let accounts = accounts::GuardCancel {
+        guard: scope_guard::ID,
+        executor: guard_executor(),
+        authority: *authority,
+        scope: target.scope,
+        wallet: target.wallet,
+        counter: target.counter,
+    };
+
+    registry_instruction(instruction::GuardCancel { action }.data(), accounts)
+}

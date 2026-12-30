@@ -12,7 +12,7 @@ pub mod schedule;
 pub use codes::{CallPhase, CloseAuthority, DebtSlot, MintMode, TokenKind, Unlisted};
 pub use config::{
     added_timing_problem, delayable, rules_problem, Cap, GuardConfig, GuardConfigDoc, MintRuleV1, RulesProblem,
-    TimingRuleV1, DEFENCE_INTERFACE_KEYS, GUARD_CONFIG_VERSION, REMOVE_GUARD_INTERFACE_KEY, SCHEDULE_INTERFACE_KEY,
-    SCHEDULE_V2_INTERFACE_KEY,
+    TimingRuleV1, CANCEL_BY_VERSION_INTERFACE_KEY, CANCEL_SCHEDULE_INTERFACE_KEY, DEFENCE_INTERFACE_KEYS,
+    GUARD_CONFIG_VERSION, REMOVE_GUARD_INTERFACE_KEY, SCHEDULE_INTERFACE_KEY, SCHEDULE_V2_INTERFACE_KEY,
 };
 pub use counter::{DebtV1, GuardCounter, GuardCounterDoc, GuardCounterDocParts, HoldingV1, StampV1, GUARD_COUNTER_LEN};

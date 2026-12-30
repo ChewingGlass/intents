@@ -182,6 +182,6 @@ pub enum RegistryError {
     GuardConfigDiffers,
     #[msg("The scope follows another scope, whose guards bind its wallet")]
     GuardOfFollowingScope,
-    #[msg("The step changed the schedules of a guard, and its recipe states no action that its text shows")]
-    UnstatedSchedule,
+    #[msg("A step calls a guard's schedule or cancel more than once, outside the interface of that call, or with another action than it states")]
+    GuardCallDiffers,
 }

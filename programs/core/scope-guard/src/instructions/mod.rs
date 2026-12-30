@@ -1,4 +1,5 @@
 mod cancel;
+mod cancel_by_version;
 mod configure;
 mod guard_after;
 mod guard_before;
@@ -8,6 +9,7 @@ pub mod rules;
 mod schedule;
 
 pub use cancel::*;
+pub use cancel_by_version::*;
 pub use configure::*;
 pub use guard_after::*;
 pub use guard_before::*;
