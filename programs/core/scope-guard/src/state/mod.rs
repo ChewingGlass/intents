@@ -169,4 +169,48 @@ mod tests {
 
         assert_eq!(std::fs::read_to_string(&path).unwrap().trim(), hex);
     }
+
+    /// The wallet page reads the scheduled digests and the cooldown stamps of a counter by offsets. A
+    /// change of this layout fails here until `fixtures/accounts/scope-guard-counter.hex` is recorded
+    /// again with `RECORD_ACCOUNT_FIXTURES=1 cargo test -p scope-guard --lib`.
+    #[test]
+    fn the_counter_account_matches_the_recorded_bytes() {
+        use bytemuck::Zeroable;
+        use intents_spec::registry::guard::{CallPhase, GUARD_CONFIG_VERSION};
+
+        let mut scheduled = vec![Scheduled::zeroed(); MAX_SCHEDULED];
+        scheduled[0] = Scheduled { key: [5; 32], at: PodU64::new(1_000), expires: PodU64::new(2_592_000 + 1_000) };
+        scheduled[3] = Scheduled { key: [6; 32], at: PodU64::new(2_000), expires: PodU64::new(2_060) };
+        let mut cooldowns = vec![Stamp::zeroed(); MAX_TIMINGS];
+        cooldowns[0] = Stamp { key: [4; 32], at: PodU64::new(1_500) };
+        let builder = Builder::<GuardCounterDoc> {
+            version: GUARD_CONFIG_VERSION,
+            phase: Checked::new(CallPhase::Idle),
+            step_count: 0,
+            scope: SpecAddress([1; 32]),
+            wallet: SpecAddress([2; 32]),
+            tracked_hash: [0; 32],
+            slot: PodU64::new(9),
+            holdings: &vec![Holding::zeroed(); MAX_TRACKED],
+            debts: &vec![Debt::zeroed(); MAX_MINTS],
+            cooldowns: &cooldowns,
+            scheduled: &scheduled,
+            pool: &[],
+        };
+        let mut document = vec![0; builder.head_len()];
+        builder.write_head(&mut document).unwrap();
+        assert!(GuardCounter::parse(&document).is_ok());
+
+        let tail_len = u32::try_from(document.len()).unwrap().to_le_bytes();
+        let bytes = [CounterV2::DISCRIMINATOR, &[0; 8], &tail_len, &document].concat();
+        let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/accounts/scope-guard-counter.hex");
+
+        if std::env::var_os("RECORD_ACCOUNT_FIXTURES").is_some() {
+            std::fs::write(&path, format!("{hex}\n")).unwrap();
+        }
+
+        assert_eq!(std::fs::read_to_string(&path).unwrap().trim(), hex);
+    }
 }
