@@ -15,7 +15,13 @@ import { type Chaining, type EarlierIntent, useChaining } from "@/chained";
 import { matchPayers } from "@/held";
 import { type FormValues, intentInputs, intentJson, type Output, planRequest } from "@/intent";
 import { entryKind, type Suggestion } from "@/labels";
-import { useInterfaceForm, useInterfaceVersion, useMatches, useSuggestions } from "@/queries";
+import {
+  useConnectedWallet,
+  useInterfaceForm,
+  useInterfaceVersion,
+  useMatches,
+  useSuggestions,
+} from "@/queries";
 import { interfaceHash, interfaceOfHash } from "@/routes";
 
 /// The interface that the page opens on, when the registry lists it with a version.
@@ -114,7 +120,8 @@ export function useIntentRequest(
   const intent = listed === null ? {} : intentJson(listed, inputs, selected);
   const frozen = selected?.recipe === "remote transaction";
   const before = document?.read === true ? [] : earlier.map((member) => member.intent);
-  const request = planRequest([...before, intent], feePayer, output, frozen);
+  const reviewer = useConnectedWallet()?.account.address ?? null;
+  const request = planRequest([...before, intent], feePayer, output, frozen, reviewer);
   const addIntent =
     definition === null || document?.read !== false || selected === null || frozen
       ? null

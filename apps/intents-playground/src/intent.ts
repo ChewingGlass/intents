@@ -74,9 +74,16 @@ function planned(intent: object): object {
 }
 
 /// The plan of `intents`, in the order that they run. A provider's signed transaction is the whole
-/// plan, so it runs without the registry and returns a transaction. The page signs as the fee
-/// payer, so the request names it as the reviewer, and the review reads the same `reviewer`.
-export function planRequest(intents: object[], feePayer: string, output: Output, frozen: boolean) {
+/// plan, so it runs without the registry and returns a transaction. `reviewer` is the connected
+/// wallet, which the page signs as, so the text prints own labels only for an account that the person
+/// holds. With no connected wallet the request names no reviewer, and the text prints none.
+export function planRequest(
+  intents: object[],
+  feePayer: string,
+  output: Output,
+  frozen: boolean,
+  reviewer: string | null
+) {
   const options = frozen
     ? { delivery: "builtOnly" }
     : output === "instructions"
@@ -87,7 +94,7 @@ export function planRequest(intents: object[], feePayer: string, output: Output,
     spec: "intents@1",
     kind: "plan",
     payers: { fee: feePayer },
-    reviewer: feePayer,
+    ...(reviewer === null ? {} : { reviewer }),
     ...(options === null ? {} : { options }),
     intents: intents.map(planned),
   };
