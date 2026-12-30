@@ -6,6 +6,7 @@ import { Button } from "@solana/ui/button";
 import { List } from "@solana/ui/list";
 import type { ReactNode } from "react";
 
+import { InfoHint } from "@/InfoHint";
 import type { ScopeCommand } from "./commands";
 import { useScopePage } from "./scope-page-context";
 
@@ -28,9 +29,11 @@ export function SettingRow(props: {
   return (
     <List.Item className="flex-col items-stretch">
       <List.Content className="min-w-0">
-        <List.Title>{props.title}</List.Title>
+        <List.Title className="flex items-center gap-2xs">
+          {props.title}
+          <InfoHint label={`About: ${props.title}`}>{props.protects}</InfoHint>
+        </List.Title>
         <List.Description className="wrap-anywhere text-strong">{props.value}</List.Description>
-        <List.Description className="wrap-anywhere">{props.protects}</List.Description>
         {props.locked !== null && <List.Description>{props.locked}</List.Description>}
       </List.Content>
       {props.starts.length > 0 && props.locked === null && (
