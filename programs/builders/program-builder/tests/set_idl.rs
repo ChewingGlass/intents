@@ -4,7 +4,7 @@
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use intents_planner::PlanError;
-use intents_program_testing::{fixture_program, prepare, Documents};
+use intents_program_testing::{fixture_program, prepare, send, Documents};
 use solana_address::Address;
 
 const PROGRAM_BUILDER: &[u8] = include_bytes!("../../../target/deploy/program_builder.so");
@@ -21,10 +21,12 @@ const RELEASE: &str =
     include_str!("../../../../definitions/solana.org/compiled/implementations/bpf/program/release.json");
 const SOL: u64 = 1_000_000_000;
 const HEADER_LEN: usize = 96;
+const DATA_LENGTH: core::ops::Range<usize> = 87..91;
 
 struct Setup {
     svm: LiteSVM,
     documents: Documents,
+    signer: Keypair,
     authority: Address,
     program: Address,
     buffer: Address,
@@ -37,7 +39,8 @@ fn setup(program_data_owner: Address) -> Result<Setup, String> {
     svm.add_program(program_builder::ID, PROGRAM_BUILDER).map_err(debug)?;
     let program_metadata = fixture_program(PROGRAM_TESTING, "program_metadata.so")?;
     svm.add_program(PROGRAM_METADATA, &program_metadata).map_err(debug)?;
-    let authority = Keypair::new().pubkey();
+    let signer = Keypair::new();
+    let authority = signer.pubkey();
     svm.airdrop(&authority, SOL).map_err(debug)?;
 
     let program = Address::new_unique();
@@ -66,7 +69,7 @@ fn setup(program_data_owner: Address) -> Result<Setup, String> {
     );
     let documents = Documents::compile(&[INTERFACE], &[IMPLEMENTATION], &intent, &authority)?.built_only();
 
-    Ok(Setup { svm, documents, authority, program, buffer })
+    Ok(Setup { svm, documents, signer, authority, program, buffer })
 }
 
 fn padded_header(mut fields: Vec<u8>) -> Vec<u8> {
@@ -147,4 +150,45 @@ fn a_release_builds_the_upgrade_and_the_idl_set() {
     let plan = prepare(&setup.svm, &documents).unwrap();
 
     assert!(plan.message.contains("json/utf8/zlib"), "{}", plan.message);
+}
+
+/// The program metadata program reads the buffer and does not write it, so the builder passes it
+/// read-only. The vendored IDL marks it writable.
+#[test]
+fn the_set_copies_the_buffer_into_the_metadata_and_leaves_the_buffer() {
+    let mut setup = setup(LOADER).unwrap();
+    let metadata = canonical_metadata(&setup);
+    let buffer_before = setup.svm.get_account(&setup.buffer).unwrap();
+
+    let plan = prepare(&setup.svm, &setup.documents).unwrap();
+    send(&mut setup.svm, &plan, &[&setup.signer]).unwrap();
+
+    let stored = setup.svm.get_account(&metadata).unwrap().data;
+    assert_eq!(stored.get(HEADER_LEN..), Some(&b"new"[..]));
+    assert_eq!(stored.get(DATA_LENGTH), Some(&3u32.to_le_bytes()[..]));
+    assert_eq!(setup.svm.get_account(&setup.buffer), Some(buffer_before));
+}
+
+/// The set resizes the metadata account and adds no lamports. An IDL that grows the account past its
+/// rent-exempt balance fails in the simulation.
+#[test]
+fn a_larger_idl_fails_without_the_rent_of_the_growth() {
+    let mut setup = setup(LOADER).unwrap();
+    let mut buffer = setup.svm.get_account(&setup.buffer).unwrap();
+    buffer.data.extend_from_slice(&[b'x'; 1_000]);
+    buffer.lamports = setup.svm.minimum_balance_for_rent_exemption(buffer.data.len());
+    setup.svm.set_account(setup.buffer, buffer).unwrap();
+
+    let failed = prepare(&setup.svm, &setup.documents);
+
+    assert!(
+        matches!(&failed, Err(PlanError::Simulation { error, .. }) if error.contains("InsufficientFundsForRent")),
+        "{failed:?}"
+    );
+}
+
+fn canonical_metadata(setup: &Setup) -> Address {
+    let seed = *b"idl\0\0\0\0\0\0\0\0\0\0\0\0\0";
+
+    Address::find_program_address(&[setup.program.as_ref(), &seed], &PROGRAM_METADATA).0
 }

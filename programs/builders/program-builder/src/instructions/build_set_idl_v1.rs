@@ -119,6 +119,7 @@ pub(crate) fn set_idl(build: &mut Build<'_>, accounts: &SetIdlAccounts<'_>) -> c
     let metas = [
         Meta::writable(accounts.metadata.address()),
         Meta::signer(accounts.authority),
+        // The upstream IDL marks the buffer writable. `processor/set_data.rs` only reads it.
         Meta::readonly(accounts.buffer.address()),
         Meta::readonly(accounts.program),
         Meta::readonly(accounts.program_data.address()),
