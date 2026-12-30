@@ -53,7 +53,7 @@ const CANCEL_BY_VERSION = "solana.org/guard.cancelByVersion";
 /// action. The bunker signs it as the wallet of the schedule, and the counter returns its rent.
 const cancelIntent = (vault: string, scope: string, action: IntentRequest): IntentRequest => ({
   interface: `${CANCEL_SCHEDULE}@^1`,
-  implementation: "solana.org/intents.guard.cancelSchedule@^1",
+  implementation: "solana.org/intents.guard.cancelSchedule@^2",
   inputs: { authority: vault, scope, wallet: vault, action },
 });
 

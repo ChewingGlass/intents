@@ -130,7 +130,7 @@ describe("a delayed action", () => {
     expect(planned.intents).toEqual([
       {
         interface: "solana.org/guard.schedule@^2",
-        implementation: "solana.org/intents.guard.schedule@^2",
+        implementation: "solana.org/intents.guard.schedule@^3",
         inputs: { wallet: "vault", scope: "followed", action: intent },
       },
     ]);

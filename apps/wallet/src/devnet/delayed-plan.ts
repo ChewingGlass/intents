@@ -148,7 +148,7 @@ export async function scheduleIntent(
 
   return {
     interface: "solana.org/guard.schedule@^2",
-    implementation: "solana.org/intents.guard.schedule@^2",
+    implementation: "solana.org/intents.guard.schedule@^3",
     inputs: { wallet: session.wallet.vault, scope: action.scope, action: { ...stated, inputs } },
   };
 }

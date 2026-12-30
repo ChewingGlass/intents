@@ -86,7 +86,7 @@ it("runs a ready action and cancels it by the action itself", () => {
   expect(review.intents).toEqual([
     {
       interface: "solana.org/guard.cancelSchedule@^1",
-      implementation: "solana.org/intents.guard.cancelSchedule@^1",
+      implementation: "solana.org/intents.guard.cancelSchedule@^2",
       inputs: { authority: "Vault", scope: "Own", wallet: "Vault", action: intent },
     },
   ]);
