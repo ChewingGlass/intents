@@ -7,6 +7,7 @@ use crate::landed::landed_json_answer;
 use crate::registry_interface::registry_interface_json;
 use crate::relay::vector_relay_json_answer;
 use crate::signing_review::signing_review_json;
+use crate::stated_action::stated_action_json;
 use crate::vector_signed_message::vector_signed_message_json;
 use crate::vector_wallet::vector_wallet_json;
 use crate::verification::step_json;
@@ -82,6 +83,15 @@ pub extern "C" fn guard_steps() -> usize {
 #[no_mangle]
 pub extern "C" fn interface_key() -> usize {
     let answer = interface_key_json(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
+    write_output(answer)
+}
+
+/// The action that a schedule states, read back from its instruction data, with its digest. The input
+/// has the layout above, and its message is JSON.
+#[allow(unsafe_code, reason = "a WebAssembly export needs `#[no_mangle]`")]
+#[no_mangle]
+pub extern "C" fn stated_action() -> usize {
+    let answer = stated_action_json(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
     write_output(answer)
 }
 

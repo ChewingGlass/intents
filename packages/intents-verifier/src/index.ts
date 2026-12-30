@@ -2,6 +2,7 @@
 export { VerifyError } from "#/error";
 export type { ProvenTransaction } from "#/proven";
 export type { ApprovedRelayTransaction } from "#/relay";
+export type { StatedAction } from "#/responses";
 export type { ReviewedTransaction, SigningReviewRequest } from "#/signing-review";
 export type { SigningRpc } from "#/signing-rpc";
 export type {

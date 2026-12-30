@@ -9,6 +9,7 @@ const ENTRIES = [
   "intentAmounts",
   "guardSteps",
   "interfaceKey",
+  "statedAction",
   "programAddress",
   "vectorRelay",
   "vectorSignedMessage",

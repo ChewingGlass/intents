@@ -251,6 +251,38 @@ export function parseGuardSteps(value: unknown): { fetch: string[] } | { guardSt
   throw new VerifyError("badOutput", "the verifier returned invalid guard steps");
 }
 
+/// A schedule's stated action read back: its intent at exact versions and its digest.
+export interface StatedAction {
+  intent: { interface: string; implementation: string; inputs: Record<string, unknown> };
+  digest: string;
+}
+
+export function parseStatedAction(value: unknown): { fetch: string[] } | { stated: StatedAction } {
+  const response = answer(value);
+  if (strings(response.fetch)) return { fetch: response.fetch };
+
+  const { intent, digest } = response;
+  if (
+    record(intent) &&
+    typeof intent.interface === "string" &&
+    typeof intent.implementation === "string" &&
+    record(intent.inputs) &&
+    typeof digest === "string"
+  )
+    return {
+      stated: {
+        intent: {
+          interface: intent.interface,
+          implementation: intent.implementation,
+          inputs: intent.inputs,
+        },
+        digest,
+      },
+    };
+
+  throw new VerifyError("badOutput", "the verifier returned no stated action");
+}
+
 export function parseInterfaceKey(value: unknown): string {
   const response = answer(value);
 

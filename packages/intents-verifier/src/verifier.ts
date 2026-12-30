@@ -10,8 +10,10 @@ import {
   parseProgramAddress,
   parseRegistryInterface,
   parseSignedVectorText,
+  parseStatedAction,
   parseStep,
   parseVectorWallet,
+  type StatedAction,
 } from "#/responses";
 import { fetchRounds } from "#/rounds";
 import { getMultipleAccounts } from "#/rpc";
@@ -161,6 +163,24 @@ export class Verifier {
     const input = new TextEncoder().encode(JSON.stringify({ transaction, intents }));
 
     return parseLanded(this.#module.call(input, "landed"));
+  }
+
+  /// The action that a schedule states, from the stated value in base64 that its instruction carries,
+  /// with the digest that the guard records for it.
+  statedAction(action: string, rpc: string): Promise<StatedAction> {
+    const input = new TextEncoder().encode(JSON.stringify({ action }));
+
+    return fetchRounds(
+      (accounts) => {
+        const step = parseStatedAction(
+          this.#module.call(encodeInput(input, accounts, []), "statedAction")
+        );
+        return "stated" in step ? { answer: step.stated } : step;
+      },
+      (addresses) => getMultipleAccounts(rpc, addresses),
+      MAX_ROUNDS,
+      () => new VerifyError("statedAction", "the stated action needs more account reads")
+    );
   }
 
   /// The scope key of `interface`, named as `<id>@^<major>`, which a guard's timing rule names.

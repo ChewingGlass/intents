@@ -224,3 +224,38 @@ fn an_interface_named_by_its_major_has_the_key_of_its_steps() {
     assert_eq!(answer["key"], reviewed["reviewed"]["guardSteps"][1]["interfaceKey"], "{answer}");
     assert_eq!(crate::guard_steps::interface_key_json(b"{}")["error"]["code"], "interfaceKey");
 }
+
+/// A schedule's stated value reads back as the intent that the request named, with the digest that
+/// the review answers for its step.
+#[test]
+fn a_stated_action_reads_back_as_its_intent_and_digest() {
+    use base64::Engine as _;
+    use intents_registry_client::organization_data;
+
+    let fixture = flow(None);
+    let reviewed = fixture.review(&fixture.request);
+    let system = fixture.system;
+    let commands: Vec<Value> = [pull(system)].iter().map(in_base_units).collect();
+    let source = plan_source(&commands, Payers { fee: &FEE_PAYER, rent: &system }).to_string();
+    let catalog = catalog();
+    let compiled = catalog.compile_plan(&source).unwrap().intents;
+    let versions =
+        VersionAddresses::of_documents(&compiled[0].interface.document_id, &compiled[0].implementation.document_id)
+            .unwrap();
+    let versions =
+        intents_spec::IntentVersions { interface: versions.interface, implementation: versions.implementation };
+    let stated = intents_spec::Versioned { versions, bytes: &compiled[0].bytes }.to_vec();
+    let request = json!({ "action": base64::engine::general_purpose::STANDARD.encode(&stated) });
+    let publisher = organization_address(ORGANIZATION).unwrap();
+    let mut chain = fixture.chain.clone();
+    chain.push((
+        publisher,
+        Some(Account { owner: REGISTRY_PROGRAM, lamports: 1, data: organization_data(ORGANIZATION).unwrap() }),
+    ));
+    let answer = crate::stated_action::stated_action_json(&encoded(request.to_string().as_bytes(), &chain));
+
+    assert_eq!(answer["digest"], reviewed["reviewed"]["guardSteps"][0]["digest"], "{answer}");
+    assert_eq!(answer["intent"]["interface"], "solana.org/test.pull@1.0.0", "{answer}");
+    assert_eq!(answer["intent"]["implementation"], "solana.org/test-pull-sol@1.0.0", "{answer}");
+    assert_eq!(answer["intent"]["inputs"]["amount"], "2000000000", "{answer}");
+}

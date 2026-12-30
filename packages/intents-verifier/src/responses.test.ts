@@ -65,6 +65,7 @@ test("the rebuilt module preserves its exports and the public verifier API", asy
     "intent_amounts",
     "guard_steps",
     "interface_key",
+    "stated_action",
     "vector_signed_message",
     "vector_wallet",
     "output",
