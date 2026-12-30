@@ -1959,9 +1959,9 @@ Every change to a bunker is an intent that the owner signs and that the current 
 | `scope.setMinimumVersionAge` | `solana.org/intents.scope.setMinimumVersionAge` | The authority | The minimum version age in seconds and the minimum builder age in slots (4.7.7) |
 | `scope.cancelChange` | `solana.org/intents.scope.cancelChange` | The authority | Clears the pending loosening or new authority |
 | `guard.schedule` | `solana.org/intents.guard.schedule` | System wallet | Starts the delay of an intent digest (4.7.5) |
-| `guard.limitOutflow`, `guard.removeOutflowLimit` | `solana.org/intents.guard.*` | The authority | Sets or removes the cap of one mint in the scope guard's config (4.7.5) |
-| `guard.blockUnlistedTokens`, `guard.allowUnlistedTokens` | `solana.org/intents.guard.*` | The authority | Sets what a mint without a cap may lose |
-| `guard.delayAction`, `guard.removeDelay` | `solana.org/intents.guard.*` | The authority | Sets or removes the delay and the cooldown of one interface |
+| `guard.limitOutflow`, `guard.removeOutflowLimit` | `solana.org/intents.guard.*` | The authority | Sets or removes the cap of one mint in the scope guard's config (4.7.5). A rule that it sets also turns the guard on |
+| `guard.blockUnlistedTokens`, `guard.allowUnlistedTokens` | `solana.org/intents.guard.*` | The authority | Sets what a mint without a cap may lose, and turns the guard on |
+| `guard.delayAction`, `guard.removeDelay` | `solana.org/intents.guard.*` | The authority | Sets or removes the delay and the cooldown of one interface. A delay that it sets also turns the guard on |
 | `guard.register` | `solana.org/intents.guard.register` | Any payer | Creates the counter of a wallet under the scope's guard |
 | `vector.migrate` | `vector.account.migrate`, `vector.account.migrateOwn` | Vector account | A new key, scope, index or verifier. `migrateOwn` applies when `scope` is absent. |
 | `vector.close`, `vector.closeNonce` | `vector.account.close`, `vector.account.closeNonce` | Vector account | Closes the account or a nonce account |
@@ -2092,6 +2092,7 @@ nothing while its text says that it limits:
 | A SOL cap is an amount of at least 0.01 SOL | Each call pays its relay fee and its rent in SOL |
 | `Refuse` needs a SOL cap | As above |
 | `guard.schedule` takes no delay | A delayed intent could then never be scheduled |
+| `scope.removeGuard` takes no delay | Each removal would wait for a schedule, and a loosening delay can need a new schedule for each of its two signatures |
 | No cap on the wrapped SOL mint | The guard counts wrapped SOL as SOL, so the cap would limit nothing |
 
 **Upgrade.** This config and counter replace `ConfigV1` and `CounterV1`. Nothing migrates or closes
@@ -2103,10 +2104,22 @@ The `solana.org/guard.*` actions configure the guard from a signed text, one rul
 `limitOutflow`, `removeOutflowLimit`, `blockUnlistedTokens`, `allowUnlistedTokens`, `delayAction`,
 `removeDelay` and `register`. A bunker's vault is the authority of its own scope, so it configures
 its own guard. The first step creates the config with `unlisted` at `Unlimited`, so the first cap
-limits only its own mint. Anyone creates the counter with `guard.register`, and the config must exist
-first. The wallet adds the guard to the bunker's own scope only with the scope's own config and the
-vault's counter, and it refuses a delay on `scope.removeGuard`. A delay there leaves the removal to a
-client that schedules it, and the wallet does not schedule yet.
+limits only its own mint.
+
+Each action that sets a rule is one step of three calls: the rule instruction, `register` for the
+signer's counter, and the registry's `scope_ensure_guard`. On a bunker with no guard, the step
+creates the config and the counter and adds the scope guard to the scope. On a bunker that has them,
+`register` keeps the counter and `scope_ensure_guard` changes no byte, so only the rule changes.
+`scope_ensure_guard` adds the guard as `scope.addGuard` does: a tightening that applies at once and
+that a frozen scope refuses. It refuses a scope that names the guard with another config, and a
+config that the guard program does not own. A removal action holds no such calls, because it needs a
+rule and so cannot be the first action.
+
+`register` creates the counter of the signer only. A wallet that follows the scope needs its own
+counter before its next text, and each of its texts fails until a plain `register` creates it.
+Anyone may send that `register`. The service and the page add it before a follow, so a follower that
+follows a scope after the guard is on has its counter. A follower whose scope turns the guard on
+later has none yet.
 
 The scope keeps out the Vector definitions unless its authority adds them, so a guarded wallet
 cannot migrate away from its guard.
