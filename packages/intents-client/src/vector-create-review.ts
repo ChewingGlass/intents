@@ -377,7 +377,12 @@ const SCOPE_HEADER_END = 536;
 
 /// Every guard of a scope account of the program `registry`. Throws on an account that is no scope,
 /// and on a guard that the page does not know.
-export function scopeGuardsOf({ owner, data }: PageAccount, registry: string): KnownGuard[] {
+export const scopeGuardsOf = (account: PageAccount, registry: string): KnownGuard[] =>
+  scopeGuardTargetsOf(account, registry).map((target) => KnownGuard.of(target));
+
+/// Every guard that a scope account of the program `registry` names. Throws on an account that is no
+/// scope.
+export function scopeGuardTargetsOf({ owner, data }: PageAccount, registry: string): GuardTarget[] {
   if (
     owner !== registry ||
     data.length < SCOPE_HEADER_END ||
@@ -390,10 +395,10 @@ export function scopeGuardsOf({ owner, data }: PageAccount, registry: string): K
   return Array.from({ length: data[SCOPE_GUARD_COUNT_OFFSET] ?? 0 }, (_, slot) => {
     const at = SCOPE_FIRST_GUARD_OFFSET + slot * SCOPE_GUARD_BYTES;
 
-    return KnownGuard.of({
+    return {
       program: base58(data.slice(at, at + 32)),
       config: base58(data.slice(at + 32, at + 64)),
-    });
+    };
   });
 }
 

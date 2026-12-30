@@ -128,14 +128,20 @@ fn wallet() -> Wallet {
     Wallet { vector, system, account: account(programs.core, [header, identity].concat()) }
 }
 
-/// The locked own scope of a wallet, which lists the scope guard when `guarded`.
+/// The locked own scope of a wallet, which lists the scope guard when `guarded`. It binds the wallet
+/// only when `enforced`.
 fn own_scope(guarded: bool) -> Account {
+    enforced_own_scope(guarded, false)
+}
+
+fn enforced_own_scope(guarded: bool, enforced: bool) -> Account {
     let mut data = vec![0; SCOPE_HEADER_LEN];
     data[..8].copy_from_slice(&SCOPE_DISCRIMINATOR);
     data[8] = SCOPE_VERSION;
     data[9] = 2;
     data[78..82].copy_from_slice(&300u32.to_le_bytes());
     data[116] = SCOPE_GUARDS_VERSION;
+    data[82] = u8::from(enforced);
 
     if guarded {
         data[117] = 1;
@@ -256,12 +262,16 @@ fn close_nonce_documents() -> Vec<(Address, Account)> {
 }
 
 fn service(wallet: &Wallet, guarded: bool) -> Arc<Service> {
+    service_with_scope(wallet, own_scope(guarded))
+}
+
+fn service_with_scope(wallet: &Wallet, scope: Account) -> Arc<Service> {
     let state = [
         (wallet.vector, wallet.account.clone()),
         (wallet.system, account(SYSTEM_PROGRAM, Vec::new())),
         organization(),
         label_book(wallet.system),
-        (own_scope_address(&wallet.system).unwrap(), own_scope(guarded)),
+        (own_scope_address(&wallet.system).unwrap(), scope),
     ];
     let accounts = state.into_iter().chain(sysvars()).chain(close_nonce_documents()).collect();
     let rpc = RpcClient::new_sender(StatedChain(accounts), RpcClientConfig::default());
@@ -318,6 +328,40 @@ async fn a_direct_op_under_a_guard_prepares_without_the_relay() {
 
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(!body["text"].as_str().unwrap().contains("Relay:"), "{body}");
+}
+
+/// A wallet whose scope binds it with a guard and that has no counter of that guard gets the
+/// registration before its text, paid by its fee payer, with the rent in plain words. The relay pays
+/// no rent, so a relayed text says what to do.
+#[tokio::test]
+async fn a_bound_wallet_without_its_guard_counter_registers_before_its_text() {
+    let wallet = wallet();
+    let service = service_with_scope(&wallet, enforced_own_scope(true, true));
+
+    let (status, body) = post_json(&service, "/v1/vector-wallets/prepare", close_nonce(&wallet, false)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let also_runs = body["alsoRuns"][0].as_str().unwrap();
+    assert!(
+        also_runs.starts_with("Creates the guard counter of this wallet, which the fee payer pays once:"),
+        "{body}"
+    );
+
+    let (status, body) = post_json(&service, "/v1/vector-wallets/prepare", close_nonce(&wallet, true)).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["error"]["code"], "relayUnavailable", "{body}");
+    assert!(body["error"]["message"]
+        .as_str()
+        .unwrap()
+        .ends_with("send this text with a fee payer that holds that much"));
+}
+
+/// A scope that does not bind the wallet runs no guard, so no counter is created.
+#[tokio::test]
+async fn a_wallet_that_its_guarded_scope_does_not_bind_registers_nothing() {
+    let (status, body) = prepare(true, false).await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["alsoRuns"], json!([]), "{body}");
 }
 
 /// No guard refuses here, so the request reaches the later rule that the Vector account pays no fee.

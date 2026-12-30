@@ -3,14 +3,13 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use intents_chain::Freshness;
 use intents_check_call::vector::{
     CallError, MessageAge, SignatureSlot, VectorPrograms, VectorTerms, VectorTransaction, VectorWallet,
     CLOCK_SKEW_SECONDS,
 };
 use intents_client::json::{base58, base64, from_base58};
 use intents_client::message::{MessageVersion, WireMessage};
-use intents_planner::{Instruction, Plan};
+use intents_planner::Plan;
 use intents_spec::Address;
 
 use crate::builder_program::{BuilderFacts, BuilderProgram};
@@ -23,7 +22,7 @@ use crate::{ErrorCode, Service, ServiceError};
 
 use super::chain_reads::{chain_unix_time, find_account, not_open, require_rent_funds};
 use super::create::own_scope;
-use super::known_guard::KnownGuard;
+use super::guard_setup::guard_setup;
 use super::refused;
 use super::relay::relay_quote;
 use super::scheme::Scheme;
@@ -36,7 +35,6 @@ use super::submit::submitted_transaction;
 const MIGRATE_INTERFACE: &str = "solana.org/vector.migrate";
 /// Starts the name of each interface and each implementation that the Vector account signs.
 const VECTOR_ACCOUNT_OPS: &str = "solana.org/vector.";
-const FOLLOW_INTERFACE: &str = "solana.org/scope.follow";
 
 /// The default time from the Clock to a text's end. The owner reads the text and approves it in a
 /// wallet within this time.
@@ -175,7 +173,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Prepa
     if vector_account_signs(&plan) {
         plan.labels = None;
     }
-    let preamble = follow_setup(service, &wallet, &plan, request.relay).await?;
+    let guards = guard_setup(service, &wallet, &plan, &settings, request.relay).await?;
     let now = chain_unix_time(service).await?;
     let issued_at = now.saturating_sub(CLOCK_SKEW_SECONDS);
     let plan_terms = PlanTerms { expires_at: None, principal: Some(wallet.addresses.system), issued_at, relay_price };
@@ -198,7 +196,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Prepa
         lane: None,
     };
     let mut call = vector_transaction(&planned, &wallet, &terms)?;
-    let sized = submitted_transaction(&call.transaction, request.relay, &preamble);
+    let sized = submitted_transaction(&call.transaction, request.relay, &guards.instructions);
     if scheme == Scheme::MlDsa44 && !holds_inline_signature(&sized, !tables.is_empty())? {
         let relay_payer = request.relay.then(|| relay_quote(service)).transpose()?.map(|quote| quote.payer);
         let writer = buffer_writer(relay_payer, signature_writer, call.transaction.fee_payer)?;
@@ -221,16 +219,14 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Prepa
         signer: scheme.key_text(&call.key),
         wallet: base58(&vector),
         system_wallet: base58(&wallet.addresses.system),
-        also_runs: (!preamble.is_empty())
-            .then(|| "Registers the wallet with each guard of the followed scope.".to_owned())
-            .into_iter()
-            .collect(),
+        also_runs: guards.sentence().into_iter().collect(),
         held_back,
         implementations: planned.intents.iter().map(|intent| intent.part.implementation.clone()).collect(),
         builders,
     };
     let verifier = wallet.verifier;
     let saved = Instant::now();
+    let preamble = guards.instructions;
     let pending = Pending { call, relay: request.relay, verifier, vector, migration, preamble, saved, tables };
     service.vector_wallets.save(preview, pending)?;
 
@@ -436,54 +432,6 @@ fn refuse_priority_fee(options: &PlanOptions) -> Result<(), ServiceError> {
         None | Some(0) => Ok(()),
         Some(_) => Err(refused("a Vector relay pays no priority fee")),
     }
-}
-
-/// The registration with each guard of a followed scope that the wallet does not have yet. The
-/// wallet's next text needs them. Anyone may register, and the content is fixed, so the signed text
-/// does not name them. The fee payer pays them, so a relayed follow that needs one is refused.
-async fn follow_setup(
-    service: &Service,
-    wallet: &VectorWallet<'_>,
-    plan: &PlanRequest,
-    relay: bool,
-) -> Result<Vec<Instruction>, ServiceError> {
-    let follows: Vec<&Value> = plan
-        .intents
-        .iter()
-        .filter(|intent| intent.interface.split('@').next() == Some(FOLLOW_INTERFACE))
-        .filter_map(|intent| intent.inputs.get("follows").filter(|scope| !scope.is_null()))
-        .collect();
-    let [follows] = follows.as_slice() else {
-        return match follows.is_empty() {
-            true => Ok(Vec::new()),
-            false => Err(refused("a text follows at most one scope")),
-        };
-    };
-
-    let scope =
-        follows.as_str().and_then(from_base58).ok_or_else(|| refused("the followed scope is a base58 address"))?;
-    let system = wallet.addresses.system;
-    let policy = scope_policy(service, scope, system).await?;
-    let guards = policy.known_guards()?;
-    let counters: Vec<Address> = guards.iter().map(|guard| guard.accounts().counter).collect();
-    let held = service.chain.accounts(&counters, Freshness::Uncached).await?;
-    let missing: Vec<KnownGuard> =
-        guards.into_iter().zip(held).filter(|(_, held)| held.is_none()).map(|(guard, _)| guard).collect();
-    if missing.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let payer = plan.payers.as_ref().and_then(|payers| payers.fee.as_deref()).filter(|_| !relay);
-    let payer = payer.ok_or_else(|| {
-        ServiceError::refused(
-            ErrorCode::RelayUnavailable,
-            "the guard registration of a follow needs a fee payer; send it without the relay",
-        )
-    })?;
-
-    let payer = from_base58(payer).ok_or_else(|| refused("the fee payer is a base58 address"))?;
-
-    Ok(policy.registrations(&missing, payer, system))
 }
 
 #[cfg(test)]

@@ -4,7 +4,7 @@ use intents_chain::Freshness;
 use intents_check_call::vector::{GuardAccounts, MessageAge};
 use intents_client::json::base58;
 use intents_planner::Instruction;
-use intents_spec::registry::scope::Scope;
+use intents_spec::registry::scope::{Enforcement, Scope};
 use intents_spec::{Address, REGISTRY_PROGRAM};
 
 use crate::{ErrorCode, Service, ServiceError};
@@ -16,6 +16,8 @@ use super::refused;
 pub(super) struct ScopePolicy {
     pub(super) governing: Address,
     pub(super) maximum_age: MessageAge,
+    /// Whether the own scope binds the wallet, so its texts run through the guards.
+    pub(super) binds: bool,
     guards: Vec<GuardAccounts>,
 }
 
@@ -25,7 +27,9 @@ pub(super) async fn scope_policy(
     system: Address,
 ) -> Result<ScopePolicy, ServiceError> {
     let own = scope_account(service, &address).await?;
-    let follows = Scope::parse(&own.data).map_err(|error| refused(error.to_string()))?.header.follows();
+    let own_header = *Scope::parse(&own.data).map_err(|error| refused(error.to_string()))?.header;
+    let follows = own_header.follows();
+    let binds = own_header.enforcement() == Ok(Enforcement::Enforced);
     let governing = follows.unwrap_or(address);
     let account = match follows {
         Some(followed) => scope_account(service, &followed).await?,
@@ -38,7 +42,7 @@ pub(super) async fn scope_policy(
     let guards: Result<Vec<_>, _> =
         guards.iter().map(|guard| GuardAccounts::derive(*guard, &governing, &system)).collect();
 
-    Ok(ScopePolicy { governing, maximum_age, guards: guards.map_err(refused)? })
+    Ok(ScopePolicy { governing, maximum_age, binds, guards: guards.map_err(refused)? })
 }
 
 impl ScopePolicy {
@@ -51,6 +55,11 @@ impl ScopePolicy {
             )),
             false => Ok(()),
         }
+    }
+
+    /// The guards of the scope that are the scope guard. The others are left out.
+    pub(super) fn scope_guards(&self) -> Vec<KnownGuard> {
+        self.guards.iter().filter_map(|guard| KnownGuard::try_from(*guard).ok()).collect()
     }
 
     /// The guards of the scope, or a refusal when one of them is not the scope guard.
@@ -97,6 +106,7 @@ mod tests {
         ScopePolicy {
             governing: Address([4; 32]),
             maximum_age: MessageAge::DEFAULT,
+            binds: true,
             guards: guard_programs.iter().map(guard).collect(),
         }
     }
@@ -121,7 +131,8 @@ mod tests {
     #[test]
     fn a_guarded_scope_refuses_the_relay_of_a_direct_op() {
         let guard = GuardAccounts { program: Address([1; 32]), config: Address([2; 32]), counter: Address([3; 32]) };
-        let policy = |guards| ScopePolicy { governing: Address([4; 32]), maximum_age: MessageAge::DEFAULT, guards };
+        let policy =
+            |guards| ScopePolicy { governing: Address([4; 32]), maximum_age: MessageAge::DEFAULT, binds: true, guards };
         let fee = NonZeroU64::new(5_000);
         let refused = policy(vec![guard]).check_direct_relay(fee).err();
 

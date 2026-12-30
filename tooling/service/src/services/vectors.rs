@@ -7,6 +7,7 @@ mod cancel;
 mod chain_reads;
 mod create;
 mod discovery;
+mod guard_setup;
 mod known_guard;
 mod prepare;
 #[cfg(test)]

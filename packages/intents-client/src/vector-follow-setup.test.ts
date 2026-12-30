@@ -8,6 +8,7 @@ import {
   guardCounter,
   guardRegistrations,
   KnownGuard,
+  ownScopeAddress,
   SCOPE_GUARD_PROGRAM,
 } from "#/vector-create-review";
 import { followSetup } from "#/vector-follow-setup";
@@ -90,4 +91,47 @@ describe("followSetup", () => {
   it("refuses a scope that the page cannot read", async () => {
     await expect(setup(follow(SCOPE), {})).rejects.toThrow(/cannot read the followed scope/);
   });
+
+  it("registers a bound wallet with the scope guard of its own scope when its counter is missing", async () => {
+    const own = ownScopeAddress(verifier, REGISTRY, SYSTEM_WALLET);
+    const bound = (enforced: boolean) => ({ [own]: governing([SCOPE_GUARD_PROGRAM], enforced) });
+    const registration = guardRegistrations(
+      verifier,
+      { address: own, guards: [GUARD] },
+      PAYER,
+      SYSTEM_WALLET
+    );
+
+    expect(await setup(transfer, bound(true))).toEqual(registration);
+    expect(await setup(transfer, bound(false))).toEqual([]);
+  });
+
+  it("registers a follower with the scope that it follows, and leaves out an unknown guard", async () => {
+    const own = ownScopeAddress(verifier, REGISTRY, SYSTEM_WALLET);
+    const other = key(6);
+    const accounts = {
+      [own]: governing([], true, SCOPE),
+      [SCOPE]: scopeAccount([SCOPE_GUARD_PROGRAM, other]),
+    };
+    const registration = guardRegistrations(
+      verifier,
+      { address: SCOPE, guards: [GUARD] },
+      PAYER,
+      SYSTEM_WALLET
+    );
+
+    expect(await setup(transfer, accounts)).toEqual(registration);
+    expect(await setup(follow(SCOPE), accounts)).toEqual(registration);
+  });
 });
+
+const transfer = { intents: [{ interface: "solana.org/token.transfer@^1" }] };
+
+/// An own scope with `guardPrograms`, its enforcement, and the scope that it follows.
+function governing(guardPrograms: string[], enforced: boolean, follows?: string): PageAccount {
+  const account = scopeAccount(guardPrograms);
+  account.data[8 + 74] = enforced ? 1 : 0;
+  if (follows !== undefined) account.data.set(fromBase58(follows), 8 + 76);
+
+  return account;
+}
