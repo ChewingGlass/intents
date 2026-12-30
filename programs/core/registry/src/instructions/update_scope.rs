@@ -93,14 +93,14 @@ pub struct ScopeGuardArgs {
 }
 
 /// The scope that an update leaves. `entries` is `None` when the update keeps them.
-struct Revision {
-    header: ScopeHeader,
+pub(super) struct Revision {
+    pub(super) header: ScopeHeader,
     entries: Option<Vec<ScopeEntry>>,
-    effect: Effect,
+    pub(super) effect: Effect,
 }
 
 #[derive(Clone, Copy)]
-enum Effect {
+pub(super) enum Effect {
     Tightens,
     Loosens,
     /// A new authority could cancel the owner's pending updates, so a handover waits like a
@@ -118,7 +118,7 @@ impl Effect {
     }
 
     /// Whether the update waits for the scope's delay. Refuses an update that `lock` forbids.
-    fn waits_under(self, lock: ScopeLock) -> Result<bool> {
+    pub(super) fn waits_under(self, lock: ScopeLock) -> Result<bool> {
         match (self, lock) {
             (Self::HandsOver, ScopeLock::Editable | ScopeLock::NarrowOnly | ScopeLock::Frozen)
             | (Self::Loosens, ScopeLock::Editable) => Ok(true),
@@ -158,7 +158,7 @@ impl ScopeUpdate {
 
     /// Its own frame: the copies of the header overflow the 4 KB frame of `update_scope` inline.
     #[inline(never)]
-    fn revise(&self, scope: &ScopeAccount, remaining: &[AccountView]) -> Result<Revision> {
+    pub(super) fn revise(&self, scope: &ScopeAccount, remaining: &[AccountView]) -> Result<Revision> {
         let header = scope.enforced();
         let keep_entries = |header, effect| Revision { header, entries: None, effect };
 

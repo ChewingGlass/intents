@@ -176,4 +176,8 @@ pub enum RegistryError {
     VersionTooNew,
     #[msg("The builder's last deploy is younger than the governing scope's minimum version age")]
     BuilderTooNew,
+    #[msg("The guard's config is not an account that the guard program owns")]
+    GuardConfigMissing,
+    #[msg("The scope names the guard with another config")]
+    GuardConfigDiffers,
 }

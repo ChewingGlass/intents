@@ -131,7 +131,7 @@ impl<A: Addressed> Built<'_, A> {
 fn is_administration(data: &[u8]) -> bool {
     use crate::instruction as registry;
 
-    const ADMINISTRATION: [&[u8]; 18] = [
+    const ADMINISTRATION: [&[u8]; 19] = [
         registry::AddLabels::DISCRIMINATOR,
         registry::RemoveLabels::DISCRIMINATOR,
         registry::Approve::DISCRIMINATOR,
@@ -150,6 +150,7 @@ fn is_administration(data: &[u8]) -> bool {
         registry::ScopeCreate::DISCRIMINATOR,
         registry::UpdateScope::DISCRIMINATOR,
         registry::ScopeCancelChange::DISCRIMINATOR,
+        registry::ScopeEnsureGuard::DISCRIMINATOR,
     ];
 
     ADMINISTRATION.iter().any(|discriminator| data.starts_with(discriminator))
@@ -201,7 +202,7 @@ mod tests {
     /// until it has a place.
     #[test]
     fn each_instruction_is_an_administration_call_or_left_out() {
-        const ADMINISTRATION: [&str; 18] = [
+        const ADMINISTRATION: [&str; 19] = [
             "add_labels",
             "remove_labels",
             "approve",
@@ -220,6 +221,7 @@ mod tests {
             "scope_create",
             "update_scope",
             "scope_cancel_change",
+            "scope_ensure_guard",
         ];
         const LEFT_OUT: [&str; 10] = [
             "initialize_config",

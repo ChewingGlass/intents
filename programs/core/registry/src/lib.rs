@@ -69,6 +69,10 @@ pub mod registry {
         instructions::scope_cancel_change(ctx)
     }
 
+    pub fn scope_ensure_guard(ctx: &mut Context<EnsureScopeGuard>, guard: ScopeGuardArgs) -> Result<()> {
+        instructions::scope_ensure_guard(ctx, guard)
+    }
+
     pub fn set_scope_defaults(ctx: &mut Context<SetScopeDefaults>, args: SetScopeDefaultsArgs) -> Result<()> {
         instructions::set_scope_defaults(ctx, args)
     }
