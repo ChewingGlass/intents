@@ -201,9 +201,7 @@ export function UnlabeledLine(props: {
     <div className="flex flex-col gap-sm rounded-item bg-brand-subtle p-sm">
       <div className="flex flex-wrap items-center justify-between gap-x-sm gap-y-xs">
         <span className="type-body-sm text-strong">
-          {one
-            ? "1 address has no label. Label it so what you sign is easier to read."
-            : `${rows.length} addresses have no label. Label them so what you sign is easier to read.`}
+          {one ? "1 address has no label." : `${rows.length} addresses have no label.`}
         </span>
         {!open && (
           <Button

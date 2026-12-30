@@ -57,7 +57,7 @@ describe("the labels page", () => {
 
   it("says that the book is empty, and lists the labels above the form", () => {
     shown([]);
-    expect(screen.getByText("You have no labels yet. Add one below.")).toBeTruthy();
+    expect(screen.getByText("No labels yet.")).toBeTruthy();
 
     cleanup();
     shown([{ name: "bob", address: BOB, kind: "wallet" }]);
@@ -69,7 +69,9 @@ describe("the labels page", () => {
   it("offers no second way to add a label among the bar's actions", () => {
     shown([]);
     expect(
-      screen.getAllByRole("button", { name: /contact|label/i }).map((b) => b.textContent)
+      screen
+        .getAllByRole("button", { name: /^(?!About:).*(contact|label)/i })
+        .map((b) => b.textContent)
     ).toEqual(["Add a label"]);
   });
 });

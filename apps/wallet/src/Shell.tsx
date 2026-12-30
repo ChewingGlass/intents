@@ -26,6 +26,7 @@ import { Sidebar } from "@solana/ui/sidebar";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { REGISTRY_URL } from "@/devnet/config";
 import { followedRow } from "@/devnet/followed-multisigs";
+import { InfoHint } from "@/InfoHint";
 import { waitsOnVault } from "@/model/votes";
 
 import type { MultisigAccount, WalletState } from "./data";
@@ -282,10 +283,12 @@ export const BunkerNameContext = createContext<string | null>(null);
 
 /// The frame every page shares: its title, a line under it, actions at the end, then the content.
 /// `ofBunker` names the bunker in use above the title, for a page whose change applies to it only.
+/// `info` explains the page behind an icon beside the title.
 export function Page(props: {
   title: string;
   ofBunker?: boolean;
   description?: ReactNode;
+  info?: string;
   actions?: ReactNode;
   children: ReactNode;
 }) {
@@ -298,7 +301,12 @@ export function Page(props: {
           {props.ofBunker === true && bunker !== null && (
             <p className="type-body-xs-strong text-subtle">{bunker}</p>
           )}
-          <h1 className="type-heading-xl text-strong">{props.title}</h1>
+          <div className="flex items-center gap-xs">
+            <h1 className="type-heading-xl text-strong">{props.title}</h1>
+            {props.info !== undefined && (
+              <InfoHint label={`About: ${props.title}`}>{props.info}</InfoHint>
+            )}
+          </div>
           {props.description !== undefined && (
             <div className="type-body-sm text-subtle">{props.description}</div>
           )}

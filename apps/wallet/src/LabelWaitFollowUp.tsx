@@ -25,9 +25,7 @@ export function LabelWaitFollowUp(props: {
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-sm gap-y-xs rounded-item bg-brand-subtle p-sm">
-      <span className="type-body-sm text-strong">
-        A label that you add counts for this limit at once. Make new labels wait next.
-      </span>
+      <span className="type-body-sm text-strong">A new label counts for this limit at once.</span>
       <Button size="sm" variant="secondary" onClick={() => props.onPlace(placement)}>
         Make new labels wait
       </Button>

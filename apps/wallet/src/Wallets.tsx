@@ -105,10 +105,7 @@ export function WalletsPage(props: {
           <h2 id="copy-labels" className="type-heading-xs text-strong">
             Labels of the new bunker
           </h2>
-          <p className="type-body-sm text-subtle">
-            Each bunker has its own labels. Copy them from another bunker, so what you sign shows
-            the same labels.
-          </p>
+          <p className="type-body-sm text-subtle">Each bunker has its own labels.</p>
           <CopyLabels wallet={props.wallet} commands={props.commands} />
         </Panel>
       )}

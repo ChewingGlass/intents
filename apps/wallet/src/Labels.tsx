@@ -40,11 +40,7 @@ export function LabelsPage(props: Props) {
   const here: RowCommands = { ...props.commands, onStart: setStarted };
 
   return (
-    <Page
-      title="Labels"
-      ofBunker
-      description="What you sign shows these labels instead of addresses."
-    >
+    <Page title="Labels" ofBunker info="What you sign shows a label in place of its address.">
       <div className="flex flex-col gap-xl">
         <IntentPanel {...props} scope={{ kind: "wallet" }} started={started} onLabelsPage />
         <PublicLabels />
@@ -65,7 +61,7 @@ export function LabelsPage(props: Props) {
 
 function LabelList(props: { wallet: WalletState }) {
   if (props.wallet.book.length === 0)
-    return <p className="type-body-sm text-subtle">You have no labels yet. Add one below.</p>;
+    return <p className="type-body-sm text-subtle">No labels yet.</p>;
 
   return (
     <List.Root aria-label="Labels">
