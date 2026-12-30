@@ -71,16 +71,24 @@ test("an implementation shows its recipe and its versions", async ({ registry })
   await finish(registry);
 });
 
-/// An implementation with more than one published version on devnet.
+/// An implementation of devnet. A cluster that was published once holds one version of it.
 const VERSIONED = process.env.REGISTRY_SMOKE_VERSIONED ?? "solana.org/intents.scope.widen";
 
-test("a diff compares the previous version with the head, in the order a signer reads", async ({
+test("a diff compares the previous version with the head, or says that there is one version", async ({
   registry,
 }) => {
   await registry.open(`#diff=implementation/${encodeURIComponent(VERSIONED)}`);
 
   await expect(registry.main.getByRole("heading", { level: 1 })).toContainText(VERSIONED);
   const sections = registry.main.getByRole("heading", { level: 2 });
+  const oneVersion = registry.main.getByText("has one published version", { exact: false });
+  await expect(sections.first().or(oneVersion)).toBeVisible();
+
+  if (await oneVersion.isVisible()) {
+    await finish(registry);
+    return;
+  }
+
   await expect(sections).toHaveText([
     "Signed message",
     "Guarantees and measured outputs",
