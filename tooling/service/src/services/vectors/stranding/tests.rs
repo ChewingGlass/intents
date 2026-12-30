@@ -215,3 +215,16 @@ fn the_freeze_and_lock_stories_tighten_the_lock() {
     assert_eq!(strands(&scope(&["org:solana.org"]), &[intent("scope.story.allowLessOnly", json!({}))], 0), None);
     assert_eq!(strands(&scope(&["org:solana.org"]), &[intent("scope.story.stopFollowing", json!({}))], 0), None);
 }
+
+/// A first cap turns the guard on, which tightens the scope. It applies under `narrowOnly`, a frozen
+/// scope refuses it, and neither state strands the bunker.
+#[test]
+fn a_guard_rule_that_turns_the_guard_on_is_a_known_tightening() {
+    let cap = intent("guard.limitOutflow", json!({ "mint": "11111111111111111111111111111111", "amount": "1" }));
+
+    for lock in [ScopeLock::Editable, ScopeLock::NarrowOnly, ScopeLock::Frozen] {
+        let before = ScopeModel { lock, ..scope(&["org:solana.org"]) };
+
+        assert_eq!(strands(&before, std::slice::from_ref(&cap), 0), None, "{lock:?}");
+    }
+}
