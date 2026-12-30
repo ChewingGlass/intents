@@ -27,6 +27,7 @@ import { landScopeAction, planScopeAction } from "@/devnet/scope-edit";
 import { useSession } from "@/devnet/session-context";
 import { useChainNowMs } from "@/devnet/use-chain-now";
 import { actionDisplay } from "@/model/action-display";
+import { remainingWords } from "@/model/duration";
 import {
   actionVersions,
   type ReadAction,
@@ -95,26 +96,58 @@ function displayOf(action: ScheduledAction, wallet: WalletState): string {
     : displayTitle([actionDisplay(definition, action.intent.inputs, decimalsOf)]);
 }
 
-function rowText(row: WaitingRow, wallet: WalletState): { title: string; detail: string } {
+/// When a row's wait ends: the time left in words, and the clock time for the hover text.
+const readyIn = (readyAt: number, now: number) => ({
+  words: `Ready in ${remainingWords(readyAt - now)}.`,
+  clock: `Ready at ${timeText(readyAt)}.`,
+});
+
+interface RowText {
+  title: string;
+  detail: string;
+  /// The clock time of the wait's end, while the row waits.
+  clock: string | null;
+}
+
+function rowText(row: WaitingRow, wallet: WalletState, now: number): RowText {
   switch (row.kind) {
-    case "known":
+    case "known": {
+      const wait = readyIn(row.readyAt, now);
+      if (row.stale)
+        return {
+          title: displayOf(row.action, wallet),
+          detail:
+            "Scheduled before its wait was set or made longer, so it cannot run. Cancel it and schedule it again.",
+          clock: null,
+        };
+
       return {
         title: displayOf(row.action, wallet),
-        detail: row.stale
-          ? "Scheduled before its wait was set or made longer, so it cannot run. Cancel it and schedule it again."
-          : row.ready
-            ? "Ready. It runs when you sign it."
-            : `Ready at ${timeText(row.readyAt)}.`,
+        detail: row.ready ? "Ready. It runs when you sign it." : wait.words,
+        clock: row.ready ? null : wait.clock,
       };
-    case "unreadable":
+    }
+    case "unreadable": {
+      const { ready } = row;
+      const when =
+        ready.kind === "at"
+          ? readyIn(ready.readyAt, now)
+          : {
+              words:
+                ready.first <= now
+                  ? `Ready within ${remainingWords(ready.last - now)}, by the delay of its action.`
+                  : `Ready in ${remainingWords(ready.first - now)} to ${remainingWords(ready.last - now)}, by the delay of its action.`,
+              clock: `Ready between ${timeText(ready.first)} and ${timeText(ready.last)}.`,
+            };
+      const last = ready.kind === "at" ? ready.readyAt : ready.last;
+      const passed = last <= now;
+
       return {
         title: "A scheduled action that this wallet cannot read",
-        detail: `${
-          row.ready.kind === "at"
-            ? `Ready at ${timeText(row.ready.readyAt)}.`
-            : `Ready between ${timeText(row.ready.first)} and ${timeText(row.ready.last)}, by the delay of its action.`
-        } It runs only if you sign the same action again. This page cannot show it. Cancel removes every waiting action of its versions.`,
+        detail: `${passed ? "Ready." : when.words} It runs only if you sign the same action again. This page cannot show it. Cancel removes every waiting action of its versions.`,
+        clock: passed ? null : when.clock,
       };
+    }
     default:
       return row satisfies never;
   }
@@ -144,7 +177,9 @@ function useWaitingReads() {
 
 export function WaitingActions(props: { wallet: WalletState; onLanded: (landed: Landed) => void }) {
   const { vault, schedule, own, pending } = useWaitingReads();
-  const now = Math.floor((useChainNowMs(schedule !== null) ?? Date.now()) / 1000);
+  const now = Math.floor(
+    (useChainNowMs(schedule !== null || pending !== null) ?? Date.now()) / 1000
+  );
   const [review, setReview] = useState<Review | null>(null);
   const actions = useScheduledActions(schedule).data ?? new Map<string, ReadAction>();
   const rows = schedule === null ? [] : waitingRows(schedule, actions, now);
@@ -173,6 +208,7 @@ export function WaitingActions(props: { wallet: WalletState; onLanded: (landed: 
             own={own}
             pending={pending}
             context={context}
+            now={now}
             review={reviewed(CHANGE_KEY)}
           />
         )}
@@ -181,6 +217,7 @@ export function WaitingActions(props: { wallet: WalletState; onLanded: (landed: 
             key={rowKey(row)}
             row={row}
             wallet={props.wallet}
+            now={now}
             buttons={rowButtons(row, context)}
             review={reviewed(rowKey(row))}
           />
@@ -204,10 +241,11 @@ export function WaitingActions(props: { wallet: WalletState; onLanded: (landed: 
 function RowItem(props: {
   row: WaitingRow;
   wallet: WalletState;
+  now: number;
   buttons: ReactNode;
   review: ReactNode;
 }) {
-  const { title, detail } = rowText(props.row, props.wallet);
+  const { title, detail, clock } = rowText(props.row, props.wallet, props.now);
 
   return (
     <List.Item>
@@ -218,7 +256,10 @@ function RowItem(props: {
           )}
           {namedText(title, props.wallet)}
         </List.Title>
-        <List.Description className="wrap-anywhere max-md:whitespace-normal">
+        <List.Description
+          className="wrap-anywhere max-md:whitespace-normal"
+          title={clock ?? undefined}
+        >
           {detail}
         </List.Description>
         {props.review}
@@ -301,14 +342,16 @@ function ScopeChangeRow(props: {
   own: ScopeView;
   pending: PendingChange;
   context: RowContext;
+  now: number;
   review: ReactNode;
 }) {
   const { own, context } = props;
   const window = changeWindow(props.pending, own.loosenDelayHours);
-  const readiness = readinessAt(window, Date.now() / 1000);
+  const readiness = readinessAt(window, props.now);
   const waiting = waitingChangeOf(own.address, props.pending);
+  const wait = readyIn(window.readyAt, props.now);
   const detail = {
-    waiting: `Ready at ${timeText(window.readyAt)}. It can finish until ${timeText(window.expiresAt)}.`,
+    waiting: `${wait.words} It can finish until ${timeText(window.expiresAt)}.`,
     ready: `Ready. It can finish until ${timeText(window.expiresAt)}.`,
     expired: `It expired at ${timeText(window.expiresAt)}. Make the change again to start a new delay.`,
   }[readiness];
@@ -324,7 +367,10 @@ function ScopeChangeRow(props: {
         <List.Title className="wrap-anywhere">
           {waiting?.display ?? "A change of this bunker's scope"}
         </List.Title>
-        <List.Description className="wrap-anywhere max-md:whitespace-normal">
+        <List.Description
+          className="wrap-anywhere max-md:whitespace-normal"
+          title={readiness === "waiting" ? wait.clock : undefined}
+        >
           {detail} The scope's loosening delay holds it.
         </List.Description>
         {props.review}

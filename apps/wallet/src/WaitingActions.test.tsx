@@ -93,13 +93,14 @@ it("runs a ready action and cancels it by the action itself", () => {
   ]);
 });
 
-it("says when a waiting action is ready, with no end", () => {
+it("counts down the wait of an action in words, with the clock time on hover, and no end", () => {
   state.schedule = schedule([{ action: "AAEC", at: NOW - 60 }]);
   state.actions = new Map([["AAEC", { intent, interfaceKey: "labels" }]]);
   shown();
 
   const list = screen.getByRole("list", { name: "Waiting" });
-  expect(list.textContent).toMatch(/Ready at /);
+  const detail = within(list).getByText("Ready in 59 minutes.");
+  expect(detail.getAttribute("title")).toMatch(/^Ready at /);
   expect(list.textContent).not.toMatch(/until/);
   expect(within(list).queryByRole("button", { name: "Run" })).toBeNull();
 });
