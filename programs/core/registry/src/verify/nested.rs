@@ -192,9 +192,12 @@ pub fn check<'c>(
         _ => Stored::Execute,
     };
 
-    let rules = match stated {
-        Some(_) if guard_calls::interface_key(recipe) == CANCEL_SCHEDULE_INTERFACE_KEY => NestedRules::Cancelled,
-        _ => rules,
+    // A static cancel stores nothing that can run later, and `guard_calls::check` makes it call the
+    // guard's cancel. A recipe that stores an `execute` keeps the checks of a run.
+    let cancels = guard_calls::interface_key(recipe) == CANCEL_SCHEDULE_INTERFACE_KEY;
+    let rules = match stored {
+        Stored::Nothing if cancels => NestedRules::Cancelled,
+        Stored::Nothing | Stored::Execute => rules,
     };
 
     match stated {

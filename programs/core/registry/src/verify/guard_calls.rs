@@ -118,24 +118,30 @@ pub fn is_guard_call(instruction: &SpanInstruction<'_>) -> bool {
     StepGuardCall::of(instruction).is_some()
 }
 
-/// Fails unless the step's build holds no guard call, or one call that its interface makes, with the
-/// step's stated action as the action of a schedule or a cancel.
+/// Fails unless the step's build holds the one guard call of its interface, with the step's stated
+/// action as the action of a schedule or a cancel. A step of another interface holds no guard call.
 pub fn check(built: &[SpanInstruction<'_>], recipe: &Recipe<'_>) -> Result<()> {
     let mut calls = built.iter().filter_map(StepGuardCall::of);
-    let Some(call) = calls.next() else { return Ok(()) };
+    let call = calls.next();
     require!(calls.next().is_none(), RegistryError::GuardCallDiffers);
 
     let key = interface_key(recipe);
     let stated = recipe.stated_intent().map_err(refused)?;
     let allowed = match call {
-        StepGuardCall::Schedule(args) => key == SCHEDULE_V2_INTERFACE_KEY && states(stated, args),
-        StepGuardCall::Cancel(args) => key == CANCEL_SCHEDULE_INTERFACE_KEY && states(stated, args),
-        StepGuardCall::CancelByVersion => key == CANCEL_BY_VERSION_INTERFACE_KEY,
+        Some(StepGuardCall::Schedule(args)) => key == SCHEDULE_V2_INTERFACE_KEY && states(stated, args),
+        Some(StepGuardCall::Cancel(args)) => key == CANCEL_SCHEDULE_INTERFACE_KEY && states(stated, args),
+        Some(StepGuardCall::CancelByVersion) => key == CANCEL_BY_VERSION_INTERFACE_KEY,
+        None => !GUARD_CALL_INTERFACE_KEYS.contains(&key),
     };
     require!(allowed, RegistryError::GuardCallDiffers);
 
     Ok(())
 }
+
+/// The interfaces whose step must hold its guard call. Without the call, the text of such a step
+/// would state a schedule or a cancel that does not happen.
+const GUARD_CALL_INTERFACE_KEYS: [[u8; 32]; 3] =
+    [SCHEDULE_V2_INTERFACE_KEY, CANCEL_SCHEDULE_INTERFACE_KEY, CANCEL_BY_VERSION_INTERFACE_KEY];
 
 /// The scope key of the step's interface at its major, which names what the step does.
 pub fn interface_key(recipe: &Recipe<'_>) -> [u8; 32] {
