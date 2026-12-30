@@ -28,12 +28,12 @@
   {
     "program": "oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv",
     "file": "builders/ore-builder/fixtures/ore.so",
-    "sha256": "e00873dc091c37d0260a13c6c029fbfb079a829b2cbf429230841a2ee148af34"
+    "sha256": "5b39077cfb62d627046c617bc0bb5663b37e7e814064630df008afc41e286429"
   },
   {
     "program": "stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH",
     "file": "builders/ore-builder/fixtures/stake.so",
-    "sha256": "af2c6da100c39c283054e413dbd191d94132d3364829a661164158f32f3c0485"
+    "sha256": "236ca21b29995051e95ea874b4caf3cf65ffc6fb72cced48834be4cfa7f2986a"
   },
   {
     "program": "Stake11111111111111111111111111111111111111",
