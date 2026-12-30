@@ -338,7 +338,7 @@ async function relayedLabel({ owner, wallet }) {
   const rent = SOL_LINE("Rent", prepared.text);
   const relay = SOL_LINE("Relay", prepared.text);
   expect(
-    rent !== null && / SOL from ("Bunker 0"|\S+)\nRelay: /.test(prepared.text),
+    rent !== null && /\nRent: up to \S+ SOL\nRelay: /.test(prepared.text),
     "the text states the rent that the system wallet pays, before the relay line"
   );
   expect(relay !== null, "the text states the relay fee");
