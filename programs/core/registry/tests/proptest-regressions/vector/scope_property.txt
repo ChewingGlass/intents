@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc c1695ffc6b720fe69e4bbf96542b0a1a487d7fa8523479b07f892a8139713db2 # shrinks to changes = [Narrow { remove: [], replace: Some((24, 3)) }]

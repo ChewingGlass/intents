@@ -307,3 +307,31 @@ fn a_list_of_the_earlier_layout_does_not_load() {
     assert!(refused.is(anchor_lang::prelude::ProgramError::InvalidAccountData), "{refused}");
     assert!(Labels::parse(&svm.get_account(&book).unwrap().data).is_err());
 }
+
+/// A new kind moves every entry, and the entries stay sorted and found. Addresses that differ only
+/// in their last byte sort by it.
+#[test]
+fn a_new_kind_keeps_the_entries_and_close_addresses_sort_by_their_last_byte() {
+    let mut svm = svm().unwrap();
+    let user = funded(&mut svm, SOL).unwrap();
+    let close = |last: u8| {
+        let mut bytes = [9; 32];
+        bytes[31] = last;
+        Address::new_from_array(bytes)
+    };
+    let wallets =
+        [entry(&close(3), "Three", "wallet"), entry(&close(1), "One", "wallet"), entry(&close(2), "Two", "wallet")];
+    add(&mut svm, &user, &user.pubkey(), "", &wallets).unwrap();
+    add(&mut svm, &user, &user.pubkey(), "", &[entry(&close(0), "Zero", "mint")]).unwrap();
+
+    let data = list(&svm, &user.pubkey(), "");
+    let book = Labels::parse(&data).unwrap();
+    let order: Vec<u8> = book.entries.iter().map(|entry| entry.address.0[31]).collect();
+    assert_eq!(order, [0, 1, 2, 3]);
+    assert_eq!(book.kinds.len(), 2);
+    for (last, label, kind) in [(0, "Zero", "mint"), (1, "One", "wallet"), (2, "Two", "wallet"), (3, "Three", "wallet")]
+    {
+        let found = &book.entries[book.find(&spec_address(&close(last))).unwrap()];
+        assert_eq!((found.label(), book.kind(found)), (Ok(label), Ok(kind)));
+    }
+}

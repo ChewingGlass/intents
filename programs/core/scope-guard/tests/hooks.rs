@@ -1466,3 +1466,51 @@ fn a_stored_timing_on_scope_remove_guard_stays_or_goes() {
     assert!(refused_by(&refused, GuardError::TimedGuardRemoval));
     harness.configure_with(&scope_guard::instruction::RemoveTiming { interface: removal }).unwrap();
 }
+
+/// A delay raised in the same second as a schedule starts at that second, so the schedule counts
+/// and waits the whole raised delay.
+#[test]
+fn a_raise_in_the_second_of_a_schedule_makes_it_wait_the_raised_delay() {
+    let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 10, 0)]).unwrap();
+    harness.schedule(1).unwrap();
+    harness.set_timing(1, 20, 0).unwrap();
+    harness.advance_seconds(10);
+    assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
+
+    harness.advance_seconds(10);
+    harness.send_sol(SOL, 0).unwrap();
+}
+
+/// A configure that sends the same delay again keeps the start of the delay, so a schedule made
+/// after the raise still counts.
+#[test]
+fn the_same_delay_again_keeps_its_start() {
+    let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 10, 0)]).unwrap();
+    harness.advance_seconds(1);
+    harness.set_timing(1, 20, 0).unwrap();
+    harness.advance_seconds(1);
+    harness.schedule(1).unwrap();
+    harness.advance_seconds(1);
+    harness.set_timing(1, 20, 0).unwrap();
+    harness.advance_seconds(20);
+
+    harness.send_sol(SOL, 0).unwrap();
+}
+
+/// A counter of `MAX_SCHEDULES` entries still lets a cancel land and an undelayed action run, so an
+/// action that no delay may hold, such as a defence, never waits on the cap.
+#[test]
+fn a_full_counter_still_cancels_and_runs_an_undelayed_action() {
+    let mut harness = Harness::new(&[cap(Address::default(), 100 * SOL)], &[timing(1, 10, 0)]).unwrap();
+    let most = u16::try_from(intents_spec::registry::guard::schedule::MAX_SCHEDULES).unwrap();
+    for index in 0..most {
+        harness.send(&[harness.schedule_action_instruction(harness.scope, numbered(index))]).unwrap();
+    }
+
+    let transfer = system_transfer(&harness.principal.pubkey(), &harness.recipient, SOL);
+    harness.call(&[step(2, 1)], transfer, 0).unwrap();
+
+    let data = anchor_lang::InstructionData::data(&scope_guard::instruction::Cancel { action: numbered(0) });
+    let cancel = harness.cancel_instruction(EXECUTOR, harness.principal.pubkey(), data);
+    harness.send(&[cancel]).unwrap();
+}

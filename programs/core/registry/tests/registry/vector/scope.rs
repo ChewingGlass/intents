@@ -514,3 +514,50 @@ fn a_scope_with_spare_bytes_does_not_load() {
     let refused = scope.change(&mut setup, ScopeUpdate::Narrow(narrow), &scope.admin).unwrap_err();
     assert!(refused.is(RegistryError::InvalidScope), "{refused}");
 }
+
+/// Two replacements reorder the allow entries of one key, and a removal takes an entry of another
+/// key. A restriction of that key then still binds each step.
+#[test]
+fn a_restriction_binds_after_replacements_reorder_its_key() {
+    let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let scope = Scopes::new();
+    let created = vec![capped(256), capped(512), capped(SOL), entry("org:a.org", vec![]), entry("org:b.org", vec![])];
+    scope.create(&mut setup, created, 300).unwrap();
+    install(&mut setup, Keypair::new(), scope.key).unwrap();
+    let stored = Scope::parse(&setup.svm.get_account(&scope.key).unwrap().data).unwrap().entries.to_vec();
+    let name = |cap: u64| {
+        let cap = |entry: &&intents_spec::registry::scope::ScopeEntry| {
+            entry
+                .limits()
+                .unwrap()
+                .iter()
+                .any(|limit| limit.op() == Ok(ScopeOp::AtMost) && limit.value[..8] == cap.to_le_bytes())
+        };
+
+        EntryName::of(stored.iter().find(cap).unwrap())
+    };
+    let other = EntryName::of(stored.iter().find(|entry| entry.rule() == Ok("org:a.org")).unwrap());
+
+    let replace = vec![
+        ScopeReplacement { entry: name(256), new_entry: capped(255) },
+        ScopeReplacement { entry: name(512), new_entry: capped(1) },
+    ];
+    scope
+        .change(&mut setup, ScopeUpdate::Narrow(NarrowScopeArgs { remove: vec![other], replace }), &scope.admin)
+        .unwrap();
+    let kept = Scope::parse(&setup.svm.get_account(&scope.key).unwrap().data).unwrap().entries.to_vec();
+    assert_eq!(kept.len(), 4);
+    assert!(kept.windows(2).all(|pair| pair[0].compare(&pair[1]).is_lt()));
+    sol_send(&mut setup, 200).unwrap();
+
+    let limit = super::scope_restrictions::restriction(capped(100));
+    scope.change(&mut setup, ScopeUpdate::Widen(vec![limit]), &scope.admin).unwrap();
+    sol_send(&mut setup, 1).unwrap();
+    let refused = sol_send(&mut setup, 200).unwrap_err();
+    assert!(refused.is(RegistryError::OutOfScope), "{refused}");
+
+    let deny = super::scope_restrictions::restriction(entry("interface:solana.org/token.transfer@^1", vec![]));
+    scope.change(&mut setup, ScopeUpdate::Widen(vec![deny]), &scope.admin).unwrap();
+    let refused = sol_send(&mut setup, 1).unwrap_err();
+    assert!(refused.is(RegistryError::OutOfScope), "{refused}");
+}
