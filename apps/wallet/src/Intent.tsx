@@ -577,8 +577,7 @@ function ActionChips(props: {
       </Suggestion.Root>
       {more && (
         <p className="type-body-xs text-subtle">
-          Your bunker can take only the actions that it allows.{" "}
-          <Link href="#scope">Allow more on the Scope page</Link>.
+          <Link href="#scope">Allow more on the Scope page</Link>
         </p>
       )}
     </div>

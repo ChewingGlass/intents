@@ -5,6 +5,7 @@ import { RiTimerLine } from "@remixicon/react";
 import { Alert } from "@solana/ui/alert";
 
 import type { Planned } from "@/devnet/intent";
+import { InfoHint } from "@/InfoHint";
 import { durationWords } from "@/model/duration";
 import { waitSentence } from "@/model/guard-schedule";
 
@@ -36,9 +37,12 @@ export function DelayNotice(props: { planned: Planned; action: string }) {
             Runs later: <strong className="text-strong">{props.action}</strong>
           </span>
           <span className="wrap-anywhere">
-            The message that you sign holds this exact action, and the wait counts only for it.
-            After the wait, it runs only when you sign it again. The schedule stays until the action
-            runs or you cancel it. Every device of this bunker shows it under Waiting.
+            After the wait, sign it again to run it.{" "}
+            <InfoHint label="About: This action waits">
+              The message that you sign holds this exact action, and the wait counts only for it.
+              The schedule stays until the action runs or you cancel it. Every device of this
+              bunker shows it under Waiting.
+            </InfoHint>
           </span>
         </Alert.Description>
       </div>
