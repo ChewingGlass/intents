@@ -263,7 +263,7 @@ export async function checkScopeText(
 }
 
 export const TOO_MANY_ENTRIES = "This scope holds the most entries it can. Remove one first.";
-export const TOO_MANY_ADDED = `Add at most ${MAX_ADDED_SCOPE_ENTRIES} entries in one change.`;
+export const TOO_MANY_ADDED = "Add at most 19 entries in one change.";
 
 /// How many entries the own scope holds after `intents`. The registry counts the entries that a
 /// loosening adds on its first run too, so a delay does not hold them back here.
