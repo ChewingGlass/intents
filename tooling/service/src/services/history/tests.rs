@@ -285,6 +285,26 @@ fn a_direct_op_renders_from_the_check_of_its_verify() {
     assert!(text(&stored).starts_with("solana.org/system.token.transfer@"), "{}", text(&stored));
 }
 
+/// The history of another wallet renders the direct op with no own label. The call renders without
+/// its book, whose label of the voter is `my vault` too.
+#[test]
+fn another_wallets_history_prints_no_own_label_in_a_direct_op() {
+    let read = vector_read(VECTOR_SQUADS_EXECUTE);
+    let calls = vector_calls(&read);
+    let [execute, _] = page_calls(std::slice::from_ref(&calls)).try_into().ok().unwrap();
+    let accounts = recorded_from(&execute.call, VECTOR_SQUADS_EXECUTE_ACCOUNTS).accounts;
+    let render = |reviewer: &[Address]| {
+        let rendered = render_landed_call(&execute.call.without_book(), &accounts, &[], Reviewer::of(reviewer));
+        let LandedCallStep::Done(rendered) = rendered.unwrap() else { panic!("the recorded accounts render the op") };
+
+        rendered.part.text()
+    };
+
+    assert!(render(&voter()).contains("as \"my vault\"\n"), "{}", render(&voter()));
+    let other = render(&[Address([9; 32])]);
+    assert!(!other.contains("my vault") && other.contains(VOTER), "{other}");
+}
+
 #[test]
 fn a_plain_transfer_in_has_no_registry_call() {
     let read = LandedRead::read(&serde_json::from_str(TRANSFER_IN).unwrap(), &vault()).unwrap();

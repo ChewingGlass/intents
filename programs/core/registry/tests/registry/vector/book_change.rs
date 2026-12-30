@@ -163,15 +163,22 @@ fn write_older_book(setup: &mut Setup, owner: &Address, address: &Address, label
     book
 }
 
-/// An older book can hold `my scope` for another address. The registry and every client then print
-/// the address in full, so the text that removes the entry verifies, and the owner removes it.
+/// An older book can hold `my scope`, `my vault` or `Vault <n>` for another address. The registry
+/// and every client then print the address in full, so the text that removes the entry verifies, and
+/// the owner removes it.
 #[test]
 fn the_owner_removes_an_older_entry_that_imitates_an_own_label() {
+    for label in ["my scope", "my vault", "Vault 2"] {
+        removes_an_older_entry(label);
+    }
+}
+
+fn removes_an_older_entry(label: &str) {
     let mut setup = Setup::for_definition(LABELS_REMOVE_INTERFACE, LABELS_REMOVE).unwrap();
     let wallet = setup.wallet.system_address();
     setup.svm.airdrop(&wallet, SOL).unwrap();
     let other = Address::new_unique();
-    let book = write_older_book(&mut setup, &wallet, &other, "my scope");
+    let book = write_older_book(&mut setup, &wallet, &other, label);
     let request = format!(
         r#"{{"spec":"intents@1","kind":"intent","interface":"solana.org/labels.remove@^1",
             "implementation":"solana.org/intents.labels.remove@^1",
@@ -188,7 +195,7 @@ fn the_owner_removes_an_older_entry_that_imitates_an_own_label() {
     };
     let plan = intents_program_testing::prepare_request(&setup.svm, &request, Vec::new()).unwrap();
     let statement = setup.prepare(&plan, None).unwrap();
-    assert!(statement.text.contains(&format!("forget labels of {other} in book of ")), "{}", statement.text);
+    assert!(statement.text.contains(&format!("forget labels of {other} in book of ")), "{label}: {}", statement.text);
 
     let signature = setup.owner.sign_message(statement.text.as_bytes());
     let transaction = statement.instructions(signature.as_ref(), None).unwrap();
