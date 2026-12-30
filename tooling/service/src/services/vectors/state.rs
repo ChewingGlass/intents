@@ -3,7 +3,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use intents_check_call::vector::VectorTransaction;
-use intents_planner::Instruction;
+use intents_planner::{Instruction, Transaction};
 use intents_spec::Address;
 
 use crate::{ErrorCode, ServiceError};
@@ -54,6 +54,8 @@ pub(super) struct Pending {
     pub migration: Option<MigrationTarget>,
     /// Permissionless instructions that `submit` places before the signed instructions.
     pub preamble: Vec<Instruction>,
+    /// Transactions that the fee payer signs and lands before the text's transaction.
+    pub setup: Vec<Transaction>,
     pub saved: Instant,
 }
 
@@ -169,6 +171,7 @@ mod tests {
             tables: Vec::new(),
             migration: None,
             preamble: Vec::new(),
+            setup: Vec::new(),
             saved: Instant::now(),
         }
     }

@@ -2,7 +2,8 @@ use super::verification::lookup_tables;
 use crate::{Service, ServiceError};
 use intents_chain::Freshness;
 use intents_client::{fresh_address, remote};
-use intents_planner::{AccountMap, Plan, PlanRequest, Planner, RemoteAnswer, RemoteCall, ShieldedCall, Step};
+use intents_planner::{Account, AccountMap, Plan, PlanRequest, Planner, RemoteAnswer, RemoteCall, ShieldedCall, Step};
+use intents_spec::Address;
 
 /// A plan, or the shielded spend that the planner waits for.
 pub(super) enum Answered {
@@ -10,20 +11,27 @@ pub(super) enum Answered {
     Build(Box<ShieldedCall>),
 }
 
+/// Plans over the live chain, where each account of `projected` holds its state there instead. A
+/// fetch never replaces a projected account.
 pub(super) async fn plan(
     service: &Service,
     request: &PlanRequest<'_>,
     answer: Option<RemoteAnswer>,
+    projected: &[(Address, Account)],
 ) -> Result<Answered, ServiceError> {
     let chain = &service.chain;
     let mut planner = Planner::new(request, fresh_address())?;
+    let (projected, states): (Vec<Address>, Vec<Option<Account>>) =
+        projected.iter().map(|(address, account)| (*address, Some(account.clone()))).unzip();
     let mut accounts = AccountMap::default();
+    accounts.insert_fetched(&projected, states.clone());
 
     loop {
         match planner.next(&accounts)? {
             Step::Fetch(addresses) => {
                 let fetched = chain.accounts(&addresses, Freshness::Live).await?;
                 accounts.insert_fetched(&addresses, fetched);
+                accounts.insert_fetched(&projected, states.clone());
             }
             Step::Simulate(simulation) => {
                 let result = chain.simulate(&simulation, &accounts).await?;

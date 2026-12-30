@@ -2,6 +2,7 @@ use intents_check_call::vector::CallError;
 
 use crate::ErrorCode;
 
+mod before_text;
 mod buffer;
 mod cancel;
 mod chain_reads;

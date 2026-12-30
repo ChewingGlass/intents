@@ -111,6 +111,7 @@ const signed = {
   messageBytes: z.string(),
   lastValidBlockHeight: z.number(),
   coSigners: z.array(z.string()),
+  setupMessages: z.array(z.string()),
 };
 const previewed = {
   preview: z.string(),

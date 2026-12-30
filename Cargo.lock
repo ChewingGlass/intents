@@ -2882,6 +2882,7 @@ dependencies = [
  "intents-render",
  "intents-spec",
  "intents-squads",
+ "intents-stake-pool",
  "intents-vector-text",
  "orca_whirlpools_core",
  "reqwest",

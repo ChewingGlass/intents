@@ -79,13 +79,23 @@ export type SubmittedMessageBytes = { messageBytes: string, lastValidBlockHeight
 /**
  * The keys of new accounts that sign beside the fee payer, after the page approves the message.
  */
-coSigners: Array<string>, };
+coSigners: Array<string>, 
+/**
+ * Messages that only the fee payer signs, which land in order before `messageBytes`, such as
+ * the epoch update of a stake pool.
+ */
+setupMessages: Array<string>, };
 
 export type Submitted = { "kind": "landed", signature: string, } | { "kind": "sign", messageBytes: string, lastValidBlockHeight: number, 
 /**
  * The keys of new accounts that sign beside the fee payer, after the page approves the message.
  */
-coSigners: Array<string>, } | { "kind": "buffered", signatureBufferMessages: Array<string>, closeMessageBytes: string, 
+coSigners: Array<string>, 
+/**
+ * Messages that only the fee payer signs, which land in order before `messageBytes`, such as
+ * the epoch update of a stake pool.
+ */
+setupMessages: Array<string>, } | { "kind": "buffered", signatureBufferMessages: Array<string>, closeMessageBytes: string, 
 /**
  * The writer of the buffer of a relayed text, which the relay request names again.
  */
@@ -93,7 +103,12 @@ signatureWriter?: string, messageBytes: string, lastValidBlockHeight: number,
 /**
  * The keys of new accounts that sign beside the fee payer, after the page approves the message.
  */
-coSigners: Array<string>, };
+coSigners: Array<string>, 
+/**
+ * Messages that only the fee payer signs, which land in order before `messageBytes`, such as
+ * the epoch update of a stake pool.
+ */
+setupMessages: Array<string>, };
 
 export type ScopeSetupMessages = { wallet: string, systemWallet: string, scope: string, index: number, messages: Array<string>, };
 
