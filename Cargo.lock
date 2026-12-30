@@ -2742,6 +2742,7 @@ name = "intents-guards"
 version = "0.1.0"
 dependencies = [
  "bs58",
+ "bytemuck",
  "intents-compiler",
  "intents-engine",
  "intents-spec",

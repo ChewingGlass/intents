@@ -11,6 +11,8 @@
 //! A mint whose mint authority is a kept key, before the span or, for a new mint, after it, grows its
 //! supply by at most the inflows of that mint that the postconditions state.
 
+use alloc::boxed::Box;
+
 use intents_engine::associated_token_account;
 use intents_engine::token::{Mint, OWNER, SUPPLY};
 use intents_spec::Address;
@@ -78,7 +80,10 @@ impl GuardInputs<'_> {
             return Ok(());
         }
 
-        snapshot.push(classified.at, Check::FreshAccount { kept_owner, supply: self.minted(account.address) });
+        snapshot.push(
+            classified.at,
+            Check::FreshAccount { kept_owner: kept_owner.map(Box::new), supply: self.minted(account.address) },
+        );
 
         Ok(())
     }

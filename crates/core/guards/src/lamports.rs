@@ -8,6 +8,7 @@
 //! A token account that a `closes` postcondition closes is in no sum: its guard requires no
 //! lamports, and its owner's bound rises by them instead.
 
+use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 use intents_engine::token::{TokenAccount, AMOUNT};
@@ -17,7 +18,7 @@ use intents_spec::Address;
 use crate::controlled::movers;
 use crate::guards::{add, negate, signed, stricter, Classified, GuardInputs, GuardedAccount, SOL};
 use crate::kinds::AccountState;
-use crate::snapshot::{Check, Snapshot};
+use crate::snapshot::{Check, LamportSum, Snapshot};
 use crate::GuardError;
 
 /// The two payers and the two parties of a transfer.
@@ -61,7 +62,7 @@ impl GuardInputs<'_> {
         classified: &[Classified<'_>],
     ) -> Result<(), GuardError> {
         let subjects = self.sol_subjects();
-        let mut controlled = Vec::with_capacity(classified.len());
+        let mut controlled = Vec::new();
 
         for account in classified.iter().filter(|account| !account.closed_by_condition) {
             if let Some(controller) = self.sole_mover(account)?.filter(|key| subjects.contains(key)) {
@@ -163,7 +164,7 @@ impl GuardInputs<'_> {
             sum.checked_add(i128::from(sol_outside_token(member.account, member.token))).ok_or(GuardError::Overflow)
         })?;
         let floor = held.checked_add(min_change).ok_or(GuardError::Overflow)?;
-        snapshot.push(*first, Check::LamportSumAtLeast { floor, others: others.to_vec() });
+        snapshot.push(*first, Check::LamportSumAtLeast(Box::new(LamportSum { floor, others: others.to_vec() })));
 
         Ok(())
     }
@@ -196,7 +197,7 @@ impl GuardInputs<'_> {
         let reclaimed = classified
             .iter()
             .filter(|account| account.closed_by_condition)
-            .filter(|account| account.holding.is_some_and(|held| held.authority == *address))
+            .filter(|account| account.holding.is_some_and(|held| held.authority == address))
             .try_fold(0u64, |sum, account| sum.checked_add(account.account.lamports).ok_or(GuardError::Overflow))?;
         let raised = match (self.postcondition_lamport_bound(address, side)?, reclaimed, side) {
             (stated, 0, _) | (stated @ None, _, Side::Receive) => stated,

@@ -1948,6 +1948,7 @@ dependencies = [
 name = "intents-guards"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "intents-engine",
  "intents-spec",
  "solana-address 2.7.0",

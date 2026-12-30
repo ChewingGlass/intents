@@ -3,6 +3,8 @@
 //! span. An account of a kind that no guard reads stays unguarded: the endpoint can change it
 //! within what the invoked programs allow (`DESIGN.md`, 4.16).
 
+use alloc::boxed::Box;
+
 use intents_engine::token::{Extensions, TOKEN_2022_PROGRAM, TOKEN_ACCOUNT_LEN};
 use intents_engine::DeclaredKind;
 use intents_spec::registry::labels::{Labels, LabelsHeaderV1, LABELS_DISCRIMINATOR};
@@ -45,7 +47,7 @@ impl CoverageGuard {
         build: RemoteBuild,
     ) -> Result<Self, GuardError> {
         if let Some(identity) = labels_identity(account) {
-            return Ok(Self::Covered(Check::CoveredLabels { lamports: account.lamports, identity: identity.to_vec() }));
+            return Ok(Self::Covered(Check::CoveredLabels { lamports: account.lamports, identity: identity.into() }));
         }
 
         let declared =
@@ -63,9 +65,9 @@ impl CoverageGuard {
             }
 
             return Ok(Self::Covered(Check::CoveredDeclared {
-                owner: kind.owner,
+                owner: Box::new(kind.owner),
                 data_len,
-                discriminator: kind.discriminator.to_vec(),
+                discriminator: kind.discriminator.into(),
             }));
         }
 

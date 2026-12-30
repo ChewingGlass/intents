@@ -11,9 +11,6 @@ use crate::guards::{GuardInputs, GuardedAccount, Scope};
 use crate::snapshot::Snapshot;
 use crate::GuardError;
 
-/// The postconditions of a transfer and of its implementation. A recipe with more grows the list.
-const USUAL_CONDITIONS: usize = 4;
-
 /// What the guards of one segment read.
 pub struct Guard<'g, 'a> {
     pub recipe: &'g Recipe<'a>,
@@ -32,12 +29,9 @@ pub struct Guard<'g, 'a> {
 impl<'g> Guard<'g, '_> {
     /// The snapshot of the guards with the values that they compare against.
     pub fn snapshot(&self) -> Result<Snapshot, GuardError> {
-        let mut conditions = Vec::with_capacity(USUAL_CONDITIONS);
-        let mut resolved = self.recipe.onchain_conditions(self.outputs)?;
-        // A push into a sized list, not `collect`: 227 CU less per step.
-        resolved.try_for_each(|condition| condition.map(|condition| conditions.push(condition)))?;
+        let resolved = self.recipe.onchain_conditions(self.outputs)?;
 
-        self.inputs(conditions)?.snapshot(Scope::Every)
+        self.inputs(collect_bounded(resolved, PAYERS)?)?.snapshot(Scope::Every)
     }
 
     /// Fails unless every guard holds from `self.accounts` to `after`, the same accounts after the
@@ -61,10 +55,12 @@ impl<'g> Guard<'g, '_> {
     fn inputs(&self, conditions: Vec<Condition<'g>>) -> Result<GuardInputs<'g>, GuardError> {
         let remote = RemoteBuild::of(self.recipe.implementation().recipe().map_err(EngineError::from)?);
         let inputs = self.signer_inputs;
+        let mut owners = Vec::with_capacity(inputs.len().saturating_add(PAYERS));
+        owners.extend(inputs.iter().map(|input| input.address));
 
         Ok(GuardInputs {
             conditions,
-            owners: inputs.iter().map(|input| input.address).collect(),
+            owners,
             remote,
             accounts: self.accounts,
             recipe: Some(self.recipe),
@@ -76,10 +72,24 @@ impl<'g> Guard<'g, '_> {
                 .filter(|input| input.kind == SignerKind::NewAccount)
                 .map(|input| input.address)
                 .collect(),
-            kinds: self.recipe.account_kinds()?.collect::<Result<Vec<_>, _>>()?,
+            kinds: collect_bounded(self.recipe.account_kinds()?, 0)?,
         }
         .measure_payers())
     }
+}
+
+/// The fee payer and the rent payer, which [`GuardInputs::measure_payers`] may add to the owners and
+/// the conditions.
+const PAYERS: usize = 2;
+
+/// `items` in a list with room for the most that the iterator states and `more`. A collect into a
+/// `Result` loses that bound, so its list grows.
+fn collect_bounded<T, E>(mut items: impl Iterator<Item = Result<T, E>>, more: usize) -> Result<Vec<T>, E> {
+    let (least, most) = items.size_hint();
+    let mut collected = Vec::with_capacity(most.unwrap_or(least).saturating_add(more));
+    items.try_for_each(|item| item.map(|item| collected.push(item)))?;
+
+    Ok(collected)
 }
 
 #[cfg(test)]

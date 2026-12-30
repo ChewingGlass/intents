@@ -1,6 +1,7 @@
 //! A step's guards with the state that they compare against. A snapshot owns the values from before
 //! the span, because a program cannot hold a borrow of an account across a CPI.
 
+use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::ops::Range;
 
@@ -15,7 +16,8 @@ use crate::kinds::SYSTEM_PROGRAM;
 use crate::lamports::sol_held;
 use crate::GuardError;
 
-/// One check of one account.
+/// One check of one account. A value larger than 16 bytes sits in its own box, so that each check
+/// in the snapshot's list stays small.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Check {
     /// A floor of the raw lamports.
@@ -29,14 +31,14 @@ pub(crate) enum Check {
     },
     /// A closed account holds zero.
     TokenHolding {
-        identity: TokenIdentity,
+        identity: Box<TokenIdentity>,
         floor: i128,
     },
     /// The bytes at `offset`. A closed account passes, because the lamport guards count where its
     /// lamports went.
     TokenBytes {
         offset: u16,
-        bytes: Vec<u8>,
+        bytes: Box<[u8]>,
     },
     /// A ceiling of the integer at `offset`. A closed account passes.
     TokenAtMost {
@@ -45,39 +47,48 @@ pub(crate) enum Check {
     },
     NewTokenAccount {
         min: u64,
-        identity: TokenIdentity,
+        identity: Box<TokenIdentity>,
     },
     /// The bytes at `offset`. A closed account fails.
     Bytes {
         offset: u16,
-        bytes: Vec<u8>,
+        bytes: Box<[u8]>,
     },
-    /// A floor of the SOL that this account and `others` hold together. `others` holds the
-    /// position of each other account.
-    LamportSumAtLeast {
-        floor: i128,
-        others: Vec<usize>,
-    },
+    LamportSumAtLeast(Box<LamportSum>),
     /// An account that held nothing. `kept_owner` is the key that keeps owning it, and `supply`
     /// is the most that it may mint if it ends a mint.
     FreshAccount {
-        kept_owner: Option<Address>,
+        kept_owner: Option<Box<Address>>,
         supply: u64,
     },
     DelegateWithin {
-        before: DelegationState,
+        before: Box<DelegationState>,
     },
     CoveredNative,
     CoveredDeclared {
-        owner: Address,
+        owner: Box<Address>,
         data_len: u16,
-        discriminator: Vec<u8>,
+        discriminator: Box<[u8]>,
     },
     CoveredLabels {
         lamports: u64,
-        identity: Vec<u8>,
+        identity: Box<[u8]>,
     },
 }
+
+/// A floor of the SOL that an account and `others` hold together. `others` holds the position of
+/// each other account.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct LamportSum {
+    pub(crate) floor: i128,
+    pub(crate) others: Vec<usize>,
+}
+
+/// A check costs 40 bytes in the snapshot's list on Solana, where an `i128` aligns to 8.
+#[cfg(target_os = "solana")]
+const _: () = assert!(size_of::<Check>() == 32 && size_of::<AccountCheck>() == 40);
+#[cfg(not(target_os = "solana"))]
+const _: () = assert!(size_of::<Check>() == 32 && size_of::<AccountCheck>() == 48);
 
 impl Check {
     /// Whether the check holds for `account` after the span. `snapshot` gives the
@@ -94,27 +105,28 @@ impl Check {
             }
             Self::TokenHolding { floor, .. } if closed => *floor <= 0,
             Self::TokenHolding { identity, floor } => account.token().is_some_and(|token| {
-                token.identity() == Some(*identity)
+                token.identity() == Some(**identity)
                     && token.balance().is_some_and(|amount| i128::from(amount) >= *floor)
             }),
             Self::TokenBytes { .. } | Self::TokenAtMost { .. } if closed => true,
             Self::TokenBytes { offset, bytes } | Self::Bytes { offset, bytes } => {
-                bytes_at(data, *offset, bytes.len()) == Some(bytes.as_slice())
+                bytes_at(data, *offset, bytes.len()) == Some(&**bytes)
             }
             Self::TokenAtMost { offset, max } => u64_at(data, usize::from(*offset)).is_some_and(|value| value <= *max),
             Self::NewTokenAccount { min, identity } => account.token().is_some_and(|token| {
-                token.identity() == Some(*identity)
+                token.identity() == Some(**identity)
                     && token.balance().is_some_and(|amount| amount >= *min)
                     && token.close_authority() == Some(None)
-                    && token.delegation().is_some_and(|state| state.meets(snapshot.delegation_for(*identity)))
+                    && token.delegation().is_some_and(|state| state.meets(snapshot.delegation_for(**identity)))
             }),
-            Self::LamportSumAtLeast { floor, others } => {
+            Self::LamportSumAtLeast(sum) => {
+                let LamportSum { floor, others } = &**sum;
                 let other = |at: &usize| snapshot.account(*at, after).map(|other| i128::from(sol_held(other)));
                 let sum = others.iter().try_fold(i128::from(sol_held(account)), |sum, at| sum.checked_add(other(at)?));
 
                 sum.is_some_and(|sum| sum >= *floor)
             }
-            Self::FreshAccount { kept_owner, supply } => fresh_holds(account, kept_owner.as_ref(), *supply, snapshot),
+            Self::FreshAccount { kept_owner, supply } => fresh_holds(account, kept_owner.as_deref(), *supply, snapshot),
             Self::DelegateWithin { .. } if closed => true,
             Self::DelegateWithin { before } => account
                 .token()
@@ -122,10 +134,10 @@ impl Check {
                 .is_some_and(|after| before.permits_reduction_to(after)),
             Self::CoveredNative => native_supported(account),
             Self::CoveredDeclared { owner, data_len, discriminator } => {
-                declared_holds(account, *owner, *data_len, discriminator)
+                declared_holds(account, **owner, *data_len, discriminator)
             }
             Self::CoveredLabels { lamports, identity } => {
-                account.lamports >= *lamports && labels_identity(account) == Some(identity.as_slice())
+                account.lamports >= *lamports && labels_identity(account) == Some(&**identity)
             }
         }
     }
@@ -136,10 +148,10 @@ fn bytes_at(data: &[u8], offset: u16, len: usize) -> Option<&[u8]> {
 }
 
 /// The bytes of `range` in `before`, which a check keeps.
-pub(crate) fn kept(before: &GuardedAccount<'_>, range: &Range<u16>) -> Result<Vec<u8>, GuardError> {
+pub(crate) fn kept(before: &GuardedAccount<'_>, range: &Range<u16>) -> Result<Box<[u8]>, GuardError> {
     let bytes = before.data.get(usize::from(range.start)..usize::from(range.end)).ok_or(GuardError::Violated)?;
 
-    Ok(bytes.to_vec())
+    Ok(bytes.into())
 }
 
 /// The guards of a step, from [`crate::Guard::snapshot`]. A check names its account by its position
@@ -153,8 +165,9 @@ pub struct Snapshot {
     checks: Vec<AccountCheck>,
 }
 
-/// The checks that a step usually writes for each guarded account. A step with more grows the list.
-const CHECKS_PER_ACCOUNT: usize = 3;
+/// A step writes about one check for each guarded account, and a step with few accounts a few more.
+/// A step with more grows the list.
+const SPARE_CHECKS: usize = 4;
 
 #[derive(Debug, PartialEq, Eq)]
 struct AccountCheck {
@@ -164,7 +177,7 @@ struct AccountCheck {
 
 impl Snapshot {
     pub(crate) fn new(owners: Vec<Address>, delegations: Vec<DelegationRule>, before: &[GuardedAccount<'_>]) -> Self {
-        let checks = Vec::with_capacity(before.len().saturating_mul(CHECKS_PER_ACCOUNT));
+        let checks = Vec::with_capacity(before.len().saturating_add(SPARE_CHECKS));
 
         Self { owners, delegations, addresses: before.iter().map(|account| *account.address).collect(), checks }
     }
@@ -284,24 +297,24 @@ mod tests {
     fn a_closed_account_reads_as_a_zero_balance() {
         let data = token_data();
         let closed = account(0, &data);
-        let holding = |floor| Check::TokenHolding { identity: IDENTITY, floor };
+        let holding = |floor| Check::TokenHolding { identity: Box::new(IDENTITY), floor };
 
         assert!(holds(holding(0), &closed));
         assert!(holds(holding(-500), &closed));
         assert!(!holds(holding(1), &closed));
-        assert!(holds(Check::TokenBytes { offset: 32, bytes: vec![9; 32] }, &closed));
+        assert!(holds(Check::TokenBytes { offset: 32, bytes: vec![9; 32].into() }, &closed));
         assert!(!holds(holding(0), &account(1, &[])));
 
         let emptied = account(0, &[]);
-        assert!(holds(Check::TokenBytes { offset: 32, bytes: vec![9; 32] }, &emptied));
-        assert!(!holds(Check::Bytes { offset: 32, bytes: vec![9; 32] }, &emptied));
+        assert!(holds(Check::TokenBytes { offset: 32, bytes: vec![9; 32].into() }, &emptied));
+        assert!(!holds(Check::Bytes { offset: 32, bytes: vec![9; 32].into() }, &emptied));
     }
 
     #[test]
     fn an_open_account_compares_its_identity_and_amount() {
         let data = token_data();
         let open = account(1, &data);
-        let holding = |floor| Check::TokenHolding { identity: IDENTITY, floor };
+        let holding = |floor| Check::TokenHolding { identity: Box::new(IDENTITY), floor };
 
         assert!(holds(holding(500), &open));
         assert!(!holds(holding(501), &open));
@@ -318,15 +331,15 @@ mod tests {
         let same_bytes_other_program = GuardedAccount { owner: &other_program, ..open };
         assert!(!holds(holding(500), &same_bytes_other_program));
 
-        assert!(holds(Check::TokenBytes { offset: 32, bytes: vec![0; 32] }, &open));
-        assert!(!holds(Check::Bytes { offset: 160, bytes: vec![0; 8] }, &open));
+        assert!(holds(Check::TokenBytes { offset: 32, bytes: vec![0; 32].into() }, &open));
+        assert!(!holds(Check::Bytes { offset: 160, bytes: vec![0; 8].into() }, &open));
         assert!(holds(Check::TokenAtMost { offset: 64, max: 500 }, &open));
     }
 
     #[test]
     fn a_delegate_can_only_keep_or_reduce_its_allowance() {
         let delegate = |allowance| DelegationState::Some(Delegation { delegate: Address([5; 32]), allowance });
-        let check = || Check::DelegateWithin { before: delegate(50) };
+        let check = || Check::DelegateWithin { before: Box::new(delegate(50)) };
 
         for allowance in [0u64, 49, 50, 51] {
             let mut data = token_data();
@@ -349,8 +362,8 @@ mod tests {
         let wrapped = account(600, &native);
 
         assert!(holds(Check::LamportsAtLeast { floor: 600 }, &wrapped));
-        assert!(!holds(Check::LamportSumAtLeast { floor: 600, others: Vec::new() }, &wrapped));
-        assert!(holds(Check::LamportSumAtLeast { floor: 100, others: Vec::new() }, &wrapped));
+        assert!(!holds(Check::LamportSumAtLeast(Box::new(LamportSum { floor: 600, others: Vec::new() })), &wrapped));
+        assert!(holds(Check::LamportSumAtLeast(Box::new(LamportSum { floor: 100, others: Vec::new() })), &wrapped));
     }
 
     /// The table holds every account before the span, even one with no check, so an account that

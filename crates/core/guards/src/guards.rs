@@ -17,11 +17,14 @@
 //! The snapshot reads each guarded account once and writes all of its checks in one place. It reads
 //! the postconditions by reference. A plan with two faults fails with the error of either one.
 
+use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 use core::ops::Range;
 
-use intents_engine::token::{is_blank_token_account, TokenAccount, TokenIdentity, TokenProgram, CLOSE_AUTHORITY};
+use intents_engine::token::{
+    is_blank_token_account, TokenAccount, TokenIdentity, TokenProgram, CLOSE_AUTHORITY, MINT, OWNER,
+};
 use intents_engine::{associated_token_account, Condition, DeclaredKind, Payers, Recipe};
 use intents_spec::{Address, Holding, Movement};
 
@@ -88,8 +91,33 @@ pub(crate) struct Classified<'g> {
     pub(crate) account: &'g GuardedAccount<'g>,
     pub(crate) state: AccountState,
     pub(crate) token: Option<TokenAccount<'g>>,
-    pub(crate) holding: Option<TokenIdentity>,
+    pub(crate) holding: Option<HeldIdentity<'g>>,
     pub(crate) closed_by_condition: bool,
+}
+
+const _: () = assert!(size_of::<Classified<'static>>() == 72);
+
+/// The identity of a token account, borrowed from its data so that each classified account stays
+/// small.
+#[derive(Clone, Copy)]
+pub(crate) struct HeldIdentity<'g> {
+    pub(crate) program: TokenProgram,
+    pub(crate) mint: &'g Address,
+    pub(crate) authority: &'g Address,
+}
+
+impl<'g> HeldIdentity<'g> {
+    /// The identity of `token`, which parses from `data`.
+    fn of(token: TokenAccount<'_>, data: &'g [u8]) -> Option<Self> {
+        let program = token.identity()?.program;
+        let key = |range: Range<usize>| bytemuck::try_from_bytes::<Address>(data.get(range)?).ok();
+
+        Some(Self { program, mint: key(MINT)?, authority: key(OWNER)? })
+    }
+
+    pub(crate) fn identity(self) -> TokenIdentity {
+        TokenIdentity { program: self.program, mint: *self.mint, authority: *self.authority }
+    }
 }
 
 impl<'g> GuardInputs<'g> {
@@ -135,7 +163,9 @@ impl<'g> GuardInputs<'g> {
         let declared = self.kinds.iter().any(|kind| kind.matches(account.owner, account.data));
         let token = account.token();
         let state = AccountState::of(account, token, declared);
-        let holding = token.filter(|_| state == AccountState::Token { blank: false }).and_then(TokenAccount::identity);
+        let holding = token
+            .filter(|_| state == AccountState::Token { blank: false })
+            .and_then(|token| HeldIdentity::of(token, account.data));
 
         Classified {
             at,
@@ -143,7 +173,7 @@ impl<'g> GuardInputs<'g> {
             state,
             token,
             holding,
-            closed_by_condition: holding.is_some_and(|held| self.closes(&held.authority, &held.mint)),
+            closed_by_condition: holding.is_some_and(|held| self.closes(held.authority, held.mint)),
         }
     }
 
@@ -169,7 +199,7 @@ impl<'g> GuardInputs<'g> {
             .filter(|account| account.closed_by_condition)
             .filter_map(|account| account.holding.map(|held| held.authority));
 
-        match closed_owners.any(|owner| !self.guarded(&owner)) {
+        match closed_owners.any(|owner| !self.guarded(owner)) {
             true => Err(GuardError::NoInflowAccount),
             false => Ok(()),
         }
@@ -208,7 +238,7 @@ impl<'g> GuardInputs<'g> {
             }
 
             for guard in inflow_targets {
-                snapshot.push(at, Check::NewTokenAccount { min: guard.min, identity: guard.identity });
+                snapshot.push(at, Check::NewTokenAccount { min: guard.min, identity: Box::new(guard.identity) });
             }
 
             let framed = self.signers.contains(address) && !self.created.contains(address);
@@ -222,7 +252,9 @@ impl<'g> GuardInputs<'g> {
             }
         }
 
-        if let Some(identity) = classified.holding.filter(|_| !classified.closed_by_condition) {
+        if let Some(identity) =
+            classified.holding.filter(|_| !classified.closed_by_condition).map(HeldIdentity::identity)
+        {
             self.write_token_guard(snapshot, classified, identity, delegations, scope)?;
         }
 
@@ -272,13 +304,13 @@ impl<'g> GuardInputs<'g> {
             #[cfg(not(target_os = "solana"))]
             (Scope::Authorities, _) => 0,
         };
-        snapshot.push(at, Check::TokenHolding { identity, floor });
+        snapshot.push(at, Check::TokenHolding { identity: Box::new(identity), floor });
 
         match (kept_owner, delegation) {
             (false, _) => return Ok(()),
             (true, false) => {
                 let before = token.delegation().ok_or(GuardError::Violated)?;
-                snapshot.push(at, Check::DelegateWithin { before });
+                snapshot.push(at, Check::DelegateWithin { before: Box::new(before) });
             }
             (true, true) => {}
         }
@@ -368,7 +400,7 @@ impl<'g> GuardInputs<'g> {
 }
 
 fn holdings(classified: &[Classified<'_>], owner: &Address, mint: &Address) -> usize {
-    let of_holding = |held: TokenIdentity| held.authority == *owner && held.mint == *mint;
+    let of_holding = |held: HeldIdentity<'_>| held.authority == owner && held.mint == mint;
 
     classified.iter().filter(|account| account.holding.is_some_and(of_holding)).count()
 }
