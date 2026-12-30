@@ -118,4 +118,4 @@ pub use intents_accounts::{account, loader, stored, ProgramHasher};
 pub use intents_spec::AccountRole;
 pub use meta::{Meta, RENT_PAYER};
 pub use outputs::{OutputField, OutputValue, Outputs, Wire};
-pub use system::{CreateAccount, CreateAccountWithSeed};
+pub use system::{rent_exempt_minimum, CreateAccount, CreateAccountWithSeed};
