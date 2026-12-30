@@ -13,12 +13,40 @@ pub struct IntentDocumentBytes<'d> {
     pub implementation: &'d [u8],
 }
 
+/// What the decompiler does with an input that holds a nested intent, whose own documents it does
+/// not have.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NestedInputs {
+    Refuse,
+    Omit,
+}
+
 /// An intent as a plan request writes a nested intent: `interface` and `implementation` at their
 /// exact versions, and `inputs` in base units.
 pub fn decompile_intent(
     bytes: &[u8],
     documents: IntentDocumentBytes<'_>,
     organizations: &Organizations,
+) -> Result<Value, DecompileError> {
+    decompiled(bytes, documents, organizations, NestedInputs::Refuse)
+}
+
+/// The intent as `decompile_intent` writes it, without each input that holds a nested intent. A
+/// reader that shows a landed text, such as a schedule, gets the other inputs. The result does not
+/// compile again.
+pub fn decompile_intent_without_nested(
+    bytes: &[u8],
+    documents: IntentDocumentBytes<'_>,
+    organizations: &Organizations,
+) -> Result<Value, DecompileError> {
+    decompiled(bytes, documents, organizations, NestedInputs::Omit)
+}
+
+fn decompiled(
+    bytes: &[u8],
+    documents: IntentDocumentBytes<'_>,
+    organizations: &Organizations,
+    nested: NestedInputs,
 ) -> Result<Value, DecompileError> {
     let intent = Intent::parse(bytes)?;
     let interface = Interface::parse(documents.interface)?;
@@ -32,10 +60,16 @@ pub fn decompile_intent(
         .map(|reference| {
             let field = schema.field(reference)?;
             let input = field.declaration;
-            let value = input_value(intent.input(field.position)?, input.value_type()?, input.optional())?;
+            let value_type = input.value_type()?;
+            if nested == NestedInputs::Omit && matches!(value_type.base, BaseType::Intent | BaseType::StatedIntent) {
+                return Ok(None);
+            }
 
-            Ok((utf8(schema.name(reference)?)?.to_owned(), value))
+            let value = input_value(intent.input(field.position)?, value_type, input.optional())?;
+
+            Ok(Some((utf8(schema.name(reference)?)?.to_owned(), value)))
         })
+        .filter_map(Result::transpose)
         .collect::<Result<Map<_, _>, DecompileError>>()?;
 
     let exact = |id, name| -> Result<String, DecompileError> {
@@ -182,6 +216,39 @@ mod tests {
             catalog.compile_intent(&again.to_string()).unwrap().bytes,
             catalog.compile_intent(TRANSFER).unwrap().bytes
         );
+    }
+
+    /// A schedule nests the action that it lets run. The history shows the action from the signed
+    /// text, and reads the schedule's other inputs.
+    #[test]
+    fn leaves_out_a_nested_intent_when_asked() {
+        let read = |path: &str| {
+            std::fs::read_to_string(format!("{}/solana.org/compiled/{path}.json", crate::test_support::DEFINITIONS))
+                .unwrap()
+        };
+        let mut catalog = full_catalog();
+        catalog.compile_interface(&read("interfaces/guard/schedule")).unwrap();
+        catalog.compile_implementation(&read("implementations/intents/guard/schedule")).unwrap();
+        let mut transfer: Value = serde_json::from_str(TRANSFER).unwrap();
+        transfer.as_object_mut().unwrap().retain(|key, _| !["spec", "kind"].contains(&key.as_str()));
+        let scope = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin";
+        let schedule = serde_json::json!({
+            "spec": "intents@1", "kind": "intent",
+            "interface": "solana.org/guard.schedule@^2", "implementation": "solana.org/intents.guard.schedule@^3",
+            "inputs": { "wallet": transfer["inputs"]["from"], "scope": scope, "action": transfer },
+        });
+        let compiled = catalog.compile_intent(&schedule.to_string()).unwrap();
+        let documents = IntentDocumentBytes {
+            interface: &compiled.interface.bytes,
+            implementation: &compiled.implementation.bytes,
+        };
+        let organizations = crate::test_support::organizations();
+
+        assert!(decompile_intent(&compiled.bytes, documents, &organizations).is_err());
+        let value = decompile_intent_without_nested(&compiled.bytes, documents, &organizations).unwrap();
+        assert_eq!(value["interface"], "solana.org/guard.schedule@2.0.0");
+        assert_eq!(value["inputs"]["scope"], scope);
+        assert!(value["inputs"].get("action").is_none());
     }
 
     #[test]

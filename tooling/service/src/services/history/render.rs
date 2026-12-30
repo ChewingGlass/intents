@@ -5,7 +5,7 @@
 use serde_json::{json, Value};
 
 use intents_chain::{CachedRpc, Freshness};
-use intents_compiler::{decompile_intent, IntentDocumentBytes, Organizations};
+use intents_compiler::{decompile_intent_without_nested, IntentDocumentBytes, Organizations};
 use intents_planner::{render_landed_call, AccountMap, LandedCall, LandedCallStep, Name, RenderedCall};
 use intents_spec::wire::DocumentKind;
 use intents_spec::{Address, Implementation, Interface};
@@ -199,7 +199,8 @@ pub(super) fn intent_json(
 }
 
 /// The intent with its interface and implementation by name and version, and its inputs by name. An
-/// input that reads an earlier intent is the reference that a plan request holds.
+/// input that reads an earlier intent is the reference that a plan request holds. An input that holds
+/// a nested intent is left out, and the text shows that intent.
 fn decompiled(call: &LandedCall<'_>, accounts: &AccountMap) -> Result<Value, String> {
     let CallDocuments { interface, implementation, publishers } = documents(call, accounts)?;
     let organizations: Organizations = publishers
@@ -212,7 +213,8 @@ fn decompiled(call: &LandedCall<'_>, accounts: &AccountMap) -> Result<Value, Str
         .collect();
     let documents = IntentDocumentBytes { interface: &interface, implementation: &implementation };
 
-    let mut intent = decompile_intent(call.intent(), documents, &organizations).map_err(|error| error.to_string())?;
+    let mut intent =
+        decompile_intent_without_nested(call.intent(), documents, &organizations).map_err(|error| error.to_string())?;
 
     if let Some(inputs) = intent.get_mut("inputs").and_then(Value::as_object_mut) {
         inputs.extend(references(call, &interface, accounts)?);

@@ -47,7 +47,7 @@ pub use circuit::decompile_circuit;
 pub use compute::decompile_expression;
 pub use error::DecompileError;
 pub use implementation::decompile_implementation;
-pub use intent::{decompile_intent, IntentDocumentBytes};
+pub use intent::{decompile_intent, decompile_intent_without_nested, IntentDocumentBytes};
 pub use interface::decompile_interface;
 
 use crate::id::Id;

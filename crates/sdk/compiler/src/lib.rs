@@ -74,8 +74,8 @@ pub use decimal::{
     MintAccount, MintDecimals,
 };
 pub use decompile::{
-    decompile_circuit, decompile_expression, decompile_implementation, decompile_intent, decompile_interface,
-    DecompileError, IntentDocumentBytes, Organizations,
+    decompile_circuit, decompile_expression, decompile_implementation, decompile_intent,
+    decompile_intent_without_nested, decompile_interface, DecompileError, IntentDocumentBytes, Organizations,
 };
 pub use encoding::Shape;
 pub use id::{parse_version, Id, IdRange, Sha256Hasher};
