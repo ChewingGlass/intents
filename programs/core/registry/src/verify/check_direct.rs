@@ -109,9 +109,9 @@ impl<A: Addressed> DirectCalls<'_, A> {
     /// program signs only as the authority, so that signer signs the transaction itself, as the
     /// external payer of a Vector Migrate does.
     fn rent_payer(&self, authority: &SpecAddress) -> SpecAddress {
-        let roles = span::roles(&self.span);
-        let mut others =
-            roles.iter().filter(|meta| meta.role.signer() && meta.address != *authority).map(|meta| meta.address);
+        let mut others = span::roles(&self.span)
+            .filter(|meta| meta.role.signer() && meta.address != *authority)
+            .map(|meta| meta.address);
 
         match others.next() {
             Some(signer) if others.all(|other| other == signer) => signer,
@@ -247,8 +247,7 @@ impl DirectOp<'_> {
     /// call runs, which can be a write that the build does not make.
     fn refuse_controlled_writes(&self, recipe: &Recipe<'_>, running: &RunningCalls<'_, '_>) -> Result<()> {
         let owners = [self.principal, self.authority];
-        let roles = running.roles();
-        require!(!writes_an_owner(&roles, &owners), RegistryError::GuardedDirect);
+        require!(!writes_an_owner(running.roles(), &owners), RegistryError::GuardedDirect);
 
         let kinds = account_kinds(recipe)?;
         let held = |meta: &Meta| -> Result<bool> {
@@ -260,8 +259,9 @@ impl DirectOp<'_> {
             Ok(controlled_by(&account, &kinds, &owners).map_err(|_| RegistryError::AssertionsRefused)?)
         };
 
-        let writes = roles.iter().filter(|meta| meta.role.writable());
-        let writes_held = writes.map(held).collect::<Result<Vec<_>>>()?.contains(&true);
+        let mut writes = running.roles().filter(|meta| meta.role.writable());
+        let writes_held =
+            writes.try_fold(false, |writes_held, meta| Ok::<_, anchor_lang::Error>(held(&meta)? || writes_held))?;
         require!(!writes_held, RegistryError::GuardedDirect);
 
         Ok(())
@@ -269,8 +269,8 @@ impl DirectOp<'_> {
 }
 
 /// Whether a role of `roles` writes one of `owners`.
-fn writes_an_owner(roles: &[Meta], owners: &[SpecAddress]) -> bool {
-    roles.iter().any(|meta| meta.role.writable() && owners.contains(&meta.address))
+fn writes_an_owner(mut roles: impl Iterator<Item = Meta>, owners: &[SpecAddress]) -> bool {
+    roles.any(|meta| meta.role.writable() && owners.contains(&meta.address))
 }
 
 #[cfg(test)]

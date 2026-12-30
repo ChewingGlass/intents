@@ -117,13 +117,8 @@ pub fn from_indexed<'d>(calls: &'d [u8], accounts: &[AccountView]) -> Result<Vec
 }
 
 /// Each account of the span with its role in the span.
-pub fn roles<A: Addressed>(span: &[SpanInstruction<'_, A>]) -> Vec<Meta> {
-    let len = span.iter().map(|instruction| instruction.accounts.len()).fold(0, usize::saturating_add);
-
-    span.iter().fold(Vec::with_capacity(len), |mut roles, instruction| {
-        roles.extend(instruction.accounts.iter().map(SpanAccount::meta));
-        roles
-    })
+pub fn roles<'s, A: Addressed>(span: &'s [SpanInstruction<'_, A>]) -> impl Iterator<Item = Meta> + 's {
+    span.iter().flat_map(|instruction| instruction.accounts.iter().map(SpanAccount::meta))
 }
 
 /// The calls that run, with the roles that they run with. [`check`] and the guarded write rule
@@ -161,7 +156,7 @@ impl<'s, 'd> RunningCalls<'s, 'd> {
         self.0
     }
 
-    pub fn roles(&self) -> Vec<Meta> {
+    pub fn roles(&self) -> impl Iterator<Item = Meta> + 's {
         roles(self.0)
     }
 }
