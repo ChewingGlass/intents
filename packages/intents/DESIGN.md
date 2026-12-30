@@ -1975,6 +1975,7 @@ Every change to a bunker is an intent that the owner signs and that the current 
 | `scope.cancelChange` | `solana.org/intents.scope.cancelChange` | The authority | Clears the pending loosening or new authority |
 | `guard.schedule` | `solana.org/intents.guard.schedule` | System wallet | Starts the delay of the action that it states (4.7.5, Schedules) |
 | `guard.cancelSchedule` | `solana.org/intents.guard.cancelSchedule` | The scope authority or the wallet | Removes the schedule of the action that it states (4.7.5, Schedules) |
+| `guard.cancelByVersion` | `solana.org/intents.guard.cancelByVersion` | The scope authority or the wallet | Removes each schedule of an action of two version accounts, for an action that the registry can no longer read (4.7.5, Schedules) |
 | `guard.limitOutflow`, `guard.removeOutflowLimit` | `solana.org/intents.guard.*` | The authority | Sets or removes the cap of one mint in the scope guard's config (4.7.5). A rule that it sets also turns the guard on |
 | `guard.blockUnlistedTokens`, `guard.allowUnlistedTokens` | `solana.org/intents.guard.*` | The authority | Sets what a mint without a cap may lose, and turns the guard on |
 | `guard.delayAction`, `guard.removeDelay` | `solana.org/intents.guard.*` | The authority | Sets or removes the delay and the cooldown of one interface. A delay that it sets also turns the guard on |
@@ -2111,7 +2112,7 @@ nothing while its text says that it limits:
 | `Refuse` needs a SOL cap | As above |
 | `guard.schedule` takes no delay | A delayed intent could then never be scheduled |
 | `scope.removeGuard` takes no delay and no cooldown | Each removal would wait for a schedule, so a thief with the owner's key could slow the owner's defence |
-| An action that only cancels or tightens takes no delay and no cooldown | A thief with the owner's key could set a long one, then schedule a drain, and the owner could not cancel in time. The list is `DEFENCE_INTERFACE_KEYS` in `intents_spec::registry::guard`. |
+| An action that only cancels or tightens takes no delay and no cooldown | A thief with the owner's key could set a long one, then schedule a drain, and the owner could not cancel in time. The list is `DEFENCE_INTERFACE_NAMES` in `intents_spec::registry::guard`. `set_timing` refuses each name at every major, and a config refuses the keys of the current majors. `scope.narrow`, `scope.story.onlyActions` and `scope.story.onlyPublisher` are not on the list, because each can also allow more. |
 
 A write refuses only a timing that it adds or changes, and a stored timing with a problem binds no
 narrowing, so any lock but `frozen` lets a write remove it.
@@ -2130,28 +2131,41 @@ a cluster that holds no old guard account. The ship deploy refuses while one exi
    nothing else (`NestedRules::Rendered`). No stored `execute` follows a schedule, so nothing checks
    the outputs of the nested call later. The text prints each output of the action as "(measured
    when it runs)", and an action whose amount or address reads an output cannot be scheduled.
-2. The guard's `schedule` takes the same stated value: the version accounts of the action's
-   interface and implementation, then its intent, which must parse whole. It appends an entry to the
-   counter: a `ScheduleHeadV1` with the time and the length, then the value
-   (`intents_spec::registry::guard::schedule`). The text's rent payer funds the new bytes after the
-   counter's spare rent, and the `Rent:` line bounds them. A schedule of an action that waits
-   already fails with `AlreadyScheduled`. Rent bounds the number of schedules. No slot table does.
+2. The recipe calls the registry's `guard_schedule` with the stated value: the version accounts of
+   the action's interface and implementation, then its intent. The registry calls the guard's
+   `schedule` with those bytes, and the guard's executor PDA signs the call. The guard refuses a
+   schedule or a cancel that the executor does not sign (item 6). The intent must parse whole. The
+   guard appends an entry to the counter: a `ScheduleHeadV1` with the time and the length, then the
+   value (`intents_spec::registry::guard::schedule`). The text's rent payer funds the new bytes
+   after the counter's spare rent, and the `Rent:` line bounds them. The planner caps the rent at
+   the whole entry, so a `release` before the schedule lands does not refuse it. A schedule of an
+   action that waits already fails with `AlreadyScheduled`. Rent bounds the number of schedules. No
+   slot table does.
 3. The before hook compares each step with the entries: the version accounts that the claim names,
    then the intent of the step's arguments. A version account sits at the address of its document's
    id, so a new version of either document is another action. No hash of an action crosses an
    interface. A step that reads an earlier step holds a zero in place of each chained amount, so it
    matches no entry, and a delayed interface runs only as a step of its own.
-4. A schedule has no end. The step can run from the delay after the schedule. A run removes its
-   matching entry whatever the rules say, so a schedule cannot meet a delay that a later rule sets
-   again. The hook moves the later entries up and shrinks the counter. A step of an interface that
-   no rule can delay (`delayable`) skips the walk, so a long list cannot slow the owner's defence.
+4. A schedule has no end. The step can run from the delay after the schedule. Only a step whose
+   interface has a delay walks the entries in the before hook, so a long list slows no other step,
+   the owner's defence included. A schedule and a cancel walk the entries, at about 90 compute
+   units for each entry, so a cancel of an entry behind about 14,000 others does not fit in one
+   transaction. A delayed run removes its matching entry. A run without a delay leaves any entry of
+   its action. That entry runs nothing without a new text of the owner, and it counts if a delay
+   comes back. The hook moves the later entries up and shrinks the counter.
 5. The scope authority or the wallet removes an entry with `guard.cancelSchedule`, which states the
-   action, so its text shows what it cancels. The cancel returns the counter's spare rent to the
-   wallet. A run frees its entry inside a hook, which cannot write the wallet, so that rent stays in
-   the counter. The next schedule spends it first, and anyone can return it with `release`.
-6. Any implementation that the scope allows can call the guard. So `execute` measures the length of
-   each guard counter of the bundle around each step, and refuses a step that changes it unless its
-   recipe states an intent, which its text shows (`UnstatedSchedule`).
+   action, so its text shows what it cancels. A cancel only removes, so the registry renders its
+   action with no scope, approval, pause or version age check (`NestedRules::Cancelled`). A block of
+   the action therefore cannot keep a schedule that its owner cancels. When the registry can no
+   longer read the action's documents, `guard.cancelByVersion` names its two version accounts and
+   removes each entry of them. The cancel returns the counter's spare rent to the wallet. A run
+   frees its entry inside a hook, which cannot write the wallet, so that rent stays in the counter.
+   The next schedule spends it first, and anyone can return it with `release`.
+6. The registry's `guard_schedule`, `guard_cancel` and `guard_cancel_by_version` need the
+   executor's signature, and only `execute` signs as it. It signs one such call in a step, only in a
+   step of the solana.org interface of that call, and only when the action of a schedule or a cancel
+   is the step's stated action (`GuardCallDiffers`). So no step and no other transaction adds or
+   removes an entry that a signed text does not show, in any counter.
 7. The run is the action's own text. The registry checks the scope, the limits, the version age and
    the guard's caps again when it runs, because the scope or the balances can change in the wait.
    The schedule's own text runs through the caps too, and it moves no value but rent.

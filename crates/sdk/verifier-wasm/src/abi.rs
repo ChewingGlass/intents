@@ -68,7 +68,8 @@ pub extern "C" fn registry_interface() -> usize {
     write_output(answer)
 }
 
-/// The digest and the interface key of each intent of a request, which a scope guard's delay names.
+/// The interface key and the stated action of each intent of a request, which a scope guard's delay
+/// and its schedules name.
 /// The input has the layout above, and its message is JSON.
 #[allow(unsafe_code, reason = "a WebAssembly export needs `#[no_mangle]`")]
 #[no_mangle]
@@ -86,7 +87,7 @@ pub extern "C" fn interface_key() -> usize {
     write_output(answer)
 }
 
-/// The action that a schedule states, read back from its instruction data, with its digest. The input
+/// The action that a schedule states, read back from the guard's counter as an intent. The input
 /// has the layout above, and its message is JSON.
 #[allow(unsafe_code, reason = "a WebAssembly export needs `#[no_mangle]`")]
 #[no_mangle]
