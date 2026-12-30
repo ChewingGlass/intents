@@ -1013,3 +1013,45 @@ fn a_buffer_takes_writes_in_range_and_returns_its_rent() {
     send(&mut svm, &[client::close_buffer(&writer.pubkey(), &buffer)], &[&writer]).unwrap();
     assert_eq!(lamports(&svm, &writer.pubkey()), before + rent - 5_000);
 }
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(12))]
+
+    /// Each listing and unlisting keeps the approved list sorted by address, with each index once.
+    #[test]
+    fn listings_keep_the_approved_list_sorted_and_unique(
+        changes in proptest::collection::vec((proptest::bool::ANY, 0u8..8), 1..20),
+    ) {
+        let Implemented { mut svm, organization, interface_index, implementation_index } = implemented().unwrap();
+        let copied = svm.get_account(&implementation_index).unwrap();
+        let indexes: Vec<Address> = (0u8..8).map(|byte| Address::new_from_array([byte.wrapping_mul(29).wrapping_add(3); 32])).collect();
+        for index in &indexes {
+            svm.set_account(*index, copied.clone()).unwrap();
+        }
+        let recipient = funded(&mut svm, SOL).unwrap().pubkey();
+        let mut held = std::collections::BTreeSet::new();
+
+        for (lists, at) in changes {
+            let index = indexes[usize::from(at)];
+            let approval = client::Approval {
+                implementation_index: index,
+                ..organization.approval(&interface_index, &implementation_index)
+            };
+            let sent = match lists {
+                true => organization.approve(&mut svm, &approval, &version(1, 0, 0)),
+                false => send(&mut svm, &[approval.unlist(&recipient)], &[&organization.authority]).map(drop),
+            };
+
+            match (lists, held.contains(&index.to_bytes())) {
+                (true, false) => { sent.unwrap(); held.insert(index.to_bytes()); }
+                (false, true) => { sent.unwrap(); held.remove(&index.to_bytes()); }
+                (true, true) => proptest::prop_assert!(sent.unwrap_err().is(RegistryError::AlreadyApproved)),
+                (false, false) => proptest::prop_assert!(sent.unwrap_err().is(RegistryError::NotApproved)),
+            }
+
+            let interface = index_data(&svm, &interface_index).unwrap();
+            let stored: Vec<[u8; 32]> = read_index(&interface).unwrap().approved.iter().map(Address::to_bytes).collect();
+            proptest::prop_assert_eq!(stored, held.iter().copied().collect::<Vec<_>>());
+        }
+    }
+}

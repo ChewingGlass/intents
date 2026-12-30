@@ -1,6 +1,6 @@
 //! `VersionIndexV1`: the authorities, the head, and the versions of one interface or
 //! implementation. The versions follow the fixed part in version order. An interface index adds
-//! its approved implementation addresses. An implementation index can add builder pins.
+//! its approved implementation addresses, sorted. An implementation index can add builder pins.
 //!
 //! An entry stays when its version is removed, marked `removed`, so the index refuses to publish that
 //! version again. Otherwise a removed version could come back with other bytes under the same id.
@@ -17,7 +17,7 @@ use intents_spec::wire::DocumentKind;
 use crate::error::RegistryError;
 use crate::state::compare_versions;
 use crate::state::organization::OrganizationV1;
-use crate::state::tail::{insert, shrink, TailAccount};
+use crate::state::tail::{insert, remove, TailAccount};
 use crate::state::version::version_id;
 use crate::state::wire::{PodBool, PodU32, PodU64, SemverV1};
 
@@ -295,7 +295,12 @@ impl<'a> Index<'a> {
     }
 
     pub fn approves(&self, implementation_index: &Address) -> bool {
-        self.approved.contains(implementation_index)
+        self.find_approved(implementation_index).is_ok()
+    }
+
+    /// The position of `implementation_index` in the approved list, or the position where it belongs.
+    pub fn find_approved(&self, implementation_index: &Address) -> core::result::Result<usize, usize> {
+        self.approved.binary_search_by(|approved| approved.as_array().cmp(implementation_index.as_array()))
     }
 
     /// The approval policy of `self`, an interface's index. It approves a new version of the
@@ -390,30 +395,33 @@ pub fn push_builder_pin(account: &mut ImplementationIndex, payer: &Signer, recor
     insert(account, account.len(), bytes_of(&record), payer)
 }
 
-/// Appends an implementation index to an interface's approved list. `payer` funds 32 bytes.
+/// Inserts an implementation index into an interface's approved list at its sorted place. `payer`
+/// funds 32 bytes.
 pub fn push_approved(account: &mut InterfaceIndex, payer: &Signer, implementation_index: &Address) -> Result<()> {
-    require!(!Index::of(account)?.approves(implementation_index), RegistryError::AlreadyApproved);
+    let position =
+        Index::of(account)?.find_approved(implementation_index).err().ok_or(RegistryError::AlreadyApproved)?;
 
-    insert(account, account.len(), implementation_index.as_ref(), payer)
+    insert(account, approved_offset(account, position)?, implementation_index.as_ref(), payer)
 }
 
-/// Moves the last approved address into the place of `implementation_index`. The rent of the 32
-/// bytes goes to `recipient`.
+/// Takes `implementation_index` out of the approved list. The rent of the 32 bytes goes to
+/// `recipient`.
 pub fn remove_approved(
     account: &mut InterfaceIndex,
     recipient: &AddressOnly,
     implementation_index: &Address,
 ) -> Result<()> {
-    let versions_len = account.versions_len()?;
-    let approved: &mut [Address] = account
-        .as_mut_slice()
-        .get_mut(versions_len..)
-        .and_then(|approved| bytemuck::try_cast_slice_mut(approved).ok())
-        .ok_or(RegistryError::WrongAccount)?;
-    let last = *approved.last().ok_or(RegistryError::NotApproved)?;
-    *approved.iter_mut().find(|approved| *approved == implementation_index).ok_or(RegistryError::NotApproved)? = last;
+    let position = Index::of(account)?.find_approved(implementation_index).map_err(|_| RegistryError::NotApproved)?;
 
-    shrink(account, core::mem::size_of::<Address>(), *recipient.account())
+    remove(account, approved_offset(account, position)?, ADDRESS_LEN, *recipient.account())
+}
+
+const ADDRESS_LEN: usize = core::mem::size_of::<Address>();
+
+fn approved_offset(account: &InterfaceIndex, position: usize) -> Result<usize> {
+    let approved_len = position.checked_mul(ADDRESS_LEN).ok_or(ProgramError::ArithmeticOverflow)?;
+
+    account.versions_len()?.checked_add(approved_len).ok_or(ProgramError::ArithmeticOverflow)
 }
 
 fn versions_mut<H: IndexHeader>(account: &mut TailAccount<H>) -> Result<&mut [VersionEntryV1]> {
@@ -477,6 +485,18 @@ mod tests {
         assert_eq!(index.find(&crate::state::semver(1, 1, 0)), Err(1));
         assert!(index.entry(&crate::state::semver(1, 0, 0)).unwrap().approved.get());
         assert!(index.approves(&approved[0]));
+    }
+
+    #[test]
+    fn finds_an_approval_by_binary_search() {
+        let approved = [2, 5, 9].map(|byte| Address::new_from_array([byte; 32]));
+        let bytes = index_bytes(&[entry(0, true)], &approved);
+        let index = parse(&bytes).unwrap();
+
+        assert_eq!(index.find_approved(&approved[1]), Ok(1));
+        assert_eq!(index.find_approved(&Address::new_from_array([1; 32])), Err(0));
+        assert_eq!(index.find_approved(&Address::new_from_array([7; 32])), Err(2));
+        assert!(!index.approves(&Address::new_from_array([10; 32])));
     }
 
     fn interface_bytes(policy: bool, approved: &[Address]) -> Vec<u8> {

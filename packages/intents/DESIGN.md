@@ -2751,8 +2751,9 @@ pub struct VersionIndexV1 {
 ```
 
 1. An index ends with two unbounded lists: its sorted version entries, then the addresses of an
-   interface's approved implementations or an implementation's builder pins. The `u32` byte length of
-   the lists stands before them. Discovery needs no `getProgramAccounts`.
+   interface's approved implementations, sorted, or an implementation's builder pins. The `u32` byte
+   length of the lists stands before them. Discovery needs no `getProgramAccounts`. Each step finds
+   its implementation in the approved list by binary search.
 2. An authority of `Address::default()` means the organization's authority.
 3. A version of an implementation is approved when the interface's list holds the implementation
    and the version's `approved` is set. Only the interface's approve authority changes either. An
