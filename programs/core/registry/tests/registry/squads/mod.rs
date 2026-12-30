@@ -150,7 +150,7 @@ fn setup(voter: &Address, permissions: u8) -> Result<Setup, Failure> {
     svm.add_program(squads_program, &squads_binary).map_err(|error| failure(format!("{error:?}")))?;
     svm.add_program(squads_builder::ID, SQUADS_BUILDER).map_err(|error| failure(format!("{error:?}")))?;
 
-    let treasury = Address::new_unique();
+    let treasury = crate::svm::keypair().pubkey();
     set_program_config(&mut svm, &treasury)?;
     let organization = publish(&mut svm)?;
 
@@ -160,7 +160,7 @@ fn setup(voter: &Address, permissions: u8) -> Result<Setup, Failure> {
     let vault = squads::vault_address(&multisig).map_err(failure)?;
     svm.airdrop(&solana(&vault), 5 * SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
 
-    let to = Address::new_unique();
+    let to = crate::svm::keypair().pubkey();
     let proposer_address = spec_address(&proposer.pubkey());
     let transfer = [system_transfer(&solana(&vault), &to, SOL)];
     let stored = VaultTransaction {
@@ -191,7 +191,7 @@ fn create_multisig(
     other: squads::Member,
     treasury: &Address,
 ) -> Result<intents_spec::Address, Failure> {
-    let create_key = Keypair::new();
+    let create_key = crate::svm::keypair();
     let members = [squads::Member { key: spec_address(&proposer.pubkey()), permissions: ALL_PERMISSIONS }, other];
     let create_key_address = spec_address(&create_key.pubkey());
     let create = squads::create_multisig(&members, 1, &create_key_address, &spec_address(treasury)).map_err(failure)?;
@@ -541,7 +541,7 @@ fn stated_transfer(setup: &Setup, transfer: Transfer, amount: u64) -> Result<Doc
 
 /// A multisig whose voter is a keypair with `permissions`, which pays its own fee.
 pub(crate) fn keypair_setup(permissions: u8) -> Result<(Setup, Keypair), Failure> {
-    let voter = Keypair::new();
+    let voter = crate::svm::keypair();
     let mut setup = setup(&voter.pubkey(), permissions)?;
     setup.svm.airdrop(&voter.pubkey(), SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
 

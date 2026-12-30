@@ -114,9 +114,24 @@ pub fn lamports(svm: &LiteSVM, address: &Address) -> u64 {
     svm.get_account(address).map_or(0, |account| account.lamports)
 }
 
+thread_local! {
+    static MADE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// The next keypair of the running test. Each test runs on its own thread, so a test makes the same
+/// keys on each run. A random key changes the compute units of each address that derives from it,
+/// because the bump seed search takes a different number of tries.
+pub fn keypair() -> Keypair {
+    let at = MADE.with(|made| made.replace(made.get().saturating_add(1)));
+    let mut seed = [0xA5; 32];
+    seed.iter_mut().zip(at.to_le_bytes()).for_each(|(byte, count)| *byte = count);
+
+    Keypair::new_from_array(seed)
+}
+
 /// A new keypair that holds `lamports`.
 pub fn funded(svm: &mut LiteSVM, lamports: u64) -> Result<Keypair, Failure> {
-    let keypair = Keypair::new();
+    let keypair = keypair();
     svm.airdrop(&keypair.pubkey(), lamports).map_err(|failed| failure(format!("{:?}", failed.err)))?;
 
     Ok(keypair)

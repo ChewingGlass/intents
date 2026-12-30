@@ -309,7 +309,7 @@ impl Transfer {
         let fee_payer = funded(&mut svm, SOL)?;
         let from = funded(&mut svm, 10 * SOL)?;
 
-        Ok(Self { svm, published, fee_payer, from, to: Keypair::new() })
+        Ok(Self { svm, published, fee_payer, from, to: crate::svm::keypair() })
     }
 
     pub fn intent(&self, implementation: &str, mint: &Address, amount: u64) -> String {
