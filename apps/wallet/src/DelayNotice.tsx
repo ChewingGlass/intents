@@ -40,8 +40,8 @@ export function DelayNotice(props: { planned: Planned; action: string }) {
             After the wait, sign it again to run it.{" "}
             <InfoHint label="About: This action waits">
               The message that you sign holds this exact action, and the wait counts only for it.
-              The schedule stays until the action runs or you cancel it. Every device of this
-              bunker shows it under Waiting.
+              The schedule stays until the action runs or you cancel it. Every device of this bunker
+              shows it under Waiting.
             </InfoHint>
           </span>
         </Alert.Description>
