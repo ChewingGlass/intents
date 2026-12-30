@@ -37,8 +37,7 @@ pub fn validator_list_address(pool: &[u8]) -> Result<Address, PoolError> {
 
 /// The update of the pool in transactions that `fee_payer` alone signs, in the order that they
 /// must land. The last one holds `UpdateStakePoolBalance`, which needs every validator updated.
-/// The stake pool program skips a validator that an earlier update of the epoch covered, so a
-/// transaction lands after another party ran the update.
+/// Each transaction still lands after another party ran the update in the same epoch.
 pub fn epoch_update(accounts: &PoolAccounts<'_>, fee_payer: Address) -> Result<Vec<Transaction>, PoolError> {
     let head = StakePoolHeadV1::read(accounts.pool)?;
     let pool = PoolUpdate::new(accounts.address, head)?;

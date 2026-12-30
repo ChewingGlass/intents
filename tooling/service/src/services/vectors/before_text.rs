@@ -32,7 +32,7 @@ pub(super) struct BeforeText {
 
 impl BeforeText {
     /// The update of each stake pool that an input of `plan` names and whose update is due, paid by
-    /// `fee_payer`, with the state after it. `None` when no pool needs one.
+    /// `fee_payer`. `None` when no pool needs one.
     pub(super) async fn pool_updates(
         service: &Service,
         plan: &PlanRequest,
