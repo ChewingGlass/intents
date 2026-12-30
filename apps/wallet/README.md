@@ -50,7 +50,7 @@ original profile never changes. It checks these cases:
 
 1. The page loads its vault, holdings and book with no console errors.
 2. A send previews its signed text, and the intent names its parties by labels only.
-3. A send of 0.001 SOL to a book label signs and lands. Only this case spends.
+3. A send of 0.001 SOL to a book label signs and lands.
 4. A multisig page shows its book label, and a `propose transaction send …` preview builds.
 5. A vote button of a proposal writes its command in the bar, and the preview builds. The case
    skips when it finds no button. Set `WALLET_SMOKE_PROPOSAL` to require a specific proposal.
@@ -63,6 +63,10 @@ original profile never changes. It checks these cases:
    `open bunker as smoke-vault` through the command bar.
 10. Two sends typed with `then` preview as one text. The first send becomes step 1, and the signed
     text holds both amounts.
+11. `allow everything from chewing.glass` lands, then a deposit of 0.001 SOL into Kamino Lend SOL
+    takes its vault and its quoted minimum shares with Tab, lands, and shows as a position. This is
+    the only check of the Kamino builder against the devnet lending program. It spends 0.003 SOL
+    of the vault, and leaves 0.001 SOL of shares in the vault.
 
 | Variable                  | Use                                                                                                                      |
 | :------------------------ | :----------------------------------------------------------------------------------------------------------------------- |
@@ -76,7 +80,7 @@ original profile never changes. It checks these cases:
 | `WALLET_SMOKE_MULTISIG`   | The book label of the multisig that the proposal case uses. Its vault must hold 0.001 SOL. Default: the first one.       |
 | `WALLET_SMOKE_DEPOSIT`    | The deposit command of the quote case. Default `deposit 1 usdc into kamino lend usdc`.                                   |
 | `WALLET_SMOKE_WITHDRAW`   | The withdrawal command of the lookup case. Default `withdraw all shares from kamino lend usdc`.                          |
-| `WALLET_SMOKE_SPEND`      | `0` leaves out the case that spends.                                                                                     |
+| `WALLET_SMOKE_SPEND`      | `0` leaves out the cases that spend.                                                                                     |
 | `WALLET_SMOKE_RPC`        | An RPC for the page's public devnet calls, so the public rate limit does not fail a case.                                |
 
 The registry explorer has its own suite, which only reads. See `apps/intents-playground/README.md`,

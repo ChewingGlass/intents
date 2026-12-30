@@ -5,6 +5,7 @@ import type { WalletPage } from "./wallet";
 import { addressesIn, expect, test } from "./wallet";
 
 const RECIPIENT = RECIPIENT_LABEL;
+const KAMINO_DEPOSIT_SOL = "0.001";
 const SEND = `send 0.001 sol to ${RECIPIENT}`;
 /// The signed text names its document first, and its relay and validity after the intent.
 const METADATA = /^(Relay|Network|Nonce|Valid|Commitment)/;
@@ -100,22 +101,16 @@ test("a typed then plans two sends as one text", async ({ wallet }) => {
 test("a small send signs and lands on devnet (spends 0.001 devnet SOL)", async ({ wallet }) => {
   test.skip(
     process.env.WALLET_SMOKE_SPEND === "0",
-    "WALLET_SMOKE_SPEND=0 leaves out the case that spends"
+    "WALLET_SMOKE_SPEND=0 leaves out the cases that spend"
   );
   test.setTimeout(180_000);
-  const { page } = wallet;
 
   await wallet.open("#wallet");
   await wallet.type(SEND);
   await wallet.ready();
-  await page.keyboard.press("Enter");
 
   // After it lands, the command bar clears and shows the landed card in its place.
-  const bar = page.getByRole("region", { name: "Command" });
-  const landed = bar.locator("[aria-live=polite]").filter({ hasText: /guarantees? held onchain/ });
-  const failed = bar.getByText(/failed|refused/i);
-  await expect(landed.or(failed).first()).toBeVisible({ timeout: 150_000 });
-  await expect(failed).toHaveCount(0);
+  const landed = await wallet.land();
   await expect(landed).toContainText(RECIPIENT);
   await expect(landed.getByRole("link")).toHaveAttribute("href", /explorer\.solana\.com\/tx\//);
 });
@@ -125,7 +120,7 @@ test("the plus button adds a label that the list then shows (spends devnet rent)
 }) => {
   test.skip(
     process.env.WALLET_SMOKE_SPEND === "0",
-    "WALLET_SMOKE_SPEND=0 leaves out the case that spends"
+    "WALLET_SMOKE_SPEND=0 leaves out the cases that spend"
   );
   test.setTimeout(180_000);
   const { page } = wallet;
@@ -259,4 +254,42 @@ test("the main bar previews a scope action on the bunker's own scope", async ({ 
 
   await expect(preview.getByRole("button", { name: "Sign", exact: true })).toBeVisible();
   await expect(preview).toContainText("Can still change its scope");
+});
+
+// The Kamino builder's tests run against the mainnet lending program, and devnet runs another
+// build. This case is the only check of the builder against the devnet program. A refused plan
+// fails it at the preview with the program's error. It runs last, because it widens the scope.
+test("a Kamino Lend SOL deposit lands on devnet and shows its position (spends 0.003 devnet SOL)", async ({
+  wallet,
+}) => {
+  test.skip(
+    process.env.WALLET_SMOKE_SPEND === "0",
+    "WALLET_SMOKE_SPEND=0 leaves out the cases that spend"
+  );
+  test.setTimeout(360_000);
+  const { page, command } = wallet;
+  const deposit = `deposit ${KAMINO_DEPOSIT_SOL} sol into kamino lend sol`;
+
+  await wallet.open("#wallet");
+  await wallet.type("allow everything from chewing.glass");
+  await wallet.ready();
+  await expect(await wallet.land()).toContainText("chewing.glass");
+
+  await wallet.open("#wallet");
+  await wallet.type(deposit);
+  const slots = page.getByRole("list", { name: "Slots" });
+  await expect(slots.getByRole("button", { name: /^vault Kamino Lend SOL/ })).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(command).toHaveValue(`${deposit} `);
+  await expect(page.getByRole("option").first()).toContainText(/min shares \d/);
+  await page.keyboard.press("Tab");
+  await expect(command).toHaveValue(new RegExp(`^${deposit} min shares \\d[\\d.]* $`));
+  await wallet.ready();
+  await expect(await wallet.land()).toContainText("Kamino Lend SOL");
+
+  await wallet.open("#wallet");
+  await expect(page.getByRole("list", { name: "Positions" })).toContainText(
+    `${KAMINO_DEPOSIT_SOL} SOL lent`
+  );
+  expect(wallet.errors).toEqual([]);
 });

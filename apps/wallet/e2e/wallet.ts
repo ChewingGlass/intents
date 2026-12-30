@@ -115,6 +115,8 @@ export interface WalletPage {
   ready: () => Promise<Locator>;
   /// The text that the owner signs, once the preview shows it.
   signedText: () => Promise<string>;
+  /// Signs the ready preview with Enter, waits until it lands, and returns the landed card.
+  land: () => Promise<Locator>;
 }
 
 export const addressesIn = (text: string) => text.match(BASE58_ADDRESS) ?? [];
@@ -188,6 +190,17 @@ export const test = base.extend<{ wallet: WalletPage }, { walletContext: Browser
         const text = preview.locator("pre.signed-text");
         await expect(text).toBeVisible();
         return (await text.textContent()) ?? "";
+      },
+      land: async () => {
+        await page.keyboard.press("Enter");
+        const bar = page.getByRole("region", { name: "Command" });
+        const landed = bar
+          .locator("[aria-live=polite]")
+          .filter({ hasText: /guarantees? held onchain/ });
+        const failed = bar.getByText(/failed|refused/i);
+        await expect(landed.or(failed).first()).toBeVisible({ timeout: 150_000 });
+        expect(await failed.allTextContents()).toEqual([]);
+        return landed;
       },
     };
 

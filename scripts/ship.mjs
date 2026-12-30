@@ -115,10 +115,10 @@ async function check(ship) {
   if (failed) throw new Error(`${failed.task.name} failed. See ${failed.result.log}`);
 }
 
-/// The smoke suites, in order: the wallet's, whose send case spends, then the registry's, which
+/// The smoke suites, in order: the wallet's, whose cases spend, then the registry's, which
 /// only reads.
 const SMOKE_SUITES = [
-  { name: "wallet", app: "apps/wallet", note: "whose send case spends 0.001 devnet SOL" },
+  { name: "wallet", app: "apps/wallet", note: "which funds a new vault with 0.06 devnet SOL" },
   { name: "registry", app: "apps/intents-playground", note: "which signs nothing" },
 ];
 
