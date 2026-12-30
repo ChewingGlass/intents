@@ -53,10 +53,10 @@ function finishedState(before: ScopeBefore, intents: readonly IntentRequest[]): 
 }
 
 const entriesOf = (state: ScopeState) =>
-  JSON.stringify([state.allows.map(({ rule }) => rule), state.restrictions]);
+  JSON.stringify([state.allows.map(({ rule }) => rule), state.restrictions, state.guards]);
 
-/// Whether `intents` change the rules or restrictions of the bunker's own scope while it still
-/// follows another scope, which then decides what the bunker can do.
+/// Whether `intents` change the rules, the restrictions or the guards of the bunker's own scope while
+/// it still follows another scope, which then decides what the bunker can do.
 export function changesFollowerEntries(
   before: ScopeBefore,
   intents: readonly IntentRequest[]

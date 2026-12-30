@@ -8,6 +8,8 @@ export const OWN_SCOPE: ScopeView = {
   address: "Scope",
   lock: "editable",
   authority: VAULT,
+  kind: "own",
+  creator: VAULT,
   maximumAge: 300,
   loosenDelayHours: 0,
   minimumVersionAgeSeconds: 0n,

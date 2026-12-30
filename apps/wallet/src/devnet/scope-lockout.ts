@@ -13,6 +13,7 @@ import {
   setsGuardRule,
   touchesOwnGuard,
 } from "@/devnet/guard-lockout";
+import { guardRuleWarnings } from "@/devnet/guard-wallet";
 import { readHeldScope } from "@/devnet/held-scope";
 import { readBook } from "@/devnet/registry-labels";
 import { rentExemption } from "@/devnet/rpc";
@@ -154,9 +155,11 @@ const touchesOwn = (session: Session) => (intent: IntentRequest) =>
 export interface ScopeTextCheck {
   oneWay: OneWayConfirmation | null;
   notes: ScopeNotes | null;
+  /// What the preview warns about in the danger tone, such as a guard that other bunkers then meet.
+  dangers: string[];
 }
 
-const UNCHANGED: ScopeTextCheck = { oneWay: null, notes: null };
+const UNCHANGED: ScopeTextCheck = { oneWay: null, notes: null, dangers: [] };
 
 /// Refuses `intents` when they would strand the session's bunker or lock it out through its guard,
 /// and answers the one-way change that the owner must confirm, or `null`. The scope of another
@@ -182,6 +185,7 @@ export async function checkScopeText(
   if (guards.length === 0 && !intents.some(touchesOwn(session))) return UNCHANGED;
 
   const scope = await readScope(own);
+  const dangers = await guardRuleWarnings(intents, session);
   const followedGuards = guards.filter(({ inputs }) => inputs.scope === scope.follows);
   if (followedGuards.length > 0 && (await addsFollowedGuard(followedGuards, scope.follows)))
     fail({
@@ -224,7 +228,7 @@ export async function checkScopeText(
   if (scope.follows !== null && changesFollowerEntries(before, intents))
     fail({
       kind: "wallet",
-      reason: `This bunker follows the scope at ${scope.follows}, which decides what it can do. A change of its own rules does nothing while it follows. Stop following first.`,
+      reason: `This bunker follows the scope at ${scope.follows}, which decides what it can do. A change of its own rules or guards does nothing while it follows. Stop following first.`,
     });
 
   const outcome = classifyScopeText(before, intents, catalog);
@@ -233,5 +237,6 @@ export async function checkScopeText(
   return {
     oneWay: outcome?.kind === "oneWay" ? { outcome, bunker } : null,
     notes: scopeNotes(before, intents, catalog, rent),
+    dangers,
   };
 }

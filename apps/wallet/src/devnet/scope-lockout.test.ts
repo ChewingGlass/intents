@@ -4,7 +4,7 @@ import type { IntentRequest } from "@intents/command/fill/prepare";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CATALOG } from "@/test/catalog";
-import { checkScopeLockout, narrowProblem } from "./scope-lockout";
+import { checkScopeLockout, checkScopeText, narrowProblem } from "./scope-lockout";
 import type { Session } from "./session";
 
 const calls = vi.hoisted(() => ({
@@ -19,6 +19,7 @@ vi.mock("@/devnet/scope", async (actual) => ({
 vi.mock("@/devnet/guard-lockout", async (actual) => ({
   ...(await actual<typeof import("./guard-lockout")>()),
   readOwnGuardState: calls.readOwnGuardState,
+  guardConfigAddress: async (scope: string) => `${scope}Config`,
 }));
 vi.mock("@/devnet/registry-labels", () => ({ readBook: calls.readBook }));
 vi.mock("@/devnet/scope-limits", () => ({ readEntryLimits: async () => [] }));
@@ -29,6 +30,8 @@ const session = {
 } as unknown as Session;
 const scope = {
   address: "Own",
+  kind: "own",
+  creator: "Vault",
   lock: "editable",
   authority: "Vault",
   loosenDelayHours: 0,
@@ -105,22 +108,65 @@ describe("the check of a planned text", () => {
       failure: { reason: expect.stringContaining("follows") },
     });
 
-    const guarded = { ...followed, guards: [{ program: SCOPE_GUARD_PROGRAM, config: "Config" }] };
+    const guarded = {
+      ...followed,
+      guards: [{ program: SCOPE_GUARD_PROGRAM, config: "FollowedConfig" }],
+    };
     calls.readScope.mockImplementation(async (address: string) =>
       address === "Followed" ? guarded : { ...scope, follows: "Followed" }
     );
     await expect(checkScopeLockout([cap], session)).resolves.toBeNull();
   });
 
-  it("runs a first cap on the own scope as one step", async () => {
+  const ownCap = intent("guard.limitOutflow", {
+    scope: "Own",
+    authority: "Vault",
+    wallet: "Vault",
+    mint: "11111111111111111111111111111111",
+    amount: "10000000",
+  });
+
+  it("runs a first cap on the own scope as one step, and warns about any follower", async () => {
+    await expect(checkScopeLockout([ownCap], session)).resolves.toBeNull();
+
+    const { dangers } = await checkScopeText([ownCap], session);
+    expect(dangers).toEqual([
+      expect.stringContaining("If another bunker follows this bunker's scope"),
+    ]);
+  });
+
+  it("warns that every follower of a shared scope needs its own counter", async () => {
+    const shared = { ...scope, address: "Shared", kind: "indexed", authority: "Vault" };
+    calls.readScope.mockImplementation(async (address: string) =>
+      address === "Shared" ? shared : scope
+    );
     const cap = intent("guard.limitOutflow", {
-      scope: "Own",
+      scope: "Shared",
       authority: "Vault",
-      mint: "11111111111111111111111111111111",
-      amount: "10000000",
+      wallet: "Vault",
     });
 
-    await expect(checkScopeLockout([cap], session)).resolves.toBeNull();
+    const { dangers } = await checkScopeText([cap], session);
+    expect(dangers).toEqual([
+      expect.stringContaining("The guard runs for every bunker that follows the scope at Shared"),
+    ]);
+  });
+
+  it("refuses a cap on the own scope while it follows another scope", async () => {
+    calls.readScope.mockResolvedValue({ ...scope, follows: "Followed" });
+
+    await expect(checkScopeLockout([ownCap], session)).rejects.toMatchObject({
+      failure: { reason: expect.stringContaining("Stop following first.") },
+    });
+  });
+
+  it("refuses a cap on a scope that names the scope guard with another config", async () => {
+    const other = { ...scope, guards: [{ program: SCOPE_GUARD_PROGRAM, config: "Elsewhere" }] };
+    calls.readScope.mockResolvedValue(other);
+
+    await expect(checkScopeLockout([ownCap], session)).rejects.toMatchObject({
+      failure: { reason: expect.stringContaining("names the scope guard with another config") },
+    });
   });
 
   it("refuses a guard on the own scope until its config exists", async () => {

@@ -353,7 +353,11 @@ export function CommandPreview(props: {
 
       {preview.planned.oneWay !== undefined && <OneWayNotice change={preview.planned.oneWay} />}
 
-      <PreviewNotices facts={preview.planned.preview} notes={scopeLines(preview)} />
+      <PreviewNotices
+        facts={preview.planned.preview}
+        notes={scopeLines(preview)}
+        dangers={preview.planned.dangers ?? []}
+      />
 
       <div className={`grid items-start gap-lg max-md:gap-sm ${moves ? "md:grid-cols-2" : ""}`}>
         {moves && (

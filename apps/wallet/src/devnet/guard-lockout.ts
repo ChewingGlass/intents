@@ -21,8 +21,10 @@ import { SOL_MINT } from "@/tokens";
 export const MIN_OWN_SOL_CAP_LAMPORTS = 10_000_000n;
 const MIN_OWN_SOL_CAP_TEXT = "0.01 SOL";
 
-/// The guard actions whose delay would hold back the removal of the guard.
-const UNDELAYABLE = ["scope.removeGuard", "guard.schedule"];
+/// The guard schedule takes no delay, and the removal of the guard takes no delay or cooldown, as the
+/// scope guard refuses them.
+const UNDELAYABLE = "guard.schedule";
+const UNTIMED = "scope.removeGuard";
 
 /// What the chain holds for the guard of the bunker's own scope.
 export interface OwnGuardState {
@@ -39,7 +41,7 @@ const runs = (name: string) => (intent: IntentRequest) =>
 
 const isGuardStep = (intent: IntentRequest) => intent.interface.startsWith("solana.org/guard.");
 
-/// Whether `intent` sets a guard rule, which creates the config and its signer's counter.
+/// Whether `intent` sets a guard rule, which creates the config and the counter of its `wallet`.
 export const setsGuardRule = (intent: IntentRequest) =>
   GUARD_RULE_SETS.some((name) => runs(name)(intent));
 
@@ -47,6 +49,15 @@ function addGuardProblem(intents: readonly IntentRequest[], state: OwnGuardState
   const added = intents
     .filter(runs("scope.addGuard"))
     .filter(({ inputs }) => inputs.scope === state.scope);
+  const ruled = intents.filter(setsGuardRule).filter(({ inputs }) => inputs.scope === state.scope);
+  const registers =
+    intents
+      .filter(runs("guard.register"))
+      .some(({ inputs }) => inputs.scope === state.scope && inputs.wallet === state.vault) ||
+    ruled.some(({ inputs }) => inputs.wallet === state.vault);
+  if (ruled.length > 0 && !state.counterExists && !registers)
+    return "This cap creates the guard counter of another wallet, so the guard would refuse every text of your vault. Start the counter of your vault in the same text.";
+
   if (added.length === 0) return null;
 
   if (
@@ -62,13 +73,6 @@ function addGuardProblem(intents: readonly IntentRequest[], state: OwnGuardState
   if (state.stored === null && !configures)
     return "Set a limit first. A guard without a config refuses every action, including its own removal.";
 
-  const registers =
-    intents
-      .filter(runs("guard.register"))
-      .some(({ inputs }) => inputs.scope === state.scope && inputs.wallet === state.vault) ||
-    intents
-      .filter(setsGuardRule)
-      .some(({ inputs }) => inputs.scope === state.scope && inputs.authority === state.vault);
   if (!state.counterExists && !registers)
     return "Start the guard counter of your vault first. Without it the guard refuses every action.";
 
@@ -91,13 +95,18 @@ function solCapProblem(intents: readonly IntentRequest[], state: OwnGuardState):
 }
 
 function delayProblem(intents: readonly IntentRequest[], state: OwnGuardState): string | null {
-  const delayed = intents
+  const timed = (seconds: unknown) => BigInt(String(seconds ?? "0")) > 0n;
+  const blocked = intents
     .filter(runs("guard.delayAction"))
     .filter(({ inputs }) => inputs.scope === state.scope)
-    .some(({ inputs }) => UNDELAYABLE.includes(String(inputs.action)));
+    .some(
+      ({ inputs }) =>
+        (inputs.action === UNDELAYABLE && timed(inputs.delaySeconds)) ||
+        (inputs.action === UNTIMED && (timed(inputs.delaySeconds) || timed(inputs.cooldownSeconds)))
+    );
 
-  return delayed
-    ? "Do not delay scope.removeGuard or guard.schedule. A delay there can stop your bunker from ever removing the guard."
+  return blocked
+    ? "Do not delay guard.schedule, and do not delay or cool down scope.removeGuard. Either can stop your bunker from ever removing the guard."
     : null;
 }
 
@@ -119,9 +128,13 @@ export function touchesOwnGuard(intents: readonly IntentRequest[], scope: string
   );
 }
 
+/// The scope guard's config of `scope`, the PDA `["guard", scope]` that `scope_ensure_guard` takes.
+export const guardConfigAddress = (scope: string): Promise<string> =>
+  programAddress(SCOPE_GUARD_PROGRAM, [utf8("guard"), fromBase58(scope)]);
+
 /// Reads the guard config of `scope` and the counter of `vault` from the chain.
 export async function readOwnGuardState(scope: string, vault: string): Promise<OwnGuardState> {
-  const config = await programAddress(SCOPE_GUARD_PROGRAM, [utf8("guard"), fromBase58(scope)]);
+  const config = await guardConfigAddress(scope);
   const counter = await programAddress(SCOPE_GUARD_PROGRAM, [
     utf8("breaker"),
     fromBase58(scope),

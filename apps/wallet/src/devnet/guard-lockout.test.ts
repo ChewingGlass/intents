@@ -41,6 +41,7 @@ describe("a guard on the bunker's own scope", () => {
     const cap = intent("guard.limitOutflow", {
       scope: "Own",
       authority: "Vault",
+      wallet: "Vault",
       mint: SOL,
       amount: String(MIN_OWN_SOL_CAP_LAMPORTS),
     });
@@ -53,11 +54,13 @@ describe("a guard on the bunker's own scope", () => {
     expect(ownGuardProblem([addGuard], empty)).toContain("Set a limit first");
     const othersCap = intent("guard.limitOutflow", {
       scope: "Own",
-      authority: "Other",
+      authority: "Vault",
+      wallet: "Other",
       mint: SOL,
       amount: String(MIN_OWN_SOL_CAP_LAMPORTS),
     });
-    expect(ownGuardProblem([othersCap, addGuard], empty)).toContain("guard counter");
+    expect(ownGuardProblem([othersCap], empty)).toContain("counter of another wallet");
+    expect(ownGuardProblem([othersCap, register], empty)).toBeNull();
   });
 
   it("is refused for another program or another config", () => {
@@ -78,11 +81,14 @@ describe("a guard on the bunker's own scope", () => {
     expect(ownGuardProblem([removeSol], ready)).toContain("0.01 SOL");
   });
 
-  it("refuses a delay on the removal of the guard and on a schedule", () => {
-    const delay = (action: string) => intent("guard.delayAction", { scope: "Own", action });
+  it("refuses a delay on a schedule, and any timing on the removal of the guard", () => {
+    const timing = (action: string, delaySeconds: string, cooldownSeconds = "0") =>
+      intent("guard.delayAction", { scope: "Own", action, delaySeconds, cooldownSeconds });
 
-    expect(ownGuardProblem([delay("scope.removeGuard")], ready)).toContain("Do not delay");
-    expect(ownGuardProblem([delay("guard.schedule")], ready)).toContain("Do not delay");
-    expect(ownGuardProblem([delay("token.transfer")], ready)).toBeNull();
+    expect(ownGuardProblem([timing("scope.removeGuard", "60")], ready)).toContain("Do not delay");
+    expect(ownGuardProblem([timing("scope.removeGuard", "0", "60")], ready)).toContain("cool down");
+    expect(ownGuardProblem([timing("guard.schedule", "60")], ready)).toContain("Do not delay");
+    expect(ownGuardProblem([timing("guard.schedule", "0", "60")], ready)).toBeNull();
+    expect(ownGuardProblem([timing("token.transfer", "60")], ready)).toBeNull();
   });
 });

@@ -21,6 +21,8 @@ const HEADER_LENGTH = 536;
 const ENTRY_COUNT_OFFSET = 532;
 const LOOSEN_DELAY_OFFSET = ACCOUNT_PREFIX + 2;
 const FOLLOWS_OFFSET = ACCOUNT_PREFIX + 76;
+const KIND_OFFSET = ACCOUNT_PREFIX + 75;
+const OWN_KIND = 1;
 const GUARD_COUNT_OFFSET = ACCOUNT_PREFIX + 109;
 const GUARDS_OFFSET = ACCOUNT_PREFIX + 116;
 const MINIMUM_VERSION_AGE_OFFSET = ACCOUNT_PREFIX + 508;
@@ -79,6 +81,9 @@ export interface ScopeView {
   address: string;
   lock: ScopeLock;
   authority: string;
+  /// `own` for a wallet's own scope, whose `creator` is the wallet that it governs.
+  kind: "own" | "indexed";
+  creator: string;
   /// How long a signed text stays valid, in seconds, at most.
   maximumAge: number;
   /// How long a loosening waits before it can apply. `0` applies it at once.
@@ -122,6 +127,8 @@ export function parseScope(address: string, { owner, data: bytes }: PageAccount)
     address,
     lock,
     authority: base58(bytes.subarray(ACCOUNT_PREFIX + 38, ACCOUNT_PREFIX + 70)),
+    kind: bytes[KIND_OFFSET] === OWN_KIND ? "own" : "indexed",
+    creator: base58(bytes.subarray(ACCOUNT_PREFIX + 4, ACCOUNT_PREFIX + 4 + WORD)),
     maximumAge: view.getUint32(ACCOUNT_PREFIX + 70, true),
     loosenDelayHours: view.getUint16(LOOSEN_DELAY_OFFSET, true),
     follows: follows.every((byte) => byte === 0) ? null : base58(follows),

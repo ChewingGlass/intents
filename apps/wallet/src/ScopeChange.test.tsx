@@ -32,6 +32,8 @@ const SCOPE: ScopeView = {
   address: "Scope",
   lock: "editable",
   authority: "Vau1t11111111111111111111111111111111111111",
+  kind: "own",
+  creator: "Vau1t11111111111111111111111111111111111111",
   maximumAge: 300,
   loosenDelayHours: 1,
   minimumVersionAgeSeconds: 0n,

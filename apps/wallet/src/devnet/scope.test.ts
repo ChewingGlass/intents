@@ -46,6 +46,17 @@ describe("a frozen scope", () => {
     expect(scope.lock).toBe("frozen");
   });
 
+  it("reads its kind and the wallet that created it", () => {
+    const bytes = frozenScopeAccount([]);
+    const indexed = parseScope("indexed", scopeAccount(bytes));
+    bytes.set(new Uint8Array(32).fill(7), 8 + 4);
+    bytes[8 + 75] = 1;
+    const own = parseScope("own", scopeAccount(bytes));
+
+    expect([indexed.kind, own.kind]).toEqual(["indexed", "own"]);
+    expect(own.creator).toBe(base58(new Uint8Array(32).fill(7)));
+  });
+
   it("reads every guard of its own scope and the scope that it follows", () => {
     const bytes = frozenScopeAccount([]);
     bytes[8 + 109] = 2;

@@ -24,6 +24,7 @@ import {
   isBlockhashNotFound,
   sendingMessage,
 } from "@/devnet/errors";
+import { withGuardWallets } from "@/devnet/guard-wallet";
 import { confirmOneWay } from "@/devnet/one-way-confirmation";
 import { type OwnerTextSignature, signOwnerText } from "@/devnet/owner";
 import { feePayerOf, landAsPayer, type Payer, payerOf, routeOf } from "@/devnet/payer";
@@ -81,6 +82,8 @@ export interface Planned {
   /// What the text does to the bunker's own scope, which the preview shows. It is absent for every
   /// other text.
   scope?: ScopeNotes;
+  /// The warnings that the preview shows in the danger tone.
+  dangers?: string[];
 }
 
 /// Reviews the service's text in the page, and refuses a text that the review does not accept.
@@ -157,10 +160,11 @@ export function plan(
 
 /// Plans `intents` as one request, so the owner signs one text for all of them.
 export async function planIntents(
-  intents: readonly IntentRequest[],
+  requested: readonly IntentRequest[],
   session: Session,
   newKeys: readonly NewKey[]
 ): Promise<Planned> {
+  const intents = await withGuardWallets(requested, session);
   const { owner } = session;
   const payer = payerOf(owner);
   const migrates = intents.some(({ interface: name }) => name.startsWith(MIGRATE_INTERFACE));
@@ -217,7 +221,7 @@ async function plannedWith(
   request: PrepareRequest,
   intents: readonly IntentRequest[],
   setups: readonly (readonly ExpectedInstruction[])[],
-  { oneWay, notes }: ScopeTextCheck
+  { oneWay, notes, dangers }: ScopeTextCheck
 ): Promise<Planned> {
   const { relay } = request;
   const [preview] = await Promise.all([prepareText(request), syncChainClock()]);
@@ -240,6 +244,7 @@ async function plannedWith(
     setups,
     ...(oneWay === null ? {} : { oneWay }),
     ...(notes === null ? {} : { scope: notes }),
+    ...(dangers.length === 0 ? {} : { dangers }),
   };
 }
 
