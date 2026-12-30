@@ -51,7 +51,7 @@
       ]
     },
     "guard.limitOutflow": {
-      "version": "1.1.0",
+      "version": "1.2.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -71,6 +71,11 @@
           "type": "address"
         },
         {
+          "name": "wallet",
+          "type": "address",
+          "default": "{inputs.authority}"
+        },
+        {
           "name": "mint",
           "type": "mint",
           "labelKind": "mint"
@@ -88,16 +93,6 @@
           "name": "windowSeconds",
           "type": "u32",
           "labelKind": "duration.seconds"
-        },
-        {
-          "name": "maxRent",
-          "type": "u64",
-          "display": {
-            "amount": {
-              "mint": "11111111111111111111111111111111"
-            }
-          },
-          "default": "5000000"
         }
       ],
       "outputs": [],
@@ -113,10 +108,8 @@
       ],
       "postConditions": [
         {
-          "outflow": {
-            "from": "{inputs.authority}",
-            "mint": "11111111111111111111111111111111",
-            "max": "{inputs.maxRent}"
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
           }
         }
       ],
@@ -185,7 +178,7 @@
       ]
     },
     "guard.blockUnlistedTokens": {
-      "version": "1.1.0",
+      "version": "1.2.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -205,14 +198,9 @@
           "type": "address"
         },
         {
-          "name": "maxRent",
-          "type": "u64",
-          "display": {
-            "amount": {
-              "mint": "11111111111111111111111111111111"
-            }
-          },
-          "default": "5000000"
+          "name": "wallet",
+          "type": "address",
+          "default": "{inputs.authority}"
         }
       ],
       "outputs": [],
@@ -226,10 +214,8 @@
       ],
       "postConditions": [
         {
-          "outflow": {
-            "from": "{inputs.authority}",
-            "mint": "11111111111111111111111111111111",
-            "max": "{inputs.maxRent}"
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
           }
         }
       ],
@@ -243,7 +229,7 @@
       ]
     },
     "guard.allowUnlistedTokens": {
-      "version": "1.1.0",
+      "version": "1.2.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -263,14 +249,9 @@
           "type": "address"
         },
         {
-          "name": "maxRent",
-          "type": "u64",
-          "display": {
-            "amount": {
-              "mint": "11111111111111111111111111111111"
-            }
-          },
-          "default": "5000000"
+          "name": "wallet",
+          "type": "address",
+          "default": "{inputs.authority}"
         }
       ],
       "outputs": [],
@@ -284,10 +265,8 @@
       ],
       "postConditions": [
         {
-          "outflow": {
-            "from": "{inputs.authority}",
-            "mint": "11111111111111111111111111111111",
-            "max": "{inputs.maxRent}"
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
           }
         }
       ],
@@ -301,7 +280,7 @@
       ]
     },
     "guard.delayAction": {
-      "version": "1.1.0",
+      "version": "1.2.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -319,6 +298,11 @@
         {
           "name": "scope",
           "type": "address"
+        },
+        {
+          "name": "wallet",
+          "type": "address",
+          "default": "{inputs.authority}"
         },
         {
           "name": "organization",
@@ -343,16 +327,6 @@
           "type": "u32",
           "labelKind": "duration.seconds",
           "default": "0"
-        },
-        {
-          "name": "maxRent",
-          "type": "u64",
-          "display": {
-            "amount": {
-              "mint": "11111111111111111111111111111111"
-            }
-          },
-          "default": "5000000"
         }
       ],
       "outputs": [],
@@ -367,10 +341,8 @@
       ],
       "postConditions": [
         {
-          "outflow": {
-            "from": "{inputs.authority}",
-            "mint": "11111111111111111111111111111111",
-            "max": "{inputs.maxRent}"
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
           }
         }
       ],

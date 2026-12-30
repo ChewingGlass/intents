@@ -2,11 +2,11 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "solana.org/intents.guard.limitOutflow",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/guard.limitOutflow@^1.1",
+  "implements": "solana.org/guard.limitOutflow@^1.2",
   "restrictions": "notStated",
-  "message": "cap {inputs.mint} in scope {inputs.scope}: {inputs.amount} may leave at once, refilling evenly over {inputs.windowSeconds} s, so under twice that in any such span; uncapped tokens stay as they were, unlimited in a new guard; turn the guard on for {inputs.authority} if it is off; rent up to {inputs.maxRent} SOL",
+  "message": "cap {inputs.mint} in scope {inputs.scope}: {inputs.amount} may leave at once, refilling evenly over {inputs.windowSeconds} s, so under twice that in any span; other tokens unchanged, unlimited in a new guard; the guard then binds each wallet that the scope governs; create the counter of {inputs.wallet} if missing",
   "recipe": {
     "kind": "static",
     "accounts": [
@@ -45,6 +45,10 @@
         "address": "11111111111111111111111111111111"
       },
       {
+        "name": "wallet",
+        "address": "{inputs.wallet}"
+      },
+      {
         "name": "counter",
         "writable": true,
         "address": {
@@ -60,7 +64,7 @@
                 "encoding": "address"
               },
               {
-                "value": "{inputs.authority}",
+                "value": "{inputs.wallet}",
                 "encoding": "address"
               }
             ]
@@ -106,7 +110,7 @@
           "authority",
           "scope",
           "config",
-          "authority",
+          "wallet",
           "counter",
           "systemProgram"
         ],

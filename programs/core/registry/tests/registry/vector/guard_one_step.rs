@@ -30,6 +30,7 @@ const SOL_MINT: &str = "11111111111111111111111111111111";
 const USDC: &str = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const MAX_TEXT_LEN: usize = 1_024;
 const TENTH_SOL: u64 = 100_000_000;
+const BINDS: &str = "the guard then binds each wallet that the scope governs";
 
 /// The interface and the implementation of the guard action `name`.
 fn guard_documents(name: &str) -> Option<(&'static str, &'static str)> {
@@ -139,6 +140,54 @@ impl OneStep {
         self.run("limitOutflow", &inputs)
     }
 
+    /// A SOL cap of `lamports` that creates the counter of `wallet`.
+    fn cap_sol_for(&mut self, scope: &Address, lamports: u64, wallet: &Address) -> Result<String, Failure> {
+        let vault = self.vault();
+        let inputs = format!(
+            r#"{{"authority":"{vault}","scope":"{scope}","wallet":"{wallet}","mint":"{SOL_MINT}","amount":"{lamports}","windowSeconds":"60"}}"#
+        );
+
+        self.run("limitOutflow", &inputs)
+    }
+
+    /// Makes the wallet of `owner` the setup's wallet again, as `install` left it.
+    fn use_wallet(&mut self, owner: Keypair, scope: Option<Address>) {
+        let identity = identity(owner.pubkey().as_ref(), VectorScope::Own, 0);
+        self.setup.wallet = VectorSigner::new(self.setup.verifier, &identity, |_| Ok(Vec::new()));
+        self.setup.owner = owner;
+        self.setup.scope = scope;
+    }
+
+    /// Sends `scope_ensure_guard` of the scope guard for `scope` as `authority`, with `config`.
+    fn ensure(
+        &mut self,
+        scope: &Address,
+        authority: &Keypair,
+        program: Address,
+        config: Address,
+    ) -> Result<u64, Failure> {
+        let instruction = Instruction {
+            program_id: registry::ID,
+            accounts: vec![
+                AccountMeta::new(*scope, false),
+                AccountMeta::new_readonly(authority.pubkey(), true),
+                AccountMeta::new_readonly(config, false),
+            ],
+            data: registry::instruction::ScopeEnsureGuard { guard: registry::ScopeGuardArgs { program, config } }
+                .data(),
+        };
+        let payer = self.setup.payer.insecure_clone();
+
+        send(&mut self.setup.svm, &[instruction], &[&payer, authority]).map(|sent| sent.compute_units_consumed)
+    }
+
+    /// An account at `address` that `owner` owns and that holds data.
+    fn plant(&mut self, address: Address, owner: Address) {
+        let account =
+            solana_account::Account { lamports: SOL, data: vec![1; 64], owner, executable: false, rent_epoch: 0 };
+        self.setup.svm.set_account(address, account).unwrap();
+    }
+
     fn send_sol(&mut self, lamports: u64) -> Result<TransactionMetadata, Failure> {
         let plan = self.setup.plan("system.token.transfer", self.vault(), Address::default(), lamports)?;
         let transaction = self.setup.signed(&plan, None)?;
@@ -236,7 +285,7 @@ fn the_first_cap_creates_the_config_and_the_counter_and_turns_the_guard_on() {
     let text = one.cap_sol(&scope, SOL).unwrap();
     println!("MEASURE first cap, one step on a fresh bunker: {} CU, {} text bytes", one.units, text.len());
 
-    assert!(text.contains(&format!("turn the guard on for {vault} if it is off")), "{text}");
+    assert!(text.contains(&format!("{BINDS}; create the counter of {vault} if missing")), "{text}");
     assert!(text.len() <= MAX_TEXT_LEN);
     assert!(one.exists(&config_address(&scope)) && one.exists(&counter_address(&scope, &vault)));
     assert_eq!(one.guards(&scope), [the_scope_guard(&scope)]);
@@ -380,7 +429,7 @@ fn a_first_rule_set_that_would_lock_the_bunker_out_is_refused() {
     let low = one.cap_sol(&scope, scope_guard::state::MIN_SOL_CAP_LAMPORTS - 1).unwrap_err();
     assert!(low.is(GuardError::SolCapTooLow), "{low}");
     for (action, refusal) in
-        [("guard.schedule", GuardError::DelayedSchedule), ("scope.removeGuard", GuardError::DelayedGuardRemoval)]
+        [("guard.schedule", GuardError::DelayedSchedule), ("scope.removeGuard", GuardError::TimedGuardRemoval)]
     {
         let refused = one.run("delayAction", &delay_inputs(&vault, &scope, action, 60)).unwrap_err();
         assert!(refused.is(refusal), "{action}: {refused}");
@@ -413,8 +462,9 @@ fn a_scope_with_four_other_guards_refuses_the_step() {
     assert!(!one.exists(&config_address(&scope)));
 }
 
-/// The signed text states the rent of the config and the counter in its `Rent:` line. A span that
-/// costs more rent than the signed cap allows fails, and creates nothing.
+/// The signed text states the rent of the config and the counter in its `Rent:` line, which is the
+/// whole bound of the SOL that the authority loses. A span that costs more rent than the signed cap
+/// allows fails, and creates nothing.
 #[test]
 fn a_step_whose_rent_passes_the_signed_cap_fails() {
     let mut one = OneStep::new();
@@ -427,7 +477,7 @@ fn a_step_whose_rent_passes_the_signed_cap_fails() {
     one.publish("guard.limitOutflow", &interface_doc, &implementation_doc).unwrap();
 
     let inputs = format!(
-        r#"{{"authority":"{vault}","scope":"{scope}","mint":"{SOL_MINT}","amount":"{SOL}","windowSeconds":"60","maxRent":"0"}}"#
+        r#"{{"authority":"{vault}","scope":"{scope}","mint":"{SOL_MINT}","amount":"{SOL}","windowSeconds":"60"}}"#
     );
     let request = intent_text("guard.limitOutflow", "intents.guard.limitOutflow", &inputs);
     let documents = Documents::from_compiled(
@@ -454,7 +504,7 @@ fn each_other_rule_action_is_a_first_step_on_a_fresh_bunker() {
     allow.edit_header(&scope, |header| header.enforcement = Enforcement::Enforced.into());
     let unguarded = allow.send_sol(TENTH_SOL).unwrap().compute_units_consumed;
     let text = allow.run("allowUnlistedTokens", &format!(r#"{{"authority":"{vault}","scope":"{scope}"}}"#)).unwrap();
-    assert!(text.contains(&format!("turn the guard on for {vault} if it is off")), "{text}");
+    assert!(text.contains(&format!("{BINDS}; create the counter of {vault} if missing")), "{text}");
     assert_eq!(allow.guards(&scope), [the_scope_guard(&scope)]);
     let guarded = allow.send_sol(TENTH_SOL).unwrap().compute_units_consumed;
     allow.send_sol(2 * SOL).unwrap();
@@ -474,4 +524,129 @@ fn each_other_rule_action_is_a_first_step_on_a_fresh_bunker() {
     block.run("blockUnlistedTokens", &format!(r#"{{"authority":"{vault}","scope":"{scope}"}}"#)).unwrap();
     assert_eq!(block.guards(&scope), [the_scope_guard(&scope)]);
     block.send_sol(500_000_000).unwrap();
+}
+
+/// `scope_ensure_guard` takes only the guard program's config PDA of the scope, which the guard
+/// program owns and created, and only from the scope's authority.
+#[test]
+fn scope_ensure_guard_refuses_what_is_not_the_config_of_the_scope() {
+    let mut one = OneStep::new();
+    let authority = Keypair::new();
+    let stranger = Keypair::new();
+    let scopes: Vec<Address> = (1..=7).map(|index| one.indexed_scope(index, authority.pubkey())).collect();
+    let config = |scope: &Address| config_address(scope);
+
+    let missing = one.ensure(&scopes[0], &authority, scope_guard::ID, config(&scopes[0])).unwrap_err();
+    assert!(missing.is(RegistryError::WrongGuardConfig), "{missing}");
+
+    one.setup.svm.airdrop(&config(&scopes[1]), SOL).unwrap();
+    let uninitialized = one.ensure(&scopes[1], &authority, scope_guard::ID, config(&scopes[1])).unwrap_err();
+    assert!(uninitialized.is(RegistryError::WrongGuardConfig), "{uninitialized}");
+
+    one.plant(config(&scopes[2]), scope_guard::ID);
+    let wrong_signer = one.ensure(&scopes[2], &stranger, scope_guard::ID, config(&scopes[2])).unwrap_err();
+    assert!(wrong_signer.is(RegistryError::WrongAuthority), "{wrong_signer}");
+
+    let registry_config = Address::find_program_address(&[b"guard", scopes[3].as_ref()], &registry::ID).0;
+    one.plant(registry_config, registry::ID);
+    let registry = one.ensure(&scopes[3], &authority, registry::ID, registry_config).unwrap_err();
+    assert!(registry.is(RegistryError::InvalidScope), "{registry}");
+
+    one.plant(config(&scopes[5]), scope_guard::ID);
+    let other_scope = one.ensure(&scopes[4], &authority, scope_guard::ID, config(&scopes[5])).unwrap_err();
+    assert!(other_scope.is(anchor_lang::prelude::ErrorCode::ConstraintSeeds), "{other_scope}");
+
+    let not_a_pda = Address::new_unique();
+    one.plant(not_a_pda, scope_guard::ID);
+    let refused = one.ensure(&scopes[6], &authority, scope_guard::ID, not_a_pda).unwrap_err();
+    assert!(refused.is(anchor_lang::prelude::ErrorCode::ConstraintSeeds), "{refused}");
+
+    let added = one.ensure(&scopes[2], &authority, scope_guard::ID, config(&scopes[2])).unwrap();
+    let kept = one.ensure(&scopes[2], &authority, scope_guard::ID, config(&scopes[2])).unwrap();
+    println!("MEASURE scope_ensure_guard transaction: {added} CU when it adds the guard, {kept} CU when it keeps it");
+    assert_eq!(one.guards(&scopes[2]), [the_scope_guard(&scopes[2])]);
+}
+
+/// A cap on a scope with a loosening delay leaves a waiting `RemoveGuard` as it was.
+#[test]
+fn a_cap_leaves_a_waiting_guard_removal_as_it_was() {
+    let mut one = OneStep::new();
+    let scope = one.own_scope();
+    one.cap_sol(&scope, SOL).unwrap();
+    one.edit_header(&scope, |header| header.loosen_delay_hours = PodU16::new(24));
+    let discriminator = <registry::state::scope_change::ScopeChangeV1 as anchor_lang::Discriminator>::DISCRIMINATOR;
+    let waiting = [discriminator, &[1], &[0; 7], &[9; 32], &[0; 8]].concat();
+    one.plant(own_scope::pending(&scope), registry::ID);
+    let mut pending = one.setup.svm.get_account(&own_scope::pending(&scope)).unwrap();
+    pending.data = waiting.clone();
+    one.setup.svm.set_account(own_scope::pending(&scope), pending).unwrap();
+
+    one.cap_sol(&scope, 500_000_000).unwrap();
+    assert_eq!(one.setup.svm.get_account(&own_scope::pending(&scope)).unwrap().data, waiting);
+}
+
+/// Case A: the authority of a vault's own scope is another bunker. Its cap creates the counter of
+/// the vault that the scope governs, when it names that vault as `wallet`. With the default `wallet`,
+/// it creates its own counter, and each text of the vault fails until a plain `register`.
+#[test]
+fn a_cap_by_another_authority_counts_the_vault_that_the_scope_governs() {
+    for names_the_vault in [true, false] {
+        let mut one = OneStep::new();
+        let (scope, vault) = (one.own_scope(), one.vault());
+        let other = Keypair::new_from_array([0x63; 32]);
+        let other_vault = system_address(&other, VectorScope::Own);
+        one.edit_header(&scope, |header| header.authority = spec_address(&other_vault));
+        let governing = one.indexed_scope(5, one.setup.payer.pubkey());
+        install(&mut one.setup, other, governing).unwrap();
+
+        match names_the_vault {
+            true => one.cap_sol_for(&scope, SOL, &vault).unwrap(),
+            false => one.cap_sol(&scope, SOL).unwrap(),
+        };
+        assert_eq!(one.exists(&counter_address(&scope, &vault)), names_the_vault);
+        assert_eq!(one.exists(&counter_address(&scope, &other_vault)), !names_the_vault);
+
+        one.use_wallet(open_owner(), None);
+        if !names_the_vault {
+            let no_counter = one.send_sol(TENTH_SOL).unwrap_err();
+            assert!(no_counter.is(RegistryError::WrongGuardAccounts), "{no_counter}");
+            one.register(&scope, &vault).unwrap();
+        }
+
+        one.send_sol(800_000_000).unwrap();
+        assert!(one.send_sol(800_000_000).unwrap_err().is(GuardError::SpendLimit));
+    }
+}
+
+/// Case B: the authority of a shared scope does not follow it. Its cap names a follower as
+/// `wallet`, so that follower's texts run, and the authority gets no counter.
+#[test]
+fn a_cap_on_a_shared_scope_counts_the_named_follower() {
+    let mut one = OneStep::new();
+    let authority = one.vault();
+    let scope = one.indexed_scope(0, authority);
+    let follower = Keypair::new_from_array([0x64; 32]);
+    let follower_vault = system_address(&follower, VectorScope::Own);
+
+    let text = one.cap_sol_for(&scope, SOL, &follower_vault).unwrap();
+    assert!(text.contains(&format!("{BINDS}; create the counter of {follower_vault} if missing")), "{text}");
+    assert!(!one.exists(&counter_address(&scope, &authority)));
+
+    install(&mut one.setup, follower, scope).unwrap();
+    one.send_sol(800_000_000).unwrap();
+    assert!(one.send_sol(800_000_000).unwrap_err().is(GuardError::SpendLimit));
+}
+
+/// The own scope of a vault that follows another scope binds the vault by the followed scope's
+/// guards, so the registry refuses to add a guard to it.
+#[test]
+fn a_cap_on_an_own_scope_that_follows_another_scope_is_refused() {
+    let mut one = OneStep::new();
+    let (scope, vault) = (one.own_scope(), one.vault());
+    let followed = one.indexed_scope(0, one.setup.payer.pubkey());
+    crate::follows::follow(&mut one.setup.svm, &vault, &followed);
+
+    let refused = one.cap_sol(&scope, SOL).unwrap_err();
+    assert!(refused.is(RegistryError::GuardOfFollowingScope), "{refused}");
+    assert!(one.guards(&scope).is_empty() && !one.exists(&config_address(&scope)));
 }

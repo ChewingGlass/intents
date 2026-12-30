@@ -69,8 +69,7 @@
           "accounts": {
             "payer": "{inputs.authority}",
             "scope": "{inputs.scope}",
-            "config": "instructions.setRule.accounts.config",
-            "wallet": "{inputs.authority}"
+            "config": "instructions.setRule.accounts.config"
           }
         },
         {
@@ -95,10 +94,11 @@
         "scope": "instructions.setRule.accounts.scope",
         "mint": "instructions.setRule.data.rule.mint",
         "windowSeconds": "instructions.setRule.data.rule.window_seconds",
-        "amount": "instructions.setRule.data.rule.limit"
+        "amount": "instructions.setRule.data.rule.limit",
+        "wallet": "instructions.register.accounts.wallet"
       },
-      "implements": "solana.org/guard.limitOutflow@^1.1",
-      "message": "cap {inputs.mint} in scope {inputs.scope}: {inputs.amount} may leave at once, refilling evenly over {inputs.windowSeconds} s, so under twice that in any such span; uncapped tokens stay as they were, unlimited in a new guard; turn the guard on for {inputs.authority} if it is off; rent up to {inputs.maxRent} SOL",
+      "implements": "solana.org/guard.limitOutflow@^1.2",
+      "message": "cap {inputs.mint} in scope {inputs.scope}: {inputs.amount} may leave at once, refilling evenly over {inputs.windowSeconds} s, so under twice that in any span; other tokens unchanged, unlimited in a new guard; the guard then binds each wallet that the scope governs; create the counter of {inputs.wallet} if missing",
       "postConditions": [
         {
           "invokesOnly": [
@@ -145,8 +145,7 @@
           "accounts": {
             "payer": "{inputs.authority}",
             "scope": "{inputs.scope}",
-            "config": "instructions.setUnlisted.accounts.config",
-            "wallet": "{inputs.authority}"
+            "config": "instructions.setUnlisted.accounts.config"
           }
         },
         {
@@ -168,10 +167,11 @@
       ],
       "inputs": {
         "authority": "instructions.setUnlisted.accounts.authority",
-        "scope": "instructions.setUnlisted.accounts.scope"
+        "scope": "instructions.setUnlisted.accounts.scope",
+        "wallet": "instructions.register.accounts.wallet"
       },
-      "implements": "solana.org/guard.blockUnlistedTokens@^1.1",
-      "message": "make the guard of scope {inputs.scope} refuse each loss of a token that it has no limit for, as {inputs.authority}; it needs a limit for SOL; turn the guard on for {inputs.authority} if it is off; pay at most {inputs.maxRent} SOL of rent",
+      "implements": "solana.org/guard.blockUnlistedTokens@^1.2",
+      "message": "make the guard of scope {inputs.scope} refuse each loss of a token that it has no limit for, as {inputs.authority}; it needs a limit for SOL; the guard then binds each wallet that the scope governs; create the counter of {inputs.wallet} if missing",
       "postConditions": [
         {
           "invokesOnly": [
@@ -200,8 +200,7 @@
           "accounts": {
             "payer": "{inputs.authority}",
             "scope": "{inputs.scope}",
-            "config": "instructions.setUnlisted.accounts.config",
-            "wallet": "{inputs.authority}"
+            "config": "instructions.setUnlisted.accounts.config"
           }
         },
         {
@@ -223,10 +222,11 @@
       ],
       "inputs": {
         "authority": "instructions.setUnlisted.accounts.authority",
-        "scope": "instructions.setUnlisted.accounts.scope"
+        "scope": "instructions.setUnlisted.accounts.scope",
+        "wallet": "instructions.register.accounts.wallet"
       },
-      "implements": "solana.org/guard.allowUnlistedTokens@^1.1",
-      "message": "let any amount of a token without a guard limit leave under scope {inputs.scope}, as {inputs.authority}; turn the guard on for {inputs.authority} if it is off; pay at most {inputs.maxRent} SOL of rent",
+      "implements": "solana.org/guard.allowUnlistedTokens@^1.2",
+      "message": "let any amount of a token without a guard limit leave under scope {inputs.scope}, as {inputs.authority}; the guard then binds each wallet that the scope governs; create the counter of {inputs.wallet} if missing",
       "postConditions": [
         {
           "invokesOnly": [
@@ -249,8 +249,7 @@
           "accounts": {
             "payer": "{inputs.authority}",
             "scope": "{inputs.scope}",
-            "config": "instructions.setTiming.accounts.config",
-            "wallet": "{inputs.authority}"
+            "config": "instructions.setTiming.accounts.config"
           }
         },
         {
@@ -277,10 +276,11 @@
         "action": "instructions.setTiming.data.args.interface.name",
         "major": "instructions.setTiming.data.args.interface.major",
         "delaySeconds": "instructions.setTiming.data.args.delay",
-        "cooldownSeconds": "instructions.setTiming.data.args.cooldown"
+        "cooldownSeconds": "instructions.setTiming.data.args.cooldown",
+        "wallet": "instructions.register.accounts.wallet"
       },
-      "implements": "solana.org/guard.delayAction@^1.1",
-      "message": "under scope {inputs.scope}, as {inputs.authority}: each {inputs.action} major {inputs.major} of {inputs.organization} runs only {inputs.delaySeconds} seconds after its schedule, and {inputs.cooldownSeconds} seconds after the last; turn the guard on for {inputs.authority} if it is off; pay at most {inputs.maxRent} SOL of rent",
+      "implements": "solana.org/guard.delayAction@^1.2",
+      "message": "under scope {inputs.scope}, as {inputs.authority}: each {inputs.action} major {inputs.major} of {inputs.organization} runs only {inputs.delaySeconds} seconds after its schedule, and {inputs.cooldownSeconds} seconds after the last; the guard then binds each wallet that the scope governs; create the counter of {inputs.wallet} if missing",
       "postConditions": [
         {
           "invokesOnly": [

@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/guard.allowUnlistedTokens",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -22,14 +22,9 @@
       "type": "address"
     },
     {
-      "name": "maxRent",
-      "type": "u64",
-      "display": {
-        "amount": {
-          "mint": "11111111111111111111111111111111"
-        }
-      },
-      "default": "5000000"
+      "name": "wallet",
+      "type": "address",
+      "default": "{inputs.authority}"
     }
   ],
   "outputs": [],
@@ -43,10 +38,8 @@
   ],
   "postConditions": [
     {
-      "outflow": {
-        "from": "{inputs.authority}",
-        "mint": "11111111111111111111111111111111",
-        "max": "{inputs.maxRent}"
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
       }
     }
   ],

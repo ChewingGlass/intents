@@ -62,7 +62,7 @@ fn limit_outflow_creates_the_config_with_the_cap_of_one_mint() {
         )),
         "{text}"
     );
-    assert!(text.contains("uncapped tokens stay as they were, unlimited in a new guard"), "{text}");
+    assert!(text.contains("other tokens unchanged, unlimited in a new guard"), "{text}");
     let bytes = stored_config(&changes, &scope);
     let config = GuardConfig::parse_stored(&bytes).unwrap();
     let sol = intents_spec::Address([0; 32]);
