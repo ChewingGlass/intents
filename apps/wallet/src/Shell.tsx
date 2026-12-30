@@ -23,7 +23,7 @@ import { Badge } from "@solana/ui/badge";
 import { icon } from "@solana/ui/icon";
 import { Menu } from "@solana/ui/menu";
 import { Sidebar } from "@solana/ui/sidebar";
-import { createContext, type ReactNode, useContext, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { REGISTRY_URL } from "@/devnet/config";
 import { followedRow } from "@/devnet/followed-multisigs";
 import { waitsOnVault } from "@/model/votes";
@@ -112,10 +112,11 @@ const PHONE_NAV =
   "max-md:data-collapsed:h-auto max-md:data-collapsed:w-full max-md:data-collapsed:[&>:not(:first-child)]:hidden max-md:not-data-collapsed:fixed max-md:not-data-collapsed:inset-y-0 max-md:not-data-collapsed:start-0 max-md:not-data-collapsed:overflow-y-auto max-md:not-data-collapsed:bg-page max-md:not-data-collapsed:shadow-elevation-3";
 const PHONE_HEADER = "max-md:group-data-collapsed/sidebar:[&>:not([data-sidebar-trigger])]:hidden";
 
-const onPhone = () => matchMedia("(max-width: 767px)").matches;
+const PHONE_QUERY = "(max-width: 767px)";
+const onPhone = () => matchMedia(PHONE_QUERY).matches;
 
 /// On a phone the open sidebar covers the page, so it closes when the person picks a page or
-/// another bunker.
+/// another bunker, and when the window narrows to a phone's width.
 function usePhoneCollapse(shown: string) {
   const [collapsed, setCollapsed] = useState(onPhone);
   const [shownFor, setShownFor] = useState(shown);
@@ -124,6 +125,16 @@ function usePhoneCollapse(shown: string) {
     setShownFor(shown);
     if (onPhone()) setCollapsed(true);
   }
+
+  useEffect(() => {
+    const phone = matchMedia(PHONE_QUERY);
+    const onNarrow = () => {
+      if (phone.matches) setCollapsed(true);
+    };
+
+    phone.addEventListener("change", onNarrow);
+    return () => phone.removeEventListener("change", onNarrow);
+  }, []);
 
   return { collapsed, setCollapsed };
 }
