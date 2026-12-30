@@ -221,14 +221,6 @@ impl MintRuleV1 {
     }
 }
 
-/// Whether a rule may delay the interface of `key`. A delay on `guard.schedule` could never be met,
-/// and a delay on another of these interfaces could stop the owner's defence.
-pub fn delayable(key: &[u8; 32]) -> bool {
-    let untimed = [SCHEDULE_INTERFACE_KEY, SCHEDULE_V2_INTERFACE_KEY, REMOVE_GUARD_INTERFACE_KEY];
-
-    !untimed.contains(key) && !DEFENCE_INTERFACE_KEYS.contains(key)
-}
-
 impl TimingRuleV1 {
     /// The rule of an interface that no rule names: no delay and no cooldown.
     pub fn none(interface: [u8; 32]) -> Self {
@@ -467,20 +459,6 @@ mod tests {
         let schedule_cooldown = TimingRuleV1 { delay: PodU32::new(0), cooldown: PodU32::new(1), ..schedule };
         assert_eq!(added(schedule_cooldown), None);
         assert_eq!(problem(Unlisted::Refuse, &[sol], &[long(window - 1, window - 1), schedule_cooldown]), None);
-    }
-
-    /// The hook walks the schedules only for an interface that a rule may delay, so the walk skips
-    /// exactly the interfaces whose delay a config refuses.
-    #[test]
-    fn an_interface_is_delayable_unless_a_config_refuses_its_delay() {
-        let untimed = [SCHEDULE_INTERFACE_KEY, SCHEDULE_V2_INTERFACE_KEY, REMOVE_GUARD_INTERFACE_KEY];
-        for key in untimed.into_iter().chain(DEFENCE_INTERFACE_KEYS) {
-            assert!(!delayable(&key));
-            assert!(TimingRuleV1 { interface: key, ..timing(1, 1) }.problem().is_some());
-        }
-
-        assert!(delayable(&timing(1, 1).interface));
-        assert_eq!(timing(1, 1).problem(), None);
     }
 
     /// A stored timing with a problem does not refuse a write that keeps it, and binds no narrowing,

@@ -742,24 +742,20 @@ fn a_schedule_has_no_end() {
     harness.send_sol(SOL, 0).unwrap();
 }
 
-/// A run takes its schedule whatever the rules say, so a schedule cannot meet a delay that a later
-/// rule sets again. A schedule made while no rule exists goes the same way.
+/// A run without a delay reads no schedule, so its entry stays. The entry lets nothing run without a
+/// new text of the owner, and it counts when a delay comes back. A delayed run then takes it once.
 #[test]
-fn a_run_takes_its_schedule_even_without_a_delay() {
+fn a_run_without_a_delay_leaves_its_schedule() {
     let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 10, 0)]).unwrap();
     harness.schedule(1).unwrap();
-    harness.advance_seconds(10);
+    let scheduled = harness.counter_len();
     harness.remove_timing(1).unwrap();
     harness.send_sol(SOL, 0).unwrap();
+    assert_eq!(harness.counter_len(), scheduled);
 
-    harness.set_timing(1, 10, 0).unwrap();
-    assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
-
-    harness.remove_timing(1).unwrap();
-    harness.schedule(1).unwrap();
-    harness.send_sol(SOL, 0).unwrap();
     harness.set_timing(1, 10, 0).unwrap();
     harness.advance_seconds(10);
+    harness.send_sol(SOL, 0).unwrap();
     assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
 }
 
@@ -899,8 +895,8 @@ fn rules_of(count: u8) -> (Vec<MintRule>, Vec<TimingRule>) {
 }
 
 /// The cost of the before hook of one SOL send, by the number of waiting schedules. The delayed
-/// run's schedule is the last one, so its walk reads every entry. A run without a delay walks them
-/// too, because a run takes its schedule whatever the rules say.
+/// run's schedule is the last one, so its walk reads every entry. A run without a delay reads none.
+/// A cancel of the last entry walks every entry too.
 #[test]
 fn measure_the_before_hook_by_the_number_of_waiting_schedules() {
     for waiting in [1u8, 10, 50] {
@@ -912,10 +908,12 @@ fn measure_the_before_hook_by_the_number_of_waiting_schedules() {
         harness.schedule(1).unwrap();
         let transfer = system_transfer(&harness.principal.pubkey(), &harness.recipient, 100_000_000);
         let normal = guard_units(&harness.call(&[step(2, 0)], transfer, 0).unwrap());
+        let schedule = guard_units(&harness.schedule(waiting.saturating_add(1)).unwrap());
+        let cancel = guard_units(&harness.cancel(harness.principal.pubkey(), waiting.saturating_add(1)).unwrap());
 
         println!(
-            "MEASURE scope guard, {waiting} waiting: delayed run before {} CU, run without a delay before {} CU",
-            delayed[0], normal[0],
+            "MEASURE scope guard, {waiting} waiting: delayed run before {} CU, run without a delay before {} CU, schedule {} CU, cancel of the last {} CU",
+            delayed[0], normal[0], schedule[0], cancel[0],
         );
     }
 }

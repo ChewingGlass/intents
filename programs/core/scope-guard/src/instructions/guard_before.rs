@@ -32,8 +32,8 @@ pub struct GuardBefore {
     pub principal: MeasuredWallet,
 }
 
-/// The after claim lists no steps, so this hook takes each step's schedule and stamps its cooldown.
-/// A call that fails after it reverts both with the rest of the transaction.
+/// The after claim lists no steps, so this hook takes each delayed step's schedule and stamps each
+/// cooldown. A call that fails after it reverts both with the rest of the transaction.
 pub(crate) fn guard_before(ctx: &mut Context<GuardBefore>, claim: &BeforeClaim) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let accounts = &mut ctx.accounts;
@@ -50,8 +50,13 @@ pub(crate) fn guard_before(ctx: &mut Context<GuardBefore>, claim: &BeforeClaim) 
     let mut schedules = LiveSchedules::new(tail.schedules);
     for step in claim.steps() {
         let key = breaker::interface_key(&step.documents.interface);
-        let scheduled_at = schedules.take(&step, &key)?;
-        breaker::check_timing(&config, parts.cooldowns, &key, scheduled_at, now.unix_seconds)?;
+        let timing = breaker::timing(&config, &key)?;
+        let scheduled_at = match timing.is_some_and(|timing| timing.delay.get() > 0) {
+            true => schedules.take(&step)?,
+            false => None,
+        };
+
+        breaker::check_timing(timing, parts.cooldowns, &key, scheduled_at, now.unix_seconds)?;
         breaker::stamp_cooldown(&config, parts.cooldowns, &key, now.unix_seconds)?;
     }
 

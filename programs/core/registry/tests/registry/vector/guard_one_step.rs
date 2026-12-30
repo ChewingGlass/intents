@@ -947,20 +947,16 @@ fn many_schedules_wait_at_once() {
     one.send_sol(hundredth).unwrap();
 }
 
-/// The cost of a delayed send, by the number of schedules that wait in the counter. The send's own
-/// schedule is the last one, so the guard reads every entry. A guarded send with no delay and no
-/// schedule is the base.
+/// The cost of a send, by the number of schedules that wait in the counter. The delayed send's own
+/// schedule is the last one, so the guard reads every entry. A send without a delay reads none. A
+/// cancel of the last entry reads every entry. A guarded send with no schedule is the base.
 #[test]
-fn measure_a_delayed_send_by_the_number_of_waiting_schedules() {
+fn measure_a_send_by_the_number_of_waiting_schedules() {
     let mut base = OneStep::new();
-    let (scope, vault) = (base.own_scope(), base.vault());
+    let scope = base.own_scope();
     base.cap_sol(&scope, 3 * SOL).unwrap();
     let units = base.send_sol(TENTH_SOL).unwrap().compute_units_consumed;
     println!("MEASURE guarded SOL send with no schedule: {units} CU");
-    base.run("delayAction", &delay_inputs(&vault, &scope, "token.transfer", 60)).unwrap();
-    base.wait(60);
-    let refused = base.send_sol(TENTH_SOL).unwrap_err();
-    assert!(refused.is(GuardError::Delay), "{refused}");
 
     for waiting in [1u64, 10, 50] {
         let (mut one, schedule) = delayed_send();
@@ -971,8 +967,21 @@ fn measure_a_delayed_send_by_the_number_of_waiting_schedules() {
         one.run("schedule", &schedule).unwrap();
         let schedule_units = one.units;
         one.wait(60);
-        let units = one.send_sol(TENTH_SOL).unwrap().compute_units_consumed;
-        println!("MEASURE delayed SOL send, {waiting} waiting: {units} CU; its schedule text {schedule_units} CU");
+        let delayed = one.send_sol(TENTH_SOL).unwrap().compute_units_consumed;
+        one.run("schedule", &schedule).unwrap();
+        one.run("cancelSchedule", &cancel_send(&one, TENTH_SOL)).unwrap();
+        let cancel_units = one.units;
+
+        let mut plain = OneStep::new();
+        plain.cap_sol(&plain.own_scope(), 3 * SOL).unwrap();
+        for lamports in 1..=waiting {
+            plain.run("schedule", &schedule_send(&plain, lamports)).unwrap();
+        }
+
+        let undelayed = plain.send_sol(TENTH_SOL).unwrap().compute_units_consumed;
+        println!(
+            "MEASURE {waiting} waiting: delayed SOL send {delayed} CU, SOL send without a delay {undelayed} CU, schedule text {schedule_units} CU, cancel text of the last {cancel_units} CU"
+        );
     }
 }
 

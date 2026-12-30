@@ -1,12 +1,13 @@
 //! The checks of the hooks: the delay and the cooldown of each step, and the spending limit of each
 //! loss. The config's rules are sorted, so each lookup is a binary search. The held debts and the
-//! used stamps fill a prefix of their tables, so each scan stops at the first free slot. A step's
-//! schedule is a walk of the counter's schedules, which a counter without one skips.
+//! used stamps fill a prefix of their tables, so each scan stops at the first free slot. Only a step
+//! whose interface has a delay walks the counter's schedules, so the length of the list costs nothing
+//! to any other step.
 
 use anchor_lang::prelude::*;
 use intents_accounts::ProgramHasher;
 use intents_spec::registry::guard::schedule::remove;
-use intents_spec::registry::guard::{delayable, Cap, DebtSlot, DebtV1, GuardConfig, MintRuleV1, StampV1};
+use intents_spec::registry::guard::{Cap, DebtSlot, DebtV1, GuardConfig, MintRuleV1, StampV1, TimingRuleV1};
 use intents_spec::registry::guard_hook::ClaimedStep;
 use intents_spec::registry::scope_rule;
 use intents_spec::wire::{Checked, DocumentIdV1, PodU64, Reserved};
@@ -22,8 +23,10 @@ fn config_error(_: intents_spec::SpecError) -> Error {
     GuardError::BadConfig.into()
 }
 
-/// The schedule bytes of a counter while the before hook runs. A run takes its schedule out, so that
-/// no later run reuses it, whatever the rules say now.
+/// The schedule bytes of a counter while the before hook runs. A delayed run takes its schedule out,
+/// so that no later run reuses it. A run without a delay leaves any schedule of its action in place.
+/// That entry lets nothing run without a new text that the owner signs, and it counts if a delay
+/// comes back.
 pub struct LiveSchedules<'a> {
     bytes: &'a mut [u8],
     len: usize,
@@ -36,11 +39,10 @@ impl<'a> LiveSchedules<'a> {
         Self { bytes, len }
     }
 
-    /// The schedule time of the step's action, which this removes. No rule can delay the interface
-    /// of an action that cancels or tightens, so its run skips the walk.
-    pub fn take(&mut self, step: &ClaimedStep<'_>, key: &[u8; 32]) -> Result<Option<u64>> {
+    /// The schedule time of the step's action, which this removes.
+    pub fn take(&mut self, step: &ClaimedStep<'_>) -> Result<Option<u64>> {
         let live = self.bytes.get_mut(..self.len).ok_or(GuardError::WrongVersion)?;
-        if live.is_empty() || !delayable(key) {
+        if live.is_empty() {
             return Ok(None);
         }
 
@@ -59,15 +61,20 @@ impl<'a> LiveSchedules<'a> {
     }
 }
 
+/// The step's timing rule, or `None` for an interface that no rule names.
+pub fn timing<'c>(config: &GuardConfig<'c>, key: &[u8; 32]) -> Result<Option<&'c TimingRuleV1>> {
+    config.timing(key).map_err(config_error)
+}
+
 /// Fails unless the step's delay passed since `scheduled_at` and its cooldown passed since its stamp.
 pub fn check_timing(
-    config: &GuardConfig<'_>,
+    timing: Option<&TimingRuleV1>,
     cooldowns: &[StampV1],
     key: &[u8; 32],
     scheduled_at: Option<u64>,
     now: u64,
 ) -> Result<()> {
-    let Some(timing) = config.timing(key).map_err(config_error)? else { return Ok(()) };
+    let Some(timing) = timing else { return Ok(()) };
     let delay = u64::from(timing.delay.get());
     if delay != 0 {
         let scheduled_at = scheduled_at.ok_or(GuardError::Delay)?;
