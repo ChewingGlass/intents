@@ -23,6 +23,7 @@ mod flows;
 mod follows;
 mod guard_hooks;
 mod guarded;
+mod heap_limits;
 mod intents;
 mod known_recipients;
 mod labels;

@@ -201,14 +201,28 @@ pub fn swapping_owner() -> Result<Wallets, Failure> {
 }
 
 pub(crate) fn swap(wallets: &Wallets, min_out: u64) -> Result<Documents, Failure> {
+    swap_of(wallets, 100 * USDC_UNIT, min_out)
+}
+
+/// A swap of `amount` USDC for SOL.
+pub(crate) fn swap_of(wallets: &Wallets, amount: u64, min_out: u64) -> Result<Documents, Failure> {
     let inputs = format!(
-        r#"{{ "owner": "{}", "sell": "{USDC}", "buy": "{NATIVE}", "amount": "{}", "minOut": "{min_out}",
+        r#"{{ "owner": "{}", "sell": "{USDC}", "buy": "{NATIVE}", "amount": "{amount}", "minOut": "{min_out}",
               "pool": "{SOL_USDC_POOL}" }}"#,
         wallets.owner.pubkey(),
-        100 * USDC_UNIT,
     );
 
     wallets.documents("token.swap", "orca.whirlpools.swap.toSol", &inputs)
+}
+
+/// A transfer of `lamports` from the owner to `to`.
+pub(crate) fn sol_transfer(wallets: &Wallets, to: &Address, lamports: u64) -> Result<Documents, Failure> {
+    let inputs = format!(
+        r#"{{ "from": "{}", "to": "{to}", "mint": "{NATIVE}", "amount": "{lamports}" }}"#,
+        wallets.owner.pubkey(),
+    );
+
+    wallets.documents("token.transfer", "system.token.transfer", &inputs)
 }
 
 pub(crate) fn stake(wallets: &Wallets, amount: u64) -> Result<Documents, Failure> {
@@ -322,6 +336,13 @@ impl VaultOwner {
         let withdrawal = wallets.documents("vault.withdraw", "kamino.vault.withdraw", &withdrawal)?;
 
         Ok(Self { wallets, withdrawal })
+    }
+
+    /// A withdrawal of `shares` shares.
+    pub(crate) fn withdrawal_of(&self, shares: u64) -> Result<Documents, Failure> {
+        let inputs = format!(r#"{{ {}, "shares": "{shares}", "minAmount": "1" }}"#, vault(&self.wallets));
+
+        self.wallets.documents("vault.withdraw", "kamino.vault.withdraw", &inputs)
     }
 
     fn deposit(&self, amount: u64) -> Result<Documents, Failure> {

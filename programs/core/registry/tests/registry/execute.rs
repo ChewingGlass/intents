@@ -287,7 +287,7 @@ fn built_role(built: &[Instruction], address: &intents_spec::Address) -> Account
         .fold(AccountRole::Readonly, |role, meta| role.union(meta.role))
 }
 
-const TEST_BUILDER_TRANSFER: &str =
+pub(crate) const TEST_BUILDER_TRANSFER: &str =
     include_str!("../../../../testing/test-builder/fixtures/test-builder-transfer.json");
 
 pub struct Transfer {

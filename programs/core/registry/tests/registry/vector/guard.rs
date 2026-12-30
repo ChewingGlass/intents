@@ -403,3 +403,14 @@ pub(crate) fn pinned_costs() -> Result<GuardedCosts, Failure> {
 
     Ok(GuardedCosts { one_step: cost_of(&[SOL])?, two_steps: cost_of(&[HALF_SOL, HALF_SOL])? })
 }
+
+const HUNDREDTH_SOL: u64 = 10_000_000;
+
+/// What a guarded bundle of `steps` sends of 0.01 SOL costs.
+pub(crate) fn guarded_sends_cost(steps: usize) -> Result<Cost, Failure> {
+    let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER)?;
+    guarded.set_rules(&[cap(Address::default(), 100 * SOL)], &[])?;
+    let bundle = guarded.sol_bundle(&vec![HUNDREDTH_SOL; steps], None)?;
+
+    guarded.setup.cost_of(&bundle)
+}
