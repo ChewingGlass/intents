@@ -88,6 +88,21 @@ fn a_fee_sponsored_plan_with_no_reviewer_verifies_with_no_own_label() {
     assert_eq!(verified.message, plan.message);
 }
 
+/// With no declared principal, `execute` names `from`, so the plan takes only the book of `from`. The
+/// fee payer's book fails, so its own label `my vault` never prints beside the own label of `from`.
+#[test]
+fn a_plan_takes_only_the_book_of_the_principal_that_execute_names() {
+    let setup = setup().unwrap();
+    let fee_payer = setup.fee_payer.pubkey();
+    let documents = setup.published.compile(&intent(&setup, SOL), &fee_payer).unwrap();
+    let from = spec_address(&setup.from.pubkey());
+    let book = intents_registry_client::labels_address(&spec_address(&fee_payer), "").unwrap();
+    let request = PlanRequest { labels: Some(book), reviewer: Some(from), ..documents.request() };
+
+    let refused = prepare_request(&setup.svm, &request, Vec::new()).unwrap_err();
+    assert!(matches!(refused, intents_planner::PlanError::NotTheSignersBook(named) if named == book), "{refused:?}");
+}
+
 /// Step 1 pays `from` from the fee payer and has no principal, and step 2 sends from `from`, so the
 /// `execute` names `from`. The planner prints step 1 with the own labels of `from` too, so its
 /// message is the one that the verifier reads.

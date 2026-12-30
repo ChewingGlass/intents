@@ -94,19 +94,13 @@ impl<'r> Names<'r> {
         self.derived_name(address).map(|name| Named::Beside(&name.label))
     }
 
-    /// The registry reads a book that only it writes, and `add_labels` checked each label with
-    /// `check_label_for_address` for the book's owner. A book from before an own label was reserved
-    /// can hold one, so onchain an entry that imitates an own label is no label. Offchain a book
-    /// comes from an RPC or from a sample, so each label gets the whole check.
     fn book_label(&self, address: &Address) -> Option<&'r str> {
         let book = self.book?;
         let label = book.label_of(address)?;
-        let checked = match cfg!(target_os = "solana") {
-            true => !imitates_own_label(address, label, &book.header.owner),
-            false => check_label_for_address(address, label, Some(&book.header.owner)).is_ok(),
-        };
+        let principal = self.own.map(|own| own.principal);
+        let entry = BookEntry { address, label, owner: &book.header.owner, principal: principal.as_ref() };
 
-        checked.then_some(label)
+        entry.prints(cfg!(target_os = "solana")).then_some(label)
     }
 
     /// A derived label comes from a template, so it is checked as a label of no book.
@@ -114,6 +108,34 @@ impl<'r> Names<'r> {
         self.derived
             .iter()
             .find(|name| name.address == *address && check_label_for_address(address, &name.label, None).is_ok())
+    }
+}
+
+/// An entry of the signer's book, and the principal whose own labels the text prints.
+struct BookEntry<'e> {
+    address: &'e Address,
+    label: &'e str,
+    owner: &'e Address,
+    principal: Option<&'e Address>,
+}
+
+impl BookEntry<'_> {
+    /// Whether the text prints the entry's label.
+    ///
+    /// The registry reads a book that only it writes, and `add_labels` checked each label with
+    /// `check_label_for_address` for the book's owner. A book from before an own label was reserved
+    /// can hold one, so onchain an entry that imitates an own label is no label. Offchain a book
+    /// comes from an RPC or from a sample, so each label gets the whole check. An own label of the
+    /// book names its owner, so with own labels of another principal it is no label: two addresses
+    /// would read as `my vault`. Onchain the book's owner is the principal.
+    fn prints(&self, onchain: bool) -> bool {
+        let named_owner = self.principal.unwrap_or(self.owner);
+        let imitates = imitates_own_label(self.address, self.label, named_owner);
+
+        match onchain {
+            true => !imitates,
+            false => check_label_for_address(self.address, self.label, Some(self.owner)).is_ok() && !imitates,
+        }
     }
 }
 
@@ -202,15 +224,16 @@ mod tests {
             derived in proptest::collection::vec((0u8..8, label()), 0..4),
             principal in 0u8..8,
             scope in 0u8..8,
+            book_owner in 0u8..8,
         ) {
             prop_assume!(principal != scope);
-            let owner = address(principal);
+            let owner = address(book_owner);
             let entries = book_entries(&owner, wanted);
             let header = LabelsHeaderV1 { authority: owner, owner, ..LabelsHeaderV1::default() };
             let derived: Vec<Name> = derived.into_iter().map(|(byte, label)| Name { address: address(byte), label }).collect();
             let names = Names {
                 book: Some(Labels { header: &header, kinds: &[], entries: &entries }),
-                own: Some(OwnAccounts { principal: owner, scope: address(scope) }),
+                own: Some(OwnAccounts { principal: address(principal), scope: address(scope) }),
                 derived: &derived,
             };
             let texts: Vec<String> = (0u8..10).map(|byte| printed(&names, &address(byte))).collect();
@@ -220,6 +243,33 @@ mod tests {
             unique.dedup();
 
             prop_assert_eq!(unique.len(), texts.len(), "{:?}", texts);
+        }
+    }
+
+    proptest! {
+        /// A label that the registry adds to the book of `owner` imitates no own label, and the text
+        /// prints it onchain and offchain alike. `my scope`, and an own label of another address,
+        /// imitate one, and neither branch prints them.
+        #[test]
+        fn a_label_that_the_registry_adds_imitates_no_own_label(
+            label in label(),
+            labeled in 0u8..4,
+            owner in 0u8..4,
+        ) {
+            let [labeled, owner] = [address(labeled), address(owner)];
+            let entry = BookEntry { address: &labeled, label: &label, owner: &owner, principal: Some(&owner) };
+            let imitates = imitates_own_label(&labeled, &label, &owner);
+
+            if check_label_for_address(&labeled, &label, Some(&owner)).is_ok() {
+                prop_assert!(!imitates);
+                prop_assert!(entry.prints(true) && entry.prints(false));
+            }
+
+            let own_of_another = intents_spec::registry::labels::is_own_label(&label) && labeled != owner;
+            if label.eq_ignore_ascii_case(OWN_SCOPE_LABEL) || own_of_another {
+                prop_assert!(imitates);
+                prop_assert!(!entry.prints(true) && !entry.prints(false));
+            }
         }
     }
 
