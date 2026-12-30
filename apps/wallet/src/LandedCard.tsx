@@ -1,6 +1,6 @@
-// The card of the command that landed last: its display, how many promises the chain held, what the
-// balances did, and the transaction. The balances come from the vault's refresh after the landing,
-// so the card reads nothing of its own.
+// The card of the command that landed last: its display in the words that the owner typed, how many
+// promises the chain held, what the balances did, and the transaction. The balances come from the
+// vault's refresh after the landing, so the card reads nothing of its own.
 
 import { type CommandContext, topActing } from "@intents/command/context";
 import { short } from "@intents/command/model/addresses";
@@ -11,6 +11,7 @@ import { Card } from "@solana/ui/card";
 import { Link } from "@solana/ui/link";
 import type { WalletState } from "@/data";
 import { explorerTransaction } from "@/devnet/config";
+import { typedTitle } from "@/model/display-title";
 import { NamedText } from "@/NamedText";
 import { namedParts, nameText, shownName } from "@/names";
 import { Panel } from "@/Panel";
@@ -39,6 +40,7 @@ export function LandedCard(props: {
 }) {
   const { landed, context } = props;
   const changes = holdingChanges(landed.before, topActing(context).holdings);
+  const title = typedTitle(landed.display, landed.signed.planned.intents, context.wallet);
   const promises = `${landed.promises} of ${landed.promises} ${landed.promises === 1 ? "guarantee" : "guarantees"} held onchain`;
 
   return (
@@ -51,9 +53,7 @@ export function LandedCard(props: {
         </Avatar.Root>
         <Card.Group className="min-w-0 flex-[1_1_280px]">
           <Card.Title className="wrap-anywhere">
-            <NamedText
-              parts={namedParts(landed.display, context.wallet, landed.before, landed.addresses)}
-            />
+            <NamedText parts={namedParts(title, context.wallet, landed.before, landed.addresses)} />
           </Card.Title>
           <Card.Description>
             {[promises, ...aboveMinimum(landed, context)].join(" · ")}

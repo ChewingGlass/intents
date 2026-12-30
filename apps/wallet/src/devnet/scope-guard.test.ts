@@ -45,8 +45,8 @@ describe("the config of a scope guard", () => {
     const sol = config.caps[0]?.mint ?? "";
 
     expect(guardTexts(config, new Map([[sol, 9]]))).toEqual([
-      "At most 5 SOL leaves in 60 seconds.",
-      `At most 2.5% of the ${TOKEN} leaves in 3600 seconds.`,
+      "At most 5 SOL leaves every minute.",
+      `At most 2.5% of the ${TOKEN} leaves every hour.`,
       "It blocks every other token.",
       "It sets a delay or a cooldown on 1 action.",
     ]);

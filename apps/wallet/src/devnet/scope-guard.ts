@@ -11,6 +11,7 @@ import { fail } from "@/devnet/errors";
 import { mintDecimals } from "@/devnet/holdings";
 import { readAccount } from "@/devnet/rpc";
 import { withDecimals } from "@/devnet/scope-limits";
+import { periodText } from "@/model/period";
 import { SOL_MINT } from "@/tokens";
 
 /// The Anchor discriminator of `ConfigV2`.
@@ -139,7 +140,7 @@ function capText(cap: GuardCap, decimals: number): string {
       ? `${withDecimals(cap.limit, decimals)} ${token}`
       : `${withDecimals(cap.limit, PERCENT_DECIMALS)}% of the ${token}`;
 
-  return `At most ${most} leaves in ${cap.windowSeconds} seconds.`;
+  return `At most ${most} leaves every ${periodText(BigInt(cap.windowSeconds), "seconds")}.`;
 }
 
 /// The config as sentences. `decimals` holds the decimals of each capped mint.

@@ -1,15 +1,19 @@
 // The title of a planned text as the owner typed it. The service renders each value of a display in
-// one form, so the page corrects two of them: a list of registry actions reads as the group that it
-// is, or as the actions' titles, and the bunker's own scope is left out with the words that name it,
-// as the typed command leaves it out. The signed text keeps its own words.
+// one form, so the page corrects three of them: a list of registry actions reads as the group that it
+// is, or as the actions' titles, a duration reads in its largest whole unit, and the bunker's own
+// scope is left out with the words that name it, as the typed command leaves it out. The signed text
+// keeps its own words.
 
 import type { InterfaceDefinition } from "@intents/client/service";
 import type { IntentRequest } from "@intents/command/fill/prepare";
 import { short } from "@intents/command/model/addresses";
+import { durationText, durationUnit, type TimeUnit } from "@intents/command/model/durations";
 import { ownScopeFills } from "@intents/command/model/grammar";
 import type { NamedValue } from "@intents/command/model/named-values";
 import type { Offered } from "@intents/command/model/offered";
 import { withoutVersion } from "@intents/command/model/offered";
+
+import { periodText } from "@/model/period";
 
 /// What the title reads: the wallet's own scope and what the registry offers, with its named values.
 export interface TitleWallet {
@@ -39,6 +43,30 @@ function withoutOwnScope(
       const words = namingWords(definition.display, input.name);
       return words === null ? text : text.replace(`${words}${short(own)}`, "");
     }, title);
+}
+
+const WHOLE_NUMBER = /^\d+$/;
+
+/// The text of a duration that follows `before` in a display, such as "day" after "every" for one day.
+const durationAfter = (before: string, value: bigint, unit: TimeUnit): string =>
+  /\bevery\s$/.test(before) ? periodText(value, unit) : durationText(value, unit);
+
+/// `title` with each duration that the display follows with its unit, such as "86400 seconds", in
+/// the largest unit that holds it whole, such as "1 day".
+function withDurations(
+  title: string,
+  definition: InterfaceDefinition,
+  inputs: IntentRequest["inputs"]
+) {
+  return definition.inputs.reduce((text, input) => {
+    const unit = durationUnit(input.labelKind ?? null);
+    const value = String(inputs[input.name] ?? "");
+    const [before = "", after] = definition.display.split(`{inputs.${input.name}}`);
+    if (unit === null || after === undefined || !WHOLE_NUMBER.test(value)) return text;
+    if (!after.startsWith(` ${unit}`)) return text;
+
+    return text.replace(`${value} ${unit}`, durationAfter(before, BigInt(value), unit));
+  }, title);
 }
 
 /// The words of a title before its first blank, such as "Send" for "Send … to …".
@@ -96,7 +124,11 @@ export function typedTitle(
     const definition = offered.definitions.get(withoutVersion(intent.interface));
     if (definition === undefined) return text;
 
-    const listed = withListTitles(text, definition, intent.inputs, offered);
+    const listed = withDurations(
+      withListTitles(text, definition, intent.inputs, offered),
+      definition,
+      intent.inputs
+    );
     return wallet.ownScope === undefined
       ? listed
       : withoutOwnScope(listed, definition, intent.inputs, wallet.ownScope);

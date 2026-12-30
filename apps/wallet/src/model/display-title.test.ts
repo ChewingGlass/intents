@@ -101,3 +101,59 @@ describe("the title of a scope change", () => {
     ).toBe("Only allow x.y/z@^1 in scope Othe…ther");
   });
 });
+
+const durationDefinition = (id: string, display: string, unit: string): InterfaceDefinition => ({
+  id,
+  version: "2.0.0",
+  inputs: [
+    { name: "scope", type: "address" },
+    { name: "window", type: "u32", labelKind: `duration.${unit}` },
+  ],
+  outputs: [],
+  display,
+  postConditions: [],
+});
+
+const CAP = durationDefinition(
+  "solana.org/guard.limitOutflow",
+  "Let at most 0.5 SOL leave every {inputs.window} seconds under scope {inputs.scope}",
+  "seconds"
+);
+const LOOSEN = durationDefinition(
+  "solana.org/scope.setLoosenDelay",
+  "Wait before allowing more for {inputs.window} hours in scope {inputs.scope}",
+  "hours"
+);
+const withDurations: Offered = {
+  ...offered,
+  definitions: new Map([CAP, LOOSEN].map((one) => [one.id, one])),
+};
+
+const timed = (interfaceId: string, window: string) => ({
+  interface: `${interfaceId}@2.0.0`,
+  implementation: "",
+  inputs: { scope: OWN, window },
+});
+
+describe("the title of a change with a duration", () => {
+  it("states the duration in its largest whole unit, and leaves out the own scope", () => {
+    const title = (window: string) =>
+      `Let at most 0.5 SOL leave every ${window} seconds under scope GZ2o…nKrc`;
+    const typed = (window: string) =>
+      typedTitle(title(window), [timed(CAP.id, window)], { ownScope: OWN, offered: withDurations });
+
+    expect(typed("86400")).toBe("Let at most 0.5 SOL leave every day");
+    expect(typed("7200")).toBe("Let at most 0.5 SOL leave every 2 hours");
+    expect(typed("90")).toBe("Let at most 0.5 SOL leave every 90 seconds");
+  });
+
+  it("converts a duration in another unit", () => {
+    expect(
+      typedTitle(
+        "Wait before allowing more for 48 hours in scope GZ2o…nKrc",
+        [timed(LOOSEN.id, "48")],
+        { ownScope: OWN, offered: withDurations }
+      )
+    ).toBe("Wait before allowing more for 2 days");
+  });
+});
