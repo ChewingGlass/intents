@@ -13,6 +13,8 @@ mod check_render;
 mod client;
 mod closing;
 mod configuration;
+mod cost;
+mod cost_pins;
 mod empty_signer;
 mod execute;
 mod fixture;

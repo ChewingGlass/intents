@@ -7,6 +7,7 @@ use scope_guard::{MintMode, Unlisted};
 
 use super::scope::{entry, install, Scopes};
 use super::*;
+use crate::cost::Cost;
 use crate::guard_hooks::stated_action;
 
 mod in_force;
@@ -96,7 +97,16 @@ impl Guarded {
 
     /// One `execute` of a SOL send of each of `lamports`, with `fee` to the fee payer after the steps.
     fn send_sol_bundle(&mut self, lamports: &[u64], fee: Option<NonZeroU64>) -> Result<TransactionMetadata, Failure> {
+        let plan = self.sol_bundle(lamports, fee)?;
         let setup = &mut self.setup;
+        let signed = setup.signed(&plan, None)?;
+
+        send(&mut setup.svm, &signed, &[&setup.payer])
+    }
+
+    /// The plan of the steps that [`Self::send_sol_bundle`] sends.
+    fn sol_bundle(&self, lamports: &[u64], fee: Option<NonZeroU64>) -> Result<Plan, Failure> {
+        let setup = &self.setup;
         let system = setup.wallet.system_address();
         let documents = lamports
             .iter()
@@ -105,10 +115,8 @@ impl Guarded {
                 setup.published.compile(&text, &setup.payer.pubkey())
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let plan = setup.planned(&documents.iter().collect::<Vec<_>>(), fee)?;
-        let signed = setup.signed(&plan, None)?;
 
-        send(&mut setup.svm, &signed, &[&setup.payer])
+        setup.planned(&documents.iter().collect::<Vec<_>>(), fee)
     }
 
     fn advance_seconds(&mut self, seconds: i64) {
@@ -378,4 +386,20 @@ impl Guarded {
 
         self.setup.svm.set_account(config, account).map_err(|error| failure(format!("{error:?}")))
     }
+}
+
+const HALF_SOL: u64 = 500_000_000;
+
+/// What a guarded send of one step and of two steps cost, under a scope with one guard.
+pub(crate) struct GuardedCosts {
+    pub(crate) one_step: Cost,
+    pub(crate) two_steps: Cost,
+}
+
+pub(crate) fn pinned_costs() -> Result<GuardedCosts, Failure> {
+    let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER)?;
+    guarded.set_rules(&[cap(Address::default(), 3 * SOL)], &[])?;
+    let cost_of = |lamports: &[u64]| guarded.setup.cost_of(&guarded.sol_bundle(lamports, None)?);
+
+    Ok(GuardedCosts { one_step: cost_of(&[SOL])?, two_steps: cost_of(&[HALF_SOL, HALF_SOL])? })
 }

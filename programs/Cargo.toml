@@ -41,6 +41,11 @@ overflow-checks = true
 [profile.release.package."*"]
 overflow-checks = false
 
+# The heap tests of the registry run a transaction in a heap below the 32 KiB minimum frame. The
+# runtime accepts that size only without its debug assertion.
+[profile.dev.package.solana-program-runtime]
+debug-assertions = false
+
 [profile.release.package.intents-base58]
 overflow-checks = true
 

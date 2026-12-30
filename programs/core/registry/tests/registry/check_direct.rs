@@ -11,7 +11,7 @@
 use anchor_lang::{wincode, Address, BORSH_CONFIG};
 use anchor_v2_testing::{Keypair, Signer};
 use bytemuck::bytes_of;
-use intents_planner::{AccountMeta, IndexedInstructionsWriter, Instruction};
+use intents_planner::{AccountMeta, IndexedInstructionsWriter, Instruction, Plan};
 use intents_program_testing::{definitions, prepare};
 use intents_render::{bundle_text, RelayLine, StepText};
 use intents_spec::registry::checks::check_direct_data;
@@ -31,14 +31,14 @@ const RELAY_FEE: u64 = 5_000;
 const AMOUNT: u64 = SOL;
 
 /// The System transfer, with `"runs": "direct"`.
-fn direct_transfer() -> &'static str {
+pub(crate) fn direct_transfer() -> &'static str {
     let direct = definitions::SYSTEM_TRANSFER.replacen("\"implements\"", "\"runs\": \"direct\",\n  \"implements\"", 1);
 
     Box::leak(direct.into_boxed_str())
 }
 
-struct Direct {
-    setup: Transfer,
+pub(crate) struct Direct {
+    pub(crate) setup: Transfer,
     principal: Keypair,
     authority: Address,
     amount: u64,
@@ -46,7 +46,7 @@ struct Direct {
 
 /// One call of `check_direct_v1`: the step, the calls that the caller runs, and the relay fee that
 /// ends them.
-struct DirectCall {
+pub(crate) struct DirectCall {
     step: TestStep,
     calls: Vec<Instruction>,
     relay_fee: Option<u64>,
@@ -55,7 +55,7 @@ struct DirectCall {
 
 impl Direct {
     /// The principal is `from` itself, as in System mode.
-    fn new(implementation: &'static str) -> Self {
+    pub(crate) fn new(implementation: &'static str) -> Self {
         Self::of(Transfer::new(implementation).unwrap())
     }
 
@@ -94,7 +94,7 @@ impl Direct {
 
     /// The transfer as the caller runs it, the relay transfer to the fee payer when there is a fee,
     /// and the text of both.
-    fn call(&self, relay_fee: Option<u64>) -> DirectCall {
+    pub(crate) fn call(&self, relay_fee: Option<u64>) -> DirectCall {
         let transfer = system_transfer(&self.setup.from.pubkey(), &self.setup.to.pubkey(), self.amount);
         let fee_payer = self.setup.fee_payer.pubkey();
         let relay = relay_fee.map(|lamports| relayed(&self.authority, &fee_payer, lamports));
@@ -104,10 +104,16 @@ impl Direct {
         DirectCall { step: self.step(), calls, relay_fee, text: self.text(relay_fee) }
     }
 
-    fn text(&self, relay_fee: Option<u64>) -> String {
+    /// The planner's plan of the direct transfer.
+    pub(crate) fn planned(&self) -> Plan {
         let request = self.setup.intent("system.token.transfer", &system_program(), self.amount);
         let documents = self.setup.published.compile(&request, &self.setup.fee_payer.pubkey()).unwrap();
-        let part = prepare(&self.setup.svm, &documents).unwrap().intents[0].part.clone();
+
+        prepare(&self.setup.svm, &documents).unwrap()
+    }
+
+    fn text(&self, relay_fee: Option<u64>) -> String {
+        let part = self.planned().intents[0].part.clone();
         let fee_payer = spec_address(&self.setup.fee_payer.pubkey());
         let relay = relay_fee.map(|lamports| RelayLine { lamports, recipient: &fee_payer });
         let window = MessageWindow::new(
@@ -123,6 +129,17 @@ impl Direct {
 
     /// Calls `check_direct_v1` with the accounts of the step, the principal's scope, then the calls.
     fn check(&mut self, call: &DirectCall) -> Result<(), Failure> {
+        let plan = self.check_plan(call)?;
+        let returned = send_plan(&mut self.setup.svm, &plan, &[&self.setup.fee_payer])?.return_data.data;
+
+        match returned == call.text.as_bytes() {
+            true => Ok(()),
+            false => Err(failure(format!("{TEXT_DIFFERS}: {:?}", String::from_utf8_lossy(&returned)))),
+        }
+    }
+
+    /// The top-level call of `check_direct_v1` that [`Self::check`] sends.
+    pub(crate) fn check_plan(&self, call: &DirectCall) -> Result<Plan, Failure> {
         let mut accounts = BundleAccounts::default();
         let step = accounts.positioned(&self.setup.svm, &call.step)?;
         let scope = spec_address(&own_scope::address(&self.principal.pubkey()));
@@ -149,13 +166,8 @@ impl Direct {
             accounts: writer.addresses.iter().map(readonly).collect(),
             data,
         };
-        let plan = single_plan(spec_address(&self.setup.fee_payer.pubkey()), check);
-        let returned = send_plan(&mut self.setup.svm, &plan, &[&self.setup.fee_payer])?.return_data.data;
 
-        match returned == call.text.as_bytes() {
-            true => Ok(()),
-            false => Err(failure(format!("{TEXT_DIFFERS}: {:?}", String::from_utf8_lossy(&returned)))),
-        }
+        Ok(single_plan(spec_address(&self.setup.fee_payer.pubkey()), check))
     }
 
     /// Lists one guard in the principal's scope and binds it, as `ScopeUpdate::AddGuard` does.

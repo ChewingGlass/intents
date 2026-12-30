@@ -187,6 +187,13 @@ fn sent_check(
     call: &RenderCall<'_>,
     checks: TextChecks,
 ) -> Result<anchor_v2_testing::litesvm::types::TransactionMetadata, Failure> {
+    let plan = render_check_plan(fee_payer, call, checks)?;
+
+    send_plan(svm, &plan, &[fee_payer])
+}
+
+/// The top-level call of `check_render_v1` that `call` makes under `checks`.
+pub fn render_check_plan(fee_payer: &Keypair, call: &RenderCall<'_>, checks: TextChecks) -> Result<Plan, Failure> {
     let calls = call.calls.iter().copied();
     let writer =
         IndexedInstructionsWriter::new(call.accounts.clone(), calls).map_err(|error| failure(error.to_string()))?;
@@ -198,9 +205,8 @@ fn sent_check(
         accounts: writer.addresses.iter().map(readonly).collect(),
         data,
     };
-    let plan = single_plan(spec_address(&fee_payer.pubkey()), check);
 
-    send_plan(svm, &plan, &[fee_payer])
+    Ok(single_plan(spec_address(&fee_payer.pubkey()), check))
 }
 
 fn now() -> u64 {

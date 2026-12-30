@@ -18,7 +18,7 @@ pub(crate) mod kamino;
 mod labels;
 mod lookalike;
 mod lookup;
-mod measure;
+pub(crate) mod measure;
 pub(crate) mod new_account;
 mod propose;
 mod raw_batch;

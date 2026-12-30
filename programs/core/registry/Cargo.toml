@@ -37,6 +37,8 @@ intents-spec.workspace = true
 
 [dev-dependencies]
 solana-clock = { version = "=4.0.0", features = ["wincode"] }
+# Sets the heap of a run below the 32 KiB frame that a transaction can request.
+solana-compute-budget = "=4.3.2"
 anchor-v2-testing.workspace = true
 proptest = "=1.7.0"
 scope-guard = { path = "../scope-guard" }

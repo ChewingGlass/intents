@@ -23,6 +23,12 @@ pub struct MeasuredPublish {
     pub units: u64,
 }
 
+/// The `publish` instruction of a document, and the version account that it writes.
+pub struct PublishCall {
+    pub instruction: anchor_lang::solana_program::instruction::Instruction,
+    pub version: Address,
+}
+
 /// A compiled document and the name that its index takes.
 pub struct Named<'d> {
     pub name: &'d str,
@@ -80,6 +86,23 @@ impl Organization {
         document: &[u8],
         interface_index: Option<Address>,
     ) -> Result<MeasuredPublish, Failure> {
+        let call = self.publish_call(svm, authority, name, document, interface_index)?;
+        let sent = send(svm, &[call.instruction], &[authority])?;
+        let units = units_consumed(&sent.logs, &registry::ID)
+            .ok_or_else(|| failure("the logs hold no compute units of the registry".to_owned()))?;
+
+        Ok(MeasuredPublish { version: call.version, units })
+    }
+
+    /// Writes `document` to a buffer, and returns the `publish` instruction that reads it.
+    pub fn publish_call(
+        &self,
+        svm: &mut LiteSVM,
+        authority: &Keypair,
+        name: &str,
+        document: &[u8],
+        interface_index: Option<Address>,
+    ) -> Result<PublishCall, Failure> {
         let target = DocumentTarget::of(document)?;
         let buffer = write_buffer(svm, authority, document)?;
         let index = self.index(target.kind, name);
@@ -118,21 +141,15 @@ impl Organization {
             lower_version: neighbours.0,
             higher_version: neighbours.1,
         };
-        let sent = send(
-            svm,
-            &[client::publish(
-                &publication,
-                anchor_lang::sha256(document),
-                target.published_kind()?,
-                name,
-                &target.version,
-            )],
-            &[authority],
-        )?;
-        let units = units_consumed(&sent.logs, &registry::ID)
-            .ok_or_else(|| failure("the logs hold no compute units of the registry".to_owned()))?;
+        let instruction = client::publish(
+            &publication,
+            anchor_lang::sha256(document),
+            target.published_kind()?,
+            name,
+            &target.version,
+        );
 
-        Ok(MeasuredPublish { version: publication.version, units })
+        Ok(PublishCall { instruction, version: publication.version })
     }
 
     /// Publishes an interface version and makes it the head. `execute` takes only the interface

@@ -107,7 +107,7 @@ impl Wallets {
         Ok(Documents::from_compiled(intent, &self.fee_payer.pubkey()))
     }
 
-    fn plan(&self, intents: &[&Documents]) -> Result<Plan, Failure> {
+    pub(crate) fn plan(&self, intents: &[&Documents]) -> Result<Plan, Failure> {
         prepare_intents(&self.svm, intents).map_err(|error| failure(error.to_string()))
     }
 
@@ -149,7 +149,7 @@ impl Wallets {
 }
 
 /// Input `input` of the second step reads measured output `output` of the first.
-fn from_first(input: u8, output: u8) -> ChainedInputV1 {
+pub(crate) fn from_first(input: u8, output: u8) -> ChainedInputV1 {
     ChainedInputV1 { input: Index::new(input), step: Index::new(0), output: Index::new(output) }
 }
 
@@ -200,7 +200,7 @@ pub fn swapping_owner() -> Result<Wallets, Failure> {
     Ok(wallets)
 }
 
-fn swap(wallets: &Wallets, min_out: u64) -> Result<Documents, Failure> {
+pub(crate) fn swap(wallets: &Wallets, min_out: u64) -> Result<Documents, Failure> {
     let inputs = format!(
         r#"{{ "owner": "{}", "sell": "{USDC}", "buy": "{NATIVE}", "amount": "{}", "minOut": "{min_out}",
               "pool": "{SOL_USDC_POOL}" }}"#,
@@ -211,7 +211,7 @@ fn swap(wallets: &Wallets, min_out: u64) -> Result<Documents, Failure> {
     wallets.documents("token.swap", "orca.whirlpools.swap.toSol", &inputs)
 }
 
-fn stake(wallets: &Wallets, amount: u64) -> Result<Documents, Failure> {
+pub(crate) fn stake(wallets: &Wallets, amount: u64) -> Result<Documents, Failure> {
     let inputs = format!(
         r#"{{ "owner": "{}", "pool": "{JITO_POOL}", "amount": "{amount}", "minOut": "1" }}"#,
         wallets.owner.pubkey(),

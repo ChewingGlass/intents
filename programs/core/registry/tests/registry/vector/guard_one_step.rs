@@ -25,6 +25,7 @@ use crate::intents::{catalog, intent_text, report as compile_error};
 
 use super::scope::{entry, install};
 use super::*;
+use crate::cost::Cost;
 
 const GUARD_SO: &[u8] = include_bytes!("../../../../../target/deploy/scope_guard.so");
 const SOL_MINT: &str = "11111111111111111111111111111111";
@@ -163,6 +164,15 @@ impl OneStep {
         self.units = send(&mut self.setup.svm, &transaction, &[&self.setup.payer])?.compute_units_consumed;
 
         Ok(text)
+    }
+
+    /// What `guard.<action>` with `inputs` costs, without sending it.
+    fn cost_of(&mut self, action: &'static str, inputs: &str) -> Result<Cost, Failure> {
+        let plan = self.plan(action, inputs)?;
+        let slot = self.setup.svm.get_sysvar::<solana_clock::Clock>().slot;
+        self.setup.svm.warp_to_slot(slot + 1);
+
+        self.setup.cost_of(&plan)
     }
 
     /// Publishes the test documents `documents` as `name` and `implementation`, so the catalog of each
@@ -1402,4 +1412,19 @@ fn a_delay_on_a_defence_action_is_refused() {
     assert!(refused.is(GuardError::TimedDefence), "{refused}");
 
     one.run("delayAction", &delay_inputs(&vault, &scope, "token.transfer", 3_600)).unwrap();
+}
+
+/// What the signed text of a schedule and of a cancel cost, with one schedule waiting for the cancel.
+pub(crate) struct ScheduleCosts {
+    pub(crate) schedule: Cost,
+    pub(crate) cancel: Cost,
+}
+
+pub(crate) fn pinned_costs() -> Result<ScheduleCosts, Failure> {
+    let (mut one, schedule) = delayed_send();
+    let schedule_cost = one.cost_of("schedule", &schedule)?;
+    one.run("schedule", &schedule)?;
+    let cancel = one.cost_of("cancelSchedule", &cancel_send(&one, TENTH_SOL))?;
+
+    Ok(ScheduleCosts { schedule: schedule_cost, cancel })
 }

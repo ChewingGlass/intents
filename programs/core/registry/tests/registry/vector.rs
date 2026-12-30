@@ -34,7 +34,7 @@ mod cancel;
 mod envelope;
 pub(crate) mod guard;
 mod guard_actions;
-mod guard_one_step;
+pub(crate) mod guard_one_step;
 mod host;
 mod large_intents;
 pub(crate) mod mldsa44;
@@ -51,7 +51,7 @@ mod scope_delay;
 mod scope_guards;
 mod scope_property;
 pub(crate) mod scope_restrictions;
-mod scope_size;
+pub(crate) mod scope_size;
 mod scope_stories;
 mod scope_story_settings;
 mod signature;
@@ -207,6 +207,20 @@ impl Setup {
         prepare_request(&self.svm, &request, Vec::new()).map_err(|error| failure(format!("{error:?}")))
     }
 
+    /// What the transaction of `plan` costs under the owner's signature of its text. The transaction
+    /// is bound to its heap request, so it is built again for each frame.
+    pub(crate) fn cost_of(&self, plan: &Plan) -> Result<crate::cost::Cost, Failure> {
+        let statement = self.prepare(plan, None)?;
+        let signature = self.owner.sign_message(statement.text.as_bytes());
+        let build = |heap_size| {
+            let budget = intents_planner::Budget { heap_size, ..BUDGET };
+
+            statement.instructions_under(signature.as_ref(), None, budget)
+        };
+
+        crate::cost::framed_cost(&self.svm, &[&self.payer], plan.transaction.budget.heap_size, build)
+    }
+
     fn signed(&mut self, plan: &Plan, signer: Option<&Keypair>) -> Result<Vec<Instruction>, Failure> {
         self.signed_at(plan, signer, None)
     }
@@ -353,6 +367,16 @@ impl TextTransaction {
         inline_signature: &[u8],
         buffer: Option<Address>,
     ) -> Result<Vec<Instruction>, Failure> {
+        self.instructions_under(inline_signature, buffer, BUDGET)
+    }
+
+    /// [`Self::instructions`] under `budget`, which `Verify` binds into the message.
+    pub(crate) fn instructions_under(
+        &self,
+        inline_signature: &[u8],
+        buffer: Option<Address>,
+        budget: intents_planner::Budget,
+    ) -> Result<Vec<Instruction>, Failure> {
         let call = match buffer {
             None => &self.inline,
             Some(_) => self.buffered.as_ref().ok_or_else(|| failure("an Ed25519 signature is inline".into()))?,
@@ -367,7 +391,7 @@ impl TextTransaction {
             verify.data.extend_from_slice(inline_signature);
         }
 
-        bound(Transaction { budget: BUDGET, ..transaction }, &self.verifier, &call.nonce)
+        bound(Transaction { budget, ..transaction }, &self.verifier, &call.nonce)
     }
 }
 
@@ -596,6 +620,24 @@ fn sends_usdc_with_the_system_wallet_as_the_authority() {
     report("Vector Ed25519 USDC transfer", &setup.payer, &transaction, &sent).unwrap();
     assert_eq!(token_amount(&setup.svm, &source), Some(4_000_000));
     assert_eq!(token_amount(&setup.svm, &destination), Some(1_000_000));
+}
+
+/// A Vector wallet's withdrawal, which runs as a direct op, and the heap frame that the planner
+/// gives it.
+pub(crate) struct DirectOpCost {
+    pub(crate) cost: crate::cost::Cost,
+    pub(crate) planned_heap_size: u32,
+}
+
+pub(crate) fn pinned_direct_op_cost() -> Result<DirectOpCost, Failure> {
+    let mut setup = Setup::new(include_str!(
+        "../../../../../definitions/solana.org/compiled/implementations/vector/account/withdraw.json"
+    ))?;
+    let vector = setup.wallet.address();
+    setup.svm.airdrop(&vector, 2 * SOL).map_err(|error| failure(format!("{error:?}")))?;
+    let plan = setup.plan("vector.account.withdraw", vector, Address::default(), SOL)?;
+
+    Ok(DirectOpCost { cost: setup.cost_of(&plan)?, planned_heap_size: plan.transaction.budget.heap_size })
 }
 
 #[test]

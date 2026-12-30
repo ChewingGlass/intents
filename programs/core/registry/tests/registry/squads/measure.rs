@@ -14,6 +14,7 @@ use super::kamino::{load_lend, Move, AMOUNT, USDC_LEND};
 use super::release::{propose_release_with, release_setup};
 use super::vector_member::{Member, Scoping};
 use super::*;
+use crate::cost::{plan_cost, Cost};
 use crate::svm::send_plan;
 
 #[allow(clippy::print_stdout, reason = "a measurement prints its result")]
@@ -34,6 +35,30 @@ fn proposed_and_approved(setup: &mut Setup, member: &Keypair, options: &Proposal
     send_plan(&mut setup.svm, &plan, &[member])?;
     let approve = vote_plan(setup, Vote::Approve, NEXT_INDEX, &member.pubkey())?;
     send_plan(&mut setup.svm, &approve, &[member]).map(drop)
+}
+
+/// What a member's proposal of a 1 SOL transfer costs, and what the approval and the execution of the
+/// stored transfer cost. The registry compares the nested `execute` in each.
+pub(crate) struct NestedCosts {
+    pub(crate) propose: Cost,
+    pub(crate) approve: Cost,
+    pub(crate) execute: Cost,
+}
+
+pub(crate) fn pinned_costs() -> Result<NestedCosts, Failure> {
+    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS)?;
+    let propose = propose_transfer(&setup, &member.pubkey(), Transfer::Static, &ProposalOptions::default())?;
+    let proposed = plan_cost(&setup.svm, &propose, &[&member])?;
+    send_plan(&mut setup.svm, &propose, &[&member])?;
+
+    let approve = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey())?;
+    let approved = plan_cost(&setup.svm, &approve, &[&member])?;
+    send_plan(&mut setup.svm, &approve, &[&member])?;
+
+    let execute = vote_plan(&setup, Vote::Execute, NEXT_INDEX, &member.pubkey())?;
+    let executed = plan_cost(&setup.svm, &execute, &[&member])?;
+
+    Ok(NestedCosts { propose: proposed, approve: approved, execute: executed })
 }
 
 #[test]

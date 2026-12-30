@@ -6,6 +6,7 @@ use registry::{EntryName, NarrowScopeArgs, RegistryError, ScopeReplacement, Scop
 
 use super::scope::{capped, entry, install, Scopes};
 use super::*;
+use crate::cost::{instructions_cost, Cost};
 
 /// A 216-byte rule, the longest that a scope entry holds, whose key differs for each `at`.
 fn longest_rule(at: usize) -> String {
@@ -28,7 +29,7 @@ fn scope_of(held: usize) -> (Setup, Scopes) {
     let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
     let scope = Scopes::new();
     scope.create(&mut setup, vec![entry("org:solana.org", vec![]), capped(SOL)], 300).unwrap();
-    install(&mut setup, Keypair::new(), scope.key).unwrap();
+    install(&mut setup, crate::svm::keypair(), scope.key).unwrap();
     setup.svm.airdrop(&scope.admin.pubkey(), SOL.saturating_mul(u64::try_from(held).unwrap())).unwrap();
     for at in 2..held {
         scope.change(&mut setup, widen(at), &scope.admin).unwrap();
@@ -172,4 +173,22 @@ fn a_waiting_widening_is_refused_when_the_scope_filled_in_the_wait() {
 
     let refused = scope.change(&mut setup, widen(MAX_SCOPE_ENTRIES), &scope.admin).unwrap_err();
     assert!(refused.is(RegistryError::TooManyScopeEntries), "{refused}");
+}
+
+/// What a send by a wallet that follows a scope of `held` entries costs, and what a widening of the
+/// scope by one entry costs.
+pub(crate) struct ScopeCosts {
+    pub(crate) send: Cost,
+    pub(crate) widen: Cost,
+}
+
+pub(crate) fn pinned_costs(held: usize) -> Result<ScopeCosts, Failure> {
+    let (setup, scope) = scope_of(held);
+    let plan = setup.plan("system.token.transfer", setup.wallet.system_address(), Address::default(), 1)?;
+    let send = setup.cost_of(&plan)?;
+
+    let widening = scope.change_instruction(&setup, widen(held), &scope.admin);
+    let widen = instructions_cost(&setup.svm, &[widening], &[&scope.admin])?;
+
+    Ok(ScopeCosts { send, widen })
 }

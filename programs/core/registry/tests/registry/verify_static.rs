@@ -20,7 +20,7 @@ use crate::token::{associated_token_account, set_mint, set_token_account, token_
 const FIXED_ACCOUNTS: usize = 3;
 
 /// The keys are fixed, because the bump search of each address that derives from them changes the CU.
-fn setup(implementation: &'static str, approve: bool) -> Result<Transfer, Failure> {
+pub(crate) fn setup(implementation: &'static str, approve: bool) -> Result<Transfer, Failure> {
     let mut svm = svm()?;
     let published = publish_transfer(&mut svm, implementation, approve)?;
     let [fee_payer, from, to] = [0x51, 0x52, 0x53].map(|seed| Keypair::new_from_array([seed; 32]));
@@ -32,7 +32,7 @@ fn setup(implementation: &'static str, approve: bool) -> Result<Transfer, Failur
 }
 
 /// The planner's plan of the intent: one `execute`.
-fn plan(setup: &Transfer, implementation: &str, mint: &Address, amount: u64) -> Result<Plan, Failure> {
+pub(crate) fn plan(setup: &Transfer, implementation: &str, mint: &Address, amount: u64) -> Result<Plan, Failure> {
     let text = setup.intent(implementation, mint, amount);
     let documents = setup.published.compile(&text, &setup.fee_payer.pubkey())?;
 

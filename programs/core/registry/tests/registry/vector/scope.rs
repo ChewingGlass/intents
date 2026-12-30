@@ -65,6 +65,13 @@ impl Scopes {
         update: ScopeUpdate,
         signer: &Keypair,
     ) -> Result<TransactionMetadata, Failure> {
+        let instruction = self.change_instruction(setup, update, signer);
+
+        send(&mut setup.svm, &[instruction], &[signer])
+    }
+
+    /// The `update_scope` instruction that `signer` signs.
+    pub(crate) fn change_instruction(&self, setup: &Setup, update: ScopeUpdate, signer: &Keypair) -> Instruction {
         let versions = [setup.published.accounts.interface_version, setup.published.accounts.implementation_version];
         let accounts = [
             AccountMeta::new(self.key, false),
@@ -75,9 +82,8 @@ impl Scopes {
         .into_iter()
         .chain(versions.map(|version| AccountMeta::new_readonly(version, false)))
         .collect();
-        let instruction = Instruction { program_id: registry::ID, accounts, data: ix::UpdateScope { update }.data() };
 
-        send(&mut setup.svm, &[instruction], &[signer])
+        Instruction { program_id: registry::ID, accounts, data: ix::UpdateScope { update }.data() }
     }
 
     pub(crate) fn pending(&self) -> Address {
