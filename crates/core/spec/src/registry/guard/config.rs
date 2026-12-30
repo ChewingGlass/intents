@@ -47,6 +47,13 @@ pub const SCHEDULE_INTERFACE_KEY: [u8; 32] = [
     0xe4, 0xe2, 0x9c, 0xdf, 0x4e, 0x5c, 0x1f, 0x80, 0x65, 0x40, 0x9d, 0x3b, 0xaa,
 ];
 
+/// The scope key of `solana.org/scope.removeGuard@^1`. A delay on it can keep the guard for ever, so a
+/// config cannot hold one. The scope guard's tests pin it.
+pub const REMOVE_GUARD_INTERFACE_KEY: [u8; 32] = [
+    0x17, 0xca, 0x9c, 0x4d, 0xdc, 0xf9, 0xba, 0xa0, 0x9b, 0xb3, 0x7d, 0xab, 0xeb, 0x30, 0x5b, 0x85, 0x64, 0x86, 0x60,
+    0xc0, 0x8c, 0x36, 0x0f, 0x5c, 0x2e, 0x53, 0x9f, 0x34, 0x19, 0xf1, 0x20, 0x8b,
+];
+
 /// Why a rule set cannot be a guard's config. Each one would mislead the signer or could refuse the
 /// call that changes or removes the guard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,6 +71,8 @@ pub enum RulesProblem {
     TimingTooLong,
     /// A delay on `guard.schedule`.
     DelayedSchedule,
+    /// A delay on `scope.removeGuard`.
+    DelayedGuardRemoval,
 }
 
 /// Why `mints` and `timings` under `unlisted` cannot be a guard's config, or `None`.
@@ -77,6 +86,7 @@ pub fn rules_problem(unlisted: Unlisted, mints: &[MintRuleV1], timings: &[Timing
         && timings.iter().all(|timing| timing.interface != [0; 32]);
     let sol = mints.iter().find(|rule| rule.mint == NATIVE_MINT);
     let short = |seconds: &PodU32| seconds.get() < GUARD_SCHEDULE_WINDOW_SECONDS;
+    let delays = |key: &[u8; 32]| timings.iter().any(|timing| timing.interface == *key && timing.delay.get() > 0);
 
     if !well_formed {
         Some(RulesProblem::Malformed)
@@ -90,8 +100,10 @@ pub fn rules_problem(unlisted: Unlisted, mints: &[MintRuleV1], timings: &[Timing
         Some(RulesProblem::WrappedSolCap)
     } else if !timings.iter().all(|timing| short(&timing.delay) && short(&timing.cooldown)) {
         Some(RulesProblem::TimingTooLong)
-    } else if timings.iter().any(|timing| timing.interface == SCHEDULE_INTERFACE_KEY && timing.delay.get() > 0) {
+    } else if delays(&SCHEDULE_INTERFACE_KEY) {
         Some(RulesProblem::DelayedSchedule)
+    } else if delays(&REMOVE_GUARD_INTERFACE_KEY) {
+        Some(RulesProblem::DelayedGuardRemoval)
     } else {
         None
     }
@@ -329,6 +341,8 @@ mod tests {
         assert_eq!(problem(Unlisted::Unlimited, &[], &[long(window, 0)]), Some(RulesProblem::TimingTooLong));
         assert_eq!(problem(Unlisted::Unlimited, &[], &[long(0, window)]), Some(RulesProblem::TimingTooLong));
         assert_eq!(problem(Unlisted::Unlimited, &[], &[schedule]), Some(RulesProblem::DelayedSchedule));
+        let removal = TimingRuleV1 { interface: REMOVE_GUARD_INTERFACE_KEY, ..timing(1, 1) };
+        assert_eq!(problem(Unlisted::Unlimited, &[], &[removal]), Some(RulesProblem::DelayedGuardRemoval));
         let schedule_cooldown = TimingRuleV1 { delay: PodU32::new(0), cooldown: PodU32::new(1), ..schedule };
         assert_eq!(problem(Unlisted::Refuse, &[sol], &[long(window - 1, window - 1), schedule_cooldown]), None);
     }

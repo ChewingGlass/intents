@@ -16,7 +16,7 @@ pub const SQUADS_BUILDER: Address = program("Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZ
 
 /// Anchor numbers `GuardError` in order from 1.
 const FIRST_GUARD_CODE: u32 = 1;
-const GUARD_ERRORS: [ErrorText; 25] = [
+const GUARD_ERRORS: [ErrorText; 26] = [
     text("Delay", "this action needs a schedule, and its waiting period must end first"),
     text("Cooldown", "this action needs a free cooldown slot, and its earlier cooldown must end first"),
     text("SpendLimit", "the transaction spends more than the limit of a token, or a token that has no limit"),
@@ -42,6 +42,7 @@ const GUARD_ERRORS: [ErrorText; 25] = [
     text("WrappedSolCap", "cap SOL itself, because the guard counts wrapped SOL as SOL"),
     text("TimingTooLong", "a delay or a cooldown must be shorter than 30 days"),
     text("DelayedSchedule", "guard.schedule cannot have a delay"),
+    text("DelayedGuardRemoval", "scope.removeGuard cannot have a delay"),
 ];
 
 /// Anchor's first custom error code.

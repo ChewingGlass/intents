@@ -54,6 +54,8 @@ pub enum GuardError {
     TimingTooLong,
     #[msg("guard.schedule cannot have a delay, because a delayed intent then could never be scheduled")]
     DelayedSchedule,
+    #[msg("scope.removeGuard cannot have a delay, because the delay can keep the guard for ever")]
+    DelayedGuardRemoval,
 }
 
 #[cfg(test)]

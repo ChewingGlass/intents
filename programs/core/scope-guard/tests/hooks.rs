@@ -1172,3 +1172,17 @@ fn a_delay_on_guard_schedule_is_refused() {
     assert!(refused_by(&refused, GuardError::DelayedSchedule));
     harness.configure_with(&scope_guard::instruction::SetTiming { args: cooled }).unwrap();
 }
+
+/// A delay on `scope.removeGuard` can keep the guard for ever, so the guard refuses it. A cooldown
+/// stays allowed.
+#[test]
+fn a_delay_on_scope_remove_guard_is_refused() {
+    let mut harness = Harness::new(&[], &[]).unwrap();
+    let removal = InterfaceRef { organization: "solana.org".into(), name: "scope.removeGuard".into(), major: 1 };
+    let delayed = InterfaceTimingArgs { interface: removal.clone(), delay: 60, cooldown: 0 };
+    let cooled = InterfaceTimingArgs { interface: removal, delay: 0, cooldown: 60 };
+
+    let refused = harness.configure_with(&scope_guard::instruction::SetTiming { args: delayed });
+    assert!(refused_by(&refused, GuardError::DelayedGuardRemoval));
+    harness.configure_with(&scope_guard::instruction::SetTiming { args: cooled }).unwrap();
+}

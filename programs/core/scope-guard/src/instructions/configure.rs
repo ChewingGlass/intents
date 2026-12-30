@@ -88,6 +88,7 @@ fn refusal(problem: RulesProblem) -> GuardError {
         RulesProblem::WrappedSolCap => GuardError::WrappedSolCap,
         RulesProblem::TimingTooLong => GuardError::TimingTooLong,
         RulesProblem::DelayedSchedule => GuardError::DelayedSchedule,
+        RulesProblem::DelayedGuardRemoval => GuardError::DelayedGuardRemoval,
     }
 }
 

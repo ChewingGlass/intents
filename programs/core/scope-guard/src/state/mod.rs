@@ -98,20 +98,28 @@ mod tests {
         assert_eq!(derived, (EXECUTOR, 254));
     }
 
-    /// The spec crate names the scope key of `solana.org/guard.schedule@^1` as a constant, because a
-    /// config's validation refuses a delay on it.
-    #[test]
-    fn the_schedule_interface_key_is_the_key_of_guard_schedule() {
+    /// The scope key of the solana.org interface `name` at major version 1.
+    fn solana_interface_key(name: &[u8]) -> [u8; 32] {
         let name_hash = anchor_lang::sha256(b"solana.org");
         let seeds: [&[u8]; 2] = [intents_spec::registry::ORGANIZATION_SEED, &name_hash];
         let publisher = Address::find_program_address(&seeds, &REGISTRY).0;
         let id = intents_spec::wire::DocumentIdV1 {
             publisher: SpecAddress(publisher.to_bytes()),
-            name_hash: anchor_lang::sha256(b"guard.schedule"),
+            name_hash: anchor_lang::sha256(name),
             version: intents_spec::wire::SemverV1 { major: PodU16::new(1), ..Default::default() },
         };
 
-        assert_eq!(crate::interface_key(&id), intents_spec::registry::guard::SCHEDULE_INTERFACE_KEY);
+        crate::interface_key(&id)
+    }
+
+    /// The spec crate names the scope keys of `guard.schedule` and `scope.removeGuard` as constants,
+    /// because a config's validation refuses a delay on each.
+    #[test]
+    fn the_undelayable_interface_keys_are_the_keys_of_their_interfaces() {
+        use intents_spec::registry::guard::{REMOVE_GUARD_INTERFACE_KEY, SCHEDULE_INTERFACE_KEY};
+
+        assert_eq!(solana_interface_key(b"guard.schedule"), SCHEDULE_INTERFACE_KEY);
+        assert_eq!(solana_interface_key(b"scope.removeGuard"), REMOVE_GUARD_INTERFACE_KEY);
     }
 
     fn rule(mint: u8, window_seconds: u32, mode: MintMode, limit: u64) -> MintRule {
