@@ -1012,7 +1012,11 @@ relabel a worthless mint `USDC`. So the two uses stay apart:
 
 A book and a list are the registry's `LabelsV1` account, at `"labels"`, the owner, and the SHA-256 of
 the name. A user's book has the empty name. A book holds each address once and each label once, in
-any case, so `BNKR` and `bnkr` are one label. A label is at most 30 printable ASCII characters
+any case, so `BNKR` and `bnkr` are one label. The entries are sorted by address, so a reader finds an
+address by binary search. A list holds at most `MAX_LABELS` (4,096) entries, and an add past them
+fails with `LabelBookFull`. An add checks every label for one that it takes: at 4,096 entries an
+add costs about 145,000 CU, and a remove about 5,000 CU. The wallet refuses such an add before the
+owner signs it. A label is at most 30 printable ASCII characters
 without `|`, `{`, or `}`, so it is shorter than any address. A kind is lowercase letters, digits, and
 `.`.
 
@@ -1046,13 +1050,13 @@ full: `label EPjF…Dt1v (in full), … as "USDC", …`. Copying a list into a b
 list's later edits never reach the book.
 
 A plan request names the signer's book in `labels`. The planner and a signer's verifier render with
-every entry of the book, and an entry whose address the text never prints changes nothing. Each entry
-whose label the text holds becomes a hint, the entry's index. Every step of a flow renders with the
-book as it is before the first step, because `check_render_v1` checks the text before any step runs. `check_render_v1` and
-`check_direct_v1` take the book and the hints and build the same names, so it renders the same text. A label that appears by chance
-costs a hint and changes no text. The book costs its
-address twice, as an account and in the data, and each label 2 bytes. A label of 4 characters in
-place of an address saves about 40 bytes of the text.
+every entry of the book, and an entry whose address the text never prints changes nothing. Every
+step of a flow renders with the book as it is before the first step, because `check_render_v1`
+checks the text before any step runs. `check_render_v1` and `check_direct_v1` take the book and look
+up each printed address in it by binary search, so they render the same text. A call that names
+the book prints its labels, also when it names the book only for an `in label book` limit. The book
+costs its address twice, as an account and in the data. A label of 4 characters in place of an
+address saves about 40 bytes of the text.
 
 ### 4.6 Verification in the transaction
 
@@ -1067,8 +1071,8 @@ change what a step runs.
 - Step: the intent, the outputs, the bytes stated to the builder, the rent cap, the positions,
   and the supplied instructions of a remote or shielded recipe.
 - Call: the steps, the expiry and the start of the window, the principal, the relay fee, the guard
-  accounts, and the label hints. Only `check_render_v1` and `check_direct_v1` read the start of the
-  window and the label hints (4.7).
+  accounts, and the label book. Only `check_render_v1` and `check_direct_v1` read the start of the
+  window and print the labels of the book (4.7).
 
 `execute` refuses a call after the expiry. For each step, in order, it checks:
 
@@ -2352,13 +2356,12 @@ takes an address input that is not an array, and its value is zero. Only another
 limit on the same input tightens it. An `==` limit does not, because it can admit an address that
 the book does not hold.
 
-1. The step names the book in its label hints (`LabelHints.book`). `check_render_v1` and
-   `check_direct_v1` read the hints for the text already, and `execute` reads the book for this
-   limit only.
+1. The call names the book in `book`. `check_render_v1` and `check_direct_v1` print its labels in
+   the text, and `execute` reads the book for this limit only.
 2. The registry accepts a labels account that it owns. Its header must name the principal as the
    owner, and the hash of the empty name. `add_labels` creates a labels account only at the PDA of
    those seeds, so the check derives no address.
-3. The limit does not hold when the hint is missing, when the book is missing or has another owner,
+3. The limit does not hold when the call names no book, when the book is missing or has another owner,
    or when the book does not hold the address. The entry then does not match. The step fails with
    `OutOfScope` unless another entry matches.
 4. Under a followed scope, each follower checks its own book.
@@ -2372,8 +2375,9 @@ the label book to the scope check. The second minimum costs 12 CU of that for an
 CU for a Vector send. `publish` costs 102 CU more for its 8 more bytes and the Clock's unix time.
 Minimums of 20 seconds and 500 slots cost 169 CU for a static step, which reads the Clock once, and
 375 CU for a builder step, which also reads the program data. An `in label book` limit on a
-transfer costs 784 CU: the registry hashes the input names, finds and loads the book, and searches
-its entries. The entries of a scope start at a multiple of 8 bytes (4.10). When they started 4
+transfer costs about 1,080 CU: the registry hashes the input names, finds and loads the book, and
+searches its entries by binary search. A book of 4,096 entries costs about 220 CU more than a book of
+one. The entries of a scope start at a multiple of 8 bytes (4.10). When they started 4
 bytes past one, a check that reads one scope cost about 430 CU more.
 
 **Threats.**
@@ -4389,7 +4393,7 @@ Production is a separate project with its own design document.
 | Registry scopes, own scopes and the scope guard (4.7.2, 4.7.5) | In LiteSVM, a scoped wallet sends, proposes and approves only in-scope intents. An out-of-scope send or stored intent fails with `OutOfScope`, a raw proposal with `UncheckedOutput`, a transfer over its limit fails, and every forbidden change fails with `ScopeLocked` (`vector/scope.rs`, `vector/own_scope.rs`, `squads/scope.rs`). The guard refuses a transfer over the breaker, a run before its delay and a run inside its cooldown (`scope-guard/tests/hooks.rs`). On devnet a wallet widens its own scope and adds and removes entries in one text. |
 | A bunker's private spends | On a mainnet fork, an owner registers, shields USDC, pays another owner, and enters Kamino. A proof of other text, or a text that names another amount, fails (`experiments/private-bunker/spike/tests/bunker.rs`). In LiteSVM, a replayed registration, a private text with a book, and the buffer or the vault as a payer fail (`experiments/private-bunker/programs/private-earn/tests`). |
 | New accounts that sign (4.5, 4.7.1) | In LiteSVM, a Vector wallet creates an account with a key that its caller generated, and a member proposes, approves, and executes one at ephemeral signer 1. A new account with data, and an address other than the ephemeral signer, fail, and a funded ephemeral signer is still created (`squads/new_account.rs`). A wallet that holds no lamports keeps its owner, its tokens and its scope, and it never fills a `new` input (`empty_signer.rs`). |
-| Labels (4.5): books, lists, `labels.add`, hints, and suggestions | In LiteSVM, a transfer prints a label that `labels.add` set, and a bunker's Squads vote reads its stored transaction in the vault's labels and lands. Another book, or a label changed after signing, fails (`programs/core/registry/tests/registry/labels.rs`, `squads/labels.rs`). |
+| Labels (4.5): books, lists, `labels.add`, and suggestions | In LiteSVM, a transfer prints a label that `labels.add` set, and a bunker's Squads vote reads its stored transaction in the vault's labels and lands. Another book, or a label changed after signing, fails (`programs/core/registry/tests/registry/labels.rs`, `squads/labels.rs`). |
 | Measured outputs (4.1) | In LiteSVM with mainnet kvault, a Kamino deposit and a withdrawal across two reserves report their balance changes. |
 
 The prototype also serves `POST /v1/prepare`, which returns the plan of a one-step request without

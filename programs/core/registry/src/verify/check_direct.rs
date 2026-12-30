@@ -18,7 +18,6 @@ use intents_spec::{AccountRole, Address as SpecAddress, Runs};
 
 use crate::error::RegistryError;
 use crate::instructions::{CheckDirectArgs, StepCore};
-use crate::intent_args::LabelHints;
 use crate::state::index::ReleaseCutoff;
 use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
@@ -60,7 +59,7 @@ pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Resul
         authority,
         rent_payer: calls.rent_payer(&authority),
         guarded,
-        labels: direct.labels.as_ref(),
+        book: direct.book.as_ref(),
     };
     let mut text = Vec::with_capacity(MAX_CHECKED_TEXT_LEN);
     let mut written = BundleText::start(1);
@@ -149,7 +148,7 @@ struct DirectOp<'o> {
     rent_payer: SpecAddress,
     /// Whether the governing scope names a guard.
     guarded: bool,
-    labels: Option<&'o LabelHints<'o>>,
+    book: Option<&'o Address>,
 }
 
 impl DirectOp<'_> {
@@ -165,8 +164,7 @@ impl DirectOp<'_> {
 
         let wallets = [self.principal, self.authority];
         check_signer_inputs(resolved.signers(), &wallets, |address| find(self.passed, address))?;
-        let book =
-            LabelBook { owner: &self.principal, hint: self.labels.map(|labels| &labels.book), accounts: self.passed };
+        let book = LabelBook { owner: &self.principal, book: self.book, accounts: self.passed };
         scope::check(self.scope, resolved.recipe(), ChainedMask::NONE, &book)?;
 
         let program_data = loaded.accounts.program_data;
@@ -196,7 +194,7 @@ impl DirectOp<'_> {
             nested: &nested,
             outputs: self.step.outputs,
             chained: &[],
-            labels: self.labels,
+            book: self.book,
             principal: &self.principal,
             text_accounts: self.passed,
         };

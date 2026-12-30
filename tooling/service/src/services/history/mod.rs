@@ -232,7 +232,7 @@ fn landed_steps(call: &landed::RegistryCall) -> Result<Vec<LandedCall<'_>>, Stri
     };
 
     let CheckDirectView { authority, args } = direct.map_err(|error| error.to_string())?;
-    let step = LandedCall::direct(args.step, args.expires_at, authority, &call.accounts, args.labels);
+    let step = LandedCall::direct(args.step, args.expires_at, authority, &call.accounts, args.book);
 
     step.map(|step| vec![step]).map_err(|error| error.to_string())
 }

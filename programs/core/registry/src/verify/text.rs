@@ -1,15 +1,13 @@
 //! The text that the owner signs for a bundle: the part of each step, the rent and relay lines, and
 //! the validity window. `check_render` and `check_direct` render it and return it to the verifier.
 
-use alloc::borrow::ToOwned;
 use alloc::vec::Vec;
 use core::num::NonZeroU64;
 
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
 use intents_render::{
-    base58, printed_text, BundleText, ChainedText, Name, NameSource, OutputValues, RelayLine, RenderError, RentLine,
-    Values,
+    base58, printed_text, BundleText, ChainedText, Name, Names, OutputValues, RelayLine, RenderError, RentLine, Values,
 };
 use intents_spec::registry::checks::MAX_CHECKED_TEXT_LEN;
 use intents_spec::registry::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
@@ -18,7 +16,6 @@ use intents_spec::{MessageAge, MessageWindow, Now, StatedTimes, UnixSeconds};
 use pinocchio::cpi::{set_return_data, MAX_RETURN_DATA};
 
 use crate::error::RegistryError;
-use crate::intent_args::LabelHints;
 use crate::state::labels::{self, LabelsAccount};
 use crate::state::{spec_address, MaybeCreated};
 use crate::verify::chain::PassedAccounts;
@@ -33,7 +30,7 @@ pub(super) struct StepPart<'s, 'a> {
     pub nested: &'s [CheckedCall<'s>],
     pub outputs: &'s [u8],
     pub chained: &'s [ChainedText<'s>],
-    pub labels: Option<&'s LabelHints<'s>>,
+    pub book: Option<&'s Address>,
     pub principal: &'s SpecAddress,
     /// Every account that the verifier passes. The accounts that only the text reads, such as the
     /// label book, follow the accounts of the calls.
@@ -47,18 +44,18 @@ impl StepPart<'_, '_> {
     pub fn write(&self, bundle: &mut BundleText, text: &mut Vec<u8>, rent: Option<NonZeroU64>) -> Result<()> {
         let chain = PassedAccounts::borrow(self.text_accounts)?;
 
-        // The signer's labels come first, so that they win over a derived name.
-        let book = book_names(&chain, self.labels, self.principal)?;
-        let principal_label =
-            book.iter().find(|name| name.address == *self.principal).map(|name| printed_text(&name.label));
-        let labeled: Vec<Name> = book.into_iter().chain(names(self.recipe, &chain)?).collect();
-        let nested = nested::text(self.nested, &labeled, &chain)?;
+        let book = own_book(&chain, self.book, self.principal)?;
+        let book = book.as_ref().map(labels::list).transpose()?;
+        let principal_label = book.and_then(|book| book.label_of(self.principal)).map(printed_text);
+        let derived = names(self.recipe, &chain)?;
+        let names = Names { book, derived: &derived };
+        let nested = nested::text(self.nested, names, &chain)?;
         let values = Values {
             recipe: self.recipe,
             chain: &chain,
             outputs: OutputValues::Stated(self.outputs),
             nested: nested.as_deref(),
-            names: &labeled,
+            names,
             chained: self.chained,
         };
         let body = bundle.start_step(values.implementation_line().map_err(not_rendered)?, text);
@@ -104,43 +101,26 @@ fn names(recipe: &Recipe<'_>, chain: &PassedAccounts<'_>) -> Result<Vec<Name>> {
     values.own_names().map_err(not_rendered)
 }
 
-/// The hinted entries of the principal's own book.
-fn book_names(chain: &PassedAccounts<'_>, labels: Option<&LabelHints<'_>>, owner: &SpecAddress) -> Result<Vec<Name>> {
-    let Some(LabelHints { book, entries: hints }) = labels else { return Ok(Vec::new()) };
+/// The principal's own book, or `None` when the step names no book or nobody created it yet.
+fn own_book(chain: &PassedAccounts<'_>, book: Option<&Address>, owner: &SpecAddress) -> Result<Option<LabelsAccount>> {
+    let Some(book) = book else { return Ok(None) };
     let address = SpecAddress(*book.as_array());
-    let view = *chain.view(&address).ok_or(RegistryError::WrongLabelHint)?;
+    let view = *chain.view(&address).ok_or(RegistryError::WrongLabelBook)?;
     let MaybeCreated::Existing(account) = MaybeCreated::<LabelsAccount>::load(view)? else {
-        require!(hints.is_empty() && own_book(owner) == Some(address), RegistryError::WrongLabelHint);
+        require!(own_book_address(owner) == Some(address), RegistryError::WrongLabelBook);
 
-        return Ok(Vec::new());
+        return Ok(None);
     };
 
     // `add_labels` creates a book only at the PDA of its owner and name hash, so these fields name it.
     let list = labels::list(&account)?;
     let own = list.header.owner == *owner && list.header.name_hash == OWN_BOOK_NAME_HASH;
-    require!(own, RegistryError::WrongLabelHint);
+    require!(own, RegistryError::WrongLabelBook);
 
-    let hinted = hints
-        .iter()
-        .map(|hint| {
-            let entry = list.entries.get(hint.position()).ok_or(RegistryError::WrongLabelHint)?;
-            let label = entry.label().map_err(|_| RegistryError::WrongAccount)?;
-            let source = NameSource::SignersBook { owner: *owner };
-
-            Ok(Name { address: entry.address, label: label.to_owned(), source })
-        })
-        .collect::<Result<Vec<_>>>()?;
-
-    let repeated = hinted
-        .iter()
-        .enumerate()
-        .any(|(at, name)| hinted.iter().skip(at.saturating_add(1)).any(|other| other.address == name.address));
-    require!(!repeated, RegistryError::WrongLabelHint);
-
-    Ok(hinted)
+    Ok(Some(account))
 }
 
-fn own_book(owner: &SpecAddress) -> Option<SpecAddress> {
+fn own_book_address(owner: &SpecAddress) -> Option<SpecAddress> {
     intents_engine::find_program_address(&[LABELS_SEED, &owner.0, &OWN_BOOK_NAME_HASH], &spec_address(&crate::ID))
 }
 

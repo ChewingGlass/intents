@@ -412,7 +412,7 @@ mod tests {
             principal: None,
             relay_fee: None,
             guards: Vec::new(),
-            labels: None,
+            book: None,
         };
 
         let fixed = [SPENDER, SPENDER, Address([0; 32])];

@@ -171,6 +171,22 @@ pub fn rendered_text_under(
     call: &RenderCall<'_>,
     checks: TextChecks,
 ) -> Result<Vec<u8>, Failure> {
+    Ok(sent_check(svm, fee_payer, call, checks)?.return_data.data)
+}
+
+/// The compute units of `check_render_v1` for `call`, with every check.
+pub fn render_units(svm: &mut LiteSVM, fee_payer: &Keypair, call: &RenderCall<'_>) -> Result<u64, Failure> {
+    let sent = sent_check(svm, fee_payer, call, TextChecks::Everything)?;
+
+    Ok(crate::svm::units_consumed(&sent.logs, &registry::ID).unwrap())
+}
+
+fn sent_check(
+    svm: &mut LiteSVM,
+    fee_payer: &Keypair,
+    call: &RenderCall<'_>,
+    checks: TextChecks,
+) -> Result<anchor_v2_testing::litesvm::types::TransactionMetadata, Failure> {
     let calls = call.calls.iter().copied();
     let writer =
         IndexedInstructionsWriter::new(call.accounts.clone(), calls).map_err(|error| failure(error.to_string()))?;
@@ -183,9 +199,8 @@ pub fn rendered_text_under(
         data,
     };
     let plan = single_plan(spec_address(&fee_payer.pubkey()), check);
-    let sent = send_plan(svm, &plan, &[fee_payer])?;
 
-    Ok(sent.return_data.data)
+    send_plan(svm, &plan, &[fee_payer])
 }
 
 fn now() -> u64 {

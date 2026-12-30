@@ -34,6 +34,7 @@ import { withGuardWallets } from "@/devnet/guard-wallet";
 import { confirmOneWay } from "@/devnet/one-way-confirmation";
 import { type OwnerTextSignature, signOwnerText } from "@/devnet/owner";
 import { feePayerOf, landAsPayer, type Payer, payerOf, routeOf } from "@/devnet/payer";
+import { readBook } from "@/devnet/registry-labels";
 import { confirm, sendTransaction } from "@/devnet/rpc";
 import {
   checkScopeText,
@@ -58,6 +59,7 @@ import {
   reviewVectorText,
   signatureBufferOf,
 } from "@/devnet/verifier";
+import { addsLabels, BOOK_FULL, labelsAfter, MAX_LABELS } from "@/model/book-room";
 import type { ScopeNotes } from "@/model/scope-notes";
 
 /// A planned request whose next step is the owner's text.
@@ -204,6 +206,7 @@ async function plannedIntents(
     fail({ kind: "wallet", reason: "A Migrate cannot create an account with a new key." });
 
   const check = await checkScopeText(intents, session);
+  await checkBookRoom(intents, session.wallet.vault);
   const registrations = await followSetupOf({
     plan: { intents },
     payer: feePayerOf(owner),
@@ -581,4 +584,12 @@ async function coSign(
       signature: base58(await key.sign(approved)),
     }))
   );
+}
+
+/// Refuses a text that adds more labels to the bunker's book than the registry lets it hold.
+async function checkBookRoom(intents: readonly IntentRequest[], vault: string): Promise<void> {
+  if (!addsLabels(intents, vault)) return;
+
+  const held = (await readBook(vault)).map((entry) => entry.address);
+  if (labelsAfter(held, intents, vault) > MAX_LABELS) fail({ kind: "wallet", reason: BOOK_FULL });
 }

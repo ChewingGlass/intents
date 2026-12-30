@@ -71,28 +71,7 @@ impl ChainedInput {
     }
 }
 
-/// The signer's label book and the entries of it that the text prints.
-#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
-pub struct LabelHints<'a> {
-    pub book: Address,
-    pub entries: &'a [LabelEntryIndex],
-}
-
-/// The position of an entry in a label book.
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, AnchorSerialize, AnchorDeserialize, IdlType)]
-pub struct LabelEntryIndex {
-    le_bytes: [u8; 2],
-}
-
-impl LabelEntryIndex {
-    pub fn position(self) -> usize {
-        usize::from(u16::from_le_bytes(self.le_bytes))
-    }
-}
-
 const _: () = {
-    assert!(size_of::<LabelEntryIndex>() == 2);
     assert!(size_of::<AccountCount>() == 1);
     assert!(size_of::<AccountSlot>() == 1);
     assert!(size_of::<ChainedInput>() == 3);

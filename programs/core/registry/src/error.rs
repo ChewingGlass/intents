@@ -90,8 +90,8 @@ pub enum RegistryError {
     TooManyKinds,
     #[msg("The list does not hold this address")]
     UnknownLabel,
-    #[msg("A label hint names no entry of the list for that address, or names an address twice")]
-    WrongLabelHint,
+    #[msg("The label book is not the own book of the step's principal")]
+    WrongLabelBook,
     #[msg("The lists of addresses, labels, and kinds differ in length")]
     UnevenLabels,
     #[msg("A minor version of an interface moves or changes an input, an output, or a postcondition of another")]
@@ -186,4 +186,6 @@ pub enum RegistryError {
     GuardCallDiffers,
     #[msg("The scope holds the most entries that it can. Remove one first")]
     TooManyScopeEntries,
+    #[msg("The label book holds the most labels it can. Remove one first")]
+    LabelBookFull,
 }

@@ -10,9 +10,11 @@ use intents_compiler::{Catalog, Field, IdRange};
 use intents_engine::{AccountData, Chain, Payers, Recipe};
 use intents_planner::json::{from_base58, from_hex, hex};
 use intents_render::parse::{decimal_digits, read_template, Printed};
-use intents_render::{base58, Column, Name, NameSource, OutputValues, Value, Values};
+use intents_render::{base58, Column, Names, OutputValues, Value, Values};
 use intents_spec::chain::token::TOKEN_PROGRAM;
-use intents_spec::registry::labels::check_label_for_address;
+use intents_spec::registry::labels::{
+    check_label_for_address, LabelV1, Labels, LabelsHeaderV1, LABELS_DISCRIMINATOR, MAX_LABEL_LEN,
+};
 use intents_spec::template::unambiguous::Slot;
 use intents_spec::values::mint::{DECIMALS_OFFSET, MINT_LEN, NATIVE_MINT};
 use intents_spec::{Address, BaseType, Interface, Placeholder, RecipeKind, ValueType};
@@ -110,12 +112,13 @@ impl Sample<'_> {
         }
 
         let outputs = self.outputs(random, &mut book)?;
-        let names = book.names();
+        let data = book.data();
+        let labels = Labels::parse(&data).map_err(|error| format!("{error:?}"))?;
         let mints = Mints::new();
         let values = Values {
             outputs: OutputValues::Stated(&outputs),
             nested: Some(NESTED),
-            names: &names,
+            names: Names { book: Some(labels), derived: &[] },
             ..Values::new(&recipe, &mints)
         };
 
@@ -467,14 +470,23 @@ impl Book {
         }
     }
 
-    fn names(&self) -> Vec<Name> {
-        let name = |(address, label): &(Address, String)| Name {
-            address: *address,
-            label: label.clone(),
-            source: NameSource::SignersBook { owner: BOOK_OWNER },
-        };
+    /// The book's account, sorted by address. Each entry is written with no check, so that the
+    /// renderer's own check meets each hostile label.
+    fn data(&self) -> Vec<u8> {
+        let entry = |(address, label): &(Address, String)| {
+            let mut stored = [0; MAX_LABEL_LEN];
+            stored.iter_mut().zip(label.bytes()).for_each(|(stored, byte)| *stored = byte);
+            let label_len = u8::try_from(label.len()).unwrap_or(u8::MAX);
 
-        self.entries.iter().map(name).collect()
+            LabelV1 { address: *address, label: stored, kind: intents_spec::Index::new(0), label_len }
+        };
+        let mut entries: Vec<LabelV1> = self.entries.iter().map(entry).collect();
+        entries.sort_by_key(|entry| entry.address.0);
+        let header = LabelsHeaderV1 { owner: BOOK_OWNER, ..LabelsHeaderV1::default() };
+        let tail: &[u8] = bytemuck::cast_slice(&entries);
+        let len = u32::try_from(tail.len()).unwrap_or(u32::MAX).to_le_bytes();
+
+        [&LABELS_DISCRIMINATOR[..], bytemuck::bytes_of(&header), &len, tail].concat()
     }
 
     /// The address that the book labels `label`, when the renderer prints that label for it.

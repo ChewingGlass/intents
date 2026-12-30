@@ -1,13 +1,14 @@
 use intents_engine::{Chain, Payers, Recipe, Resolution};
 use intents_spec::invocation::execute_args::ChainedInputV1;
+use intents_spec::registry::labels::Labels;
 use intents_spec::wire::DocumentKind;
 use intents_spec::{Address, IntentVersions, RecipeKind, Versioned};
 
-use crate::labels::book_names;
+use crate::labels::own_book;
 use crate::nested::{NestedText, NestingStep};
 use crate::shielded::{self};
 use crate::PlanError;
-use intents_render::{Column, MessagePart, Name, OutputValues, Values};
+use intents_render::{Column, MessagePart, Name, Names, OutputValues, Values};
 
 use super::decode::{account, decode, document, indexed_instructions, versions};
 use super::{
@@ -19,20 +20,11 @@ use super::{
 pub(super) struct Labeled<'l> {
     pub(super) book: Option<&'l Address>,
     pub(super) signers: &'l [Address],
-    /// The entries of the book that a registry check names. A registry check prints only these.
-    pub(super) hints: Option<&'l [u16]>,
 }
 
 impl Labeled<'_> {
-    /// The book's names first, so that a signer's label wins over a derived name.
-    pub(super) fn names<C: Chain>(&self, chain: &C, recipe: &Recipe<'_>) -> Result<Vec<Name>, VerifyError> {
-        let book = book_names(chain, self.book, self.signers)?;
-        let entries = match self.hints {
-            None => book,
-            Some(hints) => hints.iter().filter_map(|hint| book.get(usize::from(*hint)).cloned()).collect(),
-        };
-
-        Ok(entries.into_iter().chain(own_names(recipe, chain)?).collect())
+    pub(super) fn book<'c, C: Chain>(&self, chain: &'c C) -> Result<Option<Labels<'c>>, VerifyError> {
+        Ok(own_book(chain, self.book, self.signers)?)
     }
 }
 
@@ -83,9 +75,10 @@ pub(super) fn part<C: Chain>(
         return Ok(Part::Missing(vec![*book]));
     }
 
-    let names = labeled.names(chain, &recipe)?;
+    let derived = own_names(&recipe, chain)?;
+    let names = Names { book: labeled.book(chain)?, derived: &derived };
     let nesting = NestingStep { recipe: &recipe, outputs: verify.outputs, calls: &verify.nested };
-    let nested = match nesting.text(chain, &names, Column::Message)? {
+    let nested = match nesting.text(chain, names, Column::Message)? {
         NestedText::Missing(addresses) => return Ok(Part::Missing(addresses)),
         NestedText::Rendered(nested) => nested.text,
     };
@@ -93,7 +86,7 @@ pub(super) fn part<C: Chain>(
     let values = Values {
         outputs: OutputValues::Stated(verify.outputs),
         nested: nested.as_deref(),
-        names: &names,
+        names,
         chained: &chained,
         ..Values::new(&recipe, chain)
     };
@@ -114,7 +107,7 @@ pub(super) fn part<C: Chain>(
 }
 
 /// The names of the recipe's implementation, which the message and each nested message print.
-fn own_names<C: Chain>(recipe: &Recipe<'_>, chain: &C) -> Result<Vec<Name>, VerifyError> {
+pub(super) fn own_names<C: Chain>(recipe: &Recipe<'_>, chain: &C) -> Result<Vec<Name>, VerifyError> {
     let values = Values::new(recipe, chain);
 
     Ok(values.own_names().map_err(PlanError::from)?)

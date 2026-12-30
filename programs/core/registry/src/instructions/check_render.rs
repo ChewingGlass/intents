@@ -81,7 +81,7 @@ mod tests {
             nested_calls: &[],
             builder_program_data: AccountCount::new(0),
         };
-        let direct = DirectArgs { step, expires_at: 7, issued_at: 8, relay_fee: Some(9), labels: None };
+        let direct = DirectArgs { step, expires_at: 7, issued_at: 8, relay_fee: Some(9), book: None };
         let direct_bytes = wincode::config::serialize(&direct, BORSH_CONFIG).unwrap();
         let data = check_direct_data(&SpecAddress([1; 32]), &SpecAddress([4; 32]), &[2], &direct_bytes).unwrap();
         let authority = Address::new_from_array([4; 32]);

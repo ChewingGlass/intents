@@ -6,9 +6,9 @@
 //! has not run. The data that the text reads is the chain's data now.
 
 use intents_engine::{Chain, Payers, Resolution};
-use intents_render::{ChainedText, Column, MessagePart, Name, OutputValues, Values};
+use intents_render::{ChainedText, Column, MessagePart, Name, Names, OutputValues, Values};
 use intents_spec::invocation::direct_args::DirectStepView;
-use intents_spec::invocation::execute_args::{ChainedInputV1, ExecuteArgsView, LabelHintsView};
+use intents_spec::invocation::execute_args::{ChainedInputV1, ExecuteArgsView};
 use intents_spec::wire::DocumentKind;
 use intents_spec::{AccountRole, Address, IntentVersions, EXECUTE};
 
@@ -17,7 +17,7 @@ use crate::registry::REGISTRY_PROGRAM;
 use crate::{AccountMeta, PlanError};
 
 use super::decode::{account, decode_step, decode_steps, document, full_intent, StepPayers};
-use super::message::{part, Labeled};
+use super::message::{own_names, part, Labeled};
 use super::{
     DecodedVerify, Part, RecipeAccounts, VerifyError, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION, RENT_PAYER,
 };
@@ -27,7 +27,6 @@ use super::{
 pub struct LandedCall<'d> {
     step: DecodedVerify<'d>,
     book: Option<Address>,
-    hints: Option<Vec<u16>>,
 }
 
 /// The intent's part of the message, as the registry renders it, and the interface's display.
@@ -54,7 +53,7 @@ impl<'d> LandedCall<'d> {
         let args = ExecuteArgsView::parse(data).map_err(|_| VerifyError::BadExecute(0))?;
         let steps = decode_steps(0, &args, &readonly(accounts))?;
 
-        Ok(steps.into_iter().map(|step| Self::labeled(step, args.labels)).collect())
+        Ok(steps.into_iter().map(|step| Self::labeled(step, args.book)).collect())
     }
 
     /// The step of a direct op, which `check_direct_v1` builds with `authority` as both payers. Its
@@ -64,20 +63,16 @@ impl<'d> LandedCall<'d> {
         expires_at: u64,
         authority: Address,
         remaining: &[Address],
-        labels: Option<LabelHintsView<'d>>,
+        book: Option<Address>,
     ) -> Result<Self, VerifyError> {
         let authority = AccountMeta { address: authority, role: AccountRole::Readonly };
         let payers = StepPayers { fee: authority, rent: authority };
 
-        Ok(Self::labeled(decode_step(0, step.step(), expires_at, payers, &readonly(remaining))?, labels))
+        Ok(Self::labeled(decode_step(0, step.step(), expires_at, payers, &readonly(remaining))?, book))
     }
 
-    fn labeled(step: DecodedVerify<'d>, labels: Option<LabelHintsView<'_>>) -> Self {
-        Self {
-            step: DecodedVerify { recipe_accounts: RecipeAccounts::Landed, ..step },
-            book: labels.map(|labels| labels.book),
-            hints: labels.map(|labels| labels.entries.iter().map(|entry| entry.get()).collect()),
-        }
+    fn labeled(step: DecodedVerify<'d>, book: Option<Address>) -> Self {
+        Self { step: DecodedVerify { recipe_accounts: RecipeAccounts::Landed, ..step }, book }
     }
 
     /// The intent as the call holds it. A private intent holds its private inputs blanked.
@@ -124,18 +119,17 @@ impl<'d> LandedCall<'d> {
         Self { step: DecodedVerify { rent_cap: 0, ..self.step.clone() }, ..self.clone() }
     }
 
-    /// The call with no hinted entry, so that its text prints no label of the book.
-    pub fn without_hints(&self) -> Self {
-        Self { hints: self.hints.as_ref().map(|_| Vec::new()), ..self.clone() }
+    /// The call with no book, so that its text prints no label of the book.
+    pub fn without_book(&self) -> Self {
+        Self { book: None, ..self.clone() }
     }
 
-    /// The label that a hinted entry of the call's book in `chain` gives `address`.
-    pub fn hinted_label<C: Chain>(&self, chain: &C, address: &Address) -> Option<String> {
+    /// The label that the call's book in `chain` gives `address`.
+    pub fn book_label<C: Chain>(&self, chain: &C, address: &Address) -> Option<String> {
         let book = chain.account(&self.book?).filter(|account| *account.owner == REGISTRY_PROGRAM)?;
         let labels = intents_spec::registry::labels::Labels::parse(book.data).ok()?;
-        let entry = self.hints.as_ref()?.iter().find_map(|hint| labels.hinted(*hint, address))?;
 
-        entry.label().ok().map(ToOwned::to_owned)
+        labels.label_of(address).map(ToOwned::to_owned)
     }
 }
 
@@ -180,7 +174,7 @@ fn render_call<C: Chain>(
     let (fee, rent) = (fee?, rent?);
     let payers = Payers { fee: &fee, rent: &rent };
     let signers: Vec<Address> = verify.accounts.iter().map(|meta| meta.address).collect();
-    let labeled = Labeled { book: call.book.as_ref(), signers: &signers, hints: call.hints.as_deref() };
+    let labeled = Labeled { book: call.book.as_ref(), signers: &signers };
     let whole = full_intent(verify, chain, &[])?;
     let whole = whole.as_deref();
 
@@ -242,13 +236,13 @@ fn display<C: Chain>(
         Presentation::History(names) => names,
         Presentation::Owner => &[],
     };
-    let names: Vec<Name> =
-        shown.labeled.names(chain, &recipe)?.into_iter().chain(display_names.iter().cloned()).collect();
+    let derived: Vec<Name> = own_names(&recipe, chain)?.into_iter().chain(display_names.iter().cloned()).collect();
+    let names = Names { book: shown.labeled.book(chain)?, derived: &derived };
     let nesting = NestingStep { recipe: &recipe, outputs: verify.outputs, calls: &verify.nested };
-    let NestedText::Rendered(nested) = nesting.text(chain, &names, Column::Display)? else { return Err(bad()) };
+    let NestedText::Rendered(nested) = nesting.text(chain, names, Column::Display)? else { return Err(bad()) };
     let values = Values {
         outputs: OutputValues::Stated(verify.outputs),
-        names: &names,
+        names,
         nested: nested.text.as_deref(),
         chained: &chained,
         ..Values::new(&recipe, chain)

@@ -25,7 +25,7 @@ function some(reader: ByteReader): boolean {
 }
 
 /// The arguments of `execute` instruction data with zero steps, or `null` for other data. The
-/// guard entries and the label hints must have a valid layout, but the result does not hold them.
+/// guard entries and the label book must have a valid layout, but the result does not hold them.
 export function readFeeOnlyExecute(data: Uint8Array): FeeOnlyExecute | null {
   const reader = new ByteReader(data, () => new LayoutEnded());
   try {
@@ -44,10 +44,7 @@ export function readFeeOnlyExecute(data: Uint8Array): FeeOnlyExecute | null {
       reader.take(reader.u32());
     }
 
-    if (some(reader)) {
-      reader.take(32);
-      reader.take(reader.u32() * 2);
-    }
+    if (some(reader)) reader.take(32);
 
     return reader.done ? { expiresAt, issuedAt, principal, relayFee } : null;
   } catch (error) {

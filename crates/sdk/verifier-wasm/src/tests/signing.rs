@@ -100,7 +100,7 @@ fn registry_fixture(intent: &Value) -> RegistryFixture {
         principal: None,
         relay_fee: None,
         guards: Vec::new(),
-        labels: None,
+        book: None,
     };
     let readonly = |address| AccountMeta { address, role: AccountRole::Readonly };
     let documents = [Address([8; 32]), Address([9; 32]), versions.interface, versions.implementation];

@@ -110,9 +110,9 @@ export function namedParts(
   return [...between, tail].filter((part) => part.kind === "address" || part.text !== "");
 }
 
-/// A history row names its addresses as its signed text did. The service renders the row's display
-/// with the labels that the call's hints chose when the owner signed. So the page adds no label of
-/// today's book. A token that no label named gets its symbol with its short address.
+/// A history row names its addresses as the service rendered them. The service renders the row's
+/// display with the book that the call names, or with no label when no signature covers the labels.
+/// So the page adds no label itself. A token that no label named gets its symbol with its short address.
 export function signedParts(
   text: string,
   { offered, holdings }: Pick<Naming, "offered" | "holdings">,

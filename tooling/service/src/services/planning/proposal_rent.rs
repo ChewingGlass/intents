@@ -89,7 +89,7 @@ mod tests {
             principal: None,
             relay_fee: None,
             guards: Vec::new(),
-            labels: None,
+            book: None,
         };
 
         Instruction { program: REGISTRY_PROGRAM, accounts: Vec::new(), data: args.instruction_data().unwrap() }

@@ -98,11 +98,11 @@ pub(super) fn labels_covered(by_verifier: bool) -> Option<bool> {
     by_verifier.then_some(false)
 }
 
-/// The call rendered with the entries that its hints name in today's book. `labels_signed` is
-/// `Some(false)` when no signature that the service can check covers the text with these labels. An
-/// entry can have changed after signing. Then the call renders with no hinted entry, so no label
-/// of today's book prints in place of an address. A call that cannot render without the labels is
-/// an error, never the labeled text.
+/// The call rendered with the labels of today's book. `labels_signed` is `Some(false)` when no
+/// signature that the service can check covers the text with these labels. An entry can have
+/// changed after signing. Then the call renders with no book, so no label of today's book prints in
+/// place of an address. A call that cannot render without the labels is an error, never the
+/// labeled text.
 pub(super) fn as_signed(
     call: &LandedCall<'_>,
     rendered: RenderedCall,
@@ -114,7 +114,7 @@ pub(super) fn as_signed(
         return Ok(rendered);
     }
 
-    match render_landed_call(&call.without_hints(), accounts, names) {
+    match render_landed_call(&call.without_book(), accounts, names) {
         Ok(LandedCallStep::Done(rendered)) => Ok(*rendered),
         Ok(LandedCallStep::Fetch(_)) | Err(_) => {
             Err("the text cannot render without the labels of today's book".to_owned())

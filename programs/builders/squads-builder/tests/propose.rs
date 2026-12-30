@@ -47,7 +47,7 @@ fn args(step: StepView<'_>, expires_at: u64) -> ExecuteArgsView<'_> {
         principal: None,
         relay_fee: None,
         guards: Vec::new(),
-        labels: None,
+        book: None,
     }
 }
 

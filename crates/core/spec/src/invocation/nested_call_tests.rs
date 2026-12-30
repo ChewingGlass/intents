@@ -4,9 +4,7 @@ use proptest::prelude::*;
 use std::vec::Vec;
 
 use super::*;
-use crate::invocation::execute_args::{
-    AccountCount, AccountSlot, ChainedInputV1, ExecuteArgsView, GuardView, LabelHintsView,
-};
+use crate::invocation::execute_args::{AccountCount, AccountSlot, ChainedInputV1, ExecuteArgsView, GuardView};
 use crate::{AccountRole, Address, Index};
 
 fn step<'a>() -> StepView<'a> {
@@ -32,7 +30,7 @@ fn args<'a>() -> ExecuteArgsView<'a> {
         principal: None,
         relay_fee: None,
         guards: Vec::new(),
-        labels: None,
+        book: None,
     }
 }
 
@@ -60,7 +58,7 @@ fn a_stored_execute_states_one_step_and_nothing_else() {
         ExecuteArgsView { principal: Some(AccountSlot::new(0)), ..args() },
         ExecuteArgsView { relay_fee: Some(0), ..args() },
         ExecuteArgsView { guards: std::vec![GuardView { counter: AccountSlot::new(0), tail: &[] }], ..args() },
-        ExecuteArgsView { labels: Some(LabelHintsView { book: Address([7; 32]), entries: &[] }), ..args() },
+        ExecuteArgsView { book: Some(Address([7; 32])), ..args() },
     ];
 
     for args in refused {

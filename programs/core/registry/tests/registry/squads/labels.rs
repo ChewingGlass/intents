@@ -7,7 +7,6 @@ use anchor_v2_testing::Signer;
 use intents_planner::{IntentDocuments, Plan, PlanRequest};
 use intents_registry_client as registry_client;
 use intents_spec::registry::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR, OWN_BOOK_NAME_HASH};
-use intents_spec::wire::PodU16;
 use intents_squads::{INITIATE, VOTE};
 use registry::RegistryError;
 
@@ -32,13 +31,14 @@ pub(super) fn write_book(
         ..LabelsHeaderV1::default()
     };
     let kind = KindV1::new("wallet").map_err(|error| failure(error.to_string()))?;
-    let entries = labels
+    let mut entries = labels
         .iter()
         .map(|(address, label)| {
             LabelV1::new(&spec_address(owner), spec_address(address), intents_spec::wire::Index::new(0), label)
                 .map_err(|error| failure(error.to_string()))
         })
         .collect::<Result<Vec<_>, _>>()?;
+    entries.sort_by_key(|entry| entry.address.0);
     let tail = [bytemuck::bytes_of(&kind), bytemuck::cast_slice(&entries)].concat();
     let len = u32::try_from(tail.len()).map_err(|error| failure(error.to_string()))?.to_le_bytes();
     let data = [&LABELS_DISCRIMINATOR[..], bytemuck::bytes_of(&header), &len, &tail].concat();
@@ -88,10 +88,7 @@ fn a_vector_vote_prints_the_vaults_labels_in_the_stored_transaction() {
     let book = write_book(setup, &voter, &labels).unwrap();
 
     let plan = labeled_vote(&member.squads, &fee_payer, book).unwrap();
-    assert_eq!(
-        plan.intents[0].labels.as_ref().map(|labels| labels.hints.clone()),
-        Some([0, 1, 2, 3].map(PodU16::new).to_vec())
-    );
+    assert_eq!(plan.intents[0].labels.as_ref().map(|labels| labels.book), Some(book));
 
     let text = member.text(&plan).unwrap();
     let read = format!(
@@ -123,7 +120,7 @@ fn a_vector_member_refuses_labels_from_another_book() {
     assert!(swap_book(&mut instructions, &own, &foreign) > 0, "the call names no book");
 
     let failed = member.send(&instructions).unwrap_err();
-    assert_eq!(failed.error, verify_error(RegistryError::WrongLabelHint), "{failed}");
+    assert_eq!(failed.error, verify_error(RegistryError::WrongLabelBook), "{failed}");
     assert_ne!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
 }
 
@@ -219,7 +216,5 @@ fn the_owner_labels_a_vault_vault_0() {
     let book = registry_client::labels_address(&spec_address(&vault), "").unwrap();
     let data = member.squads.svm.get_account(&solana(&book)).unwrap().data;
     let labels = intents_spec::registry::labels::Labels::parse(&data).unwrap();
-    let vault = spec_address(&vault);
-    let entry = labels.position(&vault).and_then(|position| labels.hinted(position, &vault)).map(|entry| entry.label());
-    assert_eq!(entry, Some(Ok("Vault 0")));
+    assert_eq!(labels.label_of(&spec_address(&vault)), Some("Vault 0"));
 }

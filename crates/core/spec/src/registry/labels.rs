@@ -4,8 +4,8 @@
 //!
 //! allow-verbose: the registry program, the planner, and the CLI write and read this layout.
 //! After the 8-byte discriminator come the fixed part, a `u32` length, the kinds, then the entries.
-//! An entry names its kind by its index in the kinds. A new kind moves the entries by `KIND_LEN`,
-//! but no entry index changes, so a hint stays valid.
+//! An entry names its kind by its index in the kinds. The entries are sorted by address, so a
+//! reader finds an entry by binary search. A list holds at most [`MAX_LABELS`] entries.
 
 use crate::Entry;
 use bytemuck::{Pod, Zeroable};
@@ -40,6 +40,9 @@ pub fn is_own_label(label: &str) -> bool {
 }
 pub const MAX_LABEL_LEN: usize = 30;
 pub const MAX_KIND_LEN: usize = 31;
+/// The most entries of a list. An add checks every label for one that it takes, which costs about
+/// 145,000 compute units at 4,096 entries.
+pub const MAX_LABELS: usize = 4096;
 
 /// The fixed part. `owner` and `name_hash` are the seeds after `LABELS_SEED`. A user's book has
 /// the user as both owner and authority, and the SHA-256 of the empty name.
@@ -116,6 +119,13 @@ impl LabelV1 {
     pub fn label(&self) -> Result<&str, SpecError> {
         core::str::from_utf8(length_prefixed(&self.label, self.label_len)?).map_err(|_| SpecError::BadCode)
     }
+
+    /// Whether the label reads as `label` ([`same_label`]). It compares the stored bytes and decodes
+    /// nothing, because ASCII case folding is the same on bytes and on text.
+    pub fn reads_as(&self, label: &str) -> bool {
+        usize::from(self.label_len) == label.len()
+            && self.label.get(..label.len()).is_some_and(|held| held.eq_ignore_ascii_case(label.as_bytes()))
+    }
 }
 
 /// A labels account read in place, discriminator included.
@@ -152,25 +162,16 @@ impl<'a> Labels<'a> {
         })
     }
 
-    /// The entry at `index` when it labels `address`. A hint that names another entry finds nothing.
-    pub fn hinted(&self, index: u16, address: &Address) -> Option<&'a LabelV1> {
-        self.entries.get(usize::from(index)).filter(|entry| entry.address == *address)
+    /// The position of the entry of `address`, or the position where its entry goes.
+    pub fn find(&self, address: &Address) -> Result<usize, usize> {
+        self.entries.binary_search_by(|entry| entry.address.0.cmp(&address.0))
     }
 
-    /// The label of the hinted entry that names `address`. `hints` are a check's hints, each a
-    /// little-endian `u16`, which the registry reads and refuses when bytes are left over.
-    pub fn hinted_label(&self, hints: &[u8], address: &Address) -> Option<&'a str> {
-        let (hints, _) = hints.as_chunks::<2>();
+    /// The label of `address`, when the list holds one.
+    pub fn label_of(&self, address: &Address) -> Option<&'a str> {
+        let at = self.find(address).ok()?;
 
-        hints
-            .iter()
-            .find_map(|hint| self.hinted(u16::from_le_bytes(*hint), address))
-            .and_then(|entry| entry.label().ok())
-    }
-
-    /// The position of the entry of `address`, which [`Self::hinted`] reads.
-    pub fn position(&self, address: &Address) -> Option<u16> {
-        u16::try_from(self.entries.iter().position(|entry| entry.address == *address)?).ok()
+        self.entries.get(at)?.label().ok()
     }
 
     pub fn kind(&self, entry: &LabelV1) -> Result<&'a str, SpecError> {
@@ -210,8 +211,8 @@ impl core::fmt::Display for LabelError {
 }
 
 /// Whether another address of `holders` holds `label`. A list holds each label once, so that two
-/// addresses never read the same, and an add of a taken label fails. The registry checks it at each
-/// add, and a planner of adds checks its order with it.
+/// addresses never read the same, and an add of a taken label fails. A planner of adds checks its
+/// order with it. The registry checks the same rule with [`LabelV1::reads_as`].
 pub fn label_taken<'h>(holders: impl IntoIterator<Item = (Address, &'h str)>, address: &Address, label: &str) -> bool {
     holders.into_iter().any(|(holder, held)| holder != *address && same_label(held, label))
 }
@@ -305,22 +306,28 @@ mod tests {
     }
 
     #[test]
-    fn reads_an_entry_by_its_hint() {
-        let usdc = Address([1; 32]);
-        let data = account(
-            &[KindV1::new("mint").unwrap()],
-            &[LabelV1::new(&Address([9; 32]), usdc, Index::new(0), "USDC").unwrap()],
-        );
+    fn finds_an_entry_by_its_address() {
+        let owner = Address([9; 32]);
+        let entry = |byte, label| LabelV1::new(&owner, Address([byte; 32]), Index::new(0), label).unwrap();
+        let data = account(&[KindV1::new("mint").unwrap()], &[entry(1, "USDC"), entry(3, "BONK")]);
         let labels = Labels::parse(&data).unwrap();
-        let entry = labels.hinted(0, &usdc).unwrap();
 
-        assert_eq!(entry.label(), Ok("USDC"));
-        assert_eq!(labels.kind(entry), Ok("mint"));
-        assert!(labels.hinted(0, &Address([2; 32])).is_none());
-        assert!(labels.hinted(1, &usdc).is_none());
-        assert_eq!(labels.hinted_label(&[1, 0, 0, 0], &usdc), Some("USDC"));
-        assert_eq!(labels.hinted_label(&[1, 0], &usdc), None);
-        assert_eq!(labels.hinted_label(&[], &usdc), None);
+        assert_eq!(labels.find(&Address([1; 32])), Ok(0));
+        assert_eq!(labels.find(&Address([2; 32])), Err(1));
+        assert_eq!(labels.find(&Address([4; 32])), Err(2));
+        assert_eq!(labels.label_of(&Address([3; 32])), Some("BONK"));
+        assert_eq!(labels.label_of(&Address([2; 32])), None);
+        assert_eq!(labels.kind(&labels.entries[0]), Ok("mint"));
+    }
+
+    #[test]
+    fn an_entry_reads_as_its_label_in_any_case() {
+        let entry = LabelV1::new(&Address([9; 32]), Address([1; 32]), Index::new(0), "BNKR").unwrap();
+
+        assert!(entry.reads_as("BNKR"));
+        assert!(entry.reads_as("bnkr"));
+        assert!(!entry.reads_as("BNKR2"));
+        assert!(!entry.reads_as("BNK"));
     }
 
     #[test]

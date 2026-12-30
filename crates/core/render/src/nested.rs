@@ -8,7 +8,7 @@ use alloc::string::String;
 use intents_engine::{Chain, Recipe};
 use intents_spec::Address;
 
-use crate::{Name, OutputValues, RenderError, Values};
+use crate::{Names, OutputValues, RenderError, Values};
 
 /// A nested intent: its documents, its intent, and its outputs.
 #[derive(Clone, Copy)]
@@ -23,7 +23,7 @@ pub struct NestedIntent<'a> {
 pub fn nested_intent_text<C: Chain>(
     nested: &NestedIntent<'_>,
     chain: &C,
-    names: &[Name],
+    names: Names<'_>,
 ) -> Result<String, RenderError> {
     let nobody = Address::default();
     let payers = intents_engine::Payers { fee: &nobody, rent: &nobody };
@@ -43,7 +43,7 @@ pub fn nested_intent_text<C: Chain>(
 pub fn nested_intent_display<C: Chain>(
     nested: &NestedIntent<'_>,
     chain: &C,
-    names: &[Name],
+    names: Names<'_>,
 ) -> Result<String, RenderError> {
     let nobody = Address::default();
     let payers = intents_engine::Payers { fee: &nobody, rent: &nobody };

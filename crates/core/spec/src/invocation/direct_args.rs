@@ -5,7 +5,7 @@
 use alloc::vec::Vec;
 
 use super::cursor::ByteCursor;
-use super::execute_args::{write_option, AccountCount, LabelHintsView, StepView};
+use super::execute_args::{read_book, write_option, AccountCount, StepView};
 use super::write_vec;
 use crate::registry::CHECK_DIRECT_V1;
 use crate::{Address, SpecError};
@@ -17,7 +17,7 @@ pub struct DirectArgsView<'a> {
     pub expires_at: u64,
     pub issued_at: u64,
     pub relay_fee: Option<u64>,
-    pub labels: Option<LabelHintsView<'a>>,
+    pub book: Option<Address>,
 }
 
 impl<'a> DirectArgsView<'a> {
@@ -29,7 +29,7 @@ impl<'a> DirectArgsView<'a> {
             expires_at: cursor.u64()?,
             issued_at: cursor.u64()?,
             relay_fee: cursor.option_tag()?.then(|| cursor.u64()).transpose()?,
-            labels: LabelHintsView::read_option(&mut cursor)?,
+            book: read_book(&mut cursor)?,
         };
 
         cursor.finish()?;
@@ -43,7 +43,7 @@ impl<'a> DirectArgsView<'a> {
         data.extend_from_slice(&self.expires_at.to_le_bytes());
         data.extend_from_slice(&self.issued_at.to_le_bytes());
         write_option(&mut data, self.relay_fee.map(u64::to_le_bytes));
-        LabelHintsView::write_option(self.labels, &mut data)?;
+        write_option(&mut data, self.book.map(|book| book.0));
 
         Ok(data)
     }
@@ -139,7 +139,6 @@ impl<'a> CheckDirectView<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wire::PodU16;
 
     #[test]
     fn written_direct_args_read_back() {
@@ -152,9 +151,13 @@ mod tests {
             nested_calls: b"nested",
             builder_program_data: AccountCount::new(1),
         };
-        let entries = [2, 7].map(PodU16::new);
-        let labels = LabelHintsView { book: Address([4; 32]), entries: &entries };
-        let args = DirectArgsView { step, expires_at: 30, issued_at: 10, relay_fee: Some(5_000), labels: Some(labels) };
+        let args = DirectArgsView {
+            step,
+            expires_at: 30,
+            issued_at: 10,
+            relay_fee: Some(5_000),
+            book: Some(Address([4; 32])),
+        };
         let bytes = args.bytes().unwrap();
 
         assert_eq!(DirectArgsView::parse(&bytes), Ok(args));

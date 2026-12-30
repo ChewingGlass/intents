@@ -139,15 +139,15 @@ describe("a label book of the registry", () => {
   const bookAddress = "8qo1GAk13rkcAXixC123NwtSAojrqKdwJtYxmnzpvK74";
   const book = fromBase64(accounts[bookAddress]?.data ?? "");
 
-  it("reads the entries that the registry stored", () => {
+  it("reads the entries that the registry stored, in the order of their addresses", () => {
     const owner = base58(book.subarray(8, 40));
     const labels = parseLabels(book, owner, book.subarray(72, 104));
 
     expect(labels.map(({ label, kind }) => [label, kind])).toEqual([
-      ["Ops multisig", "wallet"],
+      ["Bob", "wallet"],
       ["my vault", "wallet"],
       ["treasury", "wallet"],
-      ["Bob", "wallet"],
+      ["Ops multisig", "wallet"],
     ]);
     expect(labels.every(({ address: entry }) => entry.length >= 32)).toBe(true);
   });

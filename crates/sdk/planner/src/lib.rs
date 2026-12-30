@@ -118,7 +118,7 @@ pub use remote::{
 pub use run_first::{RunFirstAction, RunFirstInput};
 
 pub use intents_engine::{Absence, MeasuredValue, Payers, SignerKind, TokenBalance};
-pub use intents_render::{utc_time, with_decimals, Name, NameSource};
+pub use intents_render::{utc_time, with_decimals, Name, Names};
 pub use shielded::{ShieldedCall, ShieldedCircuit, ShieldedLeg, ShieldedNote, ShieldedSpend};
 pub use simulation::{FixedMessage, ReturnData, Simulation, SimulationResult};
 pub use transaction::{estimated_fee, Budget, RequiredSignature, SignerRole, Transaction, COMPUTE_BUDGET_PROGRAM};

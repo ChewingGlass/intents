@@ -126,7 +126,7 @@ impl<'a> StoredExecute<'a> {
             && args.principal.is_none()
             && args.relay_fee.is_none()
             && args.guards.is_empty()
-            && args.labels.is_none()
+            && args.book.is_none()
             && step.supplied.is_empty()
             && step.nested_calls.is_empty()
             && step.chained.is_none();
@@ -187,7 +187,7 @@ impl StoredExecute<'_> {
             principal: None,
             relay_fee: None,
             guards: Vec::new(),
-            labels: None,
+            book: None,
         };
 
         args.instruction_data()

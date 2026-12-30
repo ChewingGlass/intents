@@ -13,6 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 base64.workspace = true
+bytemuck.workspace = true
 clap.workspace = true
 flate2.workspace = true
 intents-client.workspace = true
@@ -29,7 +30,6 @@ sha2.workspace = true
 solana-address = { workspace = true, features = ["decode"] }
 
 [dev-dependencies]
-bytemuck.workspace = true
 proptest.workspace = true
 
 [lints]

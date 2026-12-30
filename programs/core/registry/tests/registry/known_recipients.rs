@@ -1,5 +1,5 @@
 //! A scope limit `<input> in label book`: the input's address must be in the own label book of the
-//! step's principal. The step names the book in its label hints.
+//! step's principal. The step names the book in its arguments.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -13,12 +13,15 @@ use intents_planner::PlanRequest;
 use intents_program_testing::{definitions, prepare_request};
 use intents_registry_client as registry_client;
 use intents_spec::registry::checks::BundleForm;
+use intents_spec::registry::labels::{
+    KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR, MAX_LABELS, OWN_BOOK_NAME_HASH,
+};
 use intents_spec::registry::scope::{Scope, ScopeOp};
 use intents_spec::BaseType;
 use registry::intent_args::AccountSlot;
 use registry::{NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeLimitArgs, ScopeUpdate};
 
-use crate::check_render::Rendered;
+use crate::check_render::{render_units, RenderCall, Rendered};
 use crate::client::system_program;
 use crate::execute::{change_own_scope, BundleTerms, Transfer};
 use crate::intents::spec_address;
@@ -165,7 +168,13 @@ fn check_render_admits_only_an_address_in_the_principals_book() {
     let from = rendered.setup.from.insecure_clone();
     let to = rendered.setup.to.pubkey();
     label(&mut rendered.setup, &from, &to, "Bob");
-    rendered.check(&bundle, BundleForm::Steps, &text).unwrap();
+    let intent = rendered.setup.intent("system.token.transfer", &system_program(), SOL);
+    let documents = rendered.setup.published.compile(&intent, &rendered.setup.fee_payer.pubkey()).unwrap();
+    let request = PlanRequest { labels: Some(spec_address(&book)), ..documents.request() };
+    let part = prepare_request(&rendered.setup.svm, &request, Vec::new()).unwrap().intents[0].part.clone();
+    let labeled = rendered.text(&[part], &terms);
+    assert!(labeled.contains(" to Bob"), "{labeled}");
+    rendered.check(&bundle, BundleForm::Steps, &labeled).unwrap();
 }
 
 /// The cost of an `in label book` limit against an entry with no limit, with the same keys.
@@ -194,4 +203,86 @@ pub(crate) fn units(setup: &mut Transfer, book: Address) -> u64 {
     let sent = crate::svm::send_plan(&mut setup.svm, &bundle, &[&setup.fee_payer, &setup.from]).unwrap();
 
     crate::svm::units_consumed(&sent.logs, &registry::ID).unwrap()
+}
+
+/// Writes the own book of `owner` with `labeled` and enough other entries to hold `size`, sorted.
+fn seed_book(svm: &mut anchor_v2_testing::litesvm::LiteSVM, owner: &Address, labeled: &[(Address, &str)], size: usize) {
+    let entry = |address: &Address, label: &str| {
+        LabelV1::new(&spec_address(owner), spec_address(address), intents_spec::wire::Index::new(0), label).unwrap()
+    };
+    let others = (labeled.len()..size).map(|at| {
+        let address = Address::new_from_array(sha256(&at.to_le_bytes()));
+        entry(&address, &format!("n{at}"))
+    });
+    let mut entries: Vec<LabelV1> =
+        labeled.iter().map(|(address, label)| entry(address, label)).chain(others).collect();
+    entries.sort_by_key(|entry| entry.address.0);
+
+    let header = LabelsHeaderV1 {
+        authority: spec_address(owner),
+        owner: spec_address(owner),
+        name_hash: OWN_BOOK_NAME_HASH,
+        kind_count: 1,
+        ..LabelsHeaderV1::default()
+    };
+    let tail = [bytemuck::bytes_of(&KindV1::new("wallet").unwrap()), bytemuck::cast_slice(&entries)].concat();
+    let len = u32::try_from(tail.len()).unwrap().to_le_bytes();
+    let data = [&LABELS_DISCRIMINATOR[..], bytemuck::bytes_of(&header), &len, &tail].concat();
+    let account = solana_account::Account {
+        lamports: svm.minimum_balance_for_rent_exemption(data.len()),
+        data,
+        owner: registry::ID,
+        executable: false,
+        rent_epoch: 0,
+    };
+
+    svm.set_account(book_of(owner), account).unwrap();
+}
+
+/// The compute of an `in label book` limit and of a printed label at each size of the book, and of
+/// an add and a remove at the front of a full book.
+#[test]
+fn measure_a_label_book_by_its_size() {
+    for size in [1, 1_000, MAX_LABELS] {
+        let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
+        own_scope::set_defaults(&mut setup.svm, &["org:solana.org"]).unwrap();
+        own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
+        crate::execute::enforce(&mut setup.svm, &setup.from).unwrap();
+        limit_to_known_recipients(&mut setup);
+        seed_book(&mut setup.svm, &setup.from.pubkey(), &[(setup.to.pubkey(), "Bob")], size);
+        let book = book_of(&setup.from.pubkey());
+        let limit = units(&mut setup, book);
+
+        let mut rendered = Rendered::new();
+        let (from, to) = (rendered.setup.from.pubkey(), rendered.setup.to.pubkey());
+        seed_book(&mut rendered.setup.svm, &from, &[(to, "Bob")], size);
+        let terms = BundleTerms { book: Some(book_of(&from)), ..rendered.terms() };
+        let bundle = rendered.setup.bundle_with(&[rendered.step(SOL)], &terms).unwrap();
+        let calls = bundle.transaction.instructions.iter().take(1).collect();
+        let call = RenderCall { principal: from, accounts: Vec::new(), calls, form: BundleForm::Steps };
+        let render = render_units(&mut rendered.setup.svm, &rendered.setup.fee_payer, &call).unwrap();
+
+        println!("MEASURE label book of {size}: in label book {limit} CU, check_render with a label {render} CU");
+    }
+
+    let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let owner = setup.from.insecure_clone();
+    let first = Address::new_from_array([0; 32]);
+    seed_book(&mut setup.svm, &owner.pubkey(), &[], MAX_LABELS - 1);
+    let owner_address = spec_address(&owner.pubkey());
+    let entries = [entry(&first, "first", "wallet")];
+    let add = registry_client::add_labels(&owner_address, &owner_address, &owner_address, "", &entries).unwrap();
+    let added = send(&mut setup.svm, &[solana(add.clone())], &[&owner]).unwrap();
+    let full = send(&mut setup.svm, &[solana(add)], &[&owner]);
+    let more = [entry(&Address::new_from_array([2; 32]), "more", "wallet")];
+    let add = registry_client::add_labels(&owner_address, &owner_address, &owner_address, "", &more).unwrap();
+    let refused = send(&mut setup.svm, &[solana(add)], &[&owner]).unwrap_err();
+    assert!(refused.is(RegistryError::LabelBookFull), "{refused}");
+    let remove =
+        registry_client::remove_labels(&owner_address, &owner_address, &owner_address, "", &[spec_address(&first)]);
+    let removed = send(&mut setup.svm, &[solana(remove.unwrap())], &[&owner]).unwrap();
+
+    let [added, full, removed] = [Ok(added), full, Ok(removed)]
+        .map(|sent| crate::svm::units_consumed(&sent.unwrap().logs, &registry::ID).unwrap());
+    println!("MEASURE label book of {MAX_LABELS}: add at the front {added} CU, relabel {full} CU, remove at the front {removed} CU");
 }

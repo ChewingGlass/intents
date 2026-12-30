@@ -80,7 +80,7 @@ impl RelayFixture {
             principal: Some(AccountSlot::new(0)),
             relay_fee: Some(self.amount),
             guards: Vec::new(),
-            labels: None,
+            book: None,
         };
         let fixed = [signer(self.payer), readonly(wallet), readonly(SYSTEM_PROGRAM), signer(wallet)];
 

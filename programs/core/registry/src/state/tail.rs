@@ -5,7 +5,7 @@ use anchor_lang::accounts::{SlabInit, SlabSchema};
 use anchor_lang::prelude::*;
 use bytemuck::Pod;
 
-pub use intents_builder::stored::{insert, shrink, tail_offset, TailAccount};
+pub use intents_builder::stored::{insert, remove, shrink, tail_offset, TailAccount};
 
 /// Creates `view` with `header` and a tail of `tail_len` zero bytes.
 pub(crate) fn create_with_tail<H: SlabInit + SlabSchema + Pod>(

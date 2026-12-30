@@ -2,7 +2,7 @@ use anchor_lang::prelude::*;
 use intents_builder::account::SolPayer;
 use intents_spec::invocation::execute_args::OWN_SCOPE_POSITION;
 
-use crate::intent_args::{AccountCount, AccountSlot, ChainedInput, LabelHints};
+use crate::intent_args::{AccountCount, AccountSlot, ChainedInput};
 use crate::verify;
 
 /// `verify::execute` reads the remaining accounts through each step's `accounts`.
@@ -32,8 +32,9 @@ pub struct ExecuteArgs<'a> {
     pub relay_fee: Option<u64>,
     /// One entry for each guard of the principal's governing scope, in scope order.
     pub guards: Vec<GuardArgs<'a>>,
-    /// The text checks read its entries. `execute` reads only its book, for an `in label book` limit.
-    pub labels: Option<LabelHints<'a>>,
+    /// The principal's own label book. The text checks print its labels, and `execute` reads it only
+    /// for an `in label book` limit.
+    pub book: Option<Address>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -104,14 +105,13 @@ pub fn execute(ctx: &mut Context<Execute>, args: ExecuteArgs<'_>) -> Result<()> 
 #[cfg(test)]
 mod tests {
     use anchor_lang::{wincode, InstructionData, BORSH_CONFIG};
-    use intents_spec::invocation::execute_args::{self as view, ExecuteArgsView, LabelHintsView};
-    use intents_spec::wire::{Index, PodU16};
+    use intents_spec::invocation::execute_args::{self as view, ExecuteArgsView};
+    use intents_spec::wire::Index;
 
     use super::*;
 
     #[test]
     fn the_execute_view_reads_what_anchor_writes() {
-        let entries = [PodU16::new(3), PodU16::new(4)];
         let chained = [view::ChainedInputV1 { input: Index::new(3), step: Index::new(0), output: Index::new(1) }];
         let step = view::StepView {
             intent: b"intent",
@@ -132,7 +132,7 @@ mod tests {
             principal: Some(view::AccountSlot::new(8)),
             relay_fee: Some(9),
             guards: alloc::vec![view::GuardView { counter: view::AccountSlot::new(10), tail: &[11, 12] }],
-            labels: Some(LabelHintsView { book: intents_spec::Address([13; 32]), entries: &entries }),
+            book: Some(intents_spec::Address([13; 32])),
         };
         let data = written.instruction_data().unwrap();
         let body = &data[8..];

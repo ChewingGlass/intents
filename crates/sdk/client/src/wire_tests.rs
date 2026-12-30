@@ -58,7 +58,7 @@ fn intent() -> PlannedIntent {
         span: 0..2,
         built: Vec::new(),
         direct: None,
-        labels: Some(PlannedLabels { book: Address([7; 32]), hints: vec![PodU16::new(3)], owner_label: None }),
+        labels: Some(PlannedLabels { book: Address([7; 32]), owner_label: None }),
         signer_inputs: Vec::new(),
         kept_outputs: vec![KeptOutput { name: "multisig".into(), kind: "multisig".into(), value: "x".into() }],
         measured_mints: vec![MeasuredOutputMint { output: "received".into(), mint: Address([5; 32]) }],

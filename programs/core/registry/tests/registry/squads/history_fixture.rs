@@ -189,7 +189,7 @@ fn landed_steps<'d>(data: &'d [u8], accounts: &[intents_spec::Address]) -> Vec<L
         Some(direct) => {
             let CheckDirectView { authority, args } = direct.unwrap();
 
-            vec![LandedCall::direct(args.step, args.expires_at, authority, accounts, args.labels).unwrap()]
+            vec![LandedCall::direct(args.step, args.expires_at, authority, accounts, args.book).unwrap()]
         }
         None => LandedCall::parse(data, accounts).unwrap(),
     }
@@ -200,7 +200,7 @@ fn rendered_accounts(svm: &LiteSVM, calls: &[(Vec<u8>, Vec<intents_spec::Address
     let parsed: Vec<LandedCall<'_>> = calls.iter().flat_map(|(data, accounts)| landed_steps(data, accounts)).collect();
 
     let mut recorded: BTreeMap<String, Value> = BTreeMap::new();
-    for call in parsed.iter().flat_map(|call| [call.clone(), call.without_hints()]) {
+    for call in parsed.iter().flat_map(|call| [call.clone(), call.without_book()]) {
         let mut accounts = AccountMap::default();
 
         for _ in 0..MAX_ROUNDS {

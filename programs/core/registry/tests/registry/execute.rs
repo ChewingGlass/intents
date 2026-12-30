@@ -247,7 +247,7 @@ pub fn execute_bundle(
                 tail,
             })
             .collect(),
-        labels: terms.book.map(|book| registry::intent_args::LabelHints { book, entries: &[] }),
+        book: terms.book,
     };
     let data = anchor_lang::InstructionData::data(&registry::instruction::Execute { args });
     let fee_payer = spec_address(fee_payer);

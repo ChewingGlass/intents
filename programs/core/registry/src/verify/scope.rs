@@ -23,26 +23,26 @@ use crate::state::scope::ScopeAccount;
 use crate::state::{spec_address, MaybeCreated, ProgramHasher};
 use crate::verify::chained::ChainedMask;
 
-/// The own label book of a step's principal, which an `in label book` limit reads. `hint` names the
-/// book among `accounts`, as the label hints of the call do.
+/// The own label book of a step's principal, which an `in label book` limit reads. `book` names it
+/// among `accounts`.
 #[derive(Clone, Copy)]
 pub struct LabelBook<'a> {
     pub owner: &'a SpecAddress,
-    pub hint: Option<&'a Address>,
+    pub book: Option<&'a Address>,
     pub accounts: &'a [AccountView],
 }
 
 impl LabelBook<'_> {
-    /// Whether the principal's own book holds `address`. No hint, no book, or a book of another owner
-    /// holds nothing. `add_labels` creates a book only at the PDA of its owner and name hash.
+    /// Whether the principal's own book holds `address`. No book, or a book of another owner, holds
+    /// nothing. `add_labels` creates a book only at the PDA of its owner and name hash.
     fn holds(&self, address: &SpecAddress) -> Result<bool> {
-        let Some(hint) = self.hint else { return Ok(false) };
-        let Some(view) = self.accounts.iter().find(|view| view.address() == hint) else { return Ok(false) };
+        let Some(book) = self.book else { return Ok(false) };
+        let Some(view) = self.accounts.iter().find(|view| view.address() == book) else { return Ok(false) };
         let MaybeCreated::Existing(book) = MaybeCreated::<LabelsAccount>::load(*view)? else { return Ok(false) };
         let list = labels::list(&book)?;
         let own = list.header.owner == *self.owner && list.header.name_hash == OWN_BOOK_NAME_HASH;
 
-        Ok(own && list.entries.iter().any(|entry| entry.address == *address))
+        Ok(own && list.find(address).is_ok())
     }
 }
 

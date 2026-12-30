@@ -46,7 +46,7 @@ const VECTOR_SQUADS_EXECUTE: &str = include_str!("fixtures/vector-squads-execute
 const VECTOR_SQUADS_EXECUTE_ACCOUNTS: &str = include_str!("fixtures/vector-squads-execute-accounts.json");
 /// The wallet that approved, and the multisig's vault and the recipient that its book labels.
 const VOTER: &str = "2ESBwPXT3iZsAGjTBzRx3vYEMqowSRms6SCk55PVV4dL";
-const MULTISIG_VAULT: &str = "Ct1B5N6mMtmN8wbjHxR42e1Zskg4U41bmKHtRrr73pNu";
+const MULTISIG_VAULT: &str = "5UgXjWozqamSLXDkWFJ9zk1WZrPfcnkncvt9ybb3VGj1";
 const RECIPIENT: &str = "1117mWrzzrZr312ebPDHu8tbfMwFNvCvMbr6WepCNG";
 /// The address that the registry's tests load the text verifier at, `text_ed25519::ID`
 /// (`3ugByV8AwyDqogygjeoizisxANiNqexbnws2zBzSjjUM`).
@@ -162,9 +162,9 @@ fn the_verifiers_check_marks_a_call_as_signed_and_a_call_without_one_is_not() {
 }
 
 /// The verifier checked a text that the chain no longer holds, so no label of today's book is
-/// known to be the signed one. The call renders with no hinted label.
+/// known to be the signed one. The call renders with no label of the book.
 #[test]
-fn a_verified_call_renders_with_no_hinted_label() {
+fn a_verified_call_renders_with_no_label_of_the_book() {
     let read = vector_vote();
     let calls = vector_calls(&read);
     let approve = wallet_call(&calls);
@@ -253,7 +253,7 @@ fn a_direct_op_renders_from_the_check_of_its_verify() {
 
     assert_eq!(by_verifier, [true, false]);
     assert!(text(&execute).contains("execute tx 2 of \"Ops multisig\" as \"my vault\"\n"), "{}", text(&execute));
-    assert!(text(&stored).starts_with("chewing.glass/system.token.transfer@"), "{}", text(&stored));
+    assert!(text(&stored).starts_with("solana.org/system.token.transfer@"), "{}", text(&stored));
 }
 
 #[test]

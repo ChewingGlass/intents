@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use intents_chain::Freshness;
 use intents_client::json::base58;
-use intents_planner::{Name, NameSource};
+use intents_planner::Name;
 use intents_registry_client::{labels_address, organization_address};
 use intents_spec::registry::labels::Labels;
 use intents_spec::{Address, REGISTRY_PROGRAM};
@@ -113,7 +113,7 @@ fn labels_names(labels: &Labels<'_>) -> Vec<Name> {
         .filter_map(|entry| {
             let label = entry.label().ok()?.to_owned();
 
-            Some(Name { address: entry.address, label, source: NameSource::OrganizationList })
+            Some(Name { address: entry.address, label })
         })
         .collect()
 }

@@ -18,7 +18,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_engine::{Payers, Recipe, StoredCall};
-use intents_render::{intent_outputs, Name, OutputValues, Values};
+use intents_render::{intent_outputs, Names, OutputValues, Values};
 use intents_spec::builder::AccountMetaV1;
 use intents_spec::invocation::nested_call::{NestedCalls, StoredExecute, NESTED_DOCUMENT_ACCOUNTS};
 use intents_spec::registry::guard::CANCEL_SCHEDULE_INTERFACE_KEY;
@@ -168,7 +168,7 @@ impl CheckedCall<'_> {
     /// Writes the nested text, with the outer message's `names`. The text accounts hold the
     /// accounts that only the text reads, such as the mints of its amounts.
     #[inline(never)]
-    fn write(&self, names: &[Name], text_accounts: &PassedAccounts<'_>, text: &mut Vec<u8>) -> Result<()> {
+    fn write(&self, names: Names<'_>, text_accounts: &PassedAccounts<'_>, text: &mut Vec<u8>) -> Result<()> {
         let values = Values { outputs: self.outputs, names, ..Values::new(&self.recipe, text_accounts) };
 
         values.nested_into(text).map_err(not_rendered)
@@ -224,7 +224,11 @@ pub fn check<'c>(
 }
 
 /// The nested texts of `nested`, one a line, or `None` for a step with no nested call.
-pub fn text(nested: &[CheckedCall<'_>], names: &[Name], text_accounts: &PassedAccounts<'_>) -> Result<Option<String>> {
+pub fn text(
+    nested: &[CheckedCall<'_>],
+    names: Names<'_>,
+    text_accounts: &PassedAccounts<'_>,
+) -> Result<Option<String>> {
     let mut text = Vec::new();
     for (at, call) in nested.iter().enumerate() {
         if at > 0 {

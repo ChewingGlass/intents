@@ -1,7 +1,6 @@
 use anchor_lang::prelude::*;
 
 use crate::instructions::StepCore;
-use crate::intent_args::LabelHints;
 use crate::verify;
 
 /// Holds no account. Every account is a remaining account, readonly, in the caller's order.
@@ -27,7 +26,7 @@ pub struct DirectArgs<'a> {
     pub issued_at: u64,
     /// A System transfer of this amount from `authority` to a signer ends `calls`.
     pub relay_fee: Option<u64>,
-    pub labels: Option<LabelHints<'a>>,
+    pub book: Option<Address>,
 }
 
 pub fn check_direct_v1(ctx: &mut Context<CheckDirect>, args: CheckDirectArgs<'_>) -> Result<()> {

@@ -309,7 +309,7 @@ impl VectorReview<'_> {
             self.policy.maximum_age,
         )
         .map_err(|_| "the validity window is outside the wallet's message lifetime".to_owned())?;
-        let label = operation.steps.first().and_then(|step| step.hinted_label(&self.accounts(), &system));
+        let label = operation.steps.first().and_then(|step| step.book_label(&self.accounts(), &system));
         let rent_payer = (operation.rent_payer == system)
             .then(|| label.map_or_else(|| base58(&system), |label| printed_text(&label)));
         let texts: Vec<StepText<'_>> = steps

@@ -9,7 +9,7 @@
 //! `chained: Option<Vec<ChainedInputV1>>`),
 //! `expires_at: u64`, `issued_at: u64`, `principal: Option<u8>`, `relay_fee: Option<u64>`, the guards
 //! (a `u32` count, then per guard a `u8` counter position and `tail` as `Vec<u8>`), and
-//! `labels: Option<LabelHints>`.
+//! `book: Option<Address>`.
 //!
 //! With a principal, the remaining account at [`OWN_SCOPE_POSITION`] is the principal's own scope.
 
@@ -21,7 +21,7 @@ use core::mem::size_of;
 use super::cursor::ByteCursor;
 #[cfg(not(target_os = "solana"))]
 use super::{count, write_vec};
-use crate::wire::{Index, Inputs, MeasuredOutputs, PodU16, Steps};
+use crate::wire::{Index, Inputs, MeasuredOutputs, Steps};
 use crate::{Address, Entry, SpecError};
 
 /// The position in the remaining accounts of `execute` of the principal's own scope, when the call
@@ -90,7 +90,7 @@ pub struct ExecuteArgsInPlace<'a> {
     pub principal: Option<AccountSlot>,
     pub relay_fee: Option<u64>,
     pub guards: Entries<'a, GuardView<'a>>,
-    pub labels: Option<LabelHintsView<'a>>,
+    pub book: Option<Address>,
 }
 
 impl<'a> ExecuteArgsInPlace<'a> {
@@ -104,7 +104,7 @@ impl<'a> ExecuteArgsInPlace<'a> {
             principal: cursor.option_tag()?.then(|| cursor.byte().map(AccountSlot::new)).transpose()?,
             relay_fee: cursor.option_tag()?.then(|| cursor.u64()).transpose()?,
             guards: Entries::read(&mut cursor)?,
-            labels: LabelHintsView::read_option(&mut cursor)?,
+            book: read_book(&mut cursor)?,
         };
 
         cursor.finish()?;
@@ -172,7 +172,7 @@ pub struct ExecuteArgsView<'a> {
     pub principal: Option<AccountSlot>,
     pub relay_fee: Option<u64>,
     pub guards: Vec<GuardView<'a>>,
-    pub labels: Option<LabelHintsView<'a>>,
+    pub book: Option<Address>,
 }
 
 #[cfg(not(target_os = "solana"))]
@@ -188,7 +188,7 @@ impl<'a> ExecuteArgsView<'a> {
             principal: args.principal,
             relay_fee: args.relay_fee,
             guards: args.guards.collect::<Result<_, _>>()?,
-            labels: args.labels,
+            book: args.book,
         })
     }
 
@@ -207,7 +207,7 @@ impl<'a> ExecuteArgsView<'a> {
             write_vec(&mut data, guard.tail)?;
         }
 
-        LabelHintsView::write_option(self.labels, &mut data)?;
+        write_option(&mut data, self.book.map(|book| book.0));
 
         Ok(data)
     }
@@ -280,13 +280,6 @@ pub(super) fn write_option<const N: usize>(data: &mut Vec<u8>, value: Option<[u8
     }
 }
 
-/// The registry's `LabelHints`: the signer's label book and the entries of it that the text prints.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LabelHintsView<'a> {
-    pub book: Address,
-    pub entries: &'a [PodU16],
-}
-
 /// A number of passed accounts that form one run, as the registry's `AccountCount` holds it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AccountCount(u8);
@@ -329,26 +322,9 @@ impl AccountSlot {
     }
 }
 
-impl<'a> LabelHintsView<'a> {
-    fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
-        let book = Address(*cursor.array::<32>()?);
-
-        Ok(Self { book, entries: counted_slice(cursor)? })
-    }
-
-    pub(super) fn read_option(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Option<Self>, SpecError> {
-        cursor.option_tag()?.then(|| Self::read(cursor)).transpose()
-    }
-
-    #[cfg(not(target_os = "solana"))]
-    pub(super) fn write_option(labels: Option<Self>, data: &mut Vec<u8>) -> Result<(), SpecError> {
-        write_option(data, labels.map(|labels| labels.book.0));
-        let Some(labels) = labels else { return Ok(()) };
-        data.extend_from_slice(&count(labels.entries.len())?);
-        data.extend_from_slice(bytemuck::cast_slice(labels.entries));
-
-        Ok(())
-    }
+/// The registry's `book: Option<Address>`.
+pub(super) fn read_book(cursor: &mut ByteCursor<'_, SpecError>) -> Result<Option<Address>, SpecError> {
+    cursor.option_tag()?.then(|| cursor.array::<32>().map(|book| Address(*book))).transpose()
 }
 
 #[cfg(test)]

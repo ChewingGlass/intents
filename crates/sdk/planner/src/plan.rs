@@ -62,7 +62,7 @@ pub struct PlannedIntent {
     /// The step of a `runs: direct` intent as a one-step `execute`, which the transaction does not
     /// hold. A Vector call reads the step's arguments and accounts from it.
     pub direct: Option<Instruction>,
-    /// The signer's labels that the message prints, which `execute` takes as hints.
+    /// The signer's book, whose labels the message prints.
     pub labels: Option<crate::labels::PlannedLabels>,
     /// Each present signer input of the interface, in the interface's order.
     pub signer_inputs: Vec<SignerInput>,

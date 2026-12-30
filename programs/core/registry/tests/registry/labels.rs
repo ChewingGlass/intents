@@ -77,7 +77,7 @@ fn a_user_writes_a_book_of_one_label_for_each_address() {
     let book = Labels::parse(&data).unwrap();
     assert_eq!(book.entries.len(), 2);
     assert_eq!(book.kinds.len(), 2);
-    let usdc_entry = book.hinted(0, &spec_address(&usdc)).unwrap();
+    let usdc_entry = &book.entries[book.find(&spec_address(&usdc)).unwrap()];
     assert_eq!((usdc_entry.label(), book.kind(usdc_entry)), (Ok("USDC"), Ok("mint")));
 
     // Another address cannot take a label that the book holds, in any case, so two addresses never
@@ -97,7 +97,7 @@ fn a_user_writes_a_book_of_one_label_for_each_address() {
     let data = list(&svm, &user.pubkey(), "");
     let book = Labels::parse(&data).unwrap();
     assert_eq!(book.entries.len(), 2);
-    assert_eq!(book.hinted(0, &spec_address(&usdc)).unwrap().label(), Ok("USD Coin"));
+    assert_eq!(book.label_of(&spec_address(&usdc)), Some("USD Coin"));
 
     let recipient = spec_address(&user.pubkey());
     let remove =
@@ -106,7 +106,7 @@ fn a_user_writes_a_book_of_one_label_for_each_address() {
     let data = list(&svm, &user.pubkey(), "");
     let book = Labels::parse(&data).unwrap();
     assert_eq!(book.entries.len(), 1);
-    assert!(book.position(&spec_address(&vault)).is_some());
+    assert!(book.find(&spec_address(&vault)).is_ok());
 }
 
 #[test]
@@ -242,12 +242,49 @@ fn my_vault_names_only_the_owner_of_the_book() {
     let data = list(&svm, &user.pubkey(), "");
     let book = Labels::parse(&data).unwrap();
     let owner = spec_address(&user.pubkey());
-    let labelled = book.position(&owner).and_then(|position| book.hinted(position, &owner));
-    assert_eq!(labelled.map(|labelled| labelled.label()), Some(Ok("my vault")));
+    assert_eq!(book.label_of(&owner), Some("my vault"));
 
     let organization = Organization::create(&mut svm, "solana.org").unwrap();
     let refused =
         add(&mut svm, &organization.authority, &organization.address, "tokens", &[entry(&other, "my vault", "wallet")])
             .unwrap_err();
     assert!(refused.is(RegistryError::BadLabel), "{refused}");
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(16))]
+
+    /// Each add and remove keeps the book sorted by address, with one entry for each address.
+    #[test]
+    fn adds_and_removes_keep_the_book_sorted_and_unique(
+        changes in proptest::collection::vec((proptest::bool::ANY, 0u8..12), 1..24),
+    ) {
+        let mut svm = svm().unwrap();
+        let user = funded(&mut svm, SOL).unwrap();
+        let owner = spec_address(&user.pubkey());
+        let first = Address::new_from_array([1; 32]);
+        add(&mut svm, &user, &user.pubkey(), "", &[entry(&first, "first", "wallet")]).unwrap();
+        let mut held = std::collections::BTreeSet::from([first.to_bytes()]);
+
+        for (adds, byte) in changes {
+            let address = Address::new_from_array([byte.wrapping_mul(37); 32]);
+            let changed = match adds {
+                true => add(&mut svm, &user, &user.pubkey(), "", &[entry(&address, &format!("L{byte}"), "wallet")]),
+                false => {
+                    let remove = registry_client::remove_labels(&owner, &owner, &owner, "", &[spec_address(&address)]);
+                    send(&mut svm, &[solana(remove.unwrap())], &[&user]).map(drop)
+                }
+            };
+
+            match (adds, held.contains(&address.to_bytes())) {
+                (true, _) => { changed.unwrap(); held.insert(address.to_bytes()); }
+                (false, true) => { changed.unwrap(); held.remove(&address.to_bytes()); }
+                (false, false) => proptest::prop_assert!(changed.unwrap_err().is(RegistryError::UnknownLabel)),
+            }
+
+            let data = list(&svm, &user.pubkey(), "");
+            let stored: Vec<[u8; 32]> = Labels::parse(&data).unwrap().entries.iter().map(|entry| entry.address.0).collect();
+            proptest::prop_assert_eq!(stored, held.iter().copied().collect::<Vec<_>>());
+        }
+    }
 }

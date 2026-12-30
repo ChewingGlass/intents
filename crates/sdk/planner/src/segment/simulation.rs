@@ -4,7 +4,7 @@ use intents_spec::Address;
 use crate::builder_pins::{self, PinAccounts};
 use crate::execute::ExecuteStep;
 use crate::execute::{scope_reads, BundleTerms, GuardInputs, ResultTopUp, PLACEHOLDER_RENT_CAP};
-use crate::labels::{book_names, planned_labels};
+use crate::labels::{own_book, PlannedLabels};
 use crate::nested::{NestedCall, NestedText, NestingStep, RenderedNested};
 use crate::plan::{message_part, signatures, signer_inputs, Built};
 use crate::remote::{self};
@@ -12,7 +12,7 @@ use crate::version_age::check_principal;
 use crate::SignerInput;
 use crate::{Account, FixedMessage, PlanError, Simulation, Transaction};
 use intents_engine::SignerKind;
-use intents_render::{Column, Name, OutputValues, Values};
+use intents_render::{Column, Name, Names, OutputValues, Values};
 use intents_spec::Versioned;
 
 use super::result::snapshot_of;
@@ -39,12 +39,13 @@ impl<'a> SegmentPlanner<'a> {
         let payers = self.recipe.payers();
         let signers: Vec<Address> =
             remote::signer_inputs(&self.recipe)?.into_iter().chain([*payers.fee, *payers.rent]).collect();
-        let book = book_names(earlier.chain.base, self.labels.as_ref(), &signers)?;
-        let names: Vec<Name> = book.iter().cloned().chain(self.names(earlier.chain)?).collect();
+        let book = own_book(earlier.chain.base, self.labels.as_ref(), &signers)?;
+        let derived = self.names(earlier.chain)?;
+        let names = Names { book, derived: &derived };
 
         let (message, display) = match (
-            self.nested_text(&built.outputs, earlier.chain, &names, Column::Message)?,
-            self.nested_text(&built.outputs, earlier.chain, &names, Column::Display)?,
+            self.nested_text(&built.outputs, earlier.chain, names, Column::Message)?,
+            self.nested_text(&built.outputs, earlier.chain, names, Column::Display)?,
         ) {
             (NestedText::Rendered(message), NestedText::Rendered(display)) => (message, display),
             (NestedText::Missing(addresses), _) | (_, NestedText::Missing(addresses)) => {
@@ -66,7 +67,7 @@ impl<'a> SegmentPlanner<'a> {
 
         // Each nested text read the version documents, so the chain holds them now.
         self.nested.iter_mut().try_for_each(|call| call.read_indexes(earlier.chain))?;
-        let rendered = MessageNames { book, names, nested: message, nested_display: display.text };
+        let rendered = MessageNames { names, nested: message, nested_display: display.text };
 
         self.simulate_built(built, earlier, rendered, program_data)
     }
@@ -75,7 +76,7 @@ impl<'a> SegmentPlanner<'a> {
         &self,
         outputs: &[u8],
         chain: &C,
-        names: &[Name],
+        names: Names<'_>,
         column: Column,
     ) -> Result<NestedText, PlanError> {
         let calls: Vec<Versioned<'_>> = self.nested.iter().map(NestedCall::call).collect();
@@ -87,10 +88,10 @@ impl<'a> SegmentPlanner<'a> {
         &mut self,
         built: Built,
         earlier: &Earlier<'_, C>,
-        rendered: MessageNames,
+        rendered: MessageNames<'_>,
         program_data: Vec<Address>,
     ) -> Result<SegmentStep, PlanError> {
-        let MessageNames { book, names, nested, nested_display } = rendered;
+        let MessageNames { names, nested, nested_display } = rendered;
 
         let fee_payer = *self.recipe.payers().fee;
         let segment = Transaction::unbudgeted(fee_payer, built.instructions.clone());
@@ -108,7 +109,7 @@ impl<'a> SegmentPlanner<'a> {
         let values = Values {
             outputs: OutputValues::Stated(&built.outputs),
             nested: nested.text.as_deref(),
-            names: &names,
+            names,
             chained: &chained,
             ..Values::new(&self.recipe, earlier.chain)
         };
@@ -135,8 +136,9 @@ impl<'a> SegmentPlanner<'a> {
 
         let guarantees = values.guarantees()?;
         let message = message_part(&values, self.delivery)?;
-        let display_names: Vec<Name> = book.iter().chain(self.display_names).chain(&names).cloned().collect();
-        let shown = Values { nested: nested_display.as_deref(), names: &display_names, ..values };
+        let display_names: Vec<Name> = self.display_names.iter().chain(names.derived).cloned().collect();
+        let shown =
+            Values { nested: nested_display.as_deref(), names: Names { derived: &display_names, ..names }, ..values };
         let display = shown.render(self.recipe.interface().display()?, Column::Display)?;
         let signatures = signatures(&values, &segment, &built)?;
         let signer_inputs = signer_inputs(&values)?;
@@ -153,7 +155,7 @@ impl<'a> SegmentPlanner<'a> {
         let step = StepPart { built: &built, program_data: &program_data, signer_inputs: &signer_inputs, result };
         let simulation = self.checks_simulation(step, earlier, observe.clone())?;
 
-        let labels = planned_labels(self.labels.as_ref(), &book, &message.text());
+        let labels = PlannedLabels::of(self.labels.as_ref(), names.book);
         let message_accounts = message_accounts.into_iter().chain(labels.as_ref().map(|labels| labels.book)).collect();
         let checking = Checking {
             result,
@@ -251,9 +253,8 @@ impl<'a> SegmentPlanner<'a> {
     }
 }
 
-struct MessageNames {
-    book: Vec<Name>,
-    names: Vec<Name>,
+struct MessageNames<'n> {
+    names: Names<'n>,
     nested: RenderedNested,
     nested_display: Option<String>,
 }

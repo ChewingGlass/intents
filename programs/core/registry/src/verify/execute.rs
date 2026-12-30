@@ -129,7 +129,7 @@ impl<'a> Bundle<'a> {
         let cutoff = binding.enforced().map_or(ReleaseCutoff::NONE, Governing::cutoff);
         let enforced_scope = binding.enforced().map(Governing::view);
 
-        let book = args.labels.as_ref().map(|labels| &labels.book);
+        let book = args.book.as_ref();
 
         Ok(Self { principal: Some(Principal { signer, enforced_scope, hooks, relay_fee }), cutoff, book })
     }
@@ -172,7 +172,7 @@ impl<'a> Bundle<'a> {
         };
 
         let Some(scope) = enforced else { return Ok(()) };
-        let book = LabelBook { owner: input, hint: self.book, accounts: lookup.remaining };
+        let book = LabelBook { owner: input, book: self.book, accounts: lookup.remaining };
         scope::check(&scope, scoped.resolved.recipe(), scoped.chained, &book)
     }
 

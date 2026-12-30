@@ -11,7 +11,7 @@ use intents_engine::{blank_private_inputs, find_program_address, Chain, Payers, 
 use intents_guards::{guarded_accounts, span_signers, Guard, GuardedAccount, Meta};
 use intents_spec::builder::RESULT_ACCOUNT_LEN;
 use intents_spec::invocation::execute_args::{
-    AccountCount, AccountSlot, ChainedInputV1, ExecuteArgsView, GuardView, LabelHintsView, StepView,
+    AccountCount, AccountSlot, ChainedInputV1, ExecuteArgsView, GuardView, StepView,
 };
 use intents_spec::registry::guard_hook::executor_seeds;
 use intents_spec::registry::scope::{Enforcement, Scope, GUARD_COUNTER_SEED};
@@ -249,7 +249,7 @@ impl BundleTerms {
                 .into_iter()
                 .map(|counter| GuardView { counter: AccountSlot::new(counter), tail: &[] })
                 .collect(),
-            labels: book.map(|book| LabelHintsView { book, entries: &[] }),
+            book,
         };
         let rent_role = match steps.iter().any(|step| step.tops_up) {
             true => AccountRole::WritableSigner,
@@ -406,7 +406,7 @@ fn registry_scope<'c, C: Chain>(chain: &'c C, address: &Address) -> Option<Scope
 }
 
 /// The principal's own label book, when its governing scope limits an input to it. `execute` reads
-/// the book only for that limit, so the step passes no hint.
+/// the book only for that limit.
 fn label_book<C: Chain>(chain: &C, principal: &Address) -> Result<Option<Address>, PlanError> {
     match reads_label_book(chain, principal)? {
         true => {

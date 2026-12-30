@@ -125,7 +125,6 @@ pub struct BuilderJson {
 pub struct LabelsJson {
     #[serde(with = "base58")]
     pub book: Address,
-    pub hints: Vec<u16>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -191,10 +190,7 @@ impl IntentJson {
             verify: intent.verify,
             span: intent.span.clone(),
             builder_simulations: intent.builder_simulations,
-            labels: intent.labels.as_ref().map(|labels| LabelsJson {
-                book: labels.book,
-                hints: labels.hints.iter().map(|hint| hint.get()).collect(),
-            }),
+            labels: intent.labels.as_ref().map(|labels| LabelsJson { book: labels.book }),
             kept_outputs: intent.kept_outputs.clone(),
             measured_mints: intent.measured_mints.clone(),
         }

@@ -136,7 +136,7 @@ impl Direct {
             expires_at: now() + 60,
             issued_at: now(),
             relay_fee: call.relay_fee,
-            labels: None,
+            book: None,
         };
         let direct =
             wincode::config::serialize(&direct, BORSH_CONFIG).map_err(|error| failure(format!("{error:?}")))?;

@@ -341,7 +341,7 @@ mod tests {
             principal: None,
             relay_fee: None,
             guards: Vec::new(),
-            labels: None,
+            book: None,
         };
 
         let call = Versioned { versions: VERSIONS, bytes: &args.instruction_data().unwrap() }.to_vec();

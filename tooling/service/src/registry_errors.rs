@@ -27,7 +27,7 @@ mod tests {
     }
 
     /// Clients and indexers name an error by its code. A change to this list is a deliberate break of them.
-    const PINNED_NAMES: [&str; 91] = [
+    const PINNED_NAMES: [&str; 92] = [
         "BadName",
         "WrongNameHash",
         "WrongAuthority",
@@ -71,7 +71,7 @@ mod tests {
         "LabelTaken",
         "TooManyKinds",
         "UnknownLabel",
-        "WrongLabelHint",
+        "WrongLabelBook",
         "UnevenLabels",
         "IncompatibleVersion",
         "FeePayerNamed",
@@ -119,6 +119,7 @@ mod tests {
         "GuardOfFollowingScope",
         "GuardCallDiffers",
         "TooManyScopeEntries",
+        "LabelBookFull",
     ];
 
     #[test]

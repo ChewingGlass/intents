@@ -2,7 +2,7 @@
 // `multisig.storedIntent` read returns, such as "Send 1 SOL to Coinbase", or its interface's name when
 // the display does not render (`DESIGN.md`, 4.7.1). The transaction stores one `execute` of the
 // intent, so the intent is all that it can do. The builder refuses a transaction of another form. A
-// vote's own text renders the whole intent. A read takes no label hints, so the display prints addresses
+// vote's own text renders the whole intent. A read takes no label book, so the display prints addresses
 // short, and the intent's input addresses let the page name each by the vault's book. A transaction
 // never changes after the multisig stores it, so the page keeps each answer it reads. It also keeps
 // a refusal of the builder, which makes the proposal stale. It does not keep a read that failed.

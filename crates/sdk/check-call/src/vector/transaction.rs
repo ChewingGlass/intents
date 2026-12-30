@@ -7,7 +7,6 @@
 //! once, and starts with the registry program. A direct op's tail continues with the remaining
 //! accounts of its one-step `execute`, and its step names each account by its place in the tail.
 
-use std::collections::BTreeSet;
 use std::num::NonZeroU64;
 
 use solana_address::Address as SolanaAddress;
@@ -21,7 +20,6 @@ use intents_spec::chain::cluster::Cluster;
 use intents_spec::invocation::direct_args::{DirectArgsView, DirectStepView};
 use intents_spec::invocation::execute_args::ExecuteArgsView;
 use intents_spec::registry::checks::MAX_CHECKED_TEXT_LEN;
-use intents_spec::wire::PodU16;
 use intents_spec::{AccountRole, Address, Now, StatedTimes, UnixSeconds, EXECUTE, REGISTRY_PROGRAM};
 use intents_vector_text::{vector_cancel_message, vector_message_suffix, MessageAge, MessageWindow};
 
@@ -292,7 +290,7 @@ impl VectorTransaction {
             expires_at: call.args.expires_at,
             issued_at: call.args.issued_at,
             relay_fee: terms.relay_fee.map(NonZeroU64::get),
-            labels: labels.as_ref().map(PlannedLabels::view).or(call.args.labels),
+            book: labels.as_ref().map(|labels| labels.book).or(call.args.book),
         }
         .bytes()
         .map_err(crate::text)?;
@@ -492,15 +490,9 @@ fn printed_rent_payer(call: &ExecuteCall<'_>, system: Address, labels: Option<&P
     (call.rent_payer == system).then(|| label.map_or_else(|| base58(&system), printed_text))
 }
 
-/// The book and the hints of every intent's text, which the registry renders each step with. Each
-/// text hints every entry whose label it holds, so the union renders each text unchanged.
-fn bundle_labels<'l>(labels: impl Iterator<Item = &'l PlannedLabels>) -> Option<PlannedLabels> {
-    let labeled: Vec<&PlannedLabels> = labels.collect();
-    let first = labeled.first()?;
-    let hints: BTreeSet<u16> = labeled.iter().flat_map(|labels| &labels.hints).map(|hint| hint.get()).collect();
-    let owner_label = labeled.iter().find_map(|labels| labels.owner_label.clone());
-
-    Some(PlannedLabels { book: first.book, hints: hints.into_iter().map(PodU16::new).collect(), owner_label })
+/// The book of every intent's text, which the registry renders each step with.
+fn bundle_labels<'l>(mut labels: impl Iterator<Item = &'l PlannedLabels>) -> Option<PlannedLabels> {
+    labels.next().cloned()
 }
 
 /// `planned` with the labels that the registry renders its text with. Without them, `planned` keeps
@@ -510,7 +502,7 @@ fn with_labels(
     call: &ExecuteCall<'_>,
     labels: Option<&PlannedLabels>,
 ) -> Result<Instruction, CallError> {
-    let args = ExecuteArgsView { labels: labels.map(PlannedLabels::view).or(call.args.labels), ..call.args.clone() };
+    let args = ExecuteArgsView { book: labels.map(|labels| labels.book).or(call.args.book), ..call.args.clone() };
 
     Ok(Instruction { data: args.instruction_data().map_err(crate::text)?, ..planned.clone() })
 }
@@ -677,22 +669,6 @@ mod tests {
             signing_new_accounts(&transaction, CORE, &named, WALLET),
             Err(CallError::NewSignerIsWallet { address: WALLET.system })
         );
-    }
-
-    fn labels(hints: &[u16], owner_label: Option<&str>) -> PlannedLabels {
-        PlannedLabels {
-            book: Address([5; 32]),
-            hints: hints.iter().copied().map(PodU16::new).collect(),
-            owner_label: owner_label.map(str::to_owned),
-        }
-    }
-
-    #[test]
-    fn a_bundle_hints_each_entry_that_any_text_hints() {
-        let texts = [labels(&[3, 1], None), labels(&[1, 2], Some("vault"))];
-
-        assert_eq!(bundle_labels(texts.iter()), Some(labels(&[1, 2, 3], Some("vault"))));
-        assert_eq!(bundle_labels([].iter()), None);
     }
 
     /// The registry part ends at what the registry check returns. The suffix does not count.

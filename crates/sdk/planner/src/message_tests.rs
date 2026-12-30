@@ -2,9 +2,9 @@
 //! implementation that a mint's transfer fee picks.
 
 use intents_engine::{EngineError, Payers, Recipe, Resolution};
-use intents_render::{Column, Name, NameSource, Values};
+use intents_render::{Column, Name, Names, Values};
 use intents_spec::chain::token::{ACCOUNT_TYPE_MINT, TOKEN_2022_PROGRAM, TOKEN_ACCOUNT_LEN};
-use intents_spec::registry::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR};
+use intents_spec::registry::labels::{KindV1, LabelV1, Labels, LabelsHeaderV1, LABELS_DISCRIMINATOR};
 use intents_spec::Address;
 
 use crate::test_support::{account, chain, Compiled};
@@ -44,7 +44,7 @@ fn chain_with_mint(mint: Account) -> AccountMap {
 
 /// The message of `implementation` for the fixture's intent with `memo`, or the error of its
 /// `applies` checks.
-fn message(implementation: &str, memo: &str, chain: &AccountMap, names: &[Name]) -> Result<String, EngineError> {
+fn message(implementation: &str, memo: &str, chain: &AccountMap, names: Names<'_>) -> Result<String, EngineError> {
     let id = serde_json::from_str::<serde_json::Value>(implementation).unwrap()["id"].as_str().unwrap().to_owned();
     let intent = INTENT
         .replace(r#""memo": null"#, &format!(r#""memo": {memo}"#))
@@ -60,22 +60,20 @@ fn message(implementation: &str, memo: &str, chain: &AccountMap, names: &[Name])
     Ok(values.render(recipe.implementation().message()?, Column::Message).unwrap())
 }
 
-fn book_name(address: &str, label: &str) -> Name {
-    Name {
-        address: account(address),
-        label: label.to_owned(),
-        source: NameSource::SignersBook { owner: account(FROM) },
-    }
-}
-
+/// A book of `FROM` with `entries` sorted by address, each written as it is with no check.
 fn book(entries: &[(&str, &str)]) -> Account {
     let kind = KindV1::new("wallet").unwrap();
-    let entries: Vec<LabelV1> = entries
+    let mut entries: Vec<LabelV1> = entries
         .iter()
         .map(|(address, label)| {
-            LabelV1::new(&account(FROM), account(address), intents_spec::wire::Index::new(0), label).unwrap()
+            let mut stored = [0; 30];
+            stored[..label.len()].copy_from_slice(label.as_bytes());
+            let label_len = u8::try_from(label.len()).unwrap();
+
+            LabelV1 { address: account(address), label: stored, kind: intents_spec::wire::Index::new(0), label_len }
         })
         .collect();
+    entries.sort_by_key(|entry| entry.address.0);
     let header =
         LabelsHeaderV1 { authority: account(FROM), owner: account(FROM), kind_count: 1, ..LabelsHeaderV1::default() };
     let tail = [bytemuck::bytes_of(&kind), bytemuck::cast_slice(&entries)].concat();
@@ -85,16 +83,20 @@ fn book(entries: &[(&str, &str)]) -> Account {
     Account { owner: intents_registry_client::REGISTRY_PROGRAM, lamports: 1, data }
 }
 
+fn book_names(book: &Account) -> Names<'_> {
+    Names { book: Some(Labels::parse(&book.data).unwrap()), derived: &[] }
+}
+
 #[test]
 fn a_label_of_the_signers_book_prints_in_place_of_its_address() {
     let mut chain = chain_with_mint(mint(&[]));
     let book_address = intents_registry_client::labels_address(&account(FROM), "").unwrap();
     let entries = [(MINT, "BNKR"), (FROM, "my vault"), (TO, "solflare-main")];
     chain.insert_fetched(&[book_address], vec![Some(book(&entries))]);
-    let names = crate::labels::book_names(&chain, Some(&book_address), &[account(FROM)]).unwrap();
+    let book = crate::labels::own_book(&chain, Some(&book_address), &[account(FROM)]).unwrap();
 
     assert_eq!(
-        message(TRANSFER, "null", &chain, &names).unwrap(),
+        message(TRANSFER, "null", &chain, Names { book, derived: &[] }).unwrap(),
         r#"transfer 100 BNKR from "my vault" to solflare-main"#
     );
 }
@@ -102,12 +104,12 @@ fn a_label_of_the_signers_book_prints_in_place_of_its_address() {
 #[test]
 fn any_other_label_prints_beside_its_address() {
     let chain = chain_with_mint(mint(&[]));
-    let derived =
-        Name { address: account(TO), label: "multisig vault 0".to_owned(), source: NameSource::Implementation };
-    let reserved = book_name(MINT, "SOL");
+    let derived = [Name { address: account(TO), label: "multisig vault 0".to_owned() }];
+    let reserved = book(&[(MINT, "SOL")]);
+    let names = Names { derived: &derived, ..book_names(&reserved) };
 
     assert_eq!(
-        message(TRANSFER, "null", &chain, &[derived, reserved]).unwrap(),
+        message(TRANSFER, "null", &chain, names).unwrap(),
         format!("transfer 100 {MINT} from {FROM} to {TO} (\"multisig vault 0\")")
     );
 }
@@ -115,18 +117,19 @@ fn any_other_label_prints_beside_its_address() {
 #[test]
 fn an_absent_memo_leaves_its_clause_out() {
     let chain = chain_with_mint(mint(&[]));
-    let names = [book_name(TO, "solflare-main")];
+    let book = book(&[(TO, "solflare-main")]);
+    let names = book_names(&book);
 
     assert_eq!(
-        message(TRANSFER, r#""rent""#, &chain, &names).unwrap(),
+        message(TRANSFER, r#""rent""#, &chain, names).unwrap(),
         format!("transfer 100 {MINT} from {FROM} to solflare-main; memo rent")
     );
     assert_eq!(
-        message(TRANSFER, r#""""#, &chain, &names).unwrap(),
+        message(TRANSFER, r#""""#, &chain, names).unwrap(),
         format!("transfer 100 {MINT} from {FROM} to solflare-main; memo \"\"")
     );
     assert_eq!(
-        message(TRANSFER, "null", &chain, &names).unwrap(),
+        message(TRANSFER, "null", &chain, names).unwrap(),
         format!("transfer 100 {MINT} from {FROM} to solflare-main")
     );
 }
@@ -137,24 +140,25 @@ fn an_absent_memo_leaves_its_clause_out() {
 fn a_mint_with_a_transfer_fee_config_takes_the_implementation_that_prints_the_fee() {
     let plain = chain_with_mint(mint(&[METADATA_POINTER]));
     let fee = chain_with_mint(mint(&[METADATA_POINTER, TRANSFER_FEE_CONFIG]));
-    let names = [book_name(MINT, "BNKR")];
+    let book = book(&[(MINT, "BNKR")]);
+    let names = book_names(&book);
 
-    assert_eq!(message(TRANSFER, "null", &plain, &names).unwrap(), format!("transfer 100 BNKR from {FROM} to {TO}"));
+    assert_eq!(message(TRANSFER, "null", &plain, names).unwrap(), format!("transfer 100 BNKR from {FROM} to {TO}"));
     assert_eq!(
-        message(TRANSFER, "null", &chain_with_mint(mint(&[])), &names).unwrap(),
+        message(TRANSFER, "null", &chain_with_mint(mint(&[])), names).unwrap(),
         format!("transfer 100 BNKR from {FROM} to {TO}")
     );
     assert_eq!(
-        message(TRANSFER, "null", &fee, &names),
+        message(TRANSFER, "null", &fee, names),
         Err(EngineError::AppliesFailed { applies: intents_spec::Index::new(0) })
     );
 
     assert_eq!(
-        message(WITH_FEE, "null", &fee, &names).unwrap(),
+        message(WITH_FEE, "null", &fee, names).unwrap(),
         format!("transfer 100 BNKR from {FROM} to {TO}, less transfer fee that mint withholds, with no stated minimum received")
     );
     assert_eq!(
-        message(WITH_FEE, "null", &plain, &names),
+        message(WITH_FEE, "null", &plain, names),
         Err(EngineError::AppliesFailed { applies: intents_spec::Index::new(0) })
     );
 }

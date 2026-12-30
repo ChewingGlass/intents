@@ -141,7 +141,7 @@ impl VectorLayout<'_> {
             );
         }
 
-        let step = LandedCall::direct(args.step, args.expires_at, authority, &verified.tail, args.labels);
+        let step = LandedCall::direct(args.step, args.expires_at, authority, &verified.tail, args.book);
 
         Ok(VectorOperation {
             steps: vec![step.map_err(error)?],

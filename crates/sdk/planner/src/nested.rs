@@ -5,7 +5,7 @@
 
 use intents_engine::{Chain, Payers, Recipe, StoredCall};
 use intents_render::{
-    intent_outputs, nested_intent_display, nested_intent_text, unchecked_message_text, Column, Name, NestedIntent,
+    intent_outputs, nested_intent_display, nested_intent_text, unchecked_message_text, Column, Names, NestedIntent,
     OutputValues, Values,
 };
 use intents_spec::builder::AccountMetaV1;
@@ -123,7 +123,7 @@ enum NamedMessage<'n> {
 
 impl<'n> NestingStep<'n, '_> {
     /// `names` are the outer message's. [`Column::Display`] renders each nested intent's display.
-    pub(crate) fn text<C: Chain>(&self, chain: &C, names: &[Name], column: Column) -> Result<NestedText, PlanError> {
+    pub(crate) fn text<C: Chain>(&self, chain: &C, names: Names<'_>, column: Column) -> Result<NestedText, PlanError> {
         let texts = self.messages()?.into_iter().map(|message| match message {
             NamedMessage::Execute(call) => self.stored_text(call, chain, names, column),
             NamedMessage::Unchecked(hash) => {
@@ -214,7 +214,7 @@ impl NestingStep<'_, '_> {
         &self,
         call: Versioned<'_>,
         chain: &C,
-        names: &[Name],
+        names: Names<'_>,
         column: Column,
     ) -> Result<NestedText, PlanError> {
         let stored = StoredExecute::parse(call.bytes)?;
@@ -251,7 +251,7 @@ impl NestingStep<'_, '_> {
 fn rendered<C: Chain>(
     nested: &NestedIntent<'_>,
     chain: &C,
-    names: &[Name],
+    names: Names<'_>,
     column: Column,
 ) -> Result<NestedText, PlanError> {
     let accounts = amount_mints(nested, chain)?;
@@ -310,7 +310,7 @@ pub fn stored_display<C: Chain>(
         return Ok(StoredDisplay::Fetch(missing));
     }
 
-    Ok(StoredDisplay::Rendered(nested_intent_display(&nested, chain, &[])?))
+    Ok(StoredDisplay::Rendered(nested_intent_display(&nested, chain, Names::default())?))
 }
 
 #[cfg(test)]

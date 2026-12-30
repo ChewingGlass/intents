@@ -128,7 +128,7 @@ fn a_chained_input_is_the_reference_of_its_request() {
         principal: None,
         relay_fee: None,
         guards: Vec::new(),
-        labels: None,
+        book: None,
     };
     let data = execute.instruction_data().unwrap();
     let calls = LandedCall::parse(&data, &addresses).unwrap();

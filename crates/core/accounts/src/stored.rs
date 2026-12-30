@@ -165,6 +165,20 @@ pub fn insert<H: SlabSchema + Pod>(
     Ok(())
 }
 
+/// Takes the `len` bytes at `offset` out of the tail. The bytes after them move down, and their rent
+/// goes to `recipient`.
+pub fn remove<H: SlabSchema + Pod>(
+    account: &mut TailAccount<H>,
+    offset: usize,
+    len: usize,
+    recipient: &AddressOnly,
+) -> Result<()> {
+    let moved = account.as_mut_slice().get_mut(offset..).filter(|moved| moved.len() >= len);
+    moved.ok_or(ProgramError::InvalidAccountData)?.copy_within(len.., 0);
+
+    shrink(account, len, recipient)
+}
+
 /// Takes `len` bytes off the end of the tail. Their rent goes to `recipient`.
 pub fn shrink<H: SlabSchema + Pod>(account: &mut TailAccount<H>, len: usize, recipient: &AddressOnly) -> Result<()> {
     let space = account.account().data_len().checked_sub(len).ok_or(ProgramError::ArithmeticOverflow)?;

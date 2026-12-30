@@ -234,7 +234,7 @@ fn plan(bundle: &Bundle, system: Address) -> Plan {
         principal: Some(AccountSlot::new(PRINCIPAL)),
         relay_fee: bundle.relay.map(NonZeroU64::get),
         guards: Vec::new(),
-        labels: None,
+        book: None,
     };
     let readonly = |address| AccountMeta { address, role: AccountRole::Readonly };
     let fixed = [FEE_PAYER, system, Address([0; 32])];

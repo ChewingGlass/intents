@@ -69,8 +69,8 @@ pub struct Values<'r, 'a, C> {
     /// which the stated intent input and the intent outputs print. The caller checked each call
     /// against its output. A nested block ends a template, so one placeholder prints them all.
     pub nested: Option<&'r str>,
-    /// The labels that the message prints in place of their addresses (`names.rs`).
-    pub names: &'r [crate::Name],
+    /// The labels that the message prints for their addresses (`names.rs`).
+    pub names: crate::Names<'r>,
     /// The inputs that read a measured output of an earlier step. The caller checked each one.
     pub chained: &'r [crate::ChainedText<'r>],
 }
@@ -78,7 +78,14 @@ pub struct Values<'r, 'a, C> {
 impl<'r, 'a, C> Values<'r, 'a, C> {
     /// The values of `recipe` on `chain`, with no outputs, nested call, or names.
     pub fn new(recipe: &'r Recipe<'a>, chain: &'r C) -> Self {
-        Self { recipe, chain, outputs: OutputValues::Stated(&[]), nested: None, names: &[], chained: &[] }
+        Self {
+            recipe,
+            chain,
+            outputs: OutputValues::Stated(&[]),
+            nested: None,
+            names: crate::Names::default(),
+            chained: &[],
+        }
     }
 }
 

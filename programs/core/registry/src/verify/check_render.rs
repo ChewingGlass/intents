@@ -22,7 +22,6 @@ use intents_spec::{Address as SpecAddress, Runs};
 
 use crate::error::RegistryError;
 use crate::instructions::{BundleForm, CheckRenderArgs, ExecuteArgs, StepArgs, TextChecks, OWN_SCOPE};
-use crate::intent_args::LabelHints;
 use crate::state::index::ReleaseCutoff;
 use crate::state::scope::ScopeAccount;
 use crate::state::spec_address;
@@ -57,7 +56,7 @@ pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Resul
         scope: governing.scope(),
         cutoff: governing.cutoff(),
         principal: &principal,
-        labels: execute.labels.as_ref(),
+        book: execute.book.as_ref(),
         checks: args.checks,
     };
     let mut measured = UnspentOutputs::new(&execute.steps);
@@ -119,13 +118,13 @@ struct RenderedBundle<'b> {
     scope: &'b ScopeAccount,
     cutoff: ReleaseCutoff,
     principal: &'b SpecAddress,
-    labels: Option<&'b LabelHints<'b>>,
+    book: Option<&'b Address>,
     checks: TextChecks,
 }
 
 impl RenderedBundle<'_> {
     fn book(&self) -> LabelBook<'_> {
-        LabelBook { owner: self.principal, hint: self.labels.map(|labels| &labels.book), accounts: self.passed }
+        LabelBook { owner: self.principal, book: self.book, accounts: self.passed }
     }
 
     /// The step's text, once it is approved, unpaused and allowed by the scope, and each signer input
@@ -169,7 +168,7 @@ impl RenderedBundle<'_> {
             nested: &nested,
             outputs: step.outputs,
             chained: &chained_inputs.texts(),
-            labels: self.labels,
+            book: self.book,
             principal: self.principal,
             text_accounts: self.passed,
         };

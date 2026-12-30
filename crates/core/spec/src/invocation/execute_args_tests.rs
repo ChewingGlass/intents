@@ -35,7 +35,6 @@ fn chained([input, step, output]: [u8; 3]) -> ChainedInputV1 {
 #[test]
 fn the_tail_fields_follow_the_steps_in_order() {
     let fields = [b"i".to_vec(), Vec::new(), Vec::new(), std::vec![3, 4], Vec::new()];
-    let entries = [PodU16::new(9)];
     let chain = [chained([3, 0, 1])];
     let args = ExecuteArgsView {
         steps: std::vec![step(&fields, 7, 1, Some(&chain))],
@@ -44,7 +43,7 @@ fn the_tail_fields_follow_the_steps_in_order() {
         principal: Some(AccountSlot::new(5)),
         relay_fee: Some(6),
         guards: std::vec![GuardView { counter: AccountSlot::new(8), tail: &[1, 2] }],
-        labels: Some(LabelHintsView { book: Address([7; 32]), entries: &entries }),
+        book: Some(Address([7; 32])),
     };
     let data = args.instruction_data().unwrap();
     let steps_end = 8 + 4 + (4 + 1) + 2 * 4 + 8 + (4 + 2) + 1 + 4 + (4 + 1) + (1 + 4 + 3);
@@ -55,7 +54,7 @@ fn the_tail_fields_follow_the_steps_in_order() {
     assert_eq!(&tail[..16], &[2, 1, 0, 0, 0, 0, 0, 0, 4, 3, 0, 0, 0, 0, 0, 0]);
     assert_eq!(&tail[16..28], &[1, 5, 1, 6, 0, 0, 0, 0, 0, 0, 0, 1]);
     assert_eq!(&tail[28..39], &[0, 0, 0, 8, 2, 0, 0, 0, 1, 2, 1]);
-    assert_eq!(&tail[39 + 32..], &[1, 0, 0, 0, 9, 0]);
+    assert_eq!(&tail[39..], &[7; 32]);
 
     assert_eq!(ExecuteArgsView::parse(&data[8..]), Ok(args));
     assert_eq!(ExecuteArgsView::parse(&[&data[8..], &[0]].concat()), Err(SpecError::LengthMismatch));
@@ -73,7 +72,7 @@ fn a_send_keeps_its_bytes() {
         principal: Some(AccountSlot::new(5)),
         relay_fee: None,
         guards: Vec::new(),
-        labels: None,
+        book: None,
     };
     let data = args.instruction_data().unwrap();
     let hex: std::string::String = data.iter().map(|byte| std::format!("{byte:02x}")).collect();
@@ -107,9 +106,8 @@ proptest! {
         principal in proptest::option::of(any::<u8>()),
         relay_fee in proptest::option::of(any::<u64>()),
         guards in proptest::collection::vec((any::<u8>(), bytes()), 0..4),
-        labels in proptest::option::of((any::<[u8; 32]>(), proptest::collection::vec(any::<u16>(), 0..4))),
+        book in proptest::option::of(any::<[u8; 32]>()),
     ) {
-        let entries: Vec<PodU16> = labels.iter().flat_map(|(_, entries)| entries).copied().map(PodU16::new).collect();
         let args = ExecuteArgsView {
             steps: steps.iter().map(|(fields, rent_cap, chain_len, chained)| step(fields, *rent_cap, *chain_len, chained.as_deref())).collect(),
             expires_at: times[0],
@@ -117,7 +115,7 @@ proptest! {
             principal: principal.map(AccountSlot::new),
             relay_fee,
             guards: guards.iter().map(|(counter, tail)| GuardView { counter: AccountSlot::new(*counter), tail }).collect(),
-            labels: labels.as_ref().map(|(book, _)| LabelHintsView { book: Address(*book), entries: &entries }),
+            book: book.map(Address),
         };
         let data = args.instruction_data().unwrap();
 
