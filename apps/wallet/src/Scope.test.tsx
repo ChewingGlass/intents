@@ -354,8 +354,11 @@ describe("the safety settings", () => {
     renderScopePage();
     await settle();
     const timing = section("When changes take effect");
+    const messages = section("Signed messages");
 
-    expect(timing.getByText("For at most 5 minutes")).toBeTruthy();
+    expect(messages.getByText("After 5 minutes")).toBeTruthy();
+    expect(messages.getByRole("button", { name: "Change the expiry" })).toBeTruthy();
+    expect(timing.queryByText(/expire/)).toBeNull();
     fireEvent.click(timing.getAllByRole("button", { name: "Change the wait" })[0] as HTMLElement);
     expect(barText()).toBe("wait before allowing more for ");
   });

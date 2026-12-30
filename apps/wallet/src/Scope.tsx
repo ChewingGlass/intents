@@ -33,7 +33,7 @@ import { RestrictionsSection } from "@/scope/RestrictionsSection";
 import { ScopeBanners } from "@/scope/ScopeBanners";
 import { ScopedBunker } from "@/scope/ScopedBunker";
 import { NotPossibleYet, ScopeIdeas } from "@/scope/ScopeIdeas";
-import { ControlSection, TimingSection } from "@/scope/SettingsSections";
+import { ControlSection, MessagesSection, TimingSection } from "@/scope/SettingsSections";
 import { ScopePageContext, type ScopePageState, useHeldEntries } from "@/scope/scope-page-context";
 import { IntentPanel, type Surface, surfaced } from "./Intent";
 import { Page } from "./Shell";
@@ -176,6 +176,7 @@ function ScopeContent(props: PageProps & { own: ScopeView; governing: ScopeView 
         <RestrictionsSection />
         <PaySections />
         <TimingSection />
+        <MessagesSection />
         <ControlSection />
         <ScopedBunker onOpened={props.onOpened} />
       </Page>

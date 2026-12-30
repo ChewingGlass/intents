@@ -79,13 +79,6 @@ export function TimingSection() {
           starts={[{ label: "Change the wait", command: setting("setLoosenDelay") }]}
         />
         <SettingRow
-          title="Signed messages stay valid"
-          value={`For at most ${lifetimeText(own.maximumAge)}`}
-          protects="A message that you sign cannot run after this time."
-          locked={locked}
-          starts={[{ label: "Change how long", command: setting("setMaxMessageAge") }]}
-        />
-        <SettingRow
           title="Wait for new versions"
           value={minimum === 0 ? "Off" : `${durationText(minimum)}.${builder}`}
           protects="Your bunker keeps the older version until a new one is this old, so a publisher has time to stop a bad update."
@@ -99,6 +92,26 @@ export function TimingSection() {
           protects="Each action's publisher decides this. Wait for new versions to give it time to stop a bad one."
           locked={null}
           starts={[]}
+        />
+      </List.Root>
+    </Section>
+  );
+}
+
+/// The expiry of signed messages. It is no wait before a change, so it has a section of its own.
+export function MessagesSection() {
+  const { own, readOnly } = useScopePage();
+  const expiry = lifetimeText(own.maximumAge);
+
+  return (
+    <Section title="Signed messages" state={`A message that you sign expires after ${expiry}.`}>
+      <List.Root aria-label="Signed messages">
+        <SettingRow
+          title="Signed messages expire"
+          value={`After ${expiry}`}
+          protects="A message that you signed and did not send in time cannot run later."
+          locked={lockedReason(own, readOnly)}
+          starts={[{ label: "Change the expiry", command: setting("setMaxMessageAge") }]}
         />
       </List.Root>
     </Section>

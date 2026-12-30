@@ -38,7 +38,7 @@ describe("a duration", () => {
   });
 
   it("goes into the intent in the input's own unit", async () => {
-    expect(await inputs("let signed messages last 5 minutes")).toMatchObject({ seconds: 300 });
+    expect(await inputs("expire signed messages after 5 minutes")).toMatchObject({ seconds: 300 });
     expect(await inputs("wait before allowing more for 2 days")).toMatchObject({ hours: 48 });
   });
 

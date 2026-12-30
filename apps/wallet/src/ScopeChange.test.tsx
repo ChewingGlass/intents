@@ -22,7 +22,7 @@ vi.mock("@/devnet/scope-change", async (original) => ({
     recordedAt: NOW_MS / 1000 - HOUR_SECONDS + SECONDS_TO_READY,
   }),
   waitingChangeOf: () => ({
-    display: "Let signed messages last 600 seconds",
+    display: "Expire signed messages after 600 seconds",
     intents: [],
     added: [],
   }),

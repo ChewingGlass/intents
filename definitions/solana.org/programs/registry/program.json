@@ -673,8 +673,8 @@
       "data": {
         "args.change": "SetScopeMaximumAge"
       },
-      "implements": "solana.org/scope.setMaxMessageAge@^1.1",
-      "message": "set maximum message age of scope {inputs.scope} to {inputs.seconds} seconds as {inputs.authority}, in place of {outputs.previous} seconds; under a loosening delay, a longer age replaces any waiting change and needs a second signature after the delay",
+      "implements": "solana.org/scope.setMaxMessageAge@^1.2",
+      "message": "expire each signed message of scope {inputs.scope} {inputs.seconds} seconds after it is issued, as {inputs.authority}, in place of {outputs.previous} seconds; an older message cannot run; under a loosening delay, a longer expiry replaces any waiting change and needs a second signature after the delay",
       "postConditions": [
         {
           "invokesOnly": [

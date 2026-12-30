@@ -538,7 +538,7 @@
       ]
     },
     "scope.setMaxMessageAge": {
-      "version": "1.1.0",
+      "version": "1.2.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -569,12 +569,16 @@
           "type": "string"
         }
       ],
-      "display": "Let signed messages last {inputs.seconds} seconds in scope {inputs.scope}",
+      "display": "Expire signed messages after {inputs.seconds} seconds in scope {inputs.scope}",
       "keywords": [
         "scope",
         "guard",
         "expiry",
-        "validity"
+        "expire",
+        "validity",
+        "valid",
+        "message lifetime",
+        "age"
       ],
       "postConditions": [
         {
@@ -589,7 +593,7 @@
             "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
             "seconds": "120"
           },
-          "sentence": "Let signed messages last 120 seconds in scope 9WzD…AWWM"
+          "sentence": "Expire signed messages after 120 seconds in scope 9WzD…AWWM"
         }
       ]
     },

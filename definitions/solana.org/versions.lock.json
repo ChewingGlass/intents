@@ -792,10 +792,10 @@
     }
   },
   "solana.org/intents.scope.setMaxMessageAge": {
-    "version": "1.3.0",
-    "sha256": "eb54029e2c7bf8c295ed0f52d72a65b35e367f541b9c642e4bf3495d8ecab31c",
-    "implements": "solana.org/scope.setMaxMessageAge@^1.1",
-    "facets": "4926384753c6d32c731a08bc773c8d3987dacc069784ea494ee9a441d901ab61",
+    "version": "1.4.0",
+    "sha256": "49e4400bc8c694a87a4239a53c3e08a83843e498ecf3d6fc2dab781f04017c7e",
+    "implements": "solana.org/scope.setMaxMessageAge@^1.2",
+    "facets": "25a4fb3db9e389acc7a749bfea65e12211c3fbf16bcb10e30c976f3d7c0f602d",
     "layout": {
       "recipe": "13a882e36f5fa885",
       "postConditions": [
@@ -3025,8 +3025,8 @@
     }
   },
   "solana.org/scope.setMaxMessageAge": {
-    "version": "1.1.0",
-    "sha256": "8ef1b1b93a85499eb3203d80ff01f2b938298b1f3815a69a66ecaefa98fa215c",
+    "version": "1.2.0",
+    "sha256": "82a7558b7894dc9cc3d93bea42ae608cf8061666393c9423ec90dbb9f2cb81d3",
     "implements": "",
     "facets": "c2924895618814a418c43c0e98626a1ad5443683af60adffc872bcbf4898e70e",
     "layout": {
