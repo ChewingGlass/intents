@@ -49,12 +49,7 @@ export function DiffPage(props: { route: DiffRoute; registry: Registry }) {
 
   const versions = versionsOf(route, listed);
   const heading = (
-    <div className="flex min-w-0 flex-col gap-2xs">
-      <h1 className="type-heading-xl text-strong wrap-anywhere">Changes of {route.id}</h1>
-      <p className="type-body-sm text-subtle">
-        Compare two versions of this {noun}, in the order that matters when you sign.
-      </p>
-    </div>
+    <h1 className="type-heading-xl text-strong wrap-anywhere">Changes of {route.id}</h1>
   );
 
   if (versions === null) {
