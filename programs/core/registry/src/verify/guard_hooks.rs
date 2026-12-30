@@ -10,7 +10,8 @@ use anchor_lang::prelude::*;
 use anchor_lang::{wincode, BORSH_CONFIG};
 use bytemuck::{bytes_of, cast_slice};
 use intents_spec::registry::guard_hook::{
-    executor_seeds, GuardClaimHeadV2, GuardStepV2, EXECUTOR_SEED, GUARD_AFTER_V2, GUARD_BEFORE_V2, GUARD_CLAIM_VERSION,
+    executor_seeds, step_digest, ChainedSourceV1, GuardClaimHeadV2, GuardStepV2, EXECUTOR_SEED, GUARD_AFTER_V2,
+    GUARD_BEFORE_V2, GUARD_CLAIM_VERSION,
 };
 use intents_spec::registry::scope::GuardTarget;
 use intents_spec::wire::{DocumentIdV1, PodU64, Reserved};
@@ -20,7 +21,7 @@ use pinocchio::instruction::{InstructionAccount, InstructionView};
 
 use crate::error::RegistryError;
 use crate::instructions::{ExecuteArgs, GuardArgs, StepArgs};
-use crate::state::spec_address;
+use crate::state::{spec_address, ProgramHasher};
 use crate::verify::registry::StepVersions;
 use crate::verify::scope::Governing;
 use crate::verify::step::{step_accounts, Lookup};
@@ -244,21 +245,20 @@ fn step_claim(step: &StepArgs<'_>, earlier: &[GuardStepV2], lookup: &Lookup<'_>)
     let documents = versions.ids()?;
     let [interface, implementation] = documents;
 
-    Ok(GuardStepV2 { digest: step_digest(step, &documents, earlier)?, interface, implementation })
+    Ok(GuardStepV2 { digest: chained_digest(step, &documents, earlier)?, interface, implementation })
 }
 
-/// The digest that a delay schedules: the hash of the intent, the ids of its interface and
-/// implementation, then each input that reads a measured output, with the output and the digest of
-/// its step. So the delay covers the documents that run the intent and where the amount comes from.
-/// The header of the intent holds its length, so the ids cannot be read as part of the intent.
-fn step_digest(step: &StepArgs<'_>, documents: &[DocumentIdV1; 2], earlier: &[GuardStepV2]) -> Result<[u8; 32]> {
-    let sources = step.chained.into_iter().flatten().try_fold(Vec::new(), |mut sources, reference| {
+/// The [`step_digest`] of `step`. Each chained input names an earlier step of the bundle.
+fn chained_digest(step: &StepArgs<'_>, documents: &[DocumentIdV1; 2], earlier: &[GuardStepV2]) -> Result<[u8; 32]> {
+    let sources = step.chained.into_iter().flatten().map(|reference| {
         let source = earlier.get(reference.step()).ok_or(RegistryError::ChainSourceMissing)?;
-        sources.extend_from_slice(&[reference.input().into(), reference.output().into()]);
-        sources.extend_from_slice(&source.digest);
 
-        Ok::<_, anchor_lang::Error>(sources)
-    })?;
+        Ok(ChainedSourceV1 {
+            input: reference.input().into(),
+            output: reference.output().into(),
+            source_digest: source.digest,
+        })
+    });
 
-    Ok(anchor_lang::sha256(&[step.intent, bytes_of(documents), &sources].concat()))
+    Ok(step_digest::<ProgramHasher>(step.intent, documents, &sources.collect::<Result<Vec<_>>>()?))
 }
