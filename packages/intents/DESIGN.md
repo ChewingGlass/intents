@@ -2092,7 +2092,10 @@ nothing while its text says that it limits:
 | A SOL cap is an amount of at least 0.01 SOL | Each call pays its relay fee and its rent in SOL |
 | `Refuse` needs a SOL cap | As above |
 | `guard.schedule` takes no delay | A delayed intent could then never be scheduled |
-| `scope.removeGuard` takes no delay | Each removal would wait for a schedule, and a loosening delay can need a new schedule for each of its two signatures |
+| `scope.removeGuard` takes no delay and no cooldown | Each removal would wait for a schedule, and with a loosening delay D a cooldown of 2D lets the waiting removal expire before its second signature runs |
+
+A write refuses only a timing that it adds or changes, and a stored timing with a problem binds no
+narrowing, so any lock but `frozen` lets a write remove it.
 | No cap on the wrapped SOL mint | The guard counts wrapped SOL as SOL, so the cap would limit nothing |
 
 **Upgrade.** This config and counter replace `ConfigV1` and `CounterV1`. Nothing migrates or closes
@@ -2107,19 +2110,27 @@ its own guard. The first step creates the config with `unlisted` at `Unlimited`,
 limits only its own mint.
 
 Each action that sets a rule is one step of three calls: the rule instruction, `register` for the
-signer's counter, and the registry's `scope_ensure_guard`. On a bunker with no guard, the step
-creates the config and the counter and adds the scope guard to the scope. On a bunker that has them,
-`register` keeps the counter and `scope_ensure_guard` changes no byte, so only the rule changes.
-`scope_ensure_guard` adds the guard as `scope.addGuard` does: a tightening that applies at once and
-that a frozen scope refuses. It refuses a scope that names the guard with another config, and a
-config that the guard program does not own. A removal action holds no such calls, because it needs a
-rule and so cannot be the first action.
+counter of its `wallet` input, and the registry's `scope_ensure_guard`. On a bunker with no guard,
+the step creates the config and the counter and adds the scope guard to the scope. On a bunker that
+has them, `register` keeps the counter and `scope_ensure_guard` changes no byte, so only the rule
+changes. The authority loses no SOL other than the rent that the `Rent:` line of the text states.
 
-`register` creates the counter of the signer only. A wallet that follows the scope needs its own
-counter before its next text, and each of its texts fails until a plain `register` creates it.
-Anyone may send that `register`. The service and the page add it before a follow, so a follower that
-follows a scope after the guard is on has its counter. A follower whose scope turns the guard on
-later has none yet.
+`scope_ensure_guard` adds the guard as `scope.addGuard` does: a tightening that applies at once and
+that a frozen scope refuses. It takes only the PDA `["guard", scope]` of the named guard program,
+which that program owns and created. It refuses a scope that names the guard with another config,
+and a scope that follows another scope, whose guards bind its wallet. A removal action holds no such
+calls, because it needs a rule and so cannot be the first action. Because an added guard tightens a
+scope, a scope that allows a guard rule action but denies `scope.addGuard` still lets that action
+add the guard.
+
+The guard then runs for every wallet that the scope governs, and each needs its own counter. The
+`wallet` input defaults to the authority. The wallet app fills the vault that the scope governs: its
+own vault for its own scope, the bunker whose own scope it is when the vault is only that scope's
+authority, and its own vault for a shared scope. It warns that every follower of the scope needs a
+counter, because no account lists the followers of a scope. Anyone may send a plain `register`.
+The service and the page add one before each text of a wallet that its binding scope guards and
+that lacks its counter, and before a follow. The fee payer pays its rent, the rent of a
+10,136-byte account, and a relayed text that needs one is refused with that advice.
 
 The scope keeps out the Vector definitions unless its authority adds them, so a guarded wallet
 cannot migrate away from its guard.

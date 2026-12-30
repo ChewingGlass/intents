@@ -140,8 +140,10 @@ implementation of an existing primitive with typed inputs, not as a new program:
   `sends` stands for every action that pays out, and `scope changes` for every action that changes
   a scope. "Only allow sends" thus reads one value.
 - A guard rule: a composition of the scope guard's single-rule instruction, such as
-  `set_mint_rule`, then `scopeGuard.register` and `registry.scope_ensure_guard`, so one step also
-  turns the guard on (`definitions/solana.org/programs/scopeGuard/program.json`, `guard.*`).
+  `set_mint_rule`, then `scopeGuard.register` for the counter of its `wallet` input and
+  `registry.scope_ensure_guard`, so one step also turns the guard on
+  (`definitions/solana.org/programs/scopeGuard/program.json`, `guard.*`). An added guard tightens a
+  scope, so a scope that denies `scope.addGuard` still lets an allowed guard rule add the guard.
 - The message says what a wider entry or the unlisted policy still permits.
 - Each scope and guard action has the keywords `scope` and `guard`, so typing either word lists all
   of them. A guard action has `spending cap` too.
