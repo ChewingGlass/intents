@@ -1,9 +1,10 @@
 // The registry's catalog for the scope page and onboarding: the listing, every listed interface's
 // document, each approved implementation's document and each publisher's profile. The documents
-// are kept across reloads (`documents.ts`), so the catalog reads them once. A profile or a document
-// that does not load leaves its part out.
+// are kept across reloads (`documents.ts`), so the catalog reads them once. A profile or an
+// implementation document that does not load leaves its part out. The interface documents decide
+// which actions pay out, so a catalog without them is refused.
 
-import type { InterfaceDefinition, Registry } from "@intents/client/service";
+import type { Registry } from "@intents/client/service";
 import { useQuery } from "@tanstack/react-query";
 
 import { service } from "@/devnet/config";
@@ -62,9 +63,7 @@ export async function readCatalog(): Promise<Catalog> {
     listed.shown === null ? [] : [`${listed.id}@${listed.shown}`]
   );
   const names = listing.organizations.map((organization) => organization.name);
-  const definitions: InterfaceDefinition[] = await interfaceDocuments(references, names).catch(
-    () => []
-  );
+  const definitions = await interfaceDocuments(references, names);
 
   return catalogOf(listing, {
     interfaces: new Map(definitions.map((definition) => [definition.id, definition])),

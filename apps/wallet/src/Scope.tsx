@@ -132,7 +132,8 @@ function useStartedCommand(wallet: WalletState): [Placement | null, ScopePageSta
 
 function ScopeContent(props: PageProps & { own: ScopeView; governing: ScopeView }) {
   const { own, governing, wallet } = props;
-  const catalog = useCatalog().data;
+  const catalogRead = useCatalog();
+  const catalog = catalogRead.data;
   const held = useHeldEntries(governing);
   const [started, start] = useStartedCommand(wallet);
   const state: ScopePageState = {
@@ -153,6 +154,12 @@ function ScopeContent(props: PageProps & { own: ScopeView; governing: ScopeView 
     <ScopePageContext.Provider value={state}>
       <Page title={TITLE} description={SUBTITLE}>
         <ScopeBanners />
+        {catalogRead.isError && (
+          <p className="type-body-sm text-danger">
+            The wallet could not read the registry's actions, so this page cannot say what this
+            bunker can do. Reload the page to try again.
+          </p>
+        )}
         <PublishersSection />
         {state.readOnly === null ? (
           <IntentPanel
