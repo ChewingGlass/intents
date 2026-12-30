@@ -49,6 +49,21 @@ export interface ScheduledAction {
 /// read it back.
 export type ReadAction = ScheduledAction | "unreadable";
 
+/// A text input that reads as an own label, which a signed text refuses (`reads_as_own_label` in the
+/// spec crate): `my vault`, `my scope` or `Vault <n>`, in any case.
+const OWN_LABEL_TEXT = /^(my vault|my scope|vault \d+)$/i;
+
+/// Whether `value` holds a text that reads as an own label, at any depth of its inputs.
+const holdsOwnLabelText = (value: unknown): boolean =>
+  typeof value === "string"
+    ? OWN_LABEL_TEXT.test(value)
+    : typeof value === "object" && value !== null && Object.values(value).some(holdsOwnLabelText);
+
+/// Whether no text can print `intent`, because an input reads as an own label. Neither its run nor
+/// `guard.cancelSchedule`, which prints it, can then be signed, so only `guard.cancelByVersion`
+/// removes its schedule.
+export const unprintable = (intent: IntentRequest): boolean => holdsOwnLabelText(intent.inputs);
+
 /// Where one step stands against the guard's delay.
 export type StepWait =
   | { kind: "undelayed" }
