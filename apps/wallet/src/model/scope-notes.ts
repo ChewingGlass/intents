@@ -15,7 +15,14 @@ export interface ScopeNotes {
   lines: string[];
   /// The allow rules that the text adds once its delay passes, when a part of it waits.
   waiting: { added: string[] } | null;
+  /// Whether the text adds a guard to the bunker's own scope, such as a first spending cap does.
+  turnsGuardOn: boolean;
 }
+
+/// The note of a text that turns the guard on. `rent` is the rent cap that the text states, which
+/// holds the rent of the guard's config and of the vault's counter.
+export const guardOnLine = (rent: string | null): string =>
+  `It turns on the spending guard of this bunker, so each later text runs through it. Its config and counter hold ${rent === null ? "rent" : `up to ${rent} of rent`}.`;
 
 const LAMPORTS_PER_SOL = 1_000_000_000;
 
@@ -103,5 +110,6 @@ export function scopeNotes(
       ].filter((line) => line !== null),
     ],
     waiting: applied.waits ? { added } : null,
+    turnsGuardOn: applied.tightenings.some(({ kind }) => kind === "guardAdded"),
   };
 }

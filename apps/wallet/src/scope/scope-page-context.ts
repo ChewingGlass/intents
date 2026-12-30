@@ -23,9 +23,8 @@ export interface ScopePageState {
   readOnly: string | null;
   wallet: WalletState;
   onLanded: (landed: Landed) => void;
-  /// Writes the first offered action of `request` in the page's bar, then the first of `then` after
-  /// a typed `then`, and moves the focus there.
-  start: (request: readonly ScopeCommand[], then?: readonly ScopeCommand[]) => void;
+  /// Writes the first offered action of `request` in the page's bar, and moves the focus there.
+  start: (request: readonly ScopeCommand[]) => void;
 }
 
 export const ScopePageContext = createContext<ScopePageState | null>(null);

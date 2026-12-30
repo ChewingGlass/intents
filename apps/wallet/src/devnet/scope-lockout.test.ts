@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { SCOPE_GUARD_PROGRAM } from "@intents/client/vector-create-review";
 import type { IntentRequest } from "@intents/command/fill/prepare";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -91,6 +92,35 @@ describe("the check of a planned text", () => {
     await expect(
       checkScopeLockout([intent("scope.addGuard", { scope: "Followed" })], session)
     ).rejects.toMatchObject({ failure: { reason: expect.stringContaining("follows") } });
+  });
+
+  it("refuses a cap that turns on the guard of the followed scope", async () => {
+    const followed = { ...scope, address: "Followed", authority: "Vault" };
+    calls.readScope.mockImplementation(async (address: string) =>
+      address === "Followed" ? followed : { ...scope, follows: "Followed" }
+    );
+    const cap = intent("guard.limitOutflow", { scope: "Followed", authority: "Vault" });
+
+    await expect(checkScopeLockout([cap], session)).rejects.toMatchObject({
+      failure: { reason: expect.stringContaining("follows") },
+    });
+
+    const guarded = { ...followed, guards: [{ program: SCOPE_GUARD_PROGRAM, config: "Config" }] };
+    calls.readScope.mockImplementation(async (address: string) =>
+      address === "Followed" ? guarded : { ...scope, follows: "Followed" }
+    );
+    await expect(checkScopeLockout([cap], session)).resolves.toBeNull();
+  });
+
+  it("runs a first cap on the own scope as one step", async () => {
+    const cap = intent("guard.limitOutflow", {
+      scope: "Own",
+      authority: "Vault",
+      mint: "11111111111111111111111111111111",
+      amount: "10000000",
+    });
+
+    await expect(checkScopeLockout([cap], session)).resolves.toBeNull();
   });
 
   it("refuses a guard on the own scope until its config exists", async () => {

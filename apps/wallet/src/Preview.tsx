@@ -30,6 +30,7 @@ import type { Bound, Movement } from "@/model/movements";
 import { namedMultisig, namedProposal } from "@/model/named-proposal";
 import { netMovements } from "@/model/plan-net";
 import type { PlanStep } from "@/model/plan-steps";
+import { guardOnLine } from "@/model/scope-notes";
 import { relayFee, rentCap, validUntil } from "@/model/text-lines";
 import {
   GUARD_ACCOUNT_MIN_BYTES,
@@ -189,6 +190,16 @@ function verifiedSource(ready: Ready, implementation: string): VerifiedSource | 
   return status?.status === "verified" ? status : null;
 }
 
+/// The notes of the text's scope change, with the rent of a guard that the text turns on.
+function scopeLines(ready: Ready): string[] {
+  const scope = ready.planned.scope;
+  if (scope === undefined) return [];
+
+  const guard = scope.turnsGuardOn ? [guardOnLine(rentCap(ready.planned.text.text))] : [];
+
+  return [...scope.lines, ...guard];
+}
+
 /// The relay's fee and the window that the text states, and the implementation that runs it. Two
 /// steps of one implementation name it once.
 function metaFacts(ready: Ready): Fact[] {
@@ -342,7 +353,7 @@ export function CommandPreview(props: {
 
       {preview.planned.oneWay !== undefined && <OneWayNotice change={preview.planned.oneWay} />}
 
-      <PreviewNotices facts={preview.planned.preview} notes={preview.planned.scope?.lines ?? []} />
+      <PreviewNotices facts={preview.planned.preview} notes={scopeLines(preview)} />
 
       <div className={`grid items-start gap-lg max-md:gap-sm ${moves ? "md:grid-cols-2" : ""}`}>
         {moves && (

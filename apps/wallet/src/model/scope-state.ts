@@ -3,6 +3,7 @@
 // A loosening of an editable scope with a delay only starts, so it does not change the state. A
 // later text must run it again after the wait, and a lock that this text sets then refuses it.
 
+import { SCOPE_GUARD_PROGRAM } from "@intents/client/vector-create-review";
 import type { IntentRequest } from "@intents/command/fill/prepare";
 
 import type { ScopeLock, ScopeView } from "@/devnet/scope";
@@ -221,7 +222,27 @@ const lockedTo =
 
 type Handler = (state: ScopeState, inputs: IntentRequest["inputs"]) => Step;
 
-/// What each known change of the own scope does. A guard action changes only the guard's config.
+/// A guard rule action sets its rule and adds the scope guard to a scope that does not name it
+/// (`scope_ensure_guard`). A scope that names it keeps every byte.
+const guardTurnedOn: Handler = (state) =>
+  state.guards.includes(SCOPE_GUARD_PROGRAM)
+    ? keeps(state)
+    : {
+        state: { ...state, guards: [...state.guards, SCOPE_GUARD_PROGRAM] },
+        effect: "tightens",
+        tightenings: [{ kind: "guardAdded" }],
+      };
+
+/// The guard actions that set a rule, and so turn the guard on.
+export const GUARD_RULE_SETS = [
+  "guard.limitOutflow",
+  "guard.blockUnlistedTokens",
+  "guard.allowUnlistedTokens",
+  "guard.delayAction",
+];
+
+/// What each known change of the own scope does. A guard action that removes a rule changes only the
+/// guard's config.
 const HANDLERS: Readonly<Record<string, Handler>> = {
   "scope.widen": (state, inputs) => widened(state, texts(inputs.entries)),
   "scope.narrow": (state, inputs) => narrowed(state, texts(inputs.remove), texts(inputs.replace)),
@@ -268,6 +289,7 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
   "scope.story.freeze": lockedTo("frozen"),
   "scope.story.allowLessOnly": lockedTo("narrowOnly"),
   "scope.story.stopFollowing": (state) => keeps({ ...state, follows: null }, "loosens"),
+  ...Object.fromEntries(GUARD_RULE_SETS.map((name) => [name, guardTurnedOn])),
   ...Object.fromEntries(
     Object.entries(STORY_ENTRIES).map(([name, entry]): [string, Handler] => [
       name,
@@ -278,14 +300,7 @@ const HANDLERS: Readonly<Record<string, Handler>> = {
 
 const GUARD_PREFIX = "guard.";
 /// The guard actions that change its config. A registration and a schedule leave the config.
-const GUARD_CONFIG_EDITS = [
-  "guard.limitOutflow",
-  "guard.removeOutflowLimit",
-  "guard.blockUnlistedTokens",
-  "guard.allowUnlistedTokens",
-  "guard.delayAction",
-  "guard.removeDelay",
-];
+const GUARD_CONFIG_EDITS = [...GUARD_RULE_SETS, "guard.removeOutflowLimit", "guard.removeDelay"];
 const GUARD_OTHER = ["guard.register", "guard.schedule"];
 const SCOPE_PREFIX = "scope.";
 

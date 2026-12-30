@@ -1,7 +1,6 @@
-// "Spending caps": the guards of the bunker's own scope, each with Remove, the action that adds a
-// cap, and the texts that turn the scope guard on once a cap is set. A cap does nothing until the
-// scope names the guard, and the guard refuses every text without the vault's counter
-// (`devnet/guard-lockout.ts`). Each button writes its action in the page's bar.
+// "Spending caps": the guards of the bunker's own scope, each with Remove, and the action that adds
+// a cap. A cap action is one step: it also creates the guard's config and the vault's counter, and
+// turns the scope guard on, where they are missing. Each button writes its action in the page's bar.
 
 import { SCOPE_GUARD_PROGRAM } from "@intents/client/vector-create-review";
 import { Button } from "@solana/ui/button";
@@ -29,8 +28,8 @@ export function GuardRows(props: { locked: string | null }) {
         </List.Description>
         {off && (
           <List.Description>
-            This bunker has caps, and its scope does not use them yet. Turn them on to make them
-            count.
+            This bunker has caps, and its scope does not use them yet. Add or change a cap to turn
+            them on.
           </List.Description>
         )}
       </List.Content>
@@ -43,23 +42,6 @@ export function GuardRows(props: { locked: string | null }) {
           >
             Add a cap
           </Button>
-          {off && (
-            <Button
-              size="xs"
-              variant="secondary"
-              onClick={() => {
-                const add = setting("addGuard", {
-                  program: SCOPE_GUARD_PROGRAM,
-                  config: guard.config,
-                });
-                const register = [guardAction("register", { wallet: guard.vault })];
-                if (guard.counterExists) page.start(add);
-                else page.start(register, add);
-              }}
-            >
-              Turn on the caps
-            </Button>
-          )}
           {page.own.lock === "editable" &&
             guards.map(({ program }) => (
               <Button

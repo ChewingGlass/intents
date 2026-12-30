@@ -115,10 +115,3 @@ export function placementOf(
   const last = Object.keys(keys).at(-1) ?? "";
   return valuesPlacement(action, keys, last, context);
 }
-
-/// Two commands that run one after the other, as a typed `then` joins them.
-export function chained(first: Placement, second: Placement): Placement {
-  const text = `${first.text.trimEnd()} then ${second.text}`;
-
-  return { text, caret: text.length };
-}

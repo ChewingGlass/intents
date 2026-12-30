@@ -26,7 +26,7 @@ import { useSession } from "@/devnet/session-context";
 import { SCOPE_THEMES, themeOf } from "@/model/registry-values";
 import { Warning } from "@/ScopeSettings";
 import { AllowedSection } from "@/scope/AllowedSection";
-import { allowPublisher, chained, placementOf } from "@/scope/commands";
+import { allowPublisher, placementOf } from "@/scope/commands";
 import { PaySections } from "@/scope/PaySections";
 import { PublishersSection } from "@/scope/PublishersSection";
 import { RestrictionsSection } from "@/scope/RestrictionsSection";
@@ -115,10 +115,9 @@ function useStartedCommand(wallet: WalletState): [Placement | null, ScopePageSta
   const [started, setStarted] = useState<Placement | null>(null);
   const [requested] = useState(takeAllowRequest);
   const context = barContext(wallet);
-  const start: ScopePageState["start"] = (request, then = []) => {
-    const first = placementOf(request, context);
-    const second = then.length === 0 ? null : placementOf(then, context);
-    if (first !== null) setStarted(second === null ? first : chained(first, second));
+  const start: ScopePageState["start"] = (request) => {
+    const placement = placementOf(request, context);
+    if (placement !== null) setStarted(placement);
   };
   const loaded = wallet.offered !== null && wallet.offered !== undefined;
 

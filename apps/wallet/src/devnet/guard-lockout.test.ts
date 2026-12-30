@@ -37,11 +37,27 @@ describe("a guard on the bunker's own scope", () => {
     ).toBeNull();
   });
 
+  it("is added by a cap of the vault alone, which creates the config and the counter", () => {
+    const cap = intent("guard.limitOutflow", {
+      scope: "Own",
+      authority: "Vault",
+      mint: SOL,
+      amount: String(MIN_OWN_SOL_CAP_LAMPORTS),
+    });
+
+    expect(ownGuardProblem([cap], empty)).toBeNull();
+    expect(ownGuardProblem([cap, addGuard], empty)).toBeNull();
+  });
+
   it("is refused without a config or a counter", () => {
     expect(ownGuardProblem([addGuard], empty)).toContain("Set a limit first");
-    expect(ownGuardProblem([limit(MIN_OWN_SOL_CAP_LAMPORTS), addGuard], empty)).toContain(
-      "guard counter"
-    );
+    const othersCap = intent("guard.limitOutflow", {
+      scope: "Own",
+      authority: "Other",
+      mint: SOL,
+      amount: String(MIN_OWN_SOL_CAP_LAMPORTS),
+    });
+    expect(ownGuardProblem([othersCap, addGuard], empty)).toContain("guard counter");
   });
 
   it("is refused for another program or another config", () => {

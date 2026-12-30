@@ -1,3 +1,4 @@
+import { SCOPE_GUARD_PROGRAM } from "@intents/client/vector-create-review";
 import type { IntentRequest } from "@intents/command/fill/prepare";
 import { describe, expect, it } from "vitest";
 
@@ -69,6 +70,16 @@ describe("a reversible change", () => {
     );
 
     expect(blocked?.kind).toBe("reversible");
+  });
+
+  it("turns the guard on with each guard rule, and adds no other guard", () => {
+    for (const name of [
+      "limitOutflow",
+      "blockUnlistedTokens",
+      "allowUnlistedTokens",
+      "delayAction",
+    ])
+      expect(classify(bunker(), intent(`guard.${name}`))?.kind).toBe("reversible");
   });
 
   it("adds a guard to a scope that can still remove it", () => {
@@ -161,11 +172,20 @@ describe("a one-way change", () => {
   });
 
   it("changes the guard of a scope that can only allow less", () => {
-    const locked = bunker(stateOf({ lock: "narrowOnly", guards: ["Guard"] }));
+    const locked = bunker(stateOf({ lock: "narrowOnly", guards: [SCOPE_GUARD_PROGRAM] }));
 
     expect(classify(locked, intent("guard.limitOutflow", { amount: "1" }))).toMatchObject({
       kind: "oneWay",
       lost: ["Raise or remove the spending cap."],
+    });
+  });
+
+  it("turns the guard on with a first cap on a scope that can only allow less", () => {
+    const locked = bunker(stateOf({ lock: "narrowOnly" }));
+
+    expect(classify(locked, intent("guard.limitOutflow", { amount: "1" }))).toMatchObject({
+      kind: "oneWay",
+      lost: ["Remove the spending cap.", "Raise or remove the spending cap."],
     });
   });
 

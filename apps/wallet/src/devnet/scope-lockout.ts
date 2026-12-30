@@ -2,11 +2,17 @@
 // the bunker could never move its funds again, and a guard that would refuse every text. It answers
 // a one-way change, which the owner confirms before the wallet signs it (`one-way-confirmation.ts`).
 
+import { SCOPE_GUARD_PROGRAM } from "@intents/client/vector-create-review";
 import type { IntentRequest } from "@intents/command/fill/prepare";
 
 import { readCatalog } from "@/devnet/catalog";
 import { fail } from "@/devnet/errors";
-import { ownGuardProblem, readOwnGuardState, touchesOwnGuard } from "@/devnet/guard-lockout";
+import {
+  ownGuardProblem,
+  readOwnGuardState,
+  setsGuardRule,
+  touchesOwnGuard,
+} from "@/devnet/guard-lockout";
 import { readHeldScope } from "@/devnet/held-scope";
 import { readBook } from "@/devnet/registry-labels";
 import { rentExemption } from "@/devnet/rpc";
@@ -125,6 +131,19 @@ async function scopeBefore(
   return { before, bunker: walletLabel(session.wallet, book).name };
 }
 
+/// Whether `intents` on the followed scope add a guard to it. A guard rule there only turns the guard
+/// on when the followed scope does not name the scope guard yet.
+async function addsFollowedGuard(
+  intents: readonly IntentRequest[],
+  followed: string | null
+): Promise<boolean> {
+  if (intents.some(runs("scope.addGuard")) || followed === null) return true;
+
+  const { guards } = await readScope(followed);
+
+  return !guards.some(({ program }) => program === SCOPE_GUARD_PROGRAM);
+}
+
 /// Whether `intent` changes the bunker's own scope, its guard, or removes a label of its book.
 const touchesOwn = (session: Session) => (intent: IntentRequest) =>
   (changesScope(intent) && intent.inputs.scope === session.wallet.scope.address) ||
@@ -142,7 +161,8 @@ const UNCHANGED: ScopeTextCheck = { oneWay: null, notes: null };
 /// Refuses `intents` when they would strand the session's bunker or lock it out through its guard,
 /// and answers the one-way change that the owner must confirm, or `null`. The scope of another
 /// bunker is not judged, because this bunker cannot tell what its owner means. A followed scope's
-/// guard is not this bunker's to configure, so a guard on it is refused.
+/// guard is not this bunker's to configure, so a guard on it, or a guard rule that turns it on, is
+/// refused.
 export async function checkScopeLockout(
   intents: readonly IntentRequest[],
   session: Session
@@ -156,11 +176,14 @@ export async function checkScopeText(
   session: Session
 ): Promise<ScopeTextCheck> {
   const own = session.wallet.scope.address;
-  const guards = intents.filter(runs("scope.addGuard"));
+  const guards = intents.filter(
+    (intent) => runs("scope.addGuard")(intent) || setsGuardRule(intent)
+  );
   if (guards.length === 0 && !intents.some(touchesOwn(session))) return UNCHANGED;
 
   const scope = await readScope(own);
-  if (guards.some(({ inputs }) => inputs.scope === scope.follows))
+  const followedGuards = guards.filter(({ inputs }) => inputs.scope === scope.follows);
+  if (followedGuards.length > 0 && (await addsFollowedGuard(followedGuards, scope.follows)))
     fail({
       kind: "wallet",
       reason:

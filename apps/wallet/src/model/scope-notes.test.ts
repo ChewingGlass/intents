@@ -1,8 +1,9 @@
+import { SCOPE_GUARD_PROGRAM } from "@intents/client/vector-create-review";
 import type { IntentRequest } from "@intents/command/fill/prepare";
 import { describe, expect, it } from "vitest";
 
 import { CATALOG, SWAP, TRANSFER } from "@/test/catalog";
-import { scopeNotes } from "./scope-notes";
+import { guardOnLine, scopeNotes } from "./scope-notes";
 import type { ScopeBefore } from "./scope-outcome";
 import type { ScopeState } from "./scope-state";
 
@@ -48,6 +49,7 @@ describe("the notes of a scope change", () => {
         "It holds 0.003 SOL of rent, which you get back when you remove the rules.",
       ],
       waiting: null,
+      turnsGuardOn: false,
     });
   });
 
@@ -76,6 +78,16 @@ describe("the notes of a scope change", () => {
     expect(notes(stateOf(), intent("scope.story.freeze"))?.lines).toEqual([
       "It applies as soon as you sign.",
     ]);
+  });
+
+  it("say that a first cap turns the guard on, and only the first one", () => {
+    const cap = intent("guard.limitOutflow", { mint: "SOL", amount: "1" });
+
+    expect(notes(stateOf(), cap)?.turnsGuardOn).toBe(true);
+    expect(notes(stateOf({ guards: [SCOPE_GUARD_PROGRAM] }), cap)?.turnsGuardOn).toBe(false);
+    expect(guardOnLine("0.0534 SOL")).toBe(
+      "It turns on the spending guard of this bunker, so each later text runs through it. Its config and counter hold up to 0.0534 SOL of rent."
+    );
   });
 
   it("say nothing of a text that leaves the scope alone", () => {

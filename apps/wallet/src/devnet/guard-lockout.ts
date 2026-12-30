@@ -1,7 +1,8 @@
 // Refuses the guard changes that would stop the bunker for ever. Once the scope names a guard, each
 // text runs through the guard's two hooks, including the text that removes the guard. The hooks fail
 // without the scope's config or the vault's counter, the guard counts the relay fee and the rent as
-// SOL that leaves, and a delayed `scope.removeGuard` needs a schedule.
+// SOL that leaves, and a delayed `scope.removeGuard` needs a schedule. A guard rule action of the
+// vault creates the config and the counter in the step that turns the guard on.
 
 import { fromBase58 } from "@intents/client/encoding";
 import { SCOPE_GUARD_PROGRAM } from "@intents/client/vector-create-review";
@@ -12,6 +13,7 @@ import { utf8 } from "@/devnet/bytes";
 import { readAccount } from "@/devnet/rpc";
 import { type GuardConfig, parseGuardConfig } from "@/devnet/scope-guard";
 import { programAddress } from "@/devnet/verifier";
+import { GUARD_RULE_SETS } from "@/model/scope-state";
 import { SOL_MINT } from "@/tokens";
 
 /// The least SOL cap that the page lets a bunker set on its own guard. The guard counts the relay
@@ -37,6 +39,10 @@ const runs = (name: string) => (intent: IntentRequest) =>
 
 const isGuardStep = (intent: IntentRequest) => intent.interface.startsWith("solana.org/guard.");
 
+/// Whether `intent` sets a guard rule, which creates the config and its signer's counter.
+export const setsGuardRule = (intent: IntentRequest) =>
+  GUARD_RULE_SETS.some((name) => runs(name)(intent));
+
 function addGuardProblem(intents: readonly IntentRequest[], state: OwnGuardState): string | null {
   const added = intents
     .filter(runs("scope.addGuard"))
@@ -56,9 +62,13 @@ function addGuardProblem(intents: readonly IntentRequest[], state: OwnGuardState
   if (state.stored === null && !configures)
     return "Set a limit first. A guard without a config refuses every action, including its own removal.";
 
-  const registers = intents
-    .filter(runs("guard.register"))
-    .some(({ inputs }) => inputs.scope === state.scope && inputs.wallet === state.vault);
+  const registers =
+    intents
+      .filter(runs("guard.register"))
+      .some(({ inputs }) => inputs.scope === state.scope && inputs.wallet === state.vault) ||
+    intents
+      .filter(setsGuardRule)
+      .some(({ inputs }) => inputs.scope === state.scope && inputs.authority === state.vault);
   if (!state.counterExists && !registers)
     return "Start the guard counter of your vault first. Without it the guard refuses every action.";
 
