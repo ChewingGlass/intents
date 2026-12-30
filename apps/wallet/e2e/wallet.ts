@@ -62,9 +62,8 @@ async function routeKeyOrigin(context: BrowserContext, target: URL) {
   if (target.origin === KEY_ORIGIN) return;
 
   await context.route(`${KEY_ORIGIN}/**`, async (route) => {
-    const url = new URL(route.request().url());
-    url.protocol = target.protocol;
-    url.host = target.host;
+    const { pathname, search } = new URL(route.request().url());
+    const url = new URL(`${pathname}${search}`, target.origin);
     await route.fulfill({ response: await route.fetch({ url: url.href }) });
   });
 }
