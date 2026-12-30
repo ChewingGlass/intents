@@ -35,7 +35,6 @@ use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::{
     ChainedInputs, ChainedMask, MeasuredOutput, SourceOutput, StepOutput, UnmeasuredOutput, UnspentOutputs,
 };
-use crate::verify::check_unexpired;
 use crate::verify::guard_calls;
 use crate::verify::guard_hooks::{GuardHooks, HookedBundle};
 use crate::verify::guards::{evaluate, snapshot, BorrowedAccounts};
@@ -45,6 +44,7 @@ use crate::verify::registry::ResolvedRecipe;
 use crate::verify::scope::{self, Binding, Governing, LabelBook, OwnScope};
 use crate::verify::span::{self, RunningCalls, SpanInstruction};
 use crate::verify::step::{check_new_accounts, LoadedStep, Lookup};
+use crate::verify::{check_unexpired, collect_sized};
 
 pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs<'_>) -> Result<()> {
     check_unexpired(args.expires_at)?;
@@ -214,7 +214,7 @@ impl PreparedStep {
         evaluate(&self.snapshot, &after)?;
 
         let written = after.get(..self.guarded).unwrap_or_default();
-        self.read_outputs.iter().map(|output| output.measure(&after, written)).collect()
+        collect_sized(self.read_outputs.iter().map(|output| output.measure(&after, written)))
     }
 }
 
@@ -339,7 +339,7 @@ impl StepSpan<'_, '_> {
         let unmeasured =
             |output: &StepOutput| UnmeasuredOutput::of(recipe, SourceOutput::of(recipe, outputs, *output)?, &accounts);
 
-        self.read_outputs.iter().map(unmeasured).collect()
+        collect_sized(self.read_outputs.iter().map(unmeasured))
     }
 
     /// The fee payer, the rent payer, and each signer input that signs the transaction. No other

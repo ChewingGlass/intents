@@ -77,7 +77,7 @@ impl<'s, 'a> BuildSource<'s, 'a> {
     pub fn build_static(&self, resolved: &ResolvedRecipe<'_>) -> Result<Built<'static>> {
         let recipe = resolved.recipe();
         require!(self.supplied.is_empty(), RegistryError::WrongRecipeKind);
-        require!(static_recipe::outputs(recipe)? == self.step.outputs, RegistryError::WrongOutputs);
+        require!(static_recipe::outputs_match(recipe, self.step.outputs)?, RegistryError::WrongOutputs);
 
         let instructions = static_recipe::build(resolved, self.chain)?;
 

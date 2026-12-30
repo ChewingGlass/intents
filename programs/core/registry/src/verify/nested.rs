@@ -36,7 +36,7 @@ use crate::verify::guard_calls;
 use crate::verify::registry::StepVersions;
 use crate::verify::scope::LabelBook;
 use crate::verify::text::not_rendered;
-use crate::verify::{refused, scope};
+use crate::verify::{collect_with_capacity, refused, scope};
 
 /// The accounts of a step after its own documents, split by what reads them.
 pub struct StepAccounts<'a> {
@@ -54,13 +54,14 @@ impl<'a> StepAccounts<'a> {
         let own = calls.len().checked_mul(NESTED_DOCUMENT_ACCOUNTS).and_then(|count| rest.len().checked_sub(count));
         let (own, documents) = rest.split_at(own.ok_or(RegistryError::WrongNestedIntent)?);
         let documents = documents.as_chunks::<NESTED_DOCUMENT_ACCOUNTS>().0;
+        let count = calls.len();
         let nested = calls.zip(documents).map(|(call, documents)| {
             let call = call.map_err(|_| RegistryError::WrongNestedIntent)?;
 
             NestedCall::load(call.data, call.accounts, documents)
         });
 
-        Ok(Self { own, nested: nested.collect::<Result<_>>()?, program_data })
+        Ok(Self { own, nested: collect_with_capacity(count, nested)?, program_data })
     }
 }
 

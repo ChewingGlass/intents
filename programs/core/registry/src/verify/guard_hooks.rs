@@ -21,6 +21,7 @@ use pinocchio::instruction::{InstructionAccount, InstructionView};
 use crate::error::RegistryError;
 use crate::instructions::{ExecuteArgs, GuardArgs, StepArgs};
 use crate::state::spec_address;
+use crate::verify::collect_sized;
 use crate::verify::registry::StepVersions;
 use crate::verify::scope::Governing;
 use crate::verify::step::{step_accounts, Lookup};
@@ -77,11 +78,8 @@ impl GuardHooks {
         let HookedBundle { governing, guards, principal, args, lookup } = bundle;
         require!(args.guards.len() == guards.len(), RegistryError::WrongGuardAccounts);
 
-        let guards = guards
-            .iter()
-            .zip(&args.guards)
-            .map(|(target, entry)| HookedGuard::check(target, entry, lookup))
-            .collect::<Result<Vec<_>>>()?;
+        let guards = guards.iter().zip(&args.guards).map(|(target, entry)| HookedGuard::check(target, entry, lookup));
+        let guards = collect_sized(guards)?;
         let counters: Vec<&AccountView> = guards.iter().map(|guard| &guard.counter).collect();
         let tracked = tracked(lookup.remaining, &principal, &counters);
         let claim = Claim::of(args, lookup, ClaimSubject { governing, principal: &principal, tracked: &tracked })?;
@@ -181,7 +179,7 @@ struct ClaimSubject<'c> {
 
 impl Claim {
     fn of(args: &ExecuteArgs<'_>, lookup: &Lookup<'_>, subject: ClaimSubject<'_>) -> Result<Self> {
-        let steps = args.steps.iter().map(|step| step_claim(step, lookup)).collect::<Result<Vec<_>>>()?;
+        let steps = collect_sized(args.steps.iter().map(|step| step_claim(step, lookup)))?;
         let step_args = args.steps.iter().try_fold(Vec::new(), |mut bytes, step| {
             let encoded =
                 wincode::config::serialize(step, BORSH_CONFIG).map_err(|_| RegistryError::WrongStepAccounts)?;

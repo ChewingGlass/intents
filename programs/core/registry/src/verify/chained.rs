@@ -29,7 +29,7 @@ use crate::error::RegistryError;
 use crate::instructions::StepArgs;
 use crate::intent_args::ChainedInput;
 use crate::verify::build::StepBuild;
-use crate::verify::refused;
+use crate::verify::{account_kinds, collect_sized, refused};
 
 /// A measured output of a step of the bundle.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -105,7 +105,7 @@ impl UnmeasuredOutput {
     pub fn of(recipe: &Recipe<'_>, output: SourceOutput, accounts: &[GuardedAccount<'_>]) -> Result<Self> {
         let before = match output.by {
             MeasuredBy::Increase(Holding { owner, mint }) => {
-                let kinds: Vec<_> = recipe.account_kinds().and_then(Iterator::collect).map_err(refused)?;
+                let kinds = account_kinds(recipe)?;
 
                 Before::Increase(HoldingBefore::of(owner, mint, accounts, &kinds).map_err(not_measured)?)
             }
@@ -190,7 +190,7 @@ impl<'b, A: Clone> UnspentOutputs<'b, A> {
         let ascending = references.is_sorted_by(|first, second| first.input() < second.input());
         require!(ascending && !references.is_empty(), RegistryError::ChainInputInvalid);
 
-        let inputs = references.iter().map(|reference| self.take_input(reference)).collect::<Result<_>>()?;
+        let inputs = collect_sized(references.iter().map(|reference| self.take_input(reference)))?;
 
         Ok(ChainedInputs { inputs })
     }
@@ -235,7 +235,7 @@ impl<A> ChainedInputs<A> {
     fn stated_ranges(&self, intent: &[u8]) -> Result<Vec<Range<usize>>> {
         let parsed = Intent::parse(intent).map_err(refused)?;
 
-        self.inputs.iter().map(|read| read.stated_range(&parsed)).collect()
+        collect_sized(self.inputs.iter().map(|read| read.stated_range(&parsed)))
     }
 
     /// The rules of the step that reads the amounts. The registry holds no build of a remote recipe

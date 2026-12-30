@@ -15,8 +15,8 @@ use intents_spec::{AccountRole, Address as SpecAddress};
 use crate::error::RegistryError;
 use crate::state::spec_address_ref;
 use crate::verify::build::StepBuild;
-use crate::verify::refused;
 use crate::verify::registry::ResolvedRecipe;
+use crate::verify::{collect_sized, collect_with_capacity, refused};
 
 /// The programs that a build with no `invokesOnly` may call besides the implementation's address
 /// table.
@@ -83,31 +83,37 @@ impl<A: Addressed> SpanInstruction<'_, A> {
 
 /// The instructions of `calls`, in the `IndexedInstructions` layout.
 pub fn indexed(calls: &[u8]) -> Result<Vec<IndexedInstruction<'_>>> {
-    let parsed = IndexedInstructions::parse(calls).and_then(Iterator::collect);
+    let parsed = IndexedInstructions::parse(calls).map_err(|_| RegistryError::WrongInstruction)?;
 
-    Ok(parsed.map_err(|_| RegistryError::WrongInstruction)?)
+    collect_with_capacity(
+        parsed.len(),
+        parsed.map(|instruction| Ok(instruction.map_err(|_| RegistryError::WrongInstruction)?)),
+    )
 }
 
 /// The instructions of `calls`, with each index looked up in `accounts`.
 pub fn from_indexed<'d>(calls: &'d [u8], accounts: &[AccountView]) -> Result<Vec<SpanInstruction<'d>>> {
     let view = |index: PassedAccountIndex| index.of(accounts).copied().ok_or(RegistryError::WrongInstruction);
+    let instruction = |instruction: IndexedInstruction<'d>| {
+        let metas = instruction.accounts.iter().map(|meta| -> Result<SpanAccount> {
+            let role = meta.role().map_err(|_| RegistryError::WrongInstruction)?;
 
-    indexed(calls)?
-        .iter()
-        .map(|instruction| {
-            let metas = instruction.accounts.iter().map(|meta| {
-                let role = meta.role().map_err(|_| RegistryError::WrongInstruction)?;
+            Ok(SpanAccount { key: view(meta.account)?, role })
+        });
 
-                Ok(SpanAccount { key: view(meta.account)?, role })
-            });
-
-            Ok(SpanInstruction {
-                program: view(instruction.program)?,
-                accounts: metas.collect::<Result<_>>()?,
-                data: Cow::Borrowed(instruction.data),
-            })
+        Ok(SpanInstruction {
+            program: view(instruction.program)?,
+            accounts: collect_sized(metas)?,
+            data: Cow::Borrowed(instruction.data),
         })
-        .collect()
+    };
+
+    let parsed = IndexedInstructions::parse(calls).map_err(|_| RegistryError::WrongInstruction)?;
+
+    collect_with_capacity(
+        parsed.len(),
+        parsed.map(|parsed| instruction(parsed.map_err(|_| RegistryError::WrongInstruction)?)),
+    )
 }
 
 /// Each account of the span with its role in the span.

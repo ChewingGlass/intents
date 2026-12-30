@@ -32,7 +32,7 @@ use crate::verify::scope::{Binding, LabelBook, OwnScope};
 use crate::verify::span::{self, Addressed, RunningCalls, SpanInstruction};
 use crate::verify::step::{check_signer_inputs, step_accounts, InstructionAccounts, LoadedStep};
 use crate::verify::text::{self, StepPart};
-use crate::verify::{refused, scope, PayerAddresses};
+use crate::verify::{account_kinds, scope, PayerAddresses};
 
 pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Result<()> {
     let direct = &args.direct;
@@ -250,7 +250,7 @@ impl DirectOp<'_> {
         let roles = running.roles();
         require!(!writes_an_owner(&roles, &owners), RegistryError::GuardedDirect);
 
-        let kinds: Vec<_> = recipe.account_kinds().and_then(Iterator::collect).map_err(refused)?;
+        let kinds = account_kinds(recipe)?;
         let held = |meta: &Meta| -> Result<bool> {
             let view = find(self.passed, &meta.address).ok_or(RegistryError::WrongInstruction)?;
             #[allow(clippy::disallowed_methods, reason = "the instruction can write an account of any program")]

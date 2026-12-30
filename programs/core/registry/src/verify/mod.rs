@@ -32,7 +32,7 @@ mod text;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_engine::{EngineError, Payers, Recipe};
+use intents_engine::{DeclaredKind, EngineError, Payers, Recipe};
 use intents_spec::{Address as SpecAddress, RecipeKind};
 
 use crate::error::RegistryError;
@@ -54,6 +54,13 @@ impl PayerAddresses {
     }
 }
 
+/// Each account kind that the implementation declares.
+fn account_kinds<'a>(recipe: &Recipe<'a>) -> Result<Vec<DeclaredKind<'a>>> {
+    let count = recipe.implementation().account_kinds().map_err(refused)?.len();
+
+    collect_with_capacity(count, recipe.account_kinds().map_err(refused)?.map(|kind| kind.map_err(refused)))
+}
+
 fn recipe_kind(recipe: &Recipe<'_>) -> Result<RecipeKind> {
     recipe.implementation().recipe().map_err(refused)
 }
@@ -69,9 +76,18 @@ fn check_unexpired(expires_at: u64) -> Result<()> {
 /// `items` in a list with room for each one. A collect into a `Result` loses the length, so its list
 /// grows. Each growth costs about 100 compute units.
 fn collect_sized<T, E>(
-    mut items: impl ExactSizeIterator<Item = core::result::Result<T, E>>,
+    items: impl ExactSizeIterator<Item = core::result::Result<T, E>>,
 ) -> core::result::Result<Vec<T>, E> {
-    let mut collected = Vec::with_capacity(items.len());
+    collect_with_capacity(items.len(), items)
+}
+
+/// `items` in a list with room for `capacity` of them, for an iterator that knows its length
+/// without saying so in its type.
+fn collect_with_capacity<T, E>(
+    capacity: usize,
+    mut items: impl Iterator<Item = core::result::Result<T, E>>,
+) -> core::result::Result<Vec<T>, E> {
+    let mut collected = Vec::with_capacity(capacity);
     items.try_for_each(|item| item.map(|item| collected.push(item)))?;
 
     Ok(collected)

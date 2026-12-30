@@ -28,7 +28,7 @@ use crate::verify::chain::PassedAccounts;
 use crate::verify::registry::ResolvedRecipe;
 use crate::verify::span::{SpanAccount, SpanInstruction};
 use crate::verify::step::InstructionAccounts;
-use crate::verify::{refused, static_recipe};
+use crate::verify::{collect_sized, collect_with_capacity, refused, static_recipe};
 
 /// The call of the builder, in the form that a CPI takes.
 struct BuilderCall<'a> {
@@ -134,10 +134,10 @@ pub fn call<'a>(
     let return_data = get_return_data().ok_or(RegistryError::BadBuilderResult)?;
     require!(*return_data.program_id() == call.program, RegistryError::BadBuilderResult);
 
-    let guarded = guarded_payers(resolved);
+    let guarded = guarded_payer(resolved);
     let built = match call.result_account {
-        Some(account) => call.read_result_account(account, return_data.as_slice(), &guarded, *accounts),
-        None => call.read(return_data.as_slice(), &guarded, *accounts),
+        Some(account) => call.read_result_account(account, return_data.as_slice(), guarded.as_slice(), *accounts),
+        None => call.read(return_data.as_slice(), guarded.as_slice(), *accounts),
     }?;
     recipe.check_bound_outputs(&built.outputs).map_err(|_| RegistryError::WrongOutputs)?;
 
@@ -146,12 +146,12 @@ pub fn call<'a>(
 
 /// The fee payer, unless it signs the intent as a signer input or as the rent payer
 /// ([`Recipe::signing_addresses`]).
-fn guarded_payers(resolved: &ResolvedRecipe<'_>) -> Vec<intents_spec::Address> {
+fn guarded_payer(resolved: &ResolvedRecipe<'_>) -> Option<intents_spec::Address> {
     let recipe = resolved.recipe();
     let fee = *recipe.payers().fee;
     let signs = recipe.signing_addresses(resolved.signer_inputs()).any(|signer| *signer == fee);
 
-    [fee].into_iter().filter(|_| !signs).collect()
+    (!signs).then_some(fee)
 }
 
 /// Each index of the build is a position in the builder call's `accounts`, or an inline address of
@@ -178,9 +178,9 @@ fn listed(
             && Some(meta.account.position()) != rent_payer_slot
             && guarded.contains(address)
     };
-    let instruction = |indexed: core::result::Result<IndexedInstruction<'_>, intents_spec::SpecError>| {
+    let instruction = |indexed: core::result::Result<IndexedInstruction<'_>, intents_spec::SpecError>| -> Result<_> {
         let indexed = indexed.map_err(|_| RegistryError::BadBuilderResult)?;
-        let metas = indexed.accounts.iter().map(|meta| {
+        let metas = indexed.accounts.iter().map(|meta| -> Result<SpanAccount> {
             let view = view(meta.account)?;
             require!(!signs_for_a_payer(meta, &spec_address(view.address())), RegistryError::UnexpectedSigner);
 
@@ -189,11 +189,11 @@ fn listed(
 
         Ok(SpanInstruction {
             program: view(indexed.program)?,
-            accounts: metas.collect::<Result<_>>()?,
+            accounts: collect_sized(metas)?,
             data: Cow::Owned(indexed.data.to_vec()),
         })
     };
-    let instructions = built.instructions.map(instruction).collect::<Result<_>>()?;
+    let instructions = collect_with_capacity(built.instructions.len(), built.instructions.map(instruction))?;
 
     Ok(BuilderResult { instructions, outputs: built.outputs.to_vec(), builder })
 }
@@ -220,21 +220,20 @@ fn builder_call<'a>(
     let nested_calls = as_borsh(nested_calls)?;
     let call = recipe.nesting_builder_call(chain, extra_accounts, &nested_calls).map_err(refused)?;
 
-    let data = static_recipe::concat(call.data())?;
+    let data = static_recipe::data(&call)?;
 
-    let called = call
-        .accounts()
-        .map(|account| {
-            let account = account.map_err(refused)?;
+    let called = call.accounts().map(|account| -> Result<&'a AccountView> {
+        let account = account.map_err(refused)?;
 
-            chain.view(account.address).ok_or(RegistryError::WrongRecipeAccount.into())
-        })
-        .collect::<Result<Vec<_>>>()?;
+        Ok(chain.view(account.address).ok_or(RegistryError::WrongRecipeAccount)?)
+    });
+    let called = collect_with_capacity(call.accounts_len(), called)?;
 
     let signs = |view: &AccountView| {
         recipe.signing_addresses(resolved.signer_inputs()).any(|signer| signer.0 == view.address().to_bytes())
     };
-    let signing = called.iter().fold(Vec::new(), |mut signing: Vec<&'a AccountView>, view| {
+    let stated_signing = recipe.builder_stated().first().copied().map_or(0, usize::from);
+    let signing = called.iter().fold(Vec::with_capacity(stated_signing), |mut signing: Vec<&'a AccountView>, view| {
         let first = !signing.iter().any(|signer| signer.address() == view.address());
         if first && signs(view) {
             signing.push(*view);
