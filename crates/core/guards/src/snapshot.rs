@@ -246,7 +246,16 @@ mod tests {
     use alloc::vec;
 
     use super::*;
-    use intents_engine::token::{Delegation, TokenProgram};
+    use crate::coverage::RemoteBuild;
+    use crate::generated::{kinds, KIND_OWNER};
+    use crate::guards::{GuardInputs, Scope};
+    use intents_engine::token::{
+        Delegation, TokenProgram, AMOUNT, CLOSE_AUTHORITY_TAG, DELEGATE_TAG, MINT, OWNER, STATE, TOKEN_2022_PROGRAM,
+        TOKEN_PROGRAM,
+    };
+    use intents_engine::{associated_token_account, Condition, DeclaredKind, Payers};
+    use intents_spec::registry::labels::{Labels, LABELS_DISCRIMINATOR};
+    use intents_spec::{RecipeKind, REGISTRY_PROGRAM};
 
     fn account(lamports: u64, data: &[u8]) -> GuardedAccount<'_> {
         GuardedAccount { address: &Address([1; 32]), owner: &intents_spec::chain::token::TOKEN_PROGRAM, lamports, data }
@@ -357,6 +366,126 @@ mod tests {
 
     /// A check reads its account by position and confirms the address there, so `after` that
     /// reorders or lacks a checked account fails. An account after them changes nothing.
+    const HOLDER: Address = Address([2; 32]);
+    const HELD_MINT: Address = Address([3; 32]);
+    const PAYER: Address = Address([4; 32]);
+    const OTHER: Address = Address([9; 32]);
+    const RENT: u64 = 2_039_280;
+
+    /// The guards that `conditions` write for `before`, from a remote build when `remote` holds,
+    /// evaluated on `after`.
+    fn written(
+        conditions: &[Condition<'_>],
+        remote: bool,
+        kinds: &[DeclaredKind<'_>],
+        before: &[GuardedAccount<'_>],
+        after: &[GuardedAccount<'_>],
+    ) -> Result<(), GuardError> {
+        let inputs = GuardInputs {
+            conditions: conditions.to_vec(),
+            owners: Vec::new(),
+            remote: RemoteBuild::of(if remote { RecipeKind::Remote } else { RecipeKind::Static }),
+            accounts: before,
+            recipe: None,
+            payers: Payers { fee: &PAYER, rent: &PAYER },
+            rent_cap: 0,
+            signers: &[],
+            created: Vec::new(),
+            kinds: kinds.to_vec(),
+        };
+
+        inputs.snapshot(Scope::Every)?.holds(after)
+    }
+
+    /// An initialized token account of `mint` and `owner` that holds `amount`.
+    fn token_of(mint: Address, owner: Address, amount: u64) -> Vec<u8> {
+        let mut data = vec![0; 165];
+        data[MINT].copy_from_slice(&mint.0);
+        data[OWNER].copy_from_slice(&owner.0);
+        data[AMOUNT].copy_from_slice(&amount.to_le_bytes());
+        data[STATE] = 1;
+
+        data
+    }
+
+    /// A token account that a `closes` postcondition closes ends with no lamports, even when its
+    /// owner receives as much from elsewhere.
+    #[test]
+    fn a_closed_token_account_keeps_no_lamports() {
+        let closes = Condition::Closes { from: &HOLDER, mint: &HELD_MINT };
+        let data = token_of(HELD_MINT, HOLDER, 7);
+        let held = GuardedAccount { address: &Address([5; 32]), owner: &TOKEN_PROGRAM, lamports: RENT, data: &data };
+        let closed = GuardedAccount { owner: &SYSTEM_PROGRAM, lamports: 0, data: &[], ..held };
+        let wallet = |lamports| GuardedAccount { address: &HOLDER, owner: &SYSTEM_PROGRAM, lamports, data: &[] };
+        let before = [held, wallet(10)];
+
+        assert_eq!(written(&[closes], false, &[], &before, &[closed, wallet(10 + RENT)]), Ok(()));
+        assert_eq!(written(&[closes], false, &[], &before, &[held, wallet(10 + RENT)]), Err(GuardError::Violated));
+    }
+
+    /// An inflow to an owner with no account of the mint reaches a new associated token account of
+    /// that owner, mint and program, with at least the inflow, no close authority and no delegate.
+    #[test]
+    fn a_new_token_account_holds_the_inflow_and_no_authority() {
+        let inflow = Condition::Inflow { to: &HOLDER, mint: &HELD_MINT, min: 100 };
+        let ata = associated_token_account(&HOLDER, &HELD_MINT, &TOKEN_PROGRAM).unwrap();
+        let absent = GuardedAccount { address: &ata, owner: &SYSTEM_PROGRAM, lamports: 0, data: &[] };
+        let holds = |owner: &Address, data: &[u8]| {
+            let created = GuardedAccount { address: &ata, owner, lamports: RENT, data };
+
+            written(&[inflow], false, &[], &[absent], &[created])
+        };
+        let with_key = |tag: Range<usize>| {
+            let mut data = token_of(HELD_MINT, HOLDER, 100);
+            data[tag.clone()].copy_from_slice(&1u32.to_le_bytes());
+            data[tag.end..tag.end + 32].copy_from_slice(&OTHER.0);
+
+            data
+        };
+
+        assert_eq!(holds(&TOKEN_PROGRAM, &token_of(HELD_MINT, HOLDER, 100)), Ok(()));
+        assert_eq!(holds(&TOKEN_PROGRAM, &token_of(HELD_MINT, HOLDER, 99)), Err(GuardError::Violated));
+        assert_eq!(holds(&TOKEN_PROGRAM, &token_of(OTHER, HOLDER, 100)), Err(GuardError::Violated));
+        assert_eq!(holds(&TOKEN_PROGRAM, &token_of(HELD_MINT, OTHER, 100)), Err(GuardError::Violated));
+        assert_eq!(holds(&TOKEN_2022_PROGRAM, &token_of(HELD_MINT, HOLDER, 100)), Err(GuardError::Violated));
+        assert_eq!(holds(&TOKEN_PROGRAM, &with_key(CLOSE_AUTHORITY_TAG)), Err(GuardError::Violated));
+        assert_eq!(holds(&TOKEN_PROGRAM, &with_key(DELEGATE_TAG)), Err(GuardError::Violated));
+    }
+
+    /// A remote build keeps the owner, the length and the discriminator of an account of a declared
+    /// kind, and may change its other bytes.
+    #[test]
+    fn a_remote_build_keeps_the_layout_of_a_declared_kind() {
+        let data = [&[0xaa][..], &[1; 32], &[0, 0, 0, 1], &[2; 32]].concat();
+        let vault = GuardedAccount { address: &Address([5; 32]), owner: &KIND_OWNER, lamports: 1, data: &data };
+        let holds = |after: GuardedAccount<'_>| written(&[], true, kinds(), &[vault], &[after]);
+        let changed = [&[0xaa][..], &[9; 32], &[0, 0, 0, 1], &[9; 32]].concat();
+        let longer = [&data[..], &[0]].concat();
+        let retagged = [&[0xbb][..], &data[1..]].concat();
+
+        assert_eq!(holds(GuardedAccount { data: &changed, ..vault }), Ok(()));
+        assert_eq!(holds(GuardedAccount { owner: &OTHER, ..vault }), Err(GuardError::Violated));
+        assert_eq!(holds(GuardedAccount { data: &longer, ..vault }), Err(GuardError::Violated));
+        assert_eq!(holds(GuardedAccount { data: &retagged, ..vault }), Err(GuardError::Violated));
+    }
+
+    /// A remote build keeps the identity of a label book and does not take its lamports.
+    #[test]
+    fn a_remote_build_keeps_a_label_books_identity_and_lamports() {
+        let book = |authority: Address| {
+            [&LABELS_DISCRIMINATOR[..], &authority.0, &HOLDER.0, &[0; 32], &[0; 4], &0u32.to_le_bytes()].concat()
+        };
+        let (data, other_authority) = (book(HOLDER), book(OTHER));
+        let labels =
+            GuardedAccount { address: &Address([5; 32]), owner: &REGISTRY_PROGRAM, lamports: RENT, data: &data };
+        let holds = |after: GuardedAccount<'_>| written(&[], true, &[], &[labels], &[after]);
+
+        assert!(Labels::parse(&data).is_ok());
+        assert_eq!(holds(GuardedAccount { lamports: RENT + 1, ..labels }), Ok(()));
+        assert_eq!(holds(GuardedAccount { lamports: RENT - 1, ..labels }), Err(GuardError::Violated));
+        assert_eq!(holds(GuardedAccount { data: &other_authority, ..labels }), Err(GuardError::Violated));
+    }
+
     #[test]
     fn a_check_refuses_an_account_out_of_its_position() {
         let first = account(1, &[]);

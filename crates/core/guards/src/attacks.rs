@@ -65,6 +65,13 @@ fn token_with(owner: Address, delegate: Option<Address>, close: Option<Address>)
         .concat()
 }
 
+/// `data` of a token account that holds 5 tokens, so it is not blank.
+fn funded(mut data: Vec<u8>) -> Vec<u8> {
+    data[64..72].copy_from_slice(&5u64.to_le_bytes());
+
+    data
+}
+
 fn mint(authority: Address, supply: u64) -> Vec<u8> {
     [&[1, 0, 0, 0][..], &authority.0, &supply.to_le_bytes(), &[6, 1], &[0; 36]].concat()
 }
@@ -394,6 +401,30 @@ fn rows() -> Vec<Row> {
             "a payer's token account gets a close authority",
             token_state(token_with(PAYER, None, None)),
             token_state(token_with(PAYER, None, Some(THIEF))),
+            false
+        ),
+        row(
+            "a payer's token account that holds tokens gets a delegate",
+            token_state(funded(token_with(PAYER, None, None))),
+            token_state(funded(token_with(PAYER, Some(THIEF), None))),
+            false
+        ),
+        row(
+            "a payer's token account that holds tokens gets a close authority",
+            token_state(funded(token_with(PAYER, None, None))),
+            token_state(funded(token_with(PAYER, None, Some(THIEF)))),
+            false
+        ),
+        row(
+            "a sender's token account that holds tokens gets a delegate",
+            token_state(funded(token_with(FROM, None, None))),
+            token_state(funded(token_with(FROM, Some(THIEF), None))),
+            false
+        ),
+        row(
+            "a sender's token account that holds tokens gets a close authority",
+            token_state(funded(token_with(FROM, None, None))),
+            token_state(funded(token_with(FROM, None, Some(THIEF)))),
             false
         ),
         row("a payer's mint grows", token_state(mint(PAYER, 5)), token_state(mint(PAYER, 6)), false),

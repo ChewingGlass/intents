@@ -30,7 +30,7 @@ const RENT_PAYER: Address = Address([8; 32]);
 const SOL: Address = Address([0; 32]);
 const MINTS: [Address; 2] = [Address([21; 32]), Address([22; 32])];
 const OTHERS: [Address; 3] = [Address([30; 32]), Address([31; 32]), Address([32; 32])];
-const KIND_OWNER: Address = Address([40; 32]);
+pub(crate) const KIND_OWNER: Address = Address([40; 32]);
 const POOL_PROGRAM: Address = Address([41; 32]);
 
 /// One generated account before the span.
@@ -330,7 +330,7 @@ fn case() -> impl Strategy<Value = Case> {
 }
 
 /// The kinds of an implementation that declares one kind of `KIND_OWNER`, compiled once.
-fn kinds() -> &'static [DeclaredKind<'static>] {
+pub(crate) fn kinds() -> &'static [DeclaredKind<'static>] {
     static KINDS: OnceLock<Vec<DeclaredKind<'static>>> = OnceLock::new();
 
     KINDS.get_or_init(|| {
