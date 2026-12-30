@@ -3,7 +3,7 @@
 // tests, and the Clock from a mainnet dump. A layout that moves fails here, not in front of a person.
 
 import { readFileSync } from "node:fs";
-import { base58, fromBase64, toBase64 } from "@intents/client/encoding";
+import { base58, fromBase58, fromBase64, toBase64 } from "@intents/client/encoding";
 import { SCOPE_GUARD_PROGRAM } from "@intents/client/vector-create-review";
 import { describe, expect, it } from "vitest";
 
@@ -131,6 +131,14 @@ describe("the counter account of the scope guard", () => {
   });
 });
 
+/// The order of two base58 addresses by their bytes.
+function compareBytes(left = "", right = ""): number {
+  const [a, b] = [fromBase58(left), fromBase58(right)];
+  const at = a.findIndex((byte, index) => byte !== b[index]);
+
+  return at === -1 ? 0 : (a[at] ?? 0) - (b[at] ?? 0);
+}
+
 describe("a label book of the registry", () => {
   const accounts = recorded(
     "tooling/service/src/services/history/fixtures/vector-squads-execute-accounts.json"
@@ -143,12 +151,19 @@ describe("a label book of the registry", () => {
     const owner = base58(book.subarray(8, 40));
     const labels = parseLabels(book, owner, book.subarray(72, 104));
 
-    expect(labels.map(({ label, kind }) => [label, kind])).toEqual([
+    const keys = labels.map(({ address }) => Array.from(fromBase58(address)).join(","));
+    const ascending = labels.every(
+      (_, at) => at === 0 || compareBytes(labels[at - 1]?.address, labels[at]?.address) < 0
+    );
+
+    expect(labels.map(({ label, kind }) => [label, kind]).sort()).toEqual([
       ["Bob", "wallet"],
+      ["Ops multisig", "wallet"],
       ["my vault", "wallet"],
       ["treasury", "wallet"],
-      ["Ops multisig", "wallet"],
     ]);
+    expect(new Set(keys).size).toBe(labels.length);
+    expect(ascending).toBe(true);
     expect(labels.every(({ address: entry }) => entry.length >= 32)).toBe(true);
   });
 });

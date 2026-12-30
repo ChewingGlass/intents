@@ -17,7 +17,7 @@ const LABELED = new Uint8Array(32).fill(2);
 async function bookData() {
   const nameHash = await hash(utf8(""));
   const bytes = new Uint8Array(112 + 32 + 64);
-  bytes.set([87, 209, 80, 56, 189, 153, 126, 248]);
+  bytes.set([66, 216, 161, 228, 157, 235, 55, 252]);
   bytes.set(VAULT, 8);
   bytes.set(VAULT, 40);
   bytes.set(nameHash, 72);

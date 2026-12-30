@@ -1,4 +1,4 @@
-//! `LabelsV1`: a list of addresses with a label and a kind each, in the layout of
+//! `LabelsV2`: a list of addresses with a label and a kind each, in the layout of
 //! `intents_spec::registry::labels`. A user's book holds the labels that a signed message may print. An
 //! organization's lists only suggest values to UIs.
 //!
