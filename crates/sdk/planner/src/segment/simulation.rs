@@ -44,7 +44,7 @@ impl<'a> SegmentPlanner<'a> {
         };
         let book = own_book(earlier.chain.base, earlier.terms.book.as_ref(), &owners)?;
         let derived = self.names(earlier.chain)?;
-        let own = self.bundle_principal(earlier)?.and_then(OwnAccounts::of);
+        let own = self.bundle_principal(earlier).and_then(OwnAccounts::of);
         let names = Names { book, own, derived: &derived };
 
         let (message, display) = match (
@@ -249,20 +249,20 @@ impl<'a> SegmentPlanner<'a> {
             .try_for_each(|principal| check_principal(earlier.chain.base, principal, earlier.terms.age))
     }
 
-    /// The principal that the bundle's `execute` or direct op names, whose own labels its text
-    /// prints. Without a declared principal, `execute` names the first principal of its steps. A
-    /// segment that the registry does not run names none.
-    fn bundle_principal<C: Chain>(&self, earlier: &Earlier<'_, C>) -> Result<Option<Address>, PlanError> {
-        if self.form == SegmentForm::BuiltOnly {
-            return Ok(None);
+    /// The principal that the segment's `execute` or direct op names, whose own labels its text
+    /// prints. A direct op names the declared principal. A segment that the registry does not run
+    /// names none.
+    fn bundle_principal<C: Chain>(&self, earlier: &Earlier<'_, C>) -> Option<Address> {
+        match self.form {
+            SegmentForm::Execute => earlier.terms.named,
+            SegmentForm::Direct => earlier.terms.principal,
+            SegmentForm::BuiltOnly => None,
         }
+    }
 
-        let earlier_principal =
-            earlier.terms.principal.or_else(|| earlier.steps.iter().find_map(ExecuteStep::first_principal));
-        if earlier_principal.is_some() {
-            return Ok(earlier_principal);
-        }
-
+    /// The step's first principal: its first authority input that pays nothing, as
+    /// [`ExecuteStep::first_principal`] finds it.
+    pub(crate) fn first_principal(&self) -> Result<Option<Address>, PlanError> {
         let payers = self.recipe.payers();
         let mut signers = self.recipe.present_signers()?;
 

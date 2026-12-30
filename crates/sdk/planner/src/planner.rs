@@ -13,7 +13,7 @@ use intents_spec::{Address, Index};
 use crate::accounts::Overlay;
 use intents_render::MessagePart;
 
-use crate::execute::{BundleTerms, ExecuteStep};
+use crate::execute::{named_principal, BundleTerms, ExecuteStep};
 use crate::heap::HeapFrame;
 use crate::plan::{plan_message, MessageHeader, PlannedIntent};
 use crate::programs::{clock_unix_seconds, CLOCK_SYSVAR};
@@ -176,6 +176,8 @@ impl<'a> Planner<'a> {
             return Err(PlanError::DirectNotAlone);
         }
 
+        let executed = segments.iter().filter(|segment| segment.form == SegmentForm::Execute);
+        let step_principals = executed.map(SegmentPlanner::first_principal).collect::<Result<Vec<_>, _>>()?;
         let terms = BundleTerms {
             expires_at: 0,
             issued_at: request.issued_at,
@@ -183,6 +185,7 @@ impl<'a> Planner<'a> {
             relay_fee: request.relay_fee,
             age: VersionAge::NONE,
             book: request.labels,
+            named: named_principal(request.principal, step_principals.into_iter()),
         };
 
         Ok(Self {

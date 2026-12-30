@@ -75,6 +75,30 @@ fn the_own_label_names_the_principal_only_for_a_reviewer_who_holds_it() {
     }
 }
 
+/// Step 1 pays `from` from the fee payer and has no principal, and step 2 sends from `from`, so the
+/// `execute` names `from`. The planner prints step 1 with the own labels of `from` too, so its
+/// message is the one that the verifier reads.
+#[test]
+fn the_planner_names_the_principal_that_execute_names_in_every_step() {
+    let setup = setup().unwrap();
+    let fee_payer = setup.fee_payer.pubkey();
+    let transfer = |from: &Address, to: &Address| {
+        let text = format!(
+            r#"{{"spec":"intents@1","kind":"intent","interface":"solana.org/token.transfer@^1",
+                "implementation":"solana.org/system.token.transfer@^1",
+                "inputs":{{"from":"{from}","to":"{to}","mint":"11111111111111111111111111111111","amount":"100000000"}}}}"#
+        );
+
+        setup.published.compile(&text, &fee_payer).unwrap()
+    };
+    let [pay, send] = [transfer(&fee_payer, &setup.from.pubkey()), transfer(&setup.from.pubkey(), &setup.to.pubkey())];
+    let plan = prepare_intents(&setup.svm, &[&pay, &send]).unwrap();
+    let verified = verify(&setup.svm, &plan.transaction).unwrap();
+
+    assert!(plan.message.contains(&format!("from {fee_payer} to \"my vault\"")), "{}", plan.message);
+    assert_eq!(verified.message, plan.message);
+}
+
 #[test]
 fn renders_the_message_of_a_plan_of_two_intents() {
     let setup = setup().unwrap();
