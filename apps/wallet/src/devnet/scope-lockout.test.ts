@@ -4,6 +4,7 @@ import type { IntentRequest } from "@intents/command/fill/prepare";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CATALOG } from "@/test/catalog";
+import { MAX_SCOPE_ENTRIES } from "./scope";
 import { checkScopeLockout, checkScopeText, narrowProblem } from "./scope-lockout";
 import type { Session } from "./session";
 
@@ -195,7 +196,10 @@ describe("the check of a planned text", () => {
   });
 
   it("refuses a widening past the most entries that a scope holds, also under a delay", async () => {
-    const full = Array.from({ length: 46 }, (_, at) => ({ rule: `org:org${at}`, limits: [] }));
+    const full = Array.from({ length: MAX_SCOPE_ENTRIES - 2 }, (_, at) => ({
+      rule: `org:org${at}`,
+      limits: [],
+    }));
     calls.readScope.mockResolvedValue({
       ...scope,
       loosenDelayHours: 24,

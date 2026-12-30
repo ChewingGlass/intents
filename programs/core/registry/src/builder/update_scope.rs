@@ -8,7 +8,6 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use bytemuck::bytes_of;
 use intents_builder::programs::SYSTEM;
 use intents_builder::{Build, Meta};
 use intents_render::base58;
@@ -24,9 +23,10 @@ use crate::scope_entry::scope_limit;
 use crate::state::scope::ScopeAccount;
 use crate::state::scope_change::SCOPE_CHANGE_SEED;
 use crate::{
-    CreateScopeArgs, NarrowScopeArgs, ScopeAgeChangeV1, ScopeAuthorityChangeV1, ScopeChangeCancelV1, ScopeCreationV1,
-    ScopeDelayChangeV1, ScopeFollowsChangeV1, ScopeGuardAdditionV1, ScopeGuardArgs, ScopeGuardRemovalV1,
-    ScopeLockChangeV1, ScopeNarrowingV1, ScopeReplacement, ScopeUpdate, ScopeVersionAgeChangeV1, ScopeWideningV1,
+    CreateScopeArgs, EntryName, NarrowScopeArgs, ScopeAgeChangeV1, ScopeAuthorityChangeV1, ScopeChangeCancelV1,
+    ScopeCreationV1, ScopeDelayChangeV1, ScopeFollowsChangeV1, ScopeGuardAdditionV1, ScopeGuardArgs,
+    ScopeGuardRemovalV1, ScopeLockChangeV1, ScopeNarrowingV1, ScopeReplacement, ScopeUpdate, ScopeVersionAgeChangeV1,
+    ScopeWideningV1,
 };
 
 type Built = core::result::Result<(), Stop>;
@@ -89,19 +89,19 @@ pub fn narrow(build: &mut Build<'_>, authority: &Address, change: &ScopeNarrowin
     let replacements = args.split_off(limited.len());
 
     let mut removed_limits = args.iter();
-    let removed: Vec<Vec<[u8; 32]>> = removals
+    let removed: Vec<Vec<EntryName>> = removals
         .iter()
         .map(|removal| match removal {
-            Removal::Allow(rule) => stored.hashes_of(rule),
-            Removal::Deny(rule) => stored.restriction_hash(rule, &[]).map(|hash| alloc::vec![hash]),
+            Removal::Allow(rule) => stored.names_of(rule),
+            Removal::Deny(rule) => stored.restriction_name(rule, &[]).map(|name| alloc::vec![name]),
             Removal::LimitText(_) => {
                 let entry = removed_limits.next().ok_or(Refusal::BadScopeLimit)?;
                 let mut limits: Vec<ScopeLimit> = entry.limits.iter().map(scope_limit).collect();
                 limits.sort_unstable();
 
-                stored.restriction_hash(&entry.rule, &limits).map(|hash| alloc::vec![hash])
+                stored.restriction_name(&entry.rule, &limits).map(|name| alloc::vec![name])
             }
-            Removal::LimitEntry { rule, hash } => stored.restriction_by_hash(rule, hash).map(|hash| alloc::vec![hash]),
+            Removal::LimitEntry { rule, hash } => stored.restriction_by_hash(rule, hash).map(|name| alloc::vec![name]),
         })
         .collect::<core::result::Result<_, _>>()?;
 
@@ -112,8 +112,8 @@ pub fn narrow(build: &mut Build<'_>, authority: &Address, change: &ScopeNarrowin
                 return Err(Refusal::BadScopeLimit);
             }
 
-            let [entry_hash] = stored.hashes_of(&new_entry.rule)?[..] else { return Err(Refusal::AmbiguousScopeEntry) };
-            Ok(ScopeReplacement { entry_hash, new_entry })
+            let [entry] = stored.names_of(&new_entry.rule)?[..] else { return Err(Refusal::AmbiguousScopeEntry) };
+            Ok(ScopeReplacement { entry, new_entry })
         })
         .collect::<core::result::Result<_, _>>()?;
 
@@ -289,45 +289,45 @@ impl StoredScope {
         Ok(rules)
     }
 
-    /// The SHA-256 of each allow entry of `rule`, which a narrowing names. A rule with no allow
-    /// entry refuses.
-    fn hashes_of(&self, rule: &str) -> core::result::Result<Vec<[u8; 32]>, Refusal> {
+    /// The name of each allow entry of `rule`, which a narrowing names. A rule with no allow entry
+    /// refuses.
+    fn names_of(&self, rule: &str) -> core::result::Result<Vec<EntryName>, Refusal> {
         ScopeRule::parse(rule).map_err(|_| Refusal::BadScopeRule)?;
-        let hashes: Vec<[u8; 32]> = self
+        let names: Vec<EntryName> = self
             .0
             .as_slice()
             .iter()
             .filter(|entry| entry.allows() && entry.rule().is_ok_and(|stored| stored == rule))
-            .map(|entry| anchor_lang::sha256(bytes_of(entry)))
+            .map(EntryName::of)
             .collect();
 
-        match hashes.is_empty() {
+        match names.is_empty() {
             true => Err(Refusal::NoScopeEntry),
-            false => Ok(hashes),
+            false => Ok(names),
         }
     }
 
-    /// The SHA-256 of the restriction of `rule` with `limits`, which are sorted as the scope stores
+    /// The name of the restriction of `rule` with `limits`, which are sorted as the scope stores
     /// them. No limit names the deny of the rule.
-    fn restriction_hash(&self, rule: &str, limits: &[ScopeLimit]) -> core::result::Result<[u8; 32], Refusal> {
+    fn restriction_name(&self, rule: &str, limits: &[ScopeLimit]) -> core::result::Result<EntryName, Refusal> {
         ScopeRule::parse(rule).map_err(|_| Refusal::BadScopeRule)?;
         self.0
             .as_slice()
             .iter()
             .find(|entry| !entry.allows() && entry.rule() == Ok(rule) && entry.limits() == Ok(limits))
-            .map(|entry| anchor_lang::sha256(bytes_of(entry)))
+            .map(EntryName::of)
             .ok_or(Refusal::NoScopeEntry)
     }
 
-    /// The SHA-256 of the restriction of `rule` with limits whose hash is the Base58 `hash`.
-    fn restriction_by_hash(&self, rule: &str, hash: &str) -> core::result::Result<[u8; 32], Refusal> {
+    /// The name of the restriction of `rule` with limits whose SHA-256 is the Base58 `hash`.
+    fn restriction_by_hash(&self, rule: &str, hash: &str) -> core::result::Result<EntryName, Refusal> {
         ScopeRule::parse(rule).map_err(|_| Refusal::BadScopeRule)?;
         self.0
             .as_slice()
             .iter()
             .filter(|entry| !entry.allows() && entry.rule() == Ok(rule) && entry.limits().is_ok_and(|l| !l.is_empty()))
-            .map(|entry| anchor_lang::sha256(bytes_of(entry)))
-            .find(|stored| base58(&intents_spec::Address(*stored)) == hash)
+            .map(EntryName::of)
+            .find(|name| base58(&intents_spec::Address(name.hash)) == hash)
             .ok_or(Refusal::NoScopeEntry)
     }
 }

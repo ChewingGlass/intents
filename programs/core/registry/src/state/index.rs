@@ -413,7 +413,7 @@ pub fn remove_approved(
     let last = *approved.last().ok_or(RegistryError::NotApproved)?;
     *approved.iter_mut().find(|approved| *approved == implementation_index).ok_or(RegistryError::NotApproved)? = last;
 
-    shrink(account, core::mem::size_of::<Address>(), recipient)
+    shrink(account, core::mem::size_of::<Address>(), *recipient.account())
 }
 
 fn versions_mut<H: IndexHeader>(account: &mut TailAccount<H>) -> Result<&mut [VersionEntryV1]> {

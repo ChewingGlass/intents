@@ -19,7 +19,7 @@ use intents_spec::registry::labels::{
 use intents_spec::registry::scope::{Scope, ScopeOp};
 use intents_spec::BaseType;
 use registry::intent_args::AccountSlot;
-use registry::{NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeLimitArgs, ScopeUpdate};
+use registry::{EntryName, NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeLimitArgs, ScopeUpdate};
 
 use crate::check_render::{render_units, RenderCall, Rendered};
 use crate::client::system_program;
@@ -50,9 +50,8 @@ fn known_recipient(input: &str, value: [u8; 32], base: BaseType) -> ScopeEntryAr
 /// Replaces the entries of the own scope of `from` with the one known recipient entry.
 fn limit_to_known_recipients(setup: &mut Transfer) {
     let scope = setup.svm.get_account(&own_scope::address(&setup.from.pubkey())).unwrap();
-    let hashes =
-        Scope::parse(&scope.data).unwrap().entries.iter().map(|entry| sha256(bytemuck::bytes_of(entry))).collect();
-    let narrow = ScopeUpdate::Narrow(NarrowScopeArgs { remove: hashes, replace: Vec::new() });
+    let names = Scope::parse(&scope.data).unwrap().entries.iter().map(EntryName::of).collect();
+    let narrow = ScopeUpdate::Narrow(NarrowScopeArgs { remove: names, replace: Vec::new() });
     change_own_scope(&mut setup.svm, &setup.from, narrow, &[]).unwrap();
 
     let widen = ScopeUpdate::Widen(vec![known_recipient("to", [0; 32], BaseType::Address)]);

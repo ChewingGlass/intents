@@ -11,7 +11,7 @@ use intents_vector_text::identity::VectorScope;
 use intents_vector_text::VectorTextError;
 use registry::state::index::VersionIndexV1;
 use registry::state::tail::tail_offset;
-use registry::{NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeUpdate};
+use registry::{EntryName, NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeUpdate};
 
 use crate::intents::{Published, VerifyAccounts};
 use crate::svm::{send, SOL};
@@ -196,7 +196,7 @@ impl Member {
                     .entries
                     .iter()
                     .find(|entry| entry.rule().is_ok_and(|held| held == rule))
-                    .map(|entry| solana_sha256_hasher::hash(bytemuck::bytes_of(entry)).to_bytes())
+                    .map(EntryName::of)
                     .ok_or_else(|| failure(format!("the scope holds no `{rule}`")))
             };
             let remove = rules.iter().map(|rule| hash(rule)).collect::<Result<_, _>>()?;

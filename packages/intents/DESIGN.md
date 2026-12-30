@@ -1860,18 +1860,26 @@ them in one instruction.
 The key is the SHA-256 of `intents-bunker/scope/v1`, the kind byte, the organization's registry
 account, the SHA-256 of the name, and the version rule as little-endian `u16`s
 (`crates/core/vector-text/src/scope.rs`). An organization rule stops after the account. The check reads
-the ids only from registry version accounts. Entries sort by key and then by their limits, so one
-rule can have several entries. Each entry is 536 bytes. The rule field holds 216 bytes, the
+the ids only from registry version accounts. Entries sort by effect, every allow entry first, then
+by key, then by their limits, so one rule can have several entries. Each entry is 536 bytes. The rule field holds 216 bytes, the
 longest rule: `impl:`, an organization of 64 bytes, a name of 128 bytes and `65535.65535.65535`.
-Thirteen reserved bytes keep the size a multiple of 8. An edit names the whole entry by its
-SHA-256, so a stale edit cannot select another entry.
+Thirteen reserved bytes keep the size a multiple of 8. A narrowing names an entry by its key and the
+SHA-256 of the whole entry, so a stale edit cannot select another entry. The registry finds the
+entries of the key by binary search and hashes only those. It resolves every name against the
+stored order before it changes anything, so each name must name a stored entry, and each stored
+entry at most once.
 
-A scope holds at most `MAX_SCOPE_ENTRIES` (48) entries, and a widening past them fails with
-`TooManyScopeEntries`. `update_scope` copies the entries to the program's 32 KiB heap once, and a
-widening of a scope of 59 entries fails there. A new scope, from `scope_create` or the defaults,
-holds at most `MAX_NEW_SCOPE_ENTRIES` (18), because one instruction grows a new account by at most
-10,240 bytes. The scope check finds the entries of a key by binary search, so `execute` costs about
-the same at 2 and at 48 entries.
+`update_scope` edits the scope account in place. An added entry goes in at its sorted place, a
+removed entry moves the later entries down, and a replacement takes the place of its old entry.
+The heap holds only the entries that the update adds or replaces.
+
+A scope holds at most `MAX_SCOPE_ENTRIES` (1,024) entries, and a widening past them fails with
+`TooManyScopeEntries`. A narrowing through the registry's builder reads every entry, at about 190
+CU each, so it reaches the 1.4 million CU of a transaction near 7,000 entries. At 1,023 entries a
+`scope.narrow` of one rule costs about 242,000 CU, a `scope.widen` by one about 102,000 CU, and a
+send of a wallet that follows the scope about 48,600 CU against 44,200 CU at 48 entries. A new
+scope, from `scope_create` or the defaults, holds at most `MAX_NEW_SCOPE_ENTRIES` (18), because one
+instruction grows a new account by at most 10,240 bytes.
 
 **Limits.** An `interface:` or `impl:` entry holds up to four limits on the intent's inputs, such as
 `amount <= 1.5 and mint == <mint>`. An `org:` entry holds none.

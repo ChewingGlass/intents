@@ -590,3 +590,67 @@ fn create_takes_restrictions_among_its_entries() {
     let restrictions = Scope::parse(&data).unwrap().entries.iter().filter(|entry| !entry.allows()).count();
     assert_eq!(restrictions, 2);
 }
+
+/// Fills `scope` to `count` entries with allow entries of `org:` rules, written straight into its
+/// account in the order that the registry keeps.
+#[allow(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "a fixture panics like the test that calls it"
+)]
+fn fill(changes: &mut ScopeChanges, scope: &Address, count: usize) {
+    use intents_spec::registry::scope::{EntryEffect, ScopeEntry, SCOPE_HEADER_LEN};
+
+    let mut account = changes.setup.svm.get_account(scope).unwrap();
+    let parsed = Scope::parse(&account.data).unwrap();
+    let mut entries: Vec<ScopeEntry> = parsed.entries.to_vec();
+    for at in entries.len()..count {
+        let rule = format!("org:fill{at}");
+        let mut entry = <ScopeEntry as bytemuck::Zeroable>::zeroed();
+        entry.key = solana_sha256_hasher::hash(rule.as_bytes()).to_bytes();
+        entry.rule[..rule.len()].copy_from_slice(rule.as_bytes());
+        entry.rule_len = u8::try_from(rule.len()).unwrap();
+        entry.effect = intents_spec::wire::Checked::new(EntryEffect::Allow);
+        entries.push(entry);
+    }
+
+    entries.sort_by(ScopeEntry::compare);
+    let count_at = 8 + core::mem::size_of::<ScopeHeader>();
+    let mut data = account.data[..SCOPE_HEADER_LEN].to_vec();
+    data[count_at..count_at + 4].copy_from_slice(&u32::try_from(count).unwrap().to_le_bytes());
+    data.extend_from_slice(bytemuck::cast_slice(&entries));
+    account.lamports = changes.setup.svm.minimum_balance_for_rent_exemption(data.len());
+    account.data = data;
+    changes.setup.svm.set_account(*scope, account).unwrap();
+}
+
+/// The cost of `scope.widen` by one entry and of `scope.narrow` by one rule, through the registry's
+/// builder, by the number of entries.
+#[test]
+fn measure_scope_intents_by_the_number_of_entries() {
+    for count in [48, 128, intents_spec::registry::scope::MAX_SCOPE_ENTRIES - 1] {
+        let mut units = [0; 2];
+        for (action, units) in ["widen", "narrow"].into_iter().zip(&mut units) {
+            let mut changes = ScopeChanges::new(match action {
+                "widen" => scope_definitions!("widen"),
+                _ => scope_definitions!("narrow"),
+            })
+            .unwrap();
+            let scope = changes.payer_scope(vec![rule_entry("org:solana.foundation")]).unwrap();
+            fill(&mut changes, &scope, count);
+            let vault = changes.vault();
+            let inputs = match action {
+                "widen" => format!(r#"{{"authority":"{vault}","scope":"{scope}","entries":["{CAPPED}"]}}"#),
+                _ => format!(r#"{{"authority":"{vault}","scope":"{scope}","remove":["org:solana.foundation"]}}"#),
+            };
+            let sent = changes.run(action, &inputs);
+            *units = sent.map(|_| changes.last_units).unwrap_or_else(|error| panic!("{action} at {count}: {error}"));
+        }
+
+        println!(
+            "MEASURE scope intents at {count} entries: widen by one {} CU, narrow by one rule {} CU",
+            units[0], units[1]
+        );
+    }
+}

@@ -320,8 +320,9 @@ fn the_scope_defaults_hold_no_more_entries_than_an_own_scope_can_copy() {
     set_defaults(&mut setup.svm, &rules[1..]).unwrap();
     let system = unscoped_wallet(&mut setup, Keypair::new()).unwrap();
     let payer = setup.payer.insecure_clone();
-    create(&mut setup.svm, &payer, &system).unwrap();
+    let created = send(&mut setup.svm, &[create_instruction(&payer.pubkey(), &system)], &[&payer]).unwrap();
     assert_eq!(rules_of(&setup.svm.get_account(&address(&system)).unwrap().data).len(), MAX_NEW_SCOPE_ENTRIES);
+    println!("MEASURE create_own_scope of {MAX_NEW_SCOPE_ENTRIES} defaults: {} CU", created.compute_units_consumed);
 }
 
 #[test]

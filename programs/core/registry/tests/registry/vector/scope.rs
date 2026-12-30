@@ -6,8 +6,8 @@ use intents_spec::BaseType;
 use registry::instruction as ix;
 use registry::intent_args::AccountSlot;
 use registry::{
-    CreateScopeArgs, MinimumAgeArgs, NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeGuardArgs, ScopeLimitArgs,
-    ScopeReplacement, ScopeUpdate,
+    CreateScopeArgs, EntryName, MinimumAgeArgs, NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeGuardArgs,
+    ScopeLimitArgs, ScopeReplacement, ScopeUpdate,
 };
 
 use crate::client::version;
@@ -196,11 +196,8 @@ fn a_limit_refuses_an_excess_or_absent_input_and_needs_the_mint() {
 
     let data = setup.svm.get_account(&scope.key).unwrap().data;
     let stored = Scope::parse(&data).unwrap();
-    let hash = solana_sha256_hasher::hash(
-        &data[data.len() - core::mem::size_of::<intents_spec::registry::scope::ScopeEntry>()..],
-    )
-    .to_bytes();
     assert_eq!(stored.entries.len(), 1);
+    let entry = EntryName::of(&stored.entries[0]);
     let mut absent = capped(SOL);
     absent.limits.push(ScopeLimitArgs {
         input: solana_sha256_hasher::hash(b"memo").to_bytes(),
@@ -209,8 +206,7 @@ fn a_limit_refuses_an_excess_or_absent_input_and_needs_the_mint() {
         value_type: [BaseType::String.into(), 0],
     });
 
-    let change =
-        NarrowScopeArgs { remove: vec![], replace: vec![ScopeReplacement { entry_hash: hash, new_entry: absent }] };
+    let change = NarrowScopeArgs { remove: vec![], replace: vec![ScopeReplacement { entry, new_entry: absent }] };
     scope.change(&mut setup, ScopeUpdate::Narrow(change), &scope.admin).unwrap();
 
     let rejected = sol_send(&mut setup, SOL).unwrap_err();
@@ -335,11 +331,11 @@ fn a_locked_scope_only_tightens_and_a_frozen_scope_can_only_change_authority() {
     scope.change(&mut setup, ScopeUpdate::SetMaximumAge(120), &scope.admin).unwrap();
 
     let bytes = setup.svm.get_account(&scope.key).unwrap().data;
-    let hash = solana_sha256_hasher::hash(&bytes[intents_spec::registry::scope::SCOPE_HEADER_LEN..]).to_bytes();
+    let entry = EntryName::of(&Scope::parse(&bytes).unwrap().entries[0]);
     let narrow = |maximum| {
         ScopeUpdate::Narrow(NarrowScopeArgs {
             remove: vec![],
-            replace: vec![ScopeReplacement { entry_hash: hash, new_entry: capped(maximum) }],
+            replace: vec![ScopeReplacement { entry, new_entry: capped(maximum) }],
         })
     };
     let rejected = scope.change(&mut setup, narrow(SOL + 1), &scope.admin).unwrap_err();
@@ -438,4 +434,51 @@ fn a_text_for_one_index_fails_on_another_wallet_with_the_same_key_and_scope() {
     assert_eq!(error.error, verify_error(VectorTextError::WrongSignature), "{error}");
     assert_eq!(lamports(&setup.svm, &other_wallet), 5 * SOL);
     sol_send(&mut setup, SOL).unwrap();
+}
+
+const HALF_SOL: u64 = 500_000_000;
+
+/// Entries of one key differ by their limits. A narrowing names each by its key and its hash, and a
+/// replacement keeps the entries sorted.
+#[test]
+fn a_narrowing_names_each_entry_of_one_key_by_its_hash() {
+    let stored_entries = |setup: &Setup, scope: &Scopes| {
+        Scope::parse(&setup.svm.get_account(&scope.key).unwrap().data).unwrap().entries.to_vec()
+    };
+    let cap_of = |entry: &intents_spec::registry::scope::ScopeEntry| {
+        let limit = entry.limits().unwrap().iter().find(|limit| limit.op() == Ok(ScopeOp::AtMost)).unwrap();
+
+        u64::from_le_bytes(limit.value[..8].try_into().unwrap())
+    };
+    let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let scope = Scopes::new();
+    scope.create(&mut setup, [SOL, 2 * SOL, 3 * SOL, 4 * SOL].map(capped).into(), 300).unwrap();
+    let entries = stored_entries(&setup, &scope);
+    let name = |cap: u64| EntryName::of(entries.iter().find(|entry| cap_of(entry) == cap).unwrap());
+    let narrow = |remove: Vec<EntryName>, replace: Vec<ScopeReplacement>| {
+        ScopeUpdate::Narrow(NarrowScopeArgs { remove, replace })
+    };
+
+    let wrong_hash = EntryName { hash: [0; 32], ..name(SOL) };
+    let wrong_key = EntryName { key: [0; 32], ..name(SOL) };
+    let refusals = [
+        narrow(vec![wrong_hash], vec![]),
+        narrow(vec![wrong_key], vec![]),
+        narrow(vec![name(SOL), name(SOL)], vec![]),
+        narrow(vec![name(SOL)], vec![ScopeReplacement { entry: name(SOL), new_entry: capped(HALF_SOL) }]),
+        narrow(vec![], vec![ScopeReplacement { entry: name(4 * SOL), new_entry: capped(SOL) }]),
+    ];
+    for update in refusals {
+        let refused = scope.change(&mut setup, update, &scope.admin).unwrap_err();
+        assert!(refused.is(RegistryError::InvalidScope), "{refused}");
+    }
+
+    let replace = ScopeReplacement { entry: name(4 * SOL), new_entry: capped(HALF_SOL) };
+    scope.change(&mut setup, narrow(vec![name(2 * SOL)], vec![replace]), &scope.admin).unwrap();
+
+    let kept = stored_entries(&setup, &scope);
+    let mut caps: Vec<u64> = kept.iter().map(cap_of).collect();
+    caps.sort_unstable();
+    assert_eq!(caps, [HALF_SOL, SOL, 3 * SOL]);
+    assert!(kept.windows(2).all(|pair| pair[0].compare(&pair[1]).is_lt()));
 }

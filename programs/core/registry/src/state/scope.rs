@@ -111,10 +111,23 @@ pub fn new_scope_space(entries: usize) -> Result<usize> {
 /// Sorts `entries`, and refuses two equal entries.
 pub fn sort_unique(entries: &mut [ScopeEntry]) -> Result<()> {
     entries.sort_unstable_by(ScopeEntry::compare);
-    let unique = entries.windows(2).all(|pair| matches!(pair, [left, right] if left.compare(right).is_lt()));
-    require!(unique, RegistryError::InvalidScope);
+    require!(sorted_unique(entries), RegistryError::InvalidScope);
 
     Ok(())
+}
+
+fn sorted_unique(entries: &[ScopeEntry]) -> bool {
+    entries.windows(2).all(|pair| matches!(pair, [left, right] if left.compare(right).is_lt()))
+}
+
+/// Copies the entries of `defaults` into `scope`, which has room for them and holds none. Each entry
+/// passes the checks of [`set_entries`] on the way.
+pub fn copy_defaults(scope: &mut ScopeAccount, defaults: &ScopeDefaultsAccount) -> Result<()> {
+    let entries = defaults.as_slice();
+    entries.iter().try_for_each(ScopeEntry::check).map_err(|_| RegistryError::InvalidScope)?;
+    require!(sorted_unique(entries), RegistryError::InvalidScope);
+
+    entries.iter().try_for_each(|entry| scope.try_push(*entry))
 }
 
 /// Replaces the entries of `account` once each entry passes `ScopeEntry::check`. A load of a scope

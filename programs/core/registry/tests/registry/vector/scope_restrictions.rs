@@ -8,10 +8,11 @@
     reason = "the fixtures panic like the tests that call them"
 )]
 
-use bytemuck::bytes_of;
 use intents_spec::registry::scope::{EntryEffect, Scope, ScopeEntry, ScopeLock, ScopeOp};
 use intents_spec::BaseType;
-use registry::{NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeLimitArgs, ScopeReplacement, ScopeUpdate};
+use registry::{
+    EntryName, NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeLimitArgs, ScopeReplacement, ScopeUpdate,
+};
 
 use super::scope::entry;
 use super::scope_delay::{Delayed, DELAY_SECONDS};
@@ -42,12 +43,8 @@ fn entries(delayed: &Delayed) -> Vec<ScopeEntry> {
     Scope::parse(&data).unwrap().entries.to_vec()
 }
 
-fn restriction_hashes(delayed: &Delayed) -> Vec<[u8; 32]> {
-    entries(delayed)
-        .iter()
-        .filter(|entry| !entry.allows())
-        .map(|entry| solana_sha256_hasher::hash(bytes_of(entry)).to_bytes())
-        .collect()
+fn restriction_hashes(delayed: &Delayed) -> Vec<EntryName> {
+    entries(delayed).iter().filter(|entry| !entry.allows()).map(EntryName::of).collect()
 }
 
 fn remove_restrictions(delayed: &Delayed) -> ScopeUpdate {
@@ -113,9 +110,9 @@ fn a_frozen_scope_refuses_a_restriction() {
 fn a_restriction_is_not_replaced_or_added_twice() {
     let mut delayed = Delayed::new().unwrap();
     delayed.change(ScopeUpdate::Widen(vec![contacts_only()])).unwrap();
-    let [entry_hash] = restriction_hashes(&delayed)[..] else { panic!("one restriction") };
+    let [named] = restriction_hashes(&delayed)[..] else { panic!("one restriction") };
     let deny = restriction(entry(TRANSFER, vec![]));
-    let replace = vec![ScopeReplacement { entry_hash, new_entry: deny }];
+    let replace = vec![ScopeReplacement { entry: named, new_entry: deny }];
     let replaced = delayed.change(ScopeUpdate::Narrow(NarrowScopeArgs { remove: Vec::new(), replace })).unwrap_err();
     assert!(replaced.is(RegistryError::ScopeLocked), "{replaced}");
 
@@ -129,11 +126,7 @@ fn a_restriction_is_not_replaced_or_added_twice() {
 fn an_allow_entry_and_a_restriction_of_one_rule_change_apart() {
     let mut delayed = Delayed::new().unwrap();
     delayed.change(ScopeUpdate::Widen(vec![contacts_only()])).unwrap();
-    let allowed: Vec<[u8; 32]> = entries(&delayed)
-        .iter()
-        .filter(|entry| entry.allows())
-        .map(|entry| solana_sha256_hasher::hash(bytes_of(entry)).to_bytes())
-        .collect();
+    let allowed: Vec<EntryName> = entries(&delayed).iter().filter(|entry| entry.allows()).map(EntryName::of).collect();
 
     delayed.change(ScopeUpdate::Narrow(NarrowScopeArgs { remove: allowed, replace: Vec::new() })).unwrap();
     assert!(!delayed.pending());
@@ -186,8 +179,7 @@ fn a_widening_of_an_allow_entry_and_a_restriction_waits_whole() {
 fn a_narrowing_of_an_allow_entry_and_a_restriction_loosens() {
     let mut delayed = Delayed::new().unwrap();
     delayed.change(ScopeUpdate::Widen(vec![contacts_only()])).unwrap();
-    let every: Vec<[u8; 32]> =
-        entries(&delayed).iter().map(|entry| solana_sha256_hasher::hash(bytes_of(entry)).to_bytes()).collect();
+    let every: Vec<EntryName> = entries(&delayed).iter().map(EntryName::of).collect();
     let both = || ScopeUpdate::Narrow(NarrowScopeArgs { remove: every.clone(), replace: Vec::new() });
 
     delayed.change(both()).unwrap();

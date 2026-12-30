@@ -8,19 +8,22 @@
 //! restriction loosens. A replacement takes the place of an allow entry only.
 //! The pending account exists while the scope has a delay, so a loosening moves no lamports. A
 //! definition that loosens a scope then needs no rent allowance.
+//! An update edits the stored entries in place. The heap holds only the entries that its arguments
+//! add or replace.
 
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use anchor_lang::{wincode, AccountClose, BORSH_CONFIG};
 use bytemuck::bytes_of;
-use intents_spec::registry::scope::{ScopeEntry, ScopeHeader, ScopeLock, MAX_SCOPE_ENTRIES};
+use intents_spec::registry::scope::{EntryEffect, ScopeEntry, ScopeHeader, ScopeLock, MAX_SCOPE_ENTRIES};
 use intents_spec::wire::{Checked, PodU16, PodU64};
 
 use crate::error::RegistryError;
-use crate::scope_entry::{compile_entry, limits, maximum_age, ScopeEntryArgs};
-use crate::state::scope::{set_entries, sort_unique, ScopeAccount};
+use crate::scope_entry::{compile_entries, compile_entry, limits, maximum_age, ScopeEntryArgs};
+use crate::state::scope::{sort_unique, ScopeAccount};
 use crate::state::scope_change::{Readiness, ScopeChangeV1, SCOPE_CHANGE_SEED};
+use crate::state::tail::{insert, remove};
 use crate::state::{spec_address, MaybeCreated};
 use crate::verify::guard_target;
 use crate::verify::scope::tightens;
@@ -77,14 +80,28 @@ pub struct MinimumAgeArgs {
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct NarrowScopeArgs {
-    pub remove: Vec<[u8; 32]>,
+    pub remove: Vec<EntryName>,
     pub replace: Vec<ScopeReplacement>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct ScopeReplacement {
-    pub entry_hash: [u8; 32],
+    pub entry: EntryName,
     pub new_entry: ScopeEntryArgs,
+}
+
+/// A stored entry: its key, which a binary search finds, and the SHA-256 of the whole entry, which
+/// picks one of the entries of that key.
+#[derive(Clone, Copy, AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct EntryName {
+    pub key: [u8; 32],
+    pub hash: [u8; 32],
+}
+
+impl EntryName {
+    pub fn of(entry: &ScopeEntry) -> Self {
+        Self { key: entry.key, hash: anchor_lang::sha256(bytes_of(entry)) }
+    }
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -93,11 +110,19 @@ pub struct ScopeGuardArgs {
     pub config: Address,
 }
 
-/// The scope that an update leaves. `entries` is `None` when the update keeps them.
+/// The scope that an update leaves.
 pub(super) struct Revision {
     pub(super) header: ScopeHeader,
-    entries: Option<Vec<ScopeEntry>>,
+    entries: EntryEdit,
     pub(super) effect: Effect,
+}
+
+/// What an update does to the stored entries.
+enum EntryEdit {
+    Keep,
+    /// Sorted, and each one new to the scope.
+    Add(Vec<ScopeEntry>),
+    Narrow(Narrowing),
 }
 
 #[derive(Clone, Copy)]
@@ -164,25 +189,20 @@ impl ScopeUpdate {
     #[inline(never)]
     pub(super) fn revise(&self, scope: &ScopeAccount, remaining: &[AccountView]) -> Result<Revision> {
         let header = scope.enforced();
-        let keep_entries = |header, effect| Revision { header, entries: None, effect };
+        let keep_entries = |header, effect| Revision { header, entries: EntryEdit::Keep, effect };
 
         Ok(match self {
             Self::Widen(added) => {
-                let mut entries = widened(scope.as_slice(), added, remaining)?;
-                let added = entries.get(scope.as_slice().len()..).unwrap_or_default();
+                let added = added_entries(scope.as_slice(), added, remaining)?;
                 let effect = Effect::loosens_if(added.is_empty() || added.iter().any(ScopeEntry::allows));
-                sort_unique(&mut entries)?;
 
-                Revision { header, entries: Some(entries), effect }
+                Revision { header, entries: EntryEdit::Add(added), effect }
             }
             Self::Narrow(args) => {
-                let narrowed = narrowed(scope.as_slice(), args, remaining)?;
+                let narrowing = narrowing(scope.as_slice(), args, remaining)?;
+                let effect = Effect::loosens_if(narrowing.removes_restriction(scope.as_slice()));
 
-                Revision {
-                    header,
-                    entries: Some(narrowed.entries),
-                    effect: Effect::loosens_if(narrowed.removes_restriction),
-                }
+                Revision { header, entries: EntryEdit::Narrow(narrowing), effect }
             }
             Self::SetMaximumAge(seconds) => {
                 let effect = Effect::loosens_if(*seconds > header.maximum_age.get());
@@ -241,50 +261,102 @@ impl ScopeUpdate {
     }
 }
 
-/// The stored entries, then the added ones, in one list that the heap holds once.
-fn widened(stored: &[ScopeEntry], added: &[ScopeEntryArgs], remaining: &[AccountView]) -> Result<Vec<ScopeEntry>> {
-    let mut entries = Vec::with_capacity(stored.len().saturating_add(added.len()));
-    entries.extend_from_slice(stored);
-    added.iter().try_for_each(|arg| {
-        entries.push(compile_entry(arg, remaining)?);
+/// The added entries, sorted. Each one passes `ScopeEntry::check`, and none equals another entry.
+#[inline(never)]
+fn added_entries(stored: &[ScopeEntry], args: &[ScopeEntryArgs], remaining: &[AccountView]) -> Result<Vec<ScopeEntry>> {
+    let mut added = compile_entries(args, remaining)?;
+    added.iter().try_for_each(ScopeEntry::check).map_err(|_| RegistryError::InvalidScope)?;
+    sort_unique(&mut added)?;
+    let held = added.iter().any(|entry| stored.binary_search_by(|stored| stored.compare(entry)).is_ok());
+    require!(!held, RegistryError::InvalidScope);
+
+    Ok(added)
+}
+
+/// A narrowing, resolved against the stored order. Each position names a different stored entry.
+struct Narrowing {
+    replaced: Vec<Replacement>,
+    /// Sorted.
+    removed: Vec<usize>,
+}
+
+struct Replacement {
+    position: usize,
+    entry: ScopeEntry,
+}
+
+impl Narrowing {
+    fn removes_restriction(&self, stored: &[ScopeEntry]) -> bool {
+        self.removed.iter().any(|at| stored.get(*at).is_some_and(|entry| !entry.allows()))
+    }
+
+    fn names(&self, position: usize) -> bool {
+        self.removed.binary_search(&position).is_ok()
+            || self.replaced.iter().any(|replaced| replaced.position == position)
+    }
+}
+
+/// A replacement takes the place of an allow entry of its key, with limits that tighten the old ones.
+/// The scope that the narrowing leaves holds each entry once.
+#[inline(never)]
+fn narrowing(stored: &[ScopeEntry], args: &NarrowScopeArgs, remaining: &[AccountView]) -> Result<Narrowing> {
+    let replaced = args
+        .replace
+        .iter()
+        .map(|change| {
+            let position = position_of(stored, &change.entry)?;
+            let new = compile_entry(&change.new_entry, remaining)?;
+            new.check().map_err(|_| RegistryError::InvalidScope)?;
+            let old = stored.get(position).ok_or(RegistryError::InvalidScope)?;
+            let allows = old.allows() && new.allows();
+            require!(
+                allows && old.key == new.key && tightens(limits(old)?, limits(&new)?)?,
+                RegistryError::ScopeLocked
+            );
+
+            Ok(Replacement { position, entry: new })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let mut removed = args.remove.iter().map(|name| position_of(stored, name)).collect::<Result<Vec<_>>>()?;
+    removed.sort_unstable();
+
+    let mut named: Vec<usize> =
+        removed.iter().copied().chain(replaced.iter().map(|replaced| replaced.position)).collect();
+    named.sort_unstable();
+    require!(named.windows(2).all(|pair| matches!(pair, [left, right] if left < right)), RegistryError::InvalidScope);
+
+    let narrowing = Narrowing { replaced, removed };
+    narrowing.replaced.iter().enumerate().try_for_each(|(at, replaced)| {
+        let others = narrowing.replaced.iter().skip(at.saturating_add(1)).map(|other| &other.entry);
+        let kept = key_range(stored, EntryEffect::Allow, &replaced.entry.key).filter(|at| !narrowing.names(*at));
+        let mut equal =
+            others.chain(kept.filter_map(|at| stored.get(at))).filter(|other| other.compare(&replaced.entry).is_eq());
+        require!(equal.next().is_none(), RegistryError::InvalidScope);
 
         Ok::<_, Error>(())
     })?;
 
-    Ok(entries)
+    Ok(narrowing)
 }
 
-/// The entries that a narrowing leaves. A removed restriction loosens the scope.
-struct Narrowed {
-    entries: Vec<ScopeEntry>,
-    removes_restriction: bool,
+/// The positions of the entries of `effect` and `key`. The entries sort by effect, then by key.
+fn key_range(entries: &[ScopeEntry], effect: EntryEffect, key: &[u8; 32]) -> core::ops::Range<usize> {
+    let effect = Checked::new(effect);
+    let start = entries.partition_point(|entry| (entry.effect, entry.key) < (effect, *key));
+    let end = entries.partition_point(|entry| (entry.effect, entry.key) <= (effect, *key));
+
+    start..end
 }
 
-/// A replacement takes the place of its old entry, so the heap holds the entries once.
-fn narrowed(entries: &[ScopeEntry], args: &NarrowScopeArgs, remaining: &[AccountView]) -> Result<Narrowed> {
-    let mut entries = entries.to_vec();
+/// The position of the stored entry that `name` names. Only the entries of its key are hashed.
+fn position_of(entries: &[ScopeEntry], name: &EntryName) -> Result<usize> {
+    let mut named = [EntryEffect::Allow, EntryEffect::Restrict]
+        .into_iter()
+        .flat_map(|effect| key_range(entries, effect, &name.key));
+    let hashes_to =
+        |at: &usize| entries.get(*at).is_some_and(|entry| anchor_lang::sha256(bytes_of(entry)) == name.hash);
 
-    for change in &args.replace {
-        let index = position_of(&entries, &change.entry_hash)?;
-        let new = compile_entry(&change.new_entry, remaining)?;
-        let old = entries.get_mut(index).ok_or(RegistryError::InvalidScope)?;
-        let allows = old.allows() && new.allows();
-        require!(allows && old.key == new.key && tightens(limits(old)?, limits(&new)?)?, RegistryError::ScopeLocked);
-        *old = new;
-    }
-
-    let mut removes_restriction = false;
-    for hash in &args.remove {
-        removes_restriction |= !entries.swap_remove(position_of(&entries, hash)?).allows();
-    }
-
-    Ok(Narrowed { entries, removes_restriction })
-}
-
-fn position_of(entries: &[ScopeEntry], hash: &[u8; 32]) -> Result<usize> {
-    let index = entries.iter().position(|entry| &anchor_lang::sha256(bytes_of(entry)) == hash);
-
-    index.ok_or_else(|| RegistryError::InvalidScope.into())
+    named.find(hashes_to).ok_or_else(|| RegistryError::InvalidScope.into())
 }
 
 fn check_followed(target: &Address, scope: &ScopeAccount, remaining: &[AccountView]) -> Result<()> {
@@ -331,9 +403,39 @@ impl UpdateScope {
         *self.scope = revision.header.into();
 
         match revision.entries {
-            Some(mut entries) => set_entries(&mut self.scope, &mut entries, &self.authority),
-            None => Ok(()),
+            EntryEdit::Keep => Ok(()),
+            EntryEdit::Add(added) => added.iter().try_for_each(|entry| {
+                let at = self.scope.as_slice().binary_search_by(|stored| stored.compare(entry));
+
+                insert(
+                    &mut self.scope,
+                    at.err().ok_or(RegistryError::InvalidScope)?,
+                    core::slice::from_ref(entry),
+                    &self.authority,
+                )
+            }),
+            EntryEdit::Narrow(narrowing) => self.narrow(narrowing),
         }
+    }
+
+    /// Overwrites each replaced entry, takes out each removed one, then sorts the entries of each
+    /// replaced key again, because a replacement can change the order of its limits only.
+    fn narrow(&mut self, narrowing: Narrowing) -> Result<()> {
+        for replaced in &narrowing.replaced {
+            *self.scope.get_mut(replaced.position).ok_or(RegistryError::InvalidScope)? = replaced.entry;
+        }
+
+        for at in narrowing.removed.iter().rev() {
+            remove(&mut self.scope, *at, 1, *self.authority.account())?;
+        }
+
+        narrowing.replaced.iter().try_for_each(|replaced| {
+            let range = key_range(self.scope.as_slice(), EntryEffect::Allow, &replaced.entry.key);
+            let entries = self.scope.as_mut_slice().get_mut(range).ok_or(RegistryError::InvalidScope)?;
+            entries.sort_unstable_by(ScopeEntry::compare);
+
+            Ok(())
+        })
     }
 
     /// The pending account. It is created with no change when it is missing. The authority pays its

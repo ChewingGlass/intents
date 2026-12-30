@@ -1,16 +1,15 @@
 //! How many entries a scope holds before a path that reads or writes it fails.
 #![allow(clippy::unwrap_used, reason = "the helpers panic like the tests that call them")]
 
-use bytemuck::bytes_of;
 use intents_spec::registry::scope::{Scope, MAX_NEW_SCOPE_ENTRIES, MAX_SCOPE_ENTRIES};
-use registry::{NarrowScopeArgs, RegistryError, ScopeReplacement, ScopeUpdate};
+use registry::{EntryName, NarrowScopeArgs, RegistryError, ScopeReplacement, ScopeUpdate};
 
 use super::scope::{capped, entry, install, Scopes};
 use super::*;
 
 /// A 216-byte rule, the longest that a scope entry holds, whose key differs for each `at`.
 fn longest_rule(at: usize) -> String {
-    format!("impl:o{at:03}{}/{}@65535.65535.65535", "o".repeat(60), "n".repeat(128))
+    format!("impl:o{at:05}{}/{}@65535.65535.65535", "o".repeat(58), "n".repeat(128))
 }
 
 fn widen(at: usize) -> ScopeUpdate {
@@ -30,6 +29,7 @@ fn scope_of(held: usize) -> (Setup, Scopes) {
     let scope = Scopes::new();
     scope.create(&mut setup, vec![entry("org:solana.org", vec![]), capped(SOL)], 300).unwrap();
     install(&mut setup, Keypair::new(), scope.key).unwrap();
+    setup.svm.airdrop(&scope.admin.pubkey(), SOL.saturating_mul(u64::try_from(held).unwrap())).unwrap();
     for at in 2..held {
         scope.change(&mut setup, widen(at), &scope.admin).unwrap();
     }
@@ -37,13 +37,13 @@ fn scope_of(held: usize) -> (Setup, Scopes) {
     (setup, scope)
 }
 
-fn capped_hash(setup: &Setup, scope: &Scopes) -> [u8; 32] {
+fn capped_name(setup: &Setup, scope: &Scopes) -> EntryName {
     let account = setup.svm.get_account(&scope.key).unwrap();
     let stored = Scope::parse(&account.data).unwrap();
     let entry =
         stored.entries.iter().find(|entry| entry.rule() == Ok("interface:solana.org/token.transfer@^1")).unwrap();
 
-    anchor_lang::solana_program::hash::hash(bytes_of(entry)).to_bytes()
+    EntryName::of(entry)
 }
 
 /// Runs a SOL send of the wallet that follows the scope, a narrowing by one replacement, and a
@@ -54,7 +54,7 @@ fn every_path(held: usize) -> [Result<TransactionMetadata, Failure>; 5] {
     let instructions = setup.signed(&plan, None).unwrap();
     let execute = send(&mut setup.svm, &instructions, &[&setup.payer]);
 
-    let replace = ScopeReplacement { entry_hash: capped_hash(&setup, &scope), new_entry: capped(SOL - 1) };
+    let replace = ScopeReplacement { entry: capped_name(&setup, &scope), new_entry: capped(SOL - 1) };
     let narrow = ScopeUpdate::Narrow(NarrowScopeArgs { remove: vec![], replace: vec![replace] });
     let narrowed = scope.change(&mut setup, narrow, &scope.admin);
     let widened = scope.change(&mut setup, widen(held), &scope.admin);
@@ -68,6 +68,14 @@ fn every_path(held: usize) -> [Result<TransactionMetadata, Failure>; 5] {
     let second = scope.change(&mut setup, widen(held), &scope.admin);
 
     [execute, narrowed, widened, first, second]
+}
+
+/// A scope of 48 entries takes one more on every path.
+#[test]
+fn a_scope_of_48_entries_takes_one_more_on_every_path() {
+    for sent in every_path(48) {
+        sent.unwrap();
+    }
 }
 
 /// A scope one entry short of `MAX_SCOPE_ENTRIES` takes its last entry on every path, and a full
@@ -101,11 +109,31 @@ fn a_new_scope_holds_at_most_the_entries_that_one_instruction_creates() {
 
 #[test]
 fn measure_every_scope_path_by_the_number_of_entries() {
-    for held in [2, 16, 32, MAX_SCOPE_ENTRIES - 1] {
+    for held in [48, 128, MAX_SCOPE_ENTRIES - 1] {
         let [execute, narrowed, widened, first, second] = every_path(held).map(outcome);
 
         println!(
             "MEASURE scope of {held}: execute {execute}; narrow by one replacement {narrowed}; widen by one {widened}; delayed widen {first}, then {second}"
         );
+    }
+}
+
+#[test]
+fn measure_removing_ten_entries_of_a_scope() {
+    for held in [48, MAX_SCOPE_ENTRIES] {
+        let (mut setup, scope) = scope_of(held);
+        let account = setup.svm.get_account(&scope.key).unwrap();
+        let stored = Scope::parse(&account.data).unwrap();
+        let names: Vec<EntryName> = stored
+            .entries
+            .iter()
+            .filter(|entry| entry.rule().is_ok_and(|rule| rule.starts_with("impl:")))
+            .step_by(4)
+            .take(10)
+            .map(EntryName::of)
+            .collect();
+        let narrow = ScopeUpdate::Narrow(NarrowScopeArgs { remove: names, replace: vec![] });
+
+        println!("MEASURE remove 10 of {held}: {}", outcome(scope.change(&mut setup, narrow, &scope.admin)));
     }
 }

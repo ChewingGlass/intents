@@ -9,7 +9,7 @@ use anchor_lang::prelude::*;
 use anchor_lang::{AccountRealloc, AnchorAccount};
 use bytemuck::Pod;
 
-use crate::account::{is_uninitialized, AddressOnly};
+use crate::account::is_uninitialized;
 
 pub type TailAccount<H> = Slab<H, u8>;
 
@@ -148,40 +148,45 @@ pub fn resize_tail<H: SlabSchema + Pod>(account: &mut TailAccount<H>, tail_len: 
     (0..added).try_for_each(|_| account.try_push(0))
 }
 
-/// Inserts `bytes` at `offset` of the tail. `payer` funds the bytes that the account grows by.
-pub fn insert<H: SlabSchema + Pod>(
-    account: &mut TailAccount<H>,
-    offset: usize,
-    bytes: &[u8],
+/// Inserts `items` at position `at` of the tail. The items from `at` move up. `payer` funds the bytes
+/// that the account grows by.
+pub fn insert<H: SlabSchema + Pod, T: Pod>(
+    account: &mut Slab<H, T>,
+    at: usize,
+    items: &[T],
     payer: &Signer,
 ) -> Result<()> {
-    let space = account.account().data_len().checked_add(bytes.len()).ok_or(ProgramError::ArithmeticOverflow)?;
+    let grown = core::mem::size_of_val(items);
+    let space = account.account().data_len().checked_add(grown).ok_or(ProgramError::ArithmeticOverflow)?;
     account.realloc_account(space, *payer.account(), false)?;
-    bytes.iter().try_for_each(|byte| account.try_push(*byte))?;
+    items.iter().try_for_each(|item| account.try_push(*item))?;
 
-    let moved = account.as_mut_slice().get_mut(offset..).ok_or(ProgramError::InvalidAccountData)?;
-    moved.rotate_right(bytes.len());
+    let moved = account.as_mut_slice().get_mut(at..).ok_or(ProgramError::InvalidAccountData)?;
+    let kept = moved.len().checked_sub(items.len()).ok_or(ProgramError::InvalidAccountData)?;
+    moved.copy_within(..kept, items.len());
+    moved.get_mut(..items.len()).ok_or(ProgramError::InvalidAccountData)?.copy_from_slice(items);
 
     Ok(())
 }
 
-/// Takes the `len` bytes at `offset` out of the tail. The bytes after them move down, and their rent
-/// goes to `recipient`.
-pub fn remove<H: SlabSchema + Pod>(
-    account: &mut TailAccount<H>,
-    offset: usize,
-    len: usize,
-    recipient: &AddressOnly,
+/// Takes the `count` items at position `at` out of the tail. The items after them move down, and
+/// their rent goes to `recipient`.
+pub fn remove<H: SlabSchema + Pod, T: Pod>(
+    account: &mut Slab<H, T>,
+    at: usize,
+    count: usize,
+    recipient: AccountView,
 ) -> Result<()> {
-    let moved = account.as_mut_slice().get_mut(offset..).filter(|moved| moved.len() >= len);
-    moved.ok_or(ProgramError::InvalidAccountData)?.copy_within(len.., 0);
+    let moved = account.as_mut_slice().get_mut(at..).filter(|moved| moved.len() >= count);
+    moved.ok_or(ProgramError::InvalidAccountData)?.copy_within(count.., 0);
+    let len = count.checked_mul(core::mem::size_of::<T>()).ok_or(ProgramError::ArithmeticOverflow)?;
 
     shrink(account, len, recipient)
 }
 
 /// Takes `len` bytes off the end of the tail. Their rent goes to `recipient`.
-pub fn shrink<H: SlabSchema + Pod>(account: &mut TailAccount<H>, len: usize, recipient: &AddressOnly) -> Result<()> {
+pub fn shrink<H: SlabSchema + Pod, T: Pod>(account: &mut Slab<H, T>, len: usize, recipient: AccountView) -> Result<()> {
     let space = account.account().data_len().checked_sub(len).ok_or(ProgramError::ArithmeticOverflow)?;
 
-    account.realloc_account(space, *recipient.account(), false)
+    account.realloc_account(space, recipient, false)
 }

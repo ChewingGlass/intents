@@ -5,15 +5,13 @@
 use anchor_lang::solana_program::instruction::{AccountMeta as SolanaMeta, Instruction as SolanaInstruction};
 use anchor_lang::Address;
 use anchor_v2_testing::Signer;
-use bytemuck::bytes_of;
 use intents_planner::{AccountMeta, Instruction, Plan};
 use intents_program_testing::definitions;
 use intents_registry_client::own_scope_address;
 use intents_spec::registry::scope::Scope;
 use intents_spec::AccountRole;
-use registry::{NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeReplacement};
+use registry::{EntryName, NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeReplacement};
 use scope_guard::GuardError;
-use solana_sha256_hasher::hash;
 
 use crate::chained::{with_chain, with_zero, AMOUNT_OF_FIRST, EARN, EARN_REMOTELY};
 use crate::client::system_program;
@@ -103,8 +101,8 @@ fn replace_transfer_entry(setup: &mut Transfer, new_entry: ScopeEntryArgs) {
     let data = setup.svm.get_account(&scope).unwrap().data;
     let entries = Scope::parse(&data).unwrap().entries;
     let replaced = entries.iter().find(|entry| entry.rule().unwrap() == TRANSFER_ONLY).unwrap();
-    let entry_hash = hash(bytes_of(replaced)).to_bytes();
-    let args = NarrowScopeArgs { remove: Vec::new(), replace: vec![ScopeReplacement { entry_hash, new_entry }] };
+    let entry = EntryName::of(replaced);
+    let args = NarrowScopeArgs { remove: Vec::new(), replace: vec![ScopeReplacement { entry, new_entry }] };
     let narrow = SolanaInstruction {
         program_id: registry::ID,
         accounts: vec![

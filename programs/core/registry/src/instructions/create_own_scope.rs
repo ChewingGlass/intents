@@ -2,7 +2,7 @@ use anchor_lang::prelude::*;
 use intents_builder::account::AddressOnly;
 use intents_spec::registry::scope::{Enforcement, ScopeHeader, ScopeLock, SCOPE_DEFAULTS_SEED, SCOPE_SEED};
 
-use crate::state::scope::{new_scope, set_entries, space, ScopeAccount, ScopeDefaultsAccount, ScopePlace};
+use crate::state::scope::{copy_defaults, new_scope, space, ScopeAccount, ScopeDefaultsAccount, ScopePlace};
 use crate::state::spec_header::SpecHeader;
 use crate::state::{spec_address, MaybeCreated};
 
@@ -35,5 +35,5 @@ pub fn create_own_scope(ctx: &mut Context<CreateOwnScope>) -> Result<()> {
 
     **scope = new_scope(place, owner, ScopeLock::Editable, defaults.maximum_age, Enforcement::Unenforced).into();
 
-    set_entries(scope, &mut defaults.as_slice().to_vec(), payer)
+    copy_defaults(scope, defaults)
 }

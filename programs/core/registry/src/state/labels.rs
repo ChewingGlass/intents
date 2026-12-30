@@ -86,7 +86,7 @@ pub fn add(account: &mut LabelsAccount, payer: &Signer, address: SpecAddress, la
 pub fn remove(account: &mut LabelsAccount, recipient: &AddressOnly, address: &SpecAddress) -> Result<()> {
     let position = list(account)?.find(address).map_err(|_| RegistryError::UnknownLabel)?;
 
-    remove_bytes(account, entry_offset(account, position)?, ENTRY_LEN, recipient)
+    remove_bytes(account, entry_offset(account, position)?, ENTRY_LEN, *recipient.account())
 }
 
 fn entry_offset(account: &LabelsAccount, position: usize) -> Result<usize> {
