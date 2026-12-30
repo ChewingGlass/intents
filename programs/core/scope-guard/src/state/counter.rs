@@ -1,10 +1,9 @@
-//! What the instructions read and change in a counter: its scope, wallet and phase, and its
-//! scheduled intent digests.
+//! What the instructions read and change in a counter: its scope, wallet and phase, and the length
+//! and rent of its scheduled actions.
 
 use anchor_lang::prelude::*;
-use bytemuck::Zeroable;
-use intents_spec::registry::guard::{CallPhase, GuardCounterDocParts, ScheduledV1};
-use intents_spec::wire::PodU64;
+use anchor_lang::AccountRealloc;
+use intents_spec::registry::guard::CallPhase;
 
 use super::{counter_state, Counter};
 use crate::error::GuardError;
@@ -28,27 +27,29 @@ pub fn counter_identity(counter: &Counter) -> Result<CounterIdentity> {
     })
 }
 
-/// Schedules `key` until `window_seconds` after `now`, in its own expired slot or a free one.
-pub fn schedule(parts: &mut GuardCounterDocParts<'_>, key: [u8; 32], now: u64, window_seconds: u32) -> Result<()> {
-    let scheduled = &mut *parts.scheduled;
-    let live = scheduled.iter().any(|entry| entry.key == key && !entry.is_expired(now));
-    require!(!live, GuardError::AlreadyScheduled);
+/// Takes the last `freed` bytes off the counter. Their rent stays in the counter as spare, which the
+/// next schedule spends first. The hooks cannot write the wallet, so a run cannot pay it back.
+pub fn shrink_keeping_rent(counter: &mut Counter, freed: usize) -> Result<()> {
+    let len = counter.len().checked_sub(freed).ok_or(GuardError::WrongVersion)?;
+    let space = Counter::try_space_for(u32::try_from(len).map_err(|_| ProgramError::ArithmeticOverflow)?)?;
+    let itself = *counter.account();
+    counter.truncate(len);
 
-    let expires = now.checked_add(u64::from(window_seconds)).ok_or(ProgramError::ArithmeticOverflow)?;
-    let index = scheduled
-        .iter()
-        .position(|entry| entry.key == key)
-        .or_else(|| scheduled.iter().position(|entry| entry.is_expired(now)))
-        .ok_or(GuardError::ScheduleFull)?;
-    let slot = scheduled.get_mut(index).ok_or(GuardError::ScheduleFull)?;
-    *slot = ScheduledV1 { key, at: PodU64::new(now), expires: PodU64::new(expires) };
-
-    Ok(())
+    counter.realloc_account(space, itself, false)
 }
 
-pub fn cancel(parts: &mut GuardCounterDocParts<'_>, key: &[u8; 32]) -> Result<()> {
-    let slot = parts.scheduled.iter_mut().find(|entry| &entry.key == key).ok_or(GuardError::NotScheduled)?;
-    *slot = ScheduledV1::zeroed();
+/// Moves the lamports of `counter` above its rent minimum to `wallet`.
+pub fn release_spare(counter: &Counter, wallet: &AccountView) -> Result<()> {
+    let mut from = *counter.account();
+    let mut to = *wallet;
+    let minimum = Rent::get()?.try_minimum_balance(from.data_len())?;
+    // allow-account-check: the spare rent is the balance above the rent minimum
+    let held = from.lamports();
+    // allow-account-check: the credit adds to the wallet's balance
+    let credited = to.lamports().checked_add(held.saturating_sub(minimum)).ok_or(ProgramError::ArithmeticOverflow)?;
+
+    from.set_lamports(held.min(minimum));
+    to.set_lamports(credited);
 
     Ok(())
 }

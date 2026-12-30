@@ -6,7 +6,7 @@ use bytemuck::{Pod, Zeroable};
 
 use super::codes::{MintMode, Unlisted};
 use crate::chain::token::WRAPPED_SOL;
-use crate::limits::{GUARD_MINT_RULES, GUARD_MIN_SOL_CAP_LAMPORTS, GUARD_SCHEDULE_WINDOW_SECONDS, GUARD_TIMING_RULES};
+use crate::limits::{GUARD_MINT_RULES, GUARD_MIN_SOL_CAP_LAMPORTS, GUARD_TIMING_LIMIT_SECONDS, GUARD_TIMING_RULES};
 use crate::values::mint::NATIVE_MINT;
 use crate::wire::document::{CheckedPart, DocumentView};
 use crate::wire::{Checked, DocumentHeaderV1, PodU32, PodU64, Reserved};
@@ -134,8 +134,8 @@ pub enum RulesProblem {
     SolCapTooLow,
     /// The guard counts wrapped SOL as SOL, so a cap on the wrapped SOL mint limits nothing.
     WrappedSolCap,
-    /// A delay or a cooldown of `GUARD_SCHEDULE_WINDOW_SECONDS` or more. No schedule lives long enough
-    /// for such a delay, and a lock may keep such a cooldown for ever.
+    /// A delay or a cooldown of `GUARD_TIMING_LIMIT_SECONDS` or more. A pending scope change cannot
+    /// wait for such a timing, and a lock may keep such a cooldown for ever.
     TimingTooLong,
     /// A delay on `guard.schedule`.
     DelayedSchedule,
@@ -210,6 +210,14 @@ impl MintRuleV1 {
     }
 }
 
+/// Whether a rule may delay the interface of `key`. A delay on `guard.schedule` could never be met,
+/// and a delay on another of these interfaces could stop the owner's defence.
+pub fn delayable(key: &[u8; 32]) -> bool {
+    let untimed = [SCHEDULE_INTERFACE_KEY, SCHEDULE_V2_INTERFACE_KEY, REMOVE_GUARD_INTERFACE_KEY];
+
+    !untimed.contains(key) && !DEFENCE_INTERFACE_KEYS.contains(key)
+}
+
 impl TimingRuleV1 {
     /// The rule of an interface that no rule names: no delay and no cooldown.
     pub fn none(interface: [u8; 32]) -> Self {
@@ -218,7 +226,7 @@ impl TimingRuleV1 {
 
     /// Why this rule could refuse the call that changes or removes the guard, or `None`.
     pub fn problem(&self) -> Option<RulesProblem> {
-        let short = |seconds: &PodU32| seconds.get() < GUARD_SCHEDULE_WINDOW_SECONDS;
+        let short = |seconds: &PodU32| seconds.get() < GUARD_TIMING_LIMIT_SECONDS;
         let timed = self.delay.get() > 0 || self.cooldown.get() > 0;
 
         match self.interface {
@@ -426,7 +434,7 @@ mod tests {
         assert_eq!(problem(Unlisted::Unlimited, &[low], &[]), Some(RulesProblem::SolCapTooLow));
         assert_eq!(problem(Unlisted::Unlimited, &[percent], &[]), Some(RulesProblem::SolCapTooLow));
         assert_eq!(problem(Unlisted::Unlimited, &[wrapped], &[]), Some(RulesProblem::WrappedSolCap));
-        let window = GUARD_SCHEDULE_WINDOW_SECONDS;
+        let window = GUARD_TIMING_LIMIT_SECONDS;
         let added = |timing: TimingRuleV1| added_timing_problem(&[timing], &[]);
         assert_eq!(added(long(window, 0)), Some(RulesProblem::TimingTooLong));
         assert_eq!(added(long(0, window)), Some(RulesProblem::TimingTooLong));
@@ -442,12 +450,26 @@ mod tests {
         assert_eq!(added(removal(0, 1)), Some(RulesProblem::TimedGuardRemoval));
         for interface in DEFENCE_INTERFACE_KEYS {
             assert_eq!(added(TimingRuleV1 { interface, ..timing(1, 1) }), Some(RulesProblem::TimedDefence));
-            let cooled = TimingRuleV1 { interface, delay: PodU32::new(0), cooldown: PodU32::new(1), ..timing(1, 1) };
+            let cooled = TimingRuleV1 { interface, delay: PodU32::new(0), cooldown: PodU32::new(1) };
             assert_eq!(added(cooled), Some(RulesProblem::TimedDefence));
         }
         let schedule_cooldown = TimingRuleV1 { delay: PodU32::new(0), cooldown: PodU32::new(1), ..schedule };
         assert_eq!(added(schedule_cooldown), None);
         assert_eq!(problem(Unlisted::Refuse, &[sol], &[long(window - 1, window - 1), schedule_cooldown]), None);
+    }
+
+    /// The hook walks the schedules only for an interface that a rule may delay, so the walk skips
+    /// exactly the interfaces whose delay a config refuses.
+    #[test]
+    fn an_interface_is_delayable_unless_a_config_refuses_its_delay() {
+        let untimed = [SCHEDULE_INTERFACE_KEY, SCHEDULE_V2_INTERFACE_KEY, REMOVE_GUARD_INTERFACE_KEY];
+        for key in untimed.into_iter().chain(DEFENCE_INTERFACE_KEYS) {
+            assert!(!delayable(&key));
+            assert!(TimingRuleV1 { interface: key, ..timing(1, 1) }.problem().is_some());
+        }
+
+        assert!(delayable(&timing(1, 1).interface));
+        assert_eq!(timing(1, 1).problem(), None);
     }
 
     /// A stored timing with a problem does not refuse a write that keeps it, and binds no narrowing,
@@ -535,7 +557,7 @@ mod tests {
         #[test]
         fn a_valid_config_round_trips(
             limits in proptest::collection::btree_map(1..=u8::MAX, 1..u64::MAX, 0..GUARD_MINT_RULES),
-            delays in proptest::collection::btree_map(1..=u8::MAX, 0..GUARD_SCHEDULE_WINDOW_SECONDS, 0..GUARD_TIMING_RULES),
+            delays in proptest::collection::btree_map(1..=u8::MAX, 0..GUARD_TIMING_LIMIT_SECONDS, 0..GUARD_TIMING_RULES),
         ) {
             let mints: Vec<MintRuleV1> = limits.iter().map(|(mint, limit)| rule(*mint, *limit)).collect();
             let timings: Vec<TimingRuleV1> = delays.iter().map(|(interface, delay)| timing(*interface, *delay)).collect();

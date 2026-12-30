@@ -7,7 +7,7 @@
 use anchor_lang::prelude::*;
 use anchor_lang::AccountCursor;
 use intents_spec::chain::cluster::Cluster;
-use intents_spec::registry::guard_hook::{AfterClaim, BeforeClaim, GUARD_AFTER_V2, GUARD_BEFORE_V2};
+use intents_spec::registry::guard_hook::{AfterClaim, BeforeClaim, GUARD_AFTER_V3, GUARD_BEFORE_V3};
 
 mod breaker;
 mod clock;
@@ -94,12 +94,17 @@ pub mod scope_guard {
         instructions::register(ctx)
     }
 
-    pub fn schedule(ctx: &mut Context<Schedule>, args: ScheduleArgs) -> Result<()> {
-        instructions::schedule(ctx, args)
+    /// Schedules the stated `action`: the version accounts of its documents, then its intent.
+    pub fn schedule(ctx: &mut Context<Schedule>, action: Vec<u8>) -> Result<()> {
+        instructions::schedule(ctx, action)
     }
 
-    pub fn cancel(ctx: &mut Context<Cancel>, digest: [u8; 32]) -> Result<()> {
-        instructions::cancel(ctx, digest)
+    pub fn cancel(ctx: &mut Context<Cancel>, action: Vec<u8>) -> Result<()> {
+        instructions::cancel(ctx, action)
+    }
+
+    pub fn release(ctx: &mut Context<Release>) -> Result<()> {
+        instructions::release(ctx)
     }
 }
 
@@ -108,10 +113,10 @@ pub fn route_hook(program_id: &Address, cursor: &mut AccountCursor, data: &[u8],
     require!(program_id == &ID, ProgramError::IncorrectProgramId);
 
     match data.first_chunk() {
-        Some(&GUARD_BEFORE_V2) => run_handler::<GuardBefore, _>(program_id, cursor, data, accounts, |ctx, ()| {
+        Some(&GUARD_BEFORE_V3) => run_handler::<GuardBefore, _>(program_id, cursor, data, accounts, |ctx, ()| {
             guard_before(ctx, &BeforeClaim::parse(data).map_err(|_| ProgramError::InvalidInstructionData)?)
         }),
-        Some(&GUARD_AFTER_V2) => run_handler::<GuardAfter, _>(program_id, cursor, data, accounts, |ctx, ()| {
+        Some(&GUARD_AFTER_V3) => run_handler::<GuardAfter, _>(program_id, cursor, data, accounts, |ctx, ()| {
             guard_after(ctx, &AfterClaim::parse(data).map_err(|_| ProgramError::InvalidInstructionData)?)
         }),
         _ => Err(ProgramError::InvalidInstructionData),

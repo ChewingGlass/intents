@@ -5,20 +5,20 @@ use bytemuck::Zeroable;
 use intents_accounts::account::AddressOnly;
 use intents_accounts::stored::{create_with_tail, MaybeCreated};
 use intents_spec::registry::guard::{
-    CallPhase, DebtV1, GuardCounterDoc, HoldingV1, ScheduledV1, StampV1, GUARD_CONFIG_VERSION, GUARD_COUNTER_LEN,
+    CallPhase, DebtV1, GuardCounterDoc, HoldingV1, StampV1, GUARD_CONFIG_VERSION, GUARD_COUNTER_LEN,
 };
 use intents_spec::registry::scope::GUARD_COUNTER_SEED;
 use intents_spec::wire::{Builder, Checked, PodU64};
 
 use crate::error::GuardError;
 use crate::state::{
-    address, config_scope, Config, Counter, CounterV2, RegistryScope, MAX_MINTS, MAX_SCHEDULED, MAX_TIMINGS,
-    MAX_TRACKED,
+    address, config_scope, Config, Counter, CounterV2, RegistryScope, MAX_MINTS, MAX_TIMINGS, MAX_TRACKED,
 };
 
 /// Anyone creates the counter of a wallet under a scope that has a config. The counter holds a slot
-/// for each rule that a config can hold, so a later change of the config needs no new counter. A
-/// counter that exists stays as it is, so one step can set a rule and register whatever the state.
+/// for each rule that a config can hold, so a later change of the config needs no new counter. It
+/// holds no schedule yet. A counter that exists stays as it is, so one step can set a rule and
+/// register whatever the state.
 #[derive(Accounts)]
 pub struct Register {
     #[account(mut)]
@@ -51,7 +51,6 @@ pub fn register(ctx: &mut Context<Register>) -> Result<()> {
         holdings: &vec![HoldingV1::zeroed(); MAX_TRACKED],
         debts: &vec![DebtV1::zeroed(); MAX_MINTS],
         cooldowns: &vec![StampV1::zeroed(); MAX_TIMINGS],
-        scheduled: &vec![ScheduledV1::zeroed(); MAX_SCHEDULED],
         pool: &[],
     };
 

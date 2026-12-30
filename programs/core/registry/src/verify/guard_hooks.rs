@@ -10,8 +10,7 @@ use anchor_lang::prelude::*;
 use anchor_lang::{wincode, BORSH_CONFIG};
 use bytemuck::{bytes_of, cast_slice};
 use intents_spec::registry::guard_hook::{
-    executor_seeds, step_digest, ChainedSourceV1, GuardClaimHeadV2, GuardStepV2, EXECUTOR_SEED, GUARD_AFTER_V2,
-    GUARD_BEFORE_V2, GUARD_CLAIM_VERSION,
+    executor_seeds, GuardClaimHeadV3, GuardStepV3, EXECUTOR_SEED, GUARD_AFTER_V3, GUARD_BEFORE_V3, GUARD_CLAIM_VERSION,
 };
 use intents_spec::registry::scope::GuardTarget;
 use intents_spec::wire::{PodU64, Reserved};
@@ -21,7 +20,7 @@ use pinocchio::instruction::{InstructionAccount, InstructionView};
 
 use crate::error::RegistryError;
 use crate::instructions::{ExecuteArgs, GuardArgs, StepArgs};
-use crate::state::{spec_address, ProgramHasher};
+use crate::state::spec_address;
 use crate::verify::registry::StepVersions;
 use crate::verify::scope::Governing;
 use crate::verify::step::{step_accounts, Lookup};
@@ -66,8 +65,8 @@ struct HookedGuard {
 
 /// The parts of the hook data that every guard shares. The head's `tail_count` is zero here.
 struct Claim {
-    head: GuardClaimHeadV2,
-    steps: Vec<GuardStepV2>,
+    head: GuardClaimHeadV3,
+    steps: Vec<GuardStepV3>,
     step_args: Vec<u8>,
 }
 
@@ -182,12 +181,7 @@ struct ClaimSubject<'c> {
 
 impl Claim {
     fn of(args: &ExecuteArgs<'_>, lookup: &Lookup<'_>, subject: ClaimSubject<'_>) -> Result<Self> {
-        let steps = args.steps.iter().try_fold(Vec::new(), |mut claims, step| {
-            let claim = step_claim(step, &claims, lookup)?;
-            claims.push(claim);
-
-            Ok::<_, anchor_lang::Error>(claims)
-        })?;
+        let steps = args.steps.iter().map(|step| step_claim(step, lookup)).collect::<Result<Vec<_>>>()?;
         let step_args = args.steps.iter().try_fold(Vec::new(), |mut bytes, step| {
             let encoded =
                 wincode::config::serialize(step, BORSH_CONFIG).map_err(|_| RegistryError::WrongStepAccounts)?;
@@ -200,7 +194,7 @@ impl Claim {
 
         let addresses: Vec<u8> = subject.tracked.iter().flat_map(|view| view.address().to_bytes()).collect();
         let count = |len: usize| u8::try_from(len).map_err(|_| RegistryError::WrongGuardAccounts);
-        let head = GuardClaimHeadV2 {
+        let head = GuardClaimHeadV3 {
             version: GUARD_CLAIM_VERSION,
             step_count: count(steps.len())?,
             tracked_count: count(subject.tracked.len())?,
@@ -216,53 +210,37 @@ impl Claim {
         Ok(Self { head, steps, step_args })
     }
 
-    fn head(&self, guard: &HookedGuard) -> Result<GuardClaimHeadV2> {
+    fn head(&self, guard: &HookedGuard) -> Result<GuardClaimHeadV3> {
         let tail_count = u8::try_from(guard.tail.len()).map_err(|_| RegistryError::WrongGuardAccounts)?;
 
-        Ok(GuardClaimHeadV2 { tail_count, ..self.head })
+        Ok(GuardClaimHeadV3 { tail_count, ..self.head })
     }
 
     fn before(&self, guard: &HookedGuard) -> Result<Vec<u8>> {
         let head = self.head(guard)?;
 
-        Ok([&GUARD_BEFORE_V2[..], bytes_of(&head), cast_slice(&self.steps), &self.step_args].concat())
+        Ok([&GUARD_BEFORE_V3[..], bytes_of(&head), cast_slice(&self.steps), &self.step_args].concat())
     }
 
     fn after(&self, guard: &HookedGuard) -> Result<Vec<u8>> {
-        Ok([&GUARD_AFTER_V2[..], bytes_of(&self.head(guard)?)].concat())
+        Ok([&GUARD_AFTER_V3[..], bytes_of(&self.head(guard)?)].concat())
     }
 }
 
-/// The digest of the step's intent and the ids of its two documents.
-fn step_claim(step: &StepArgs<'_>, earlier: &[GuardStepV2], lookup: &Lookup<'_>) -> Result<GuardStepV2> {
+/// The version accounts of the step's two documents, and the ids that they hold.
+fn step_claim(step: &StepArgs<'_>, lookup: &Lookup<'_>) -> Result<GuardStepV3> {
     let document_positions = step.accounts.first_chunk::<4>().ok_or(RegistryError::WrongStepAccounts)?;
     let [Some(interface_index), Some(implementation_index), Some(interface), Some(implementation)] =
         document_positions.map(|position| lookup.remaining.get(usize::from(position)))
     else {
         return Err(RegistryError::WrongStepAccounts.into());
     };
-    let addresses = IntentVersions {
+    let versions = IntentVersions {
         interface: spec_address(interface.address()),
         implementation: spec_address(implementation.address()),
     };
-    let versions = StepVersions::load([interface_index, implementation_index, interface, implementation])?;
-    let [interface, implementation] = versions.ids()?;
+    let loaded = StepVersions::load([interface_index, implementation_index, interface, implementation])?;
+    let [interface, implementation] = loaded.ids()?;
 
-    Ok(GuardStepV2 { digest: chained_digest(step, &addresses, earlier)?, interface, implementation })
-}
-
-/// The [`step_digest`] of `step` under its version accounts. Each chained input names an earlier
-/// step of the bundle.
-fn chained_digest(step: &StepArgs<'_>, versions: &IntentVersions, earlier: &[GuardStepV2]) -> Result<[u8; 32]> {
-    let sources = step.chained.into_iter().flatten().map(|reference| {
-        let source = earlier.get(reference.step()).ok_or(RegistryError::ChainSourceMissing)?;
-
-        Ok(ChainedSourceV1 {
-            input: reference.input().into(),
-            output: reference.output().into(),
-            source_digest: source.digest,
-        })
-    });
-
-    Ok(step_digest::<ProgramHasher>(step.intent, versions, &sources.collect::<Result<Vec<_>>>()?))
+    Ok(GuardStepV3 { versions, interface, implementation })
 }

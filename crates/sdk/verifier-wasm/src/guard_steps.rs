@@ -1,20 +1,19 @@
-//! What the scope guard sees of each step: the digest that `guard.schedule` names, and the scope key
-//! of the interface, which a timing rule of the guard's config names. A wallet compares them with the
-//! config and the counter, so it knows whether a step waits for a schedule.
+//! What the scope guard sees of each step: the scope key of its interface, which a timing rule of
+//! the guard's config names, and the action that a schedule must state for it. A wallet compares
+//! them with the config and with the actions in the counter, so it knows whether a step waits.
 //!
 //! The review answers them for the steps of a prepared transaction. [`guard_steps_json`] answers them
 //! for a request alone, because the service cannot prepare a delayed step before its schedule: the
 //! simulation runs the guard's hooks, and they refuse it.
 
+use base64::Engine as _;
 use intents_compiler::{Catalog, IdRange, Sha256Hasher};
 use intents_engine::Payers;
 use intents_planner::{json::base58, LandedCall};
 use intents_registry_client::organization_address;
-use intents_spec::invocation::execute_args::ChainedInputV1;
-use intents_spec::registry::guard_hook::{step_digest, ChainedSourceV1};
 use intents_spec::registry::scope_rule::interface_key;
 use intents_spec::wire::{DocumentIdV1, DocumentKind};
-use intents_spec::{Address, IntentVersions, Interface};
+use intents_spec::{Address, IntentVersions, Interface, Versioned};
 use serde_json::{json, Value};
 
 use crate::amounts::{base_unit_request, AmountReview, ExactVersion};
@@ -23,52 +22,39 @@ use crate::review::address;
 use crate::Input;
 
 /// The guard's view of one step.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct GuardStep {
-    pub(crate) digest: [u8; 32],
     pub(crate) interface_key: [u8; 32],
+    /// The stated action ([`Versioned`]) that a schedule of this step holds. A step that reads an
+    /// earlier step has none, because the guard never runs it on a schedule.
+    pub(crate) action: Option<Vec<u8>>,
 }
 
 impl GuardStep {
     pub(crate) fn json(&self) -> Value {
-        json!({
-            "digest": base58(&Address(self.digest)),
-            "interfaceKey": base58(&Address(self.interface_key)),
-        })
+        let action = self.action.as_ref().map(|action| base64::engine::general_purpose::STANDARD.encode(action));
+
+        json!({ "interfaceKey": base58(&Address(self.interface_key)), "action": action })
     }
 }
 
-/// What the digest of one step covers, and the interface whose key a timing rule names.
+/// What the guard reads of one step.
 struct StepIdentity<'a> {
     intent: &'a [u8],
     versions: IntentVersions,
     interface: DocumentIdV1,
-    chained: Vec<ChainedInputV1>,
+    chained: bool,
 }
 
-/// The guard's view of each step, in step order. A chained input names an earlier step, so the
-/// digests follow the steps.
-fn guard_steps_of<'a>(steps: impl IntoIterator<Item = StepIdentity<'a>>) -> Result<Vec<GuardStep>, String> {
-    let mut guarded: Vec<GuardStep> = Vec::new();
-    for step in steps {
-        let sources = step.chained.iter().map(|reference| {
-            let source = guarded.get(usize::from(reference.step)).ok_or("a chained input names no earlier step")?;
+impl StepIdentity<'_> {
+    fn guard_step(&self) -> GuardStep {
+        let action = Versioned { versions: self.versions, bytes: self.intent };
 
-            Ok(ChainedSourceV1 {
-                input: reference.input.into(),
-                output: reference.output.into(),
-                source_digest: source.digest,
-            })
-        });
-        let sources = sources.collect::<Result<Vec<_>, &str>>()?;
-
-        guarded.push(GuardStep {
-            digest: step_digest::<Sha256Hasher>(step.intent, &step.versions, &sources),
-            interface_key: interface_scope_key(&step.interface),
-        });
+        GuardStep {
+            interface_key: interface_scope_key(&self.interface),
+            action: (!self.chained).then(|| action.to_vec()),
+        }
     }
-
-    Ok(guarded)
 }
 
 /// The guard's view of each step of a reviewed transaction.
@@ -82,10 +68,10 @@ pub(crate) fn guard_steps(
         let versions =
             IntentVersions { interface: whole.versions.interface, implementation: whole.versions.implementation };
 
-        Ok(StepIdentity { intent: step.intent(), versions, interface, chained: step.chained_inputs() })
+        Ok(StepIdentity { intent: step.intent(), versions, interface, chained: !step.chained_inputs().is_empty() })
     });
 
-    guard_steps_of(identities.collect::<Result<Vec<_>, String>>()?)
+    identities.map(|identity| identity.map(|identity| identity.guard_step())).collect()
 }
 
 /// The scope key of the interface at its major version, which a timing rule names.
@@ -144,11 +130,14 @@ fn requested_guard_steps(input: &Input) -> Result<Bound<Vec<GuardStep>>, String>
             intent: &intent.bytes,
             versions: IntentVersions { interface: versions.interface, implementation: versions.implementation },
             interface: intent.interface.document_id,
-            chained: intent.chained.clone(),
+            chained: !intent.chained.is_empty(),
         })
     });
 
-    guard_steps_of(identities.collect::<Result<Vec<_>, String>>()?).map(Bound::Known)
+    identities
+        .map(|identity| identity.map(|identity| identity.guard_step()))
+        .collect::<Result<_, _>>()
+        .map(Bound::Known)
 }
 
 /// The catalog of the exact versions that `intents` name, read from their version accounts.

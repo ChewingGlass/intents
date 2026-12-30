@@ -4,7 +4,7 @@ use anchor_lang::prelude::*;
 /// because clients read them, so a new refusal goes at the end.
 #[error_code(offset = 1)]
 pub enum GuardError {
-    #[msg("The intent has no live schedule, or its delay did not pass")]
+    #[msg("The action has no schedule, or its delay did not pass")]
     Delay,
     #[msg("The cooldown of the interface did not pass, or the counter has no free cooldown slot")]
     Cooldown,
@@ -32,13 +32,13 @@ pub enum GuardError {
     CallDiffers,
     #[msg("The lock of the scope refuses this config")]
     ScopeLocked,
-    #[msg("The digest is zero, or the window is not between one second and 30 days")]
+    #[msg("The stated action is not one intent after the version accounts of its interface and implementation")]
     BadSchedule,
-    #[msg("The intent is already scheduled")]
+    #[msg("The action is already scheduled")]
     AlreadyScheduled,
-    #[msg("The counter has no free schedule slot")]
-    ScheduleFull,
-    #[msg("The counter holds no schedule of the digest")]
+    #[msg("The signer is neither the scope authority nor the wallet")]
+    NotCanceller,
+    #[msg("The counter holds no schedule of the action")]
     NotScheduled,
     #[msg("A tracked account is not an account whose holding the guard reads")]
     BadHolding,
@@ -50,7 +50,7 @@ pub enum GuardError {
     SolCapTooLow,
     #[msg("Cap SOL instead of wrapped SOL: the guard counts wrapped SOL as SOL")]
     WrappedSolCap,
-    #[msg("A delay or a cooldown must be shorter than 30 days, the longest life of a schedule")]
+    #[msg("A delay or a cooldown must be shorter than 30 days, so that a waiting scope change can meet it")]
     TimingTooLong,
     #[msg("guard.schedule cannot have a delay, because a delayed intent then could never be scheduled")]
     DelayedSchedule,

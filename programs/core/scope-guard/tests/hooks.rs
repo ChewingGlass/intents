@@ -1,4 +1,4 @@
-//! The v2 hooks in LiteSVM. The SVM checks no signatures, so a top-level hook names the executor
+//! The v3 hooks in LiteSVM. The SVM checks no signatures, so a top-level hook names the executor
 //! PDA as a signer, as the registry's `invoke_signed` does. A system or token transfer of the
 //! principal between the two hooks stands in for the steps of an `execute` call.
 
@@ -8,7 +8,7 @@ use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Message, Signer, VersionedMessage, VersionedTransaction};
 use bytemuck::{bytes_of, Zeroable};
 use intents_spec::registry::guard_hook::{
-    GuardClaimHeadV2, GuardStepV2, EXECUTOR_SEED, GUARD_AFTER_V2, GUARD_BEFORE_V2, GUARD_CLAIM_VERSION,
+    GuardClaimHeadV3, GuardStepV3, EXECUTOR_SEED, GUARD_AFTER_V3, GUARD_BEFORE_V3, GUARD_CLAIM_VERSION,
 };
 use intents_spec::registry::scope::{
     GuardTarget, ScopeGuardsV3, ScopeHeader, ScopeLock, SCOPE_DISCRIMINATOR, SCOPE_VERSION,
@@ -120,39 +120,61 @@ impl Harness {
         }])
     }
 
-    /// Schedules the stated action of `seed`, whose digest [`digest_of`] gives.
-    fn schedule(&mut self, seed: u8, window_seconds: u32) -> Result<Logs, String> {
+    /// Schedules the stated action of `seed`, which the payer funds.
+    fn schedule(&mut self, seed: u8) -> Result<Logs, String> {
+        let schedule = self.schedule_instruction(self.scope, seed);
+
+        self.send(&[schedule])
+    }
+
+    fn schedule_instruction(&self, scope: Address, seed: u8) -> Instruction {
         let accounts = vec![
             AccountMeta::new_readonly(self.principal.pubkey(), true),
-            AccountMeta::new_readonly(self.scope, false),
-            AccountMeta::new(self.counter(), false),
+            AccountMeta::new_readonly(scope, false),
+            AccountMeta::new(counter_address(&scope, &self.principal.pubkey()), false),
+            AccountMeta::new(self.payer.pubkey(), true),
+            AccountMeta::new_readonly(Address::default(), false),
         ];
-        let args =
-            scope_guard::instructions::ScheduleArgs { action: stated(seed), window_seconds: Some(window_seconds) };
-        let data = anchor_lang::InstructionData::data(&scope_guard::instruction::Schedule { args });
+        let data = anchor_lang::InstructionData::data(&scope_guard::instruction::Schedule { action: stated(seed) });
 
-        self.send(&[Instruction { program_id: scope_guard::ID, accounts, data }])
+        Instruction { program_id: scope_guard::ID, accounts, data }
     }
 
     fn cancel(&mut self, authority: Address, seed: u8) -> Result<Logs, String> {
         let accounts = vec![
             AccountMeta::new_readonly(authority, true),
             AccountMeta::new_readonly(self.scope, false),
+            AccountMeta::new(self.principal.pubkey(), false),
             AccountMeta::new(self.counter(), false),
         ];
-        let data = anchor_lang::InstructionData::data(&scope_guard::instruction::Cancel { digest: digest_of(seed) });
+        let data = anchor_lang::InstructionData::data(&scope_guard::instruction::Cancel { action: stated(seed) });
 
         self.send(&[Instruction { program_id: scope_guard::ID, accounts, data }])
+    }
+
+    fn release(&mut self) -> Result<Logs, String> {
+        let accounts = vec![AccountMeta::new(self.counter(), false), AccountMeta::new(self.principal.pubkey(), false)];
+        let data = anchor_lang::InstructionData::data(&scope_guard::instruction::Release {});
+
+        self.send(&[Instruction { program_id: scope_guard::ID, accounts, data }])
+    }
+
+    fn lamports(&self, address: &Address) -> u64 {
+        self.svm.get_account(address).map_or(0, |account| account.lamports)
+    }
+
+    fn counter_len(&self) -> usize {
+        self.svm.get_account(&self.counter()).map_or(0, |account| account.data.len())
     }
 
     fn counter(&self) -> Address {
         counter_address(&self.scope, &self.principal.pubkey())
     }
 
-    fn head(&self, step_count: usize, tracked: &[Address], relay_fee: u64) -> Result<GuardClaimHeadV2, String> {
+    fn head(&self, step_count: usize, tracked: &[Address], relay_fee: u64) -> Result<GuardClaimHeadV3, String> {
         let keys: Vec<u8> = tracked.iter().flat_map(|address| address.to_bytes()).collect();
 
-        Ok(GuardClaimHeadV2 {
+        Ok(GuardClaimHeadV3 {
             version: GUARD_CLAIM_VERSION,
             step_count: u8::try_from(step_count).map_err(debug)?,
             tracked_count: u8::try_from(tracked.len()).map_err(debug)?,
@@ -160,7 +182,7 @@ impl Harness {
             principal: spec(&self.principal.pubkey()),
             scope: spec(&self.scope),
             tracked_hash: anchor_lang::sha256(&keys),
-            ..GuardClaimHeadV2::zeroed()
+            ..GuardClaimHeadV3::zeroed()
         })
     }
 
@@ -178,20 +200,23 @@ impl Harness {
         Instruction { program_id: scope_guard::ID, accounts, data }
     }
 
-    fn before(&self, head: &GuardClaimHeadV2, steps: &[GuardStepV2], tracked: &[Address]) -> Instruction {
-        let mut data = [GUARD_BEFORE_V2.as_slice(), bytes_of(head)].concat();
-        steps.iter().for_each(|step| data.extend_from_slice(bytes_of(step)));
-        steps.iter().for_each(|_| data.extend_from_slice(&[0, 0]));
+    fn before(&self, head: &GuardClaimHeadV3, steps: &[Step], tracked: &[Address]) -> Instruction {
+        let mut data = [GUARD_BEFORE_V3.as_slice(), bytes_of(head)].concat();
+        steps.iter().for_each(|step| data.extend_from_slice(bytes_of(&step.documents)));
+        for step in steps {
+            data.extend_from_slice(&u16::try_from(step.args.len()).unwrap_or(u16::MAX).to_le_bytes());
+            data.extend_from_slice(&step.args);
+        }
 
         self.hook(data, tracked)
     }
 
-    fn after(&self, head: &GuardClaimHeadV2, tracked: &[Address]) -> Instruction {
-        self.hook([GUARD_AFTER_V2.as_slice(), bytes_of(head)].concat(), tracked)
+    fn after(&self, head: &GuardClaimHeadV3, tracked: &[Address]) -> Instruction {
+        self.hook([GUARD_AFTER_V3.as_slice(), bytes_of(head)].concat(), tracked)
     }
 
     /// One `execute` call of `steps` around `transfer`, with the recipient as the tracked account.
-    fn call(&mut self, steps: &[GuardStepV2], transfer: Instruction, relay_fee: u64) -> Result<Logs, String> {
+    fn call(&mut self, steps: &[Step], transfer: Instruction, relay_fee: u64) -> Result<Logs, String> {
         let tracked = [self.recipient];
         let head = self.head(steps.len(), &tracked, relay_fee)?;
         let instructions = [self.before(&head, steps, &tracked), transfer, self.after(&head, &tracked)];
@@ -332,34 +357,53 @@ fn organization(name: &str) -> SpecAddress {
     spec(&Address::find_program_address(&seeds, &REGISTRY).0)
 }
 
-/// A stated action with no input under version accounts of `seed`: what `guard.schedule` states.
-fn stated(seed: u8) -> Vec<u8> {
+/// An intent with no input.
+fn intent() -> Vec<u8> {
     let inputs: &[intents_spec::Text] = &[];
     let builder = intents_spec::wire::Builder::<intents_spec::IntentDoc> {
         flags: Reserved::ZERO,
         intent_inputs: inputs,
         pool: &[],
     };
-    let intent = builder.build().unwrap_or_default();
-    let versions = intents_spec::IntentVersions {
+
+    builder.build().unwrap_or_default()
+}
+
+/// The version accounts of the action of `seed`.
+fn versions(seed: u8) -> intents_spec::IntentVersions {
+    intents_spec::IntentVersions {
         interface: SpecAddress([seed; 32]),
         implementation: SpecAddress([seed.wrapping_add(100); 32]),
-    };
-
-    intents_spec::Versioned { versions, bytes: &intent }.to_vec()
+    }
 }
 
-/// The digest that `execute` claims for a step of the stated action of `seed`.
-fn digest_of(seed: u8) -> [u8; 32] {
-    anchor_lang::sha256(&stated(seed))
+/// The action of `seed` as `guard.schedule` states it.
+fn stated(seed: u8) -> Vec<u8> {
+    intents_spec::Versioned { versions: versions(seed), bytes: &intent() }.to_vec()
 }
 
-fn step(interface: u8, digest: u8) -> GuardStepV2 {
+/// A step of a before claim, with its `StepArgs` in borsh.
+struct Step {
+    documents: GuardStepV3,
+    args: Vec<u8>,
+}
+
+/// The `StepArgs` of a step of `intent` that reads no earlier step.
+fn step_args(intent: &[u8]) -> Vec<u8> {
+    let intent_len = u32::try_from(intent.len()).unwrap_or(u32::MAX).to_le_bytes();
+    let empty = 0u32.to_le_bytes();
+
+    [&intent_len[..], intent, &empty, &empty, &0u64.to_le_bytes(), &empty, &[0], &empty, &empty, &[0], &[0]].concat()
+}
+
+/// A step of interface `interface`, whose action is the action of `seed`.
+fn step(interface: u8, seed: u8) -> Step {
     let named = action(interface);
     let name_hash = anchor_lang::sha256(named.name.as_bytes());
     let id = DocumentIdV1 { publisher: organization(&named.organization), name_hash, ..Default::default() };
+    let documents = GuardStepV3 { versions: versions(seed), interface: id, implementation: id };
 
-    GuardStepV2 { digest: digest_of(digest), interface: id, implementation: id }
+    Step { documents, args: step_args(&intent()) }
 }
 
 fn cap(mint: Address, amount: u64) -> MintRule {
@@ -374,7 +418,7 @@ fn cap(mint: Address, amount: u64) -> MintRule {
 
 fn timing(interface: u8, delay: u32, cooldown: u32) -> TimingRule {
     TimingRule {
-        interface: scope_guard::interface_key(&step(interface, 0).interface),
+        interface: scope_guard::interface_key(&step(interface, 0).documents.interface),
         delay: PodU32::new(delay),
         cooldown: PodU32::new(cooldown),
     }
@@ -430,8 +474,8 @@ fn a_claim_of_another_scope_or_principal_fails() {
     let head = harness.head(1, &[], 0).unwrap();
 
     for claimed in [
-        (GuardClaimHeadV2 { principal: SpecAddress([9; 32]), ..head }, GuardError::WrongWallet),
-        (GuardClaimHeadV2 { scope: SpecAddress([9; 32]), ..head }, GuardError::WrongScope),
+        (GuardClaimHeadV3 { principal: SpecAddress([9; 32]), ..head }, GuardError::WrongWallet),
+        (GuardClaimHeadV3 { scope: SpecAddress([9; 32]), ..head }, GuardError::WrongScope),
     ] {
         let (claimed, refusal) = claimed;
         let before = harness.before(&claimed, &[step(1, 1)], &[]);
@@ -457,16 +501,8 @@ fn an_account_of_another_scope_or_wallet_is_refused() {
     }
 
     harness.send(&[before, after]).unwrap();
-    let scope = core::mem::replace(&mut harness.scope, Address::new_unique());
-    let counter = counter_address(&scope, &harness.principal.pubkey());
-    let accounts = vec![
-        AccountMeta::new_readonly(harness.principal.pubkey(), true),
-        AccountMeta::new_readonly(harness.scope, false),
-        AccountMeta::new(counter, false),
-    ];
-    let args = scope_guard::instructions::ScheduleArgs { action: stated(1), window_seconds: Some(60) };
-    let data = anchor_lang::InstructionData::data(&scope_guard::instruction::Schedule { args });
-    let schedule = Instruction { program_id: scope_guard::ID, accounts, data };
+    let mut schedule = harness.schedule_instruction(harness.scope, 1);
+    schedule.accounts[1].pubkey = Address::new_unique();
     assert!(refused_by(&harness.send(&[schedule]), GuardError::WrongScope));
 }
 
@@ -498,7 +534,7 @@ fn the_tracked_accounts_must_match_the_claimed_hash_and_counts() {
 
     let swapped = harness.before(&head, &[step(1, 1)], &[Address::new_unique()]);
     assert!(refused_by(&harness.send(&[swapped]), GuardError::WrongTrackedAccounts));
-    let tailed = harness.before(&GuardClaimHeadV2 { tail_count: 1, ..head }, &[step(1, 1)], &tracked);
+    let tailed = harness.before(&GuardClaimHeadV3 { tail_count: 1, ..head }, &[step(1, 1)], &tracked);
     assert!(refused_by(&harness.send(&[tailed]), GuardError::WrongTrackedAccounts));
 }
 
@@ -522,11 +558,12 @@ fn two_steps_of_one_interface_in_one_call_meet_its_cooldown() {
 }
 
 #[test]
-fn the_delay_uses_a_scheduled_intent_digest_once() {
+fn a_delayed_run_takes_its_schedule_once() {
     let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 10, 0)]).unwrap();
     assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
 
-    harness.schedule(1, 600).unwrap();
+    harness.schedule(1).unwrap();
+    assert!(refused_by(&harness.schedule(1), GuardError::AlreadyScheduled));
     assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
     harness.advance_seconds(10);
     harness.send_sol(SOL, 0).unwrap();
@@ -536,12 +573,12 @@ fn the_delay_uses_a_scheduled_intent_digest_once() {
 #[test]
 fn each_delayed_step_needs_its_own_schedule() {
     let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 10, 0)]).unwrap();
-    harness.schedule(1, 600).unwrap();
+    harness.schedule(1).unwrap();
     harness.advance_seconds(10);
     let transfer = system_transfer(&harness.principal.pubkey(), &harness.recipient, 100_000_000);
 
     assert!(refused_by(&harness.call(&[step(1, 1), step(1, 2)], transfer.clone(), 0), GuardError::Delay));
-    harness.schedule(2, 600).unwrap();
+    harness.schedule(2).unwrap();
     harness.advance_seconds(10);
     harness.call(&[step(1, 1), step(1, 2)], transfer, 0).unwrap();
 }
@@ -674,28 +711,86 @@ fn an_assignment_of_the_principal_counts_its_entire_balance() {
     assert_eq!(harness.svm.get_account(&principal).map(|wallet| wallet.owner), Some(Address::default()));
 }
 
+/// A schedule has no end. It waits until a run takes it or a cancel removes it.
 #[test]
-fn an_expired_schedule_cannot_run_and_its_digest_schedules_again() {
+fn a_schedule_has_no_end() {
     let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 10, 0)]).unwrap();
-    harness.schedule(1, 30).unwrap();
-    harness.advance_seconds(30);
-    assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
+    harness.schedule(1).unwrap();
+    harness.advance_seconds(365 * 24 * 3_600);
 
-    harness.schedule(1, 30).unwrap();
-    harness.advance_seconds(10);
     harness.send_sol(SOL, 0).unwrap();
 }
 
+/// A run takes its schedule whatever the rules say, so a schedule cannot meet a delay that a later
+/// rule sets again. A schedule made while no rule exists goes the same way.
 #[test]
-fn only_the_scope_authority_cancels_a_schedule_and_a_cancelled_schedule_cannot_run() {
+fn a_run_takes_its_schedule_even_without_a_delay() {
     let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 10, 0)]).unwrap();
-    harness.schedule(1, 600).unwrap();
+    harness.schedule(1).unwrap();
+    harness.advance_seconds(10);
+    harness.remove_timing(1).unwrap();
+    harness.send_sol(SOL, 0).unwrap();
+
+    harness.set_timing(1, 10, 0).unwrap();
+    assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
+
+    harness.remove_timing(1).unwrap();
+    harness.schedule(1).unwrap();
+    harness.send_sol(SOL, 0).unwrap();
+    harness.set_timing(1, 10, 0).unwrap();
+    harness.advance_seconds(10);
+    assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
+}
+
+#[test]
+fn the_scope_authority_or_the_wallet_cancels_a_schedule() {
+    let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 10, 0)]).unwrap();
+    harness.schedule(1).unwrap();
+    harness.schedule(2).unwrap();
     harness.advance_seconds(10);
 
-    let principal = harness.principal.pubkey();
-    assert!(refused_by(&harness.cancel(principal, 1), GuardError::NotScopeAuthority));
+    assert!(refused_by(&harness.cancel(harness.payer.pubkey(), 1), GuardError::NotCanceller));
     harness.cancel(harness.authority.pubkey(), 1).unwrap();
+    harness.cancel(harness.principal.pubkey(), 2).unwrap();
+    assert!(refused_by(&harness.cancel(harness.principal.pubkey(), 2), GuardError::NotScheduled));
     assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
+}
+
+/// Each schedule grows the counter by its entry, and the rent payer funds the bytes. A run frees
+/// the entry and keeps its rent in the counter, which the next schedule spends first. A release
+/// and a cancel return the spare rent to the wallet.
+#[test]
+fn the_counter_grows_by_each_schedule_and_returns_the_rent_to_the_wallet() {
+    let mut harness = Harness::new(&[cap(Address::default(), 30 * SOL)], &[timing(1, 10, 0)]).unwrap();
+    let empty = harness.counter_len();
+    let entry = 16 + stated(1).len();
+    for seed in 1..=20 {
+        harness.schedule(seed).unwrap();
+    }
+
+    assert_eq!(harness.counter_len(), empty + 20 * entry);
+    let funded = harness.lamports(&harness.counter());
+    harness.advance_seconds(10);
+    harness.send_sol(SOL, 0).unwrap();
+    assert_eq!((harness.counter_len(), harness.lamports(&harness.counter())), (empty + 19 * entry, funded));
+
+    harness.schedule(1).unwrap();
+    assert_eq!((harness.counter_len(), harness.lamports(&harness.counter())), (empty + 20 * entry, funded));
+
+    harness.advance_seconds(10);
+    harness.send_sol(SOL, 0).unwrap();
+    let rent = |harness: &Harness| harness.svm.minimum_balance_for_rent_exemption(harness.counter_len());
+    let wallet = harness.lamports(&harness.principal.pubkey());
+    harness.release().unwrap();
+    assert_eq!(harness.lamports(&harness.counter()), rent(&harness));
+    assert_eq!(harness.lamports(&harness.principal.pubkey()) - wallet, funded - rent(&harness));
+
+    let wallet = harness.lamports(&harness.principal.pubkey());
+    let held = harness.lamports(&harness.counter());
+    harness.cancel(harness.principal.pubkey(), 2).unwrap();
+    assert_eq!(harness.counter_len(), empty + 18 * entry);
+    assert_eq!(harness.lamports(&harness.counter()), rent(&harness));
+    assert_eq!(harness.lamports(&harness.principal.pubkey()) - wallet, held - rent(&harness));
 }
 
 /// Each instruction that loads the scope refuses one of another version or with trailing bytes.
@@ -715,19 +810,6 @@ fn a_malformed_scope_is_refused() {
         assert!(refused_by(&harness.register(), GuardError::BadScope));
         assert!(refused_by(&harness.cancel(harness.authority.pubkey(), 1), GuardError::BadScope));
     }
-}
-
-#[test]
-fn an_expired_schedule_frees_its_slot_for_one_digest_more_than_the_counter_holds() {
-    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
-    let full = u8::try_from(scope_guard::state::MAX_SCHEDULED).unwrap();
-    for digest in 1..=full {
-        harness.schedule(digest, 5).unwrap();
-    }
-
-    assert!(refused_by(&harness.schedule(full + 1, 5), GuardError::ScheduleFull));
-    harness.advance_seconds(5);
-    harness.schedule(full + 1, 5).unwrap();
 }
 
 /// The units of each hook of a SOL send. The bounds are the measured costs, rounded up.
@@ -756,6 +838,28 @@ fn rules_of(count: u8) -> (Vec<MintRule>, Vec<TimingRule>) {
     timings.sort_by_key(|rule| rule.interface);
 
     (mints, timings)
+}
+
+/// The cost of the before hook of one SOL send, by the number of waiting schedules. The delayed
+/// run's schedule is the last one, so its walk reads every entry. A run without a delay walks them
+/// too, because a run takes its schedule whatever the rules say.
+#[test]
+fn measure_the_before_hook_by_the_number_of_waiting_schedules() {
+    for waiting in [1u8, 10, 50] {
+        let mut harness = Harness::new(&[cap(Address::default(), 100 * SOL)], &[timing(1, 10, 0)]).unwrap();
+        (2..=waiting).try_for_each(|seed| harness.schedule(seed).map(drop)).unwrap();
+        harness.schedule(1).unwrap();
+        harness.advance_seconds(10);
+        let delayed = guard_units(&harness.send_sol(100_000_000, 0).unwrap());
+        harness.schedule(1).unwrap();
+        let transfer = system_transfer(&harness.principal.pubkey(), &harness.recipient, 100_000_000);
+        let normal = guard_units(&harness.call(&[step(2, 0)], transfer, 0).unwrap());
+
+        println!(
+            "MEASURE scope guard, {waiting} waiting: delayed run before {} CU, run without a delay before {} CU",
+            delayed[0], normal[0],
+        );
+    }
 }
 
 /// The cost of the two hooks around one SOL send, by the number of rules of each kind.
@@ -1162,23 +1266,23 @@ fn a_cap_on_wrapped_sol_is_refused() {
     assert!(refused_by(&harness.set_mint_rule(&cap(WRAPPED_SOL, SOL)), GuardError::WrappedSolCap));
 }
 
-/// No schedule lives 30 days, so a delay of 30 days could never pass. A cooldown has the same bound.
+/// A waiting scope change stays ready for 30 days at least, so a delay or a cooldown of 30 days could
+/// miss its second run.
 #[test]
 fn a_delay_or_cooldown_of_30_days_is_refused() {
     let mut harness = Harness::new(&[], &[]).unwrap();
-    let window = scope_guard::state::MAX_SCHEDULE_WINDOW_SECONDS;
+    let window = intents_spec::limits::GUARD_TIMING_LIMIT_SECONDS;
 
     assert!(refused_by(&harness.set_timing(1, window, 0), GuardError::TimingTooLong));
     assert!(refused_by(&harness.set_timing(1, 0, window), GuardError::TimingTooLong));
     harness.set_timing(1, window - 1, window - 1).unwrap();
 }
 
-/// The longest delay passes with a schedule of the longest window.
 #[test]
-fn the_longest_delay_runs_after_a_schedule_of_the_longest_window() {
-    let window = scope_guard::state::MAX_SCHEDULE_WINDOW_SECONDS;
+fn the_longest_delay_runs_after_its_schedule() {
+    let window = intents_spec::limits::GUARD_TIMING_LIMIT_SECONDS;
     let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, window - 1, 0)]).unwrap();
-    harness.schedule(1, window).unwrap();
+    harness.schedule(1).unwrap();
     harness.advance_seconds(i64::from(window - 1));
 
     harness.send_sol(SOL, 0).unwrap();

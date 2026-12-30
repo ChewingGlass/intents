@@ -98,7 +98,7 @@ LabelV1 (64 bytes)
   62   1 kind: Index<LabelKinds>
   63   1 label_len: u8
 
-GuardClaimHeadV2 (144 bytes)
+GuardClaimHeadV3 (144 bytes)
    0   1 version: u8
    1   1 step_count: u8
    2   1 tracked_count: u8
@@ -110,10 +110,15 @@ GuardClaimHeadV2 (144 bytes)
   80  32 bundle_hash: [u8; 32]
  112  32 tracked_hash: [u8; 32]
 
-GuardStepV2 (172 bytes)
-   0  32 digest: [u8; 32]
-  32  70 interface: DocumentIdV1
- 102  70 implementation: DocumentIdV1
+GuardStepV3 (204 bytes)
+   0  64 versions: IntentVersions
+  64  70 interface: DocumentIdV1
+ 134  70 implementation: DocumentIdV1
+
+ScheduleHeadV1 (16 bytes)
+   0   8 scheduled_at: PodU64
+   8   2 action_len: PodU16
+  10   6 reserved: Reserved<6>
 
 ResultPointerV1 (10 bytes)
    0   1 kind: Checked<ResultKind, 1>

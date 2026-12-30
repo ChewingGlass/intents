@@ -232,7 +232,7 @@ impl<'a> ReadEntry<'a> for StepView<'a> {
 
 impl StepView<'_> {
     #[cfg(not(target_os = "solana"))]
-    pub(super) fn write(&self, data: &mut Vec<u8>) -> Result<(), SpecError> {
+    pub(crate) fn write(&self, data: &mut Vec<u8>) -> Result<(), SpecError> {
         [self.intent, self.outputs, self.builder_stated].into_iter().try_for_each(|bytes| write_vec(data, bytes))?;
         data.extend_from_slice(&self.rent_cap.to_le_bytes());
         write_vec(data, self.accounts)?;

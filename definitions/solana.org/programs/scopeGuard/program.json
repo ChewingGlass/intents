@@ -20,7 +20,7 @@
       "inputs": {
         "wallet": "accounts.wallet",
         "scope": "accounts.scope",
-        "action": "data.args.action"
+        "action": "data.action"
       },
       "accounts": {
         "counter": {
@@ -32,13 +32,11 @@
               "wallet": "{inputs.wallet}"
             }
           }
-        }
-      },
-      "data": {
-        "args.window_seconds": null
+        },
+        "rent_payer": "{payers.rent}"
       },
       "implements": "solana.org/guard.schedule@^2",
-      "message": "schedule for {inputs.wallet} under scope {inputs.scope}; this action runs only after the guard's wait, within 30 days, and only when its owner signs it again{inputs.action}",
+      "message": "schedule for {inputs.wallet} under scope {inputs.scope}; the action runs only after the guard's wait, and only when its owner signs it again; the schedule stays until the action runs or a cancel removes it{inputs.action}",
       "accountKinds": [
         {
           "name": "scope breaker",
@@ -55,7 +53,9 @@
       "instruction": "scopeGuard.cancel",
       "inputs": {
         "authority": "accounts.authority",
-        "scope": "accounts.scope"
+        "scope": "accounts.scope",
+        "wallet": "accounts.wallet",
+        "action": "data.action"
       },
       "accounts": {
         "counter": {
@@ -69,14 +69,8 @@
           }
         }
       },
-      "data": {
-        "digest": {
-          "value": "{inputs.digest}",
-          "encoding": "address"
-        }
-      },
       "implements": "solana.org/guard.cancelSchedule@^1",
-      "message": "cancel the schedule of intent digest {inputs.digest} of {inputs.wallet} under scope {inputs.scope} as {inputs.authority}",
+      "message": "cancel the schedule of {inputs.wallet} under scope {inputs.scope} as {inputs.authority}, and return the counter's spare rent to {inputs.wallet}{inputs.action}",
       "accountKinds": [
         {
           "name": "scope breaker",

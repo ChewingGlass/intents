@@ -19,7 +19,7 @@ const FIRST_GUARD_CODE: u32 = 1;
 const GUARD_ERRORS: [ErrorText; 27] = [
     text(
         "Delay",
-        "this action waits: schedule it first, then run it once its wait passes and before its schedule ends",
+        "this action waits: schedule the same action, then run it once its wait passes; a step that reads an earlier step cannot be scheduled, so send it alone",
     ),
     text("Cooldown", "this action needs a free cooldown slot, and its earlier cooldown must end first"),
     text("SpendLimit", "the transaction spends more than the limit of a token, or a token that has no limit"),
@@ -34,9 +34,9 @@ const GUARD_ERRORS: [ErrorText; 27] = [
     text("NoCallOpen", "no guarded call is open"),
     text("CallDiffers", "the guarded call changed between its two checks"),
     text("ScopeLocked", "the scope's lock refuses this guard config"),
-    text("BadSchedule", "the schedule must state one action and last from one second to 30 days"),
+    text("BadSchedule", "the schedule must state one action"),
     text("AlreadyScheduled", "this action is already scheduled, so run it once its wait passes, or cancel it"),
-    text("ScheduleFull", "all 16 schedule slots are in use, so cancel a waiting action or wait until one runs or ends"),
+    text("NotCanceller", "only the scope authority or the wallet itself can cancel a scheduled action"),
     text("NotScheduled", "no schedule of this action waits, so there is nothing to cancel"),
     text("BadHolding", "the guard cannot read a tracked account"),
     text("NoRule", "the guard config holds no rule for that token or action"),

@@ -2,17 +2,17 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_accounts::account::AddressOnly;
-use intents_accounts::ProgramHasher;
-use intents_spec::registry::guard_hook::step_digest;
+use intents_accounts::stored::insert;
+use intents_spec::registry::guard::schedule::ScheduleHeadV1;
 use intents_spec::{Intent, Versioned};
 
 use crate::clock::Now;
 use crate::error::GuardError;
-use crate::state::{counter_identity, counter_state_mut, Counter, MAX_SCHEDULE_WINDOW_SECONDS};
+use crate::state::{counter_identity, counter_schedules, Counter};
 
-/// The wallet schedules the action that it states. The delay of the action's interface counts from
-/// this time. The registry renders the stated action in the text that the owner signs, so a schedule
-/// names an action, never a bare digest.
+/// The wallet schedules the action that it states, and the delay of the action's interface counts
+/// from now. The registry renders the stated action in the text that the owner signs. The rent payer
+/// funds the part of the new entry's rent that the counter's spare rent does not cover.
 #[derive(Accounts)]
 pub struct Schedule {
     #[account(address = counter_identity(&counter)?.wallet @ GuardError::WrongWallet)]
@@ -21,60 +21,43 @@ pub struct Schedule {
     pub scope: AddressOnly,
     #[account(mut)]
     pub counter: Counter,
+    #[account(mut)]
+    pub rent_payer: Signer,
+    pub system_program: Program<System>,
 }
 
-/// A request without a window gets the longest one.
-#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
-pub struct ScheduleArgs {
-    /// The stated action: the version accounts of its interface and implementation, then the intent
-    /// (`intents_spec::Versioned`).
-    pub action: Vec<u8>,
-    pub window_seconds: Option<u32>,
+/// The stated action: the version accounts of its interface and implementation, then one whole
+/// intent, so that no other bytes can follow the intent.
+pub fn stated_action(action: &[u8]) -> Result<Versioned<'_>> {
+    let stated = Versioned::parse(action).map_err(|_| GuardError::BadSchedule)?;
+    Intent::parse(stated.bytes).map_err(|_| GuardError::BadSchedule)?;
+
+    Ok(stated)
 }
 
-impl ScheduleArgs {
-    fn window_seconds(&self) -> u32 {
-        self.window_seconds.unwrap_or(MAX_SCHEDULE_WINDOW_SECONDS)
-    }
+pub fn schedule(ctx: &mut Context<Schedule>, action: Vec<u8>) -> Result<()> {
+    let stated = stated_action(&action)?;
+    let scheduled = counter_schedules(&ctx.accounts.counter)?.find(&stated).map_err(|_| GuardError::WrongVersion)?;
+    require!(scheduled.is_none(), GuardError::AlreadyScheduled);
 
-    /// The digest that `execute` claims for a step of the stated action that reads no earlier step.
-    /// The intent must parse whole, so no other bytes can follow it in the hash.
-    pub fn digest(&self) -> Result<[u8; 32]> {
-        let stated = Versioned::parse(&self.action).map_err(|_| GuardError::BadSchedule)?;
-        Intent::parse(stated.bytes).map_err(|_| GuardError::BadSchedule)?;
+    let head = ScheduleHeadV1::new(Now::read()?.unix_seconds, &action).map_err(|_| GuardError::BadSchedule)?;
+    let entry = [bytemuck::bytes_of(&head), &action].concat();
+    let end = ctx.accounts.counter.len();
 
-        Ok(step_digest::<ProgramHasher>(stated.bytes, &stated.versions, &[]))
-    }
-
-    pub fn check(&self) -> Result<()> {
-        require!((1..=MAX_SCHEDULE_WINDOW_SECONDS).contains(&self.window_seconds()), GuardError::BadSchedule);
-
-        Ok(())
-    }
-}
-
-#[access_control(args.check())]
-pub fn schedule(ctx: &mut Context<Schedule>, args: ScheduleArgs) -> Result<()> {
-    let digest = args.digest()?;
-    let now = Now::read()?.unix_seconds;
-    let mut state = counter_state_mut(&mut ctx.accounts.counter)?;
-    let mut parts = state.parts().map_err(|_| GuardError::WrongVersion)?;
-
-    crate::state::schedule(&mut parts, digest, now, args.window_seconds())
+    insert(&mut ctx.accounts.counter, end, &entry, &ctx.accounts.rent_payer)
 }
 
 #[cfg(test)]
 mod tests {
     extern crate std;
 
-    use alloc::vec;
     use intents_spec::wire::{Builder, Reserved};
     use intents_spec::{IntentDoc, IntentVersions, Text};
 
     use super::*;
 
     /// A stated intent with no input, under version accounts of `seed`.
-    pub(crate) fn stated(seed: u8) -> Vec<u8> {
+    fn stated(seed: u8) -> Vec<u8> {
         let inputs: &[Text] = &[];
         let builder = Builder::<IntentDoc> { flags: Reserved::ZERO, intent_inputs: inputs, pool: &[] };
         let intent = builder.build().unwrap();
@@ -87,25 +70,12 @@ mod tests {
     }
 
     #[test]
-    fn a_schedule_without_a_window_gets_the_longest_and_a_zero_window_is_refused() {
-        let args = |window_seconds| ScheduleArgs { action: stated(1), window_seconds };
-
-        assert_eq!(args(None).window_seconds(), MAX_SCHEDULE_WINDOW_SECONDS);
-        assert!(args(None).check().is_ok());
-        assert!(args(Some(0)).check().is_err());
-        assert!(args(Some(MAX_SCHEDULE_WINDOW_SECONDS + 1)).check().is_err());
-    }
-
-    /// The digest is the hash of the stated value, which is what `execute` claims for its step.
-    #[test]
-    fn the_digest_is_the_hash_of_the_stated_action_and_nothing_else() {
+    fn a_stated_action_is_one_whole_intent_after_its_versions() {
         let action = stated(1);
-        let digest = ScheduleArgs { action: action.clone(), window_seconds: None }.digest().unwrap();
-        assert_eq!(digest, anchor_lang::solana_program::hash::hash(&action).to_bytes());
+        assert!(stated_action(&action).is_ok());
 
-        let refused = |action: Vec<u8>| ScheduleArgs { action, window_seconds: None }.digest().is_err();
-        assert!(refused([action.as_slice(), &[0]].concat()));
-        assert!(refused(action[..64].to_vec()));
-        assert!(refused(vec![0; 70]));
+        assert!(stated_action(&[action.as_slice(), &[0]].concat()).is_err());
+        assert!(stated_action(&action[..64]).is_err());
+        assert!(stated_action(&[0; 70]).is_err());
     }
 }

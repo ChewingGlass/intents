@@ -1,30 +1,37 @@
+use alloc::vec::Vec;
+
 use anchor_lang::prelude::*;
+use intents_accounts::account::AddressOnly;
+use intents_spec::registry::guard::schedule::remove;
 
+use super::schedule::stated_action;
 use crate::error::GuardError;
-use crate::state::{counter_identity, counter_state_mut, Counter, RegistryScope};
+use crate::state::{counter_identity, counter_tail, release_spare, shrink_keeping_rent, Counter, RegistryScope};
 
-/// The scope authority cancels a scheduled intent digest of a wallet under the scope.
+/// The scope authority or the wallet cancels a scheduled action. The registry renders the action in
+/// the text of the cancel. The counter's spare rent, the cancelled entry's included, goes to the wallet.
 #[derive(Accounts)]
 pub struct Cancel {
-    #[account(address = scope.authority() @ GuardError::NotScopeAuthority)]
+    #[account(
+        constraint = [scope.authority(), counter_identity(&counter)?.wallet].contains(authority.address())
+            @ GuardError::NotCanceller
+    )]
     pub authority: Signer,
     #[account(address = counter_identity(&counter)?.scope @ GuardError::WrongScope)]
     pub scope: RegistryScope,
+    #[account(mut, address = counter_identity(&counter)?.wallet @ GuardError::WrongWallet)]
+    pub wallet: AddressOnly,
     #[account(mut)]
     pub counter: Counter,
 }
 
-/// Refuses the zero digest, which marks a free slot.
-pub fn require_digest(digest: &[u8; 32]) -> Result<()> {
-    require!(*digest != [0; 32], GuardError::BadSchedule);
+pub fn cancel(ctx: &mut Context<Cancel>, action: Vec<u8>) -> Result<()> {
+    let stated = stated_action(&action)?;
+    let schedules = counter_tail(&mut ctx.accounts.counter)?.schedules;
+    let removed = remove(schedules, &stated).map_err(|_| GuardError::WrongVersion)?;
+    let removed = removed.ok_or(GuardError::NotScheduled)?;
 
-    Ok(())
-}
+    shrink_keeping_rent(&mut ctx.accounts.counter, removed.len)?;
 
-#[access_control(require_digest(&digest))]
-pub fn cancel(ctx: &mut Context<Cancel>, digest: [u8; 32]) -> Result<()> {
-    let mut state = counter_state_mut(&mut ctx.accounts.counter)?;
-    let mut parts = state.parts().map_err(|_| GuardError::WrongVersion)?;
-
-    crate::state::cancel(&mut parts, &digest)
+    release_spare(&ctx.accounts.counter, ctx.accounts.wallet.account())
 }

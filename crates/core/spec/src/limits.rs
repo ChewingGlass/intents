@@ -33,14 +33,14 @@ pub const AUTHORITIES: usize = 8;
 /// An intent holds the interface's inputs and then these, so the two together stay within 64.
 pub const IMPLEMENTATION_INPUTS: usize = 8;
 pub const INTENT_INPUTS: usize = INPUTS + IMPLEMENTATION_INPUTS;
-/// The rules of a scope guard, and the slots of its counter (`registry::guard`). A counter at these
-/// counts is 10,114 bytes, and an account that a program creates holds at most 10,240.
+/// The rules of a scope guard, and the slots of its counter (`registry::guard`). A counter document at
+/// these counts is 9,345 bytes, and an account that a program creates holds at most 10,240.
 pub const GUARD_MINT_RULES: usize = 32;
 pub const GUARD_TIMING_RULES: usize = 32;
-pub const GUARD_SCHEDULED: usize = 16;
 pub const GUARD_TRACKED: usize = 64;
-/// The longest life of a guard schedule. A delay is shorter, so a schedule can meet it.
-pub const GUARD_SCHEDULE_WINDOW_SECONDS: u32 = 30 * 24 * 60 * 60;
+/// A guard's delay or cooldown is shorter than this. A pending scope change stays ready at least this
+/// long, so its second run can always meet the guard's timing.
+pub const GUARD_TIMING_LIMIT_SECONDS: u32 = 30 * 24 * 60 * 60;
 /// The least SOL that a guard's SOL cap lets leave in a window. Each call pays its relay fee and its
 /// rent in SOL, so a lower cap can refuse every call, the removal of the guard included.
 pub const GUARD_MIN_SOL_CAP_LAMPORTS: u64 = 10_000_000;

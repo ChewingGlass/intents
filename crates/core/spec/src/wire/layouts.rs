@@ -14,7 +14,8 @@ use crate::builder::{
     ResultPointerV1,
 };
 use crate::invocation::execute_args::ChainedInputV1;
-use crate::registry::guard_hook::{GuardClaimHeadV2, GuardStepV2};
+use crate::registry::guard::schedule::ScheduleHeadV1;
+use crate::registry::guard_hook::{GuardClaimHeadV3, GuardStepV3};
 use crate::registry::labels::{KindV1, LabelV1, LabelsHeaderV1};
 use crate::registry::scope::{GuardTarget, ScopeDefaultsHeader, ScopeEntry, ScopeGuardsV3, ScopeHeader, ScopeLimit};
 use crate::wire::{DocumentHeaderV1, DocumentIdV1, Entry, SemverV1};
@@ -49,8 +50,9 @@ fn layouts() -> String {
         describe::<LabelsHeaderV1>("LabelsHeaderV1"),
         describe::<KindV1>("KindV1"),
         describe::<LabelV1>("LabelV1"),
-        describe::<GuardClaimHeadV2>("GuardClaimHeadV2"),
-        describe::<GuardStepV2>("GuardStepV2"),
+        describe::<GuardClaimHeadV3>("GuardClaimHeadV3"),
+        describe::<GuardStepV3>("GuardStepV3"),
+        describe::<ScheduleHeadV1>("ScheduleHeadV1"),
         describe::<ResultPointerV1>("ResultPointerV1"),
         describe::<AccountMetaV1>("AccountMetaV1"),
         describe::<MoreAccountsHeaderV1>("MoreAccountsHeaderV1"),

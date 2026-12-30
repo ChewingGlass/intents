@@ -138,14 +138,13 @@ impl Guarded {
         action.to_string()
     }
 
-    /// The digest that the guard records for a schedule of a send of `lamports`.
-    fn send_digest(&self, lamports: u64) -> Result<Address, Failure> {
+    /// The action that the guard stores for a schedule of a send of `lamports`.
+    fn stated_send(&self, lamports: u64) -> Result<Vec<u8>, Failure> {
         let system = self.setup.wallet.system_address();
         let text = self.setup.intent("system.token.transfer", system, Address::default(), lamports);
         let documents = self.setup.published.compile(&text, &self.setup.payer.pubkey())?;
-        let stated = stated_action(&documents.intent, &documents);
 
-        Ok(Address::new_from_array(anchor_lang::solana_program::hash::hash(&stated).to_bytes()))
+        Ok(stated_action(&documents.intent, &documents))
     }
 }
 
@@ -277,7 +276,7 @@ fn a_guarded_usdc_send_lands() {
 }
 
 #[test]
-fn the_delay_uses_a_scheduled_intent_digest_once() {
+fn a_delayed_send_takes_its_schedule_once() {
     let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER).unwrap();
     let action = guarded.send_action(SOL);
     let interface = guarded.send_interface().unwrap();

@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use bytemuck::Zeroable;
-use intents_spec::registry::guard_hook::GuardClaimHeadV2;
+use intents_spec::registry::guard_hook::GuardClaimHeadV3;
 
 use crate::error::GuardError;
 use crate::holdings::HoldingReader;
@@ -24,7 +24,7 @@ pub struct ClaimedAccounts<'a> {
 impl ClaimedAccounts<'_> {
     /// The tracked accounts of `remaining`, when the claim names these accounts and the tracked set.
     /// The scope guard reads none of the tail accounts after them.
-    pub fn tracked<'r>(&self, head: &GuardClaimHeadV2, remaining: &'r [AccountView]) -> Result<&'r [AccountView]> {
+    pub fn tracked<'r>(&self, head: &GuardClaimHeadV3, remaining: &'r [AccountView]) -> Result<&'r [AccountView]> {
         require!(head.scope == address(self.scope), GuardError::WrongScope);
         require!(head.principal == address(self.principal), GuardError::WrongWallet);
 

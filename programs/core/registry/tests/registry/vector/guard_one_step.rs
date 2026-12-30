@@ -67,6 +67,8 @@ fn guard_documents(name: &str) -> Option<(&'static str, &'static str)> {
 struct OneStep {
     setup: Setup,
     published: Vec<&'static str>,
+    /// Test documents that each plan's catalog holds: an interface and its implementation.
+    extra: Vec<(&'static str, &'static str)>,
     /// The compute units of the last text that `run` sent.
     units: u64,
 }
@@ -87,7 +89,7 @@ impl OneStep {
         setup.svm.add_program(scope_guard::ID, GUARD_SO).unwrap();
         setup.svm.airdrop(&setup.wallet.system_address(), 5 * SOL).unwrap();
 
-        Self { setup, published: Vec::new(), units: 0 }
+        Self { setup, published: Vec::new(), extra: Vec::new(), units: 0 }
     }
 
     fn vault(&self) -> Address {
@@ -108,20 +110,37 @@ impl OneStep {
 
     /// The plan of `guard.<action>` with `inputs`, once its documents are published.
     fn plan(&mut self, action: &'static str, inputs: &str) -> Result<Plan, Failure> {
-        let (interface, implementation) =
-            guard_documents(action).ok_or_else(|| failure(format!("no guard action {action}")))?;
+        let documents = guard_documents(action).ok_or_else(|| failure(format!("no guard action {action}")))?;
         let name = format!("guard.{action}");
+
+        self.plan_of(action, &name, &format!("intents.{name}"), documents, inputs)
+    }
+
+    /// The plan of the interface `name` under `implementation`, which `documents` define.
+    fn plan_of(
+        &mut self,
+        key: &'static str,
+        name: &str,
+        implementation: &str,
+        documents: (&'static str, &'static str),
+        inputs: &str,
+    ) -> Result<Plan, Failure> {
         let mut compiled = catalog(&self.setup.published.organization);
         compiled.compile_interface(definitions::TOKEN_TRANSFER).map_err(compile_error)?;
         compiled.compile_implementation(definitions::SYSTEM_TRANSFER).map_err(compile_error)?;
-        let interface_doc = compiled.compile_interface(interface).map_err(compile_error)?.bytes.clone();
-        let implementation_doc = compiled.compile_implementation(implementation).map_err(compile_error)?.bytes.clone();
-        if !self.published.contains(&action) {
-            self.publish(&name, &interface_doc, &implementation_doc)?;
-            self.published.push(action);
+        for (interface, implementation) in &self.extra {
+            compiled.compile_interface(interface).map_err(compile_error)?;
+            compiled.compile_implementation(implementation).map_err(compile_error)?;
         }
 
-        let request = intent_text(&name, &format!("intents.{name}"), inputs);
+        let interface_doc = compiled.compile_interface(documents.0).map_err(compile_error)?.bytes.clone();
+        let implementation_doc = compiled.compile_implementation(documents.1).map_err(compile_error)?.bytes.clone();
+        if !self.published.contains(&key) {
+            self.publish_as(name, implementation, &interface_doc, &implementation_doc)?;
+            self.published.push(key);
+        }
+
+        let request = intent_text(name, implementation, inputs);
         let compiled = compiled.compile_intent(&request).map_err(compile_error)?;
         let documents = Documents::from_compiled(compiled, &self.setup.payer.pubkey());
 
@@ -141,13 +160,13 @@ impl OneStep {
         Ok(text)
     }
 
-    fn publish(&mut self, name: &str, interface: &[u8], implementation: &[u8]) -> Result<(), Failure> {
+    fn publish_as(&mut self, name: &str, named: &str, interface: &[u8], implementation: &[u8]) -> Result<(), Failure> {
         let setup = &mut self.setup;
         let organization = &setup.published.organization;
         let interface_index = organization.index(DocumentKind::Interface, name);
-        let implementation_index = organization.index(DocumentKind::Implementation, &format!("intents.{name}"));
+        let implementation_index = organization.index(DocumentKind::Implementation, named);
         organization.publish_head(&mut setup.svm, name, interface)?;
-        organization.publish(&mut setup.svm, &format!("intents.{name}"), implementation, Some(interface_index))?;
+        organization.publish(&mut setup.svm, named, implementation, Some(interface_index))?;
         let version = DocumentTarget::of(implementation)?.version;
 
         organization.approve(&mut setup.svm, &organization.approval(&interface_index, &implementation_index), &version)
@@ -522,7 +541,7 @@ fn a_step_whose_rent_passes_the_signed_cap_fails() {
     let interface_doc = compiled.compile_interface(interface).map_err(compile_error).unwrap().bytes.clone();
     let implementation_doc =
         compiled.compile_implementation(implementation).map_err(compile_error).unwrap().bytes.clone();
-    one.publish("guard.limitOutflow", &interface_doc, &implementation_doc).unwrap();
+    one.publish_as("guard.limitOutflow", "intents.guard.limitOutflow", &interface_doc, &implementation_doc).unwrap();
 
     let inputs = format!(
         r#"{{"authority":"{vault}","scope":"{scope}","mint":"{SOL_MINT}","amount":"{SOL}","windowSeconds":"60"}}"#
@@ -719,9 +738,9 @@ fn delayed_send() -> (OneStep, String) {
     (one, schedule)
 }
 
-/// The owner signs the action that a schedule lets run, never a bare digest. The registry renders the
-/// stated send in the text, and the guard records the digest of the same stated value, so the send
-/// runs once its wait passes, and only that send: another amount still waits.
+/// The owner signs the action that a schedule lets run. The registry renders the stated send in the
+/// text, and the guard stores the same stated value, so the send runs once its wait passes, and only
+/// that send: another amount still waits.
 #[test]
 fn a_schedule_renders_its_action_and_lets_only_that_action_run_after_the_wait() {
     let (mut one, schedule) = delayed_send();
@@ -731,7 +750,12 @@ fn a_schedule_renders_its_action_and_lets_only_that_action_run_after_the_wait() 
     let text = one.run("schedule", &schedule).unwrap();
     println!("MEASURE schedule of a send: {} CU, {} text bytes", one.units, text.len());
     let recipient = one.setup.recipient;
-    assert!(text.contains("runs only after the guard's wait, within 30 days, and only when its owner signs it again\n  solana.org/system.token.transfer@"), "{text}");
+    assert!(
+        text.contains(
+            "the schedule stays until the action runs or a cancel removes it\n  solana.org/system.token.transfer@"
+        ),
+        "{text}"
+    );
     assert!(text.contains("solana.org/system.token.transfer@"), "{text}");
     assert!(text.contains("transfer 0.1 SOL from") && text.contains(&recipient.to_string()), "{text}");
     assert!(!text.contains("digest"), "{text}");
@@ -762,7 +786,7 @@ fn a_schedule_of_an_action_that_the_scope_denies_is_refused() {
     assert!(refused.is(RegistryError::OutOfScope), "{refused}");
 }
 
-/// The registry renders the nested call and the guard hashes the stated input, so the two must be one
+/// The registry renders the nested call and the guard stores the stated input, so the two must be one
 /// action. A schedule that states one send and carries the nested call of another is refused, so the
 /// owner cannot sign a text that names one action while the guard records another.
 #[test]
@@ -783,18 +807,27 @@ fn a_schedule_whose_rendered_action_is_not_its_stated_action_is_refused() {
     assert!(refused.is(RegistryError::NestedCallDiffers), "{refused}");
 }
 
-/// A cancel frees the slot, so the send waits for a new schedule. A second cancel finds nothing.
+/// The `guard.cancelSchedule` inputs that cancel the schedule of a SOL send of `lamports`.
+fn cancel_send(one: &OneStep, lamports: u64) -> String {
+    let schedule: serde_json::Value = serde_json::from_str(&schedule_send(one, lamports)).unwrap();
+    let (scope, vault) = (one.own_scope(), one.vault());
+
+    format!(r#"{{"authority":"{vault}","scope":"{scope}","action":{}}}"#, schedule["action"])
+}
+
+/// The wallet cancels a schedule by the action that it states, and the text shows the action. The
+/// send then waits for a new schedule, and a second cancel finds nothing.
 #[test]
 fn a_cancelled_schedule_lets_nothing_run() {
     let (mut one, schedule) = delayed_send();
-    let digest =
-        Address::new_from_array(anchor_lang::solana_program::hash::hash(&one.stated_send(TENTH_SOL)).to_bytes());
-    let (scope, vault) = (one.own_scope(), one.vault());
+    let vault = one.vault();
     one.run("schedule", &schedule).unwrap();
 
-    let cancel = format!(r#"{{"authority":"{vault}","scope":"{scope}","digest":"{digest}"}}"#);
+    let cancel = cancel_send(&one, TENTH_SOL);
     let text = one.run("cancelSchedule", &cancel).unwrap();
-    assert!(text.contains(&format!("cancel the schedule of intent digest {digest} of {vault}")), "{text}");
+    assert!(text.contains(&format!("cancel the schedule of {vault} under scope")), "{text}");
+    assert!(text.contains("transfer 0.1 SOL from"), "{text}");
+    assert!(!text.contains("digest"), "{text}");
     one.wait(60);
     let cancelled = one.send_sol(TENTH_SOL).unwrap_err();
     assert!(cancelled.is(GuardError::Delay), "{cancelled}");
@@ -803,31 +836,61 @@ fn a_cancelled_schedule_lets_nothing_run() {
     assert!(unknown.is(GuardError::NotScheduled), "{unknown}");
 }
 
-/// A schedule of the published action lasts 30 days, after which the send waits again.
-/// `schedule.rs` schedules the same send again after a shorter window.
+/// A second schedule of the same send waits until the first one runs. The guard's own tests show
+/// that a schedule has no end, because the texts of this fixture expire minutes after `NOW`.
 #[test]
-fn an_expired_schedule_lets_nothing_run() {
+fn a_second_schedule_of_one_action_waits_until_the_first_runs() {
     let (mut one, schedule) = delayed_send();
     one.run("schedule", &schedule).unwrap();
     let refused = one.run("schedule", &schedule).unwrap_err();
     assert!(refused.is(GuardError::AlreadyScheduled), "{refused}");
 
-    one.wait(i64::from(scope_guard::state::MAX_SCHEDULE_WINDOW_SECONDS));
-    let expired = one.send_sol(TENTH_SOL).unwrap_err();
-    assert!(expired.is(GuardError::Delay), "{expired}");
+    one.wait(60);
+    one.send_sol(TENTH_SOL).unwrap();
+    one.run("schedule", &schedule).unwrap();
 }
 
-/// The counter holds 16 schedules. A 17th is refused until one frees its slot.
+/// Rent bounds the schedules, not a table: twenty sends wait at once, and each one runs.
 #[test]
-fn a_full_schedule_table_refuses_another_schedule() {
+fn many_schedules_wait_at_once() {
     let (mut one, _) = delayed_send();
-    let capacity = u64::try_from(scope_guard::state::MAX_SCHEDULED).unwrap();
-    for lamports in 1..=capacity {
-        one.run("schedule", &schedule_send(&one, lamports)).unwrap();
+    let hundredth = 10_000_000;
+    for count in 1..=20 {
+        one.run("schedule", &schedule_send(&one, count * hundredth)).unwrap();
     }
 
-    let full = one.run("schedule", &schedule_send(&one, capacity + 1)).unwrap_err();
-    assert!(full.is(GuardError::ScheduleFull), "{full}");
+    one.wait(60);
+    one.send_sol(20 * hundredth).unwrap();
+    one.send_sol(hundredth).unwrap();
+}
+
+/// The cost of a delayed send, by the number of schedules that wait in the counter. The send's own
+/// schedule is the last one, so the guard reads every entry. A guarded send with no delay and no
+/// schedule is the base.
+#[test]
+fn measure_a_delayed_send_by_the_number_of_waiting_schedules() {
+    let mut base = OneStep::new();
+    let (scope, vault) = (base.own_scope(), base.vault());
+    base.cap_sol(&scope, 3 * SOL).unwrap();
+    let units = base.send_sol(TENTH_SOL).unwrap().compute_units_consumed;
+    println!("MEASURE guarded SOL send with no schedule: {units} CU");
+    base.run("delayAction", &delay_inputs(&vault, &scope, "token.transfer", 60)).unwrap();
+    base.wait(60);
+    let refused = base.send_sol(TENTH_SOL).unwrap_err();
+    assert!(refused.is(GuardError::Delay), "{refused}");
+
+    for waiting in [1u64, 10, 50] {
+        let (mut one, schedule) = delayed_send();
+        for lamports in 1..waiting {
+            one.run("schedule", &schedule_send(&one, lamports)).unwrap();
+        }
+
+        one.run("schedule", &schedule).unwrap();
+        let schedule_units = one.units;
+        one.wait(60);
+        let units = one.send_sol(TENTH_SOL).unwrap().compute_units_consumed;
+        println!("MEASURE delayed SOL send, {waiting} waiting: {units} CU; its schedule text {schedule_units} CU");
+    }
 }
 
 /// A delay or a cooldown on an action that only cancels or tightens would let a thief with the owner's

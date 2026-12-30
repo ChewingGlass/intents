@@ -1,13 +1,13 @@
 //! The guard's state for one wallet under one scope: the holdings at the start of the open `execute`
-//! call, the debts of the spending limits, the cooldown stamps and the scheduled intents. Each table
-//! has as many slots as its limit, and the counts never change, so the hooks change slots in place.
-//! The held debts and the used stamps fill a prefix of their tables, so a scan stops at the first
-//! free slot and costs as much as the slots in use.
+//! call, the debts of the spending limits and the cooldown stamps. Each table has as many slots as
+//! its limit, and the counts never change, so the hooks change slots in place. The held debts and
+//! the used stamps fill a prefix of their tables, so a scan stops at the first free slot and costs as
+//! much as the slots in use. The scheduled actions follow the document ([`super::schedule`]).
 
 use bytemuck::{Pod, Zeroable};
 
 use super::codes::{CallPhase, CloseAuthority, DebtSlot, TokenKind};
-use crate::limits::{GUARD_MINT_RULES, GUARD_SCHEDULED, GUARD_TIMING_RULES, GUARD_TRACKED};
+use crate::limits::{GUARD_MINT_RULES, GUARD_TIMING_RULES, GUARD_TRACKED};
 use crate::wire::document::{CheckedPart, DocumentView};
 use crate::wire::{Checked, DocumentHeaderV1, PodU64, Reserved};
 use crate::{document, Address, Entry, SpecError, Table};
@@ -43,15 +43,6 @@ pub struct StampV1 {
     pub at: PodU64,
 }
 
-/// A scheduled intent digest. A zero key marks a free slot.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable, Entry)]
-pub struct ScheduledV1 {
-    pub key: [u8; 32],
-    pub at: PodU64,
-    pub expires: PodU64,
-}
-
 impl DebtV1 {
     /// Whether the slot holds a debt of `mint`.
     pub fn holds(&self, mint: &Address) -> bool {
@@ -60,12 +51,6 @@ impl DebtV1 {
 
     pub fn is_free(&self) -> bool {
         self.slot.get() != Ok(DebtSlot::Held)
-    }
-}
-
-impl ScheduledV1 {
-    pub fn is_expired(&self, now: u64) -> bool {
-        self.expires.get() <= now
     }
 }
 
@@ -87,28 +72,24 @@ pub struct GuardCounterDoc {
     pub debts: Table<DebtV1>,
     #[table(max = GUARD_TIMING_RULES)]
     pub cooldowns: Table<StampV1>,
-    #[table(max = GUARD_SCHEDULED)]
-    pub scheduled: Table<ScheduledV1>,
     pub reserved: Reserved<5>,
 }
 
 /// A guard counter, borrowed from its bytes.
 pub type GuardCounter<'a> = DocumentView<'a, GuardCounterDoc>;
 
-/// The bytes of a counter: the fixed part and a full table of each kind.
+/// The bytes of a counter document: the fixed part and a full table of each kind.
 pub const GUARD_COUNTER_LEN: usize = core::mem::size_of::<GuardCounterDoc>()
     + GUARD_TRACKED * core::mem::size_of::<HoldingV1>()
     + GUARD_MINT_RULES * core::mem::size_of::<DebtV1>()
-    + GUARD_TIMING_RULES * core::mem::size_of::<StampV1>()
-    + GUARD_SCHEDULED * core::mem::size_of::<ScheduledV1>();
+    + GUARD_TIMING_RULES * core::mem::size_of::<StampV1>();
 
-/// The counter fits an account that a program creates, with its 8-byte discriminator and a
-/// `u32` length.
-const _: () = assert!(GUARD_COUNTER_LEN + 12 <= 10_240);
+/// A new counter fits an account that a program creates, with its Anchor header and a `u32` length.
+const _: () = assert!(GUARD_COUNTER_LEN + 20 <= 10_240);
+const _: () = assert!(GUARD_COUNTER_LEN == 9_345);
 const _: () = assert!(core::mem::size_of::<HoldingV1>() == 96);
 const _: () = assert!(core::mem::size_of::<DebtV1>() == 56);
 const _: () = assert!(core::mem::size_of::<StampV1>() == 40);
-const _: () = assert!(core::mem::size_of::<ScheduledV1>() == 48);
 
 impl CheckedPart for GuardCounterDoc {
     /// Each table holds a slot for each entry that its limit allows.
@@ -117,8 +98,7 @@ impl CheckedPart for GuardCounterDoc {
         let fixed = counter.fixed();
         let full = usize::from(fixed.holdings.count()) == GUARD_TRACKED
             && usize::from(fixed.debts.count()) == GUARD_MINT_RULES
-            && usize::from(fixed.cooldowns.count()) == GUARD_TIMING_RULES
-            && usize::from(fixed.scheduled.count()) == GUARD_SCHEDULED;
+            && usize::from(fixed.cooldowns.count()) == GUARD_TIMING_RULES;
 
         match full && fixed.version == super::GUARD_CONFIG_VERSION && fixed.phase.get().is_ok() {
             true => Ok(()),
@@ -151,7 +131,6 @@ mod tests {
             holdings: &vec![HoldingV1::zeroed(); GUARD_TRACKED],
             debts: &vec![DebtV1::zeroed(); GUARD_MINT_RULES],
             cooldowns: &vec![StampV1::zeroed(); GUARD_TIMING_RULES],
-            scheduled: &vec![ScheduledV1::zeroed(); GUARD_SCHEDULED],
             pool: &[],
         }
         .build()
@@ -175,12 +154,12 @@ mod tests {
         if let Some(debt) = parts.debts.first_mut() {
             debt.amount = PodU64::new(9);
         }
-        parts.scheduled.last_mut().unwrap().key = [4; 32];
+        parts.cooldowns.last_mut().unwrap().key = [4; 32];
 
         let view = GuardCounter::parse(&bytes).unwrap();
         assert_eq!(view.fixed().step_count, 3);
         assert_eq!(view.debts().unwrap().first().map(|debt| debt.amount.get()), Some(9));
-        assert_eq!(view.scheduled().unwrap().last().map(|entry| entry.key), Some([4; 32]));
+        assert_eq!(view.cooldowns().unwrap().last().map(|stamp| stamp.key), Some([4; 32]));
     }
 
     #[test]
@@ -201,7 +180,7 @@ mod tests {
     proptest::proptest! {
         #[test]
         fn parsing_never_panics(bytes in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..12_000)) {
-            let _ = GuardCounter::parse(&bytes).map(|counter| (counter.holdings(), counter.debts(), counter.scheduled()));
+            let _ = GuardCounter::parse(&bytes).map(|counter| (counter.holdings(), counter.debts()));
             let _ = GuardCounter::parse_stored(&bytes).map(|counter| counter.cooldowns());
             let mut copy = bytes.clone();
             let _ = DocumentMut::<GuardCounterDoc>::read(&mut copy).map(|mut stored| stored.parts().is_ok());
@@ -212,7 +191,7 @@ mod tests {
             step_count in proptest::prelude::any::<u8>(),
             slot in proptest::prelude::any::<u64>(),
             debts in proptest::collection::vec(proptest::prelude::any::<u64>(), GUARD_MINT_RULES),
-            keys in proptest::collection::vec(proptest::prelude::any::<u8>(), GUARD_SCHEDULED),
+            keys in proptest::collection::vec(proptest::prelude::any::<u8>(), GUARD_TIMING_RULES),
         ) {
             let mut bytes = counter();
             let mut stored = DocumentMut::<GuardCounterDoc>::read(&mut bytes).unwrap();
@@ -220,14 +199,14 @@ mod tests {
             parts.fixed.step_count = step_count;
             parts.fixed.slot = PodU64::new(slot);
             parts.debts.iter_mut().zip(&debts).for_each(|(debt, amount)| debt.amount = PodU64::new(*amount));
-            parts.scheduled.iter_mut().zip(&keys).for_each(|(entry, key)| entry.key = [*key; 32]);
+            parts.cooldowns.iter_mut().zip(&keys).for_each(|(stamp, key)| stamp.key = [*key; 32]);
 
             let view = GuardCounter::parse(&bytes).unwrap();
             proptest::prop_assert_eq!(view.fixed().step_count, step_count);
             proptest::prop_assert_eq!(view.fixed().slot.get(), slot);
             let read: std::vec::Vec<u64> = view.debts().unwrap().iter().map(|debt| debt.amount.get()).collect();
             proptest::prop_assert_eq!(read, debts);
-            let read: std::vec::Vec<[u8; 32]> = view.scheduled().unwrap().iter().map(|entry| entry.key).collect();
+            let read: std::vec::Vec<[u8; 32]> = view.cooldowns().unwrap().iter().map(|stamp| stamp.key).collect();
             proptest::prop_assert_eq!(read, keys.iter().map(|key| [*key; 32]).collect::<std::vec::Vec<_>>());
         }
     }

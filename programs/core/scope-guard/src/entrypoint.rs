@@ -1,5 +1,5 @@
-//! The program's entrypoint. The registry's hooks start with the discriminators `GUARD_BEFORE_V2`
-//! and `GUARD_AFTER_V2`, and their claim is not borsh, so `crate::route_hook` takes them. Every
+//! The program's entrypoint. The registry's hooks start with the discriminators `GUARD_BEFORE_V3`
+//! and `GUARD_AFTER_V3`, and their claim is not borsh, so `crate::route_hook` takes them. Every
 //! other instruction goes to Anchor's dispatch.
 #![cfg(all(target_os = "solana", not(feature = "cpi")))]
 #![allow(unsafe_code, reason = "an entrypoint reads the runtime's input region")]
@@ -9,7 +9,7 @@ use core::mem::MaybeUninit;
 use anchor_lang::pinocchio::MAX_TX_ACCOUNTS;
 use anchor_lang::prelude::*;
 use anchor_lang::AccountCursor;
-use intents_spec::registry::guard_hook::{GUARD_AFTER_V2, GUARD_BEFORE_V2};
+use intents_spec::registry::guard_hook::{GUARD_AFTER_V3, GUARD_BEFORE_V3};
 
 anchor_lang::pinocchio::default_allocator!();
 anchor_lang::pinocchio::default_panic_handler!();
@@ -24,7 +24,7 @@ pub unsafe extern "C" fn entrypoint(input: *mut u8, instruction_data: *const u8)
     let Ok(data_len) = usize::try_from(data_len) else { return u64::from(ProgramError::InvalidInstructionData) };
     // SAFETY: the loader writes `data_len` bytes of data there.
     let data = unsafe { core::slice::from_raw_parts(instruction_data, data_len) };
-    if !matches!(data.first_chunk(), Some(&GUARD_BEFORE_V2 | &GUARD_AFTER_V2)) {
+    if !matches!(data.first_chunk(), Some(&GUARD_BEFORE_V3 | &GUARD_AFTER_V3)) {
         // SAFETY: the arguments are the loader's, unchanged.
         return unsafe { crate::__anchor_dispatch(input, instruction_data) };
     }

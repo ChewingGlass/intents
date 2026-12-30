@@ -1,12 +1,13 @@
 //! The checks of the hooks: the delay and the cooldown of each step, and the spending limit of each
 //! loss. The config's rules are sorted, so each lookup is a binary search. The held debts and the
-//! used stamps fill a prefix of their tables, so each scan stops at the first free slot.
+//! used stamps fill a prefix of their tables, so each scan stops at the first free slot. A step's
+//! schedule is a walk of the counter's schedules, which a counter without one skips.
 
 use anchor_lang::prelude::*;
-use bytemuck::Zeroable;
 use intents_accounts::ProgramHasher;
-use intents_spec::registry::guard::{Cap, DebtSlot, DebtV1, GuardConfig, MintRuleV1, ScheduledV1, StampV1};
-use intents_spec::registry::guard_hook::GuardStepV2;
+use intents_spec::registry::guard::schedule::remove;
+use intents_spec::registry::guard::{delayable, Cap, DebtSlot, DebtV1, GuardConfig, MintRuleV1, StampV1};
+use intents_spec::registry::guard_hook::ClaimedStep;
 use intents_spec::registry::scope_rule;
 use intents_spec::wire::{Checked, DocumentIdV1, PodU64, Reserved};
 
@@ -21,28 +22,60 @@ fn config_error(_: intents_spec::SpecError) -> Error {
     GuardError::BadConfig.into()
 }
 
+/// The schedule bytes of a counter while the before hook runs. A run takes its schedule out, so that
+/// no later run reuses it, whatever the rules say now.
+pub struct LiveSchedules<'a> {
+    bytes: &'a mut [u8],
+    len: usize,
+}
+
+impl<'a> LiveSchedules<'a> {
+    pub fn new(bytes: &'a mut [u8]) -> Self {
+        let len = bytes.len();
+
+        Self { bytes, len }
+    }
+
+    /// The schedule time of the step's action, which this removes. No rule can delay the interface
+    /// of an action that cancels or tightens, so its run skips the walk.
+    pub fn take(&mut self, step: &ClaimedStep<'_>, key: &[u8; 32]) -> Result<Option<u64>> {
+        let live = self.bytes.get_mut(..self.len).ok_or(GuardError::WrongVersion)?;
+        if live.is_empty() || !delayable(key) {
+            return Ok(None);
+        }
+
+        let Some(action) = step.stated_action().map_err(|_| ProgramError::InvalidInstructionData)? else {
+            return Ok(None);
+        };
+        let removed = remove(live, &action).map_err(|_| GuardError::WrongVersion)?;
+        self.len = self.len.saturating_sub(removed.map_or(0, |removed| removed.len));
+
+        Ok(removed.map(|removed| removed.scheduled_at))
+    }
+
+    /// The bytes that the removals freed at the end.
+    pub fn freed(&self) -> usize {
+        self.bytes.len().saturating_sub(self.len)
+    }
+}
+
+/// Fails unless the step's delay passed since `scheduled_at` and its cooldown passed since its stamp.
 pub fn check_timing(
     config: &GuardConfig<'_>,
     cooldowns: &[StampV1],
-    scheduled: &[ScheduledV1],
-    step: &GuardStepV2,
+    key: &[u8; 32],
+    scheduled_at: Option<u64>,
     now: u64,
 ) -> Result<()> {
-    let key = interface_key(&step.interface);
-    let Some(timing) = config.timing(&key).map_err(config_error)? else { return Ok(()) };
+    let Some(timing) = config.timing(key).map_err(config_error)? else { return Ok(()) };
     let delay = u64::from(timing.delay.get());
     if delay != 0 {
-        let stamp = scheduled
-            .iter()
-            .find(|stamp| stamp.key == step.digest && !stamp.is_expired(now))
-            .ok_or(GuardError::Delay)?;
-        if now.saturating_sub(stamp.at.get()) < delay {
-            return Err(GuardError::Delay.into());
-        }
+        let scheduled_at = scheduled_at.ok_or(GuardError::Delay)?;
+        require!(now.saturating_sub(scheduled_at) >= delay, GuardError::Delay);
     }
 
     let used = cooldowns.iter().take_while(|stamp| stamp.key != [0; 32]);
-    if let Some(stamp) = used.into_iter().find(|stamp| stamp.key == key) {
+    if let Some(stamp) = used.into_iter().find(|stamp| stamp.key == *key) {
         if now.saturating_sub(stamp.at.get()) < u64::from(timing.cooldown.get()) {
             return Err(GuardError::Cooldown.into());
         }
@@ -51,33 +84,23 @@ pub fn check_timing(
     Ok(())
 }
 
-/// Clears the step's schedule and stamps its cooldown. A stamp of an interface that the config no
-/// longer times is free for reuse.
-pub fn complete(
-    config: &GuardConfig<'_>,
-    cooldowns: &mut [StampV1],
-    scheduled: &mut [ScheduledV1],
-    step: &GuardStepV2,
-    now: u64,
-) -> Result<()> {
-    let key = interface_key(&step.interface);
-    let Some(timing) = config.timing(&key).map_err(config_error)? else { return Ok(()) };
-    if timing.delay.get() != 0 {
-        let stamp = scheduled.iter_mut().find(|stamp| stamp.key == step.digest).ok_or(GuardError::Delay)?;
-        *stamp = ScheduledV1::zeroed();
+/// Stamps the step's cooldown. A stamp of an interface that the config no longer times is free for
+/// reuse.
+pub fn stamp_cooldown(config: &GuardConfig<'_>, cooldowns: &mut [StampV1], key: &[u8; 32], now: u64) -> Result<()> {
+    let Some(timing) = config.timing(key).map_err(config_error)? else { return Ok(()) };
+    if timing.cooldown.get() == 0 {
+        return Ok(());
     }
 
-    if timing.cooldown.get() != 0 {
-        let index = prefix_slot(
-            cooldowns,
-            |stamp| stamp.key == [0; 32],
-            |stamp| stamp.key == key,
-            |stamp| config.timing(&stamp.key).is_ok_and(|found| found.is_none()),
-        )
-        .ok_or(GuardError::Cooldown)?;
-        let stamp = cooldowns.get_mut(index).ok_or(GuardError::Cooldown)?;
-        *stamp = StampV1 { key, at: PodU64::new(now) };
-    }
+    let index = prefix_slot(
+        cooldowns,
+        |stamp| stamp.key == [0; 32],
+        |stamp| stamp.key == *key,
+        |stamp| config.timing(&stamp.key).is_ok_and(|found| found.is_none()),
+    )
+    .ok_or(GuardError::Cooldown)?;
+    let stamp = cooldowns.get_mut(index).ok_or(GuardError::Cooldown)?;
+    *stamp = StampV1 { key: *key, at: PodU64::new(now) };
 
     Ok(())
 }

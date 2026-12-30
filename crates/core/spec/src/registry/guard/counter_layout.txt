@@ -24,8 +24,4 @@
  121   3 cooldowns: table of StampV1 (40 bytes), max 32
            0  32 key: [u8; 32]
           32   8 at: PodU64
- 124   3 scheduled: table of ScheduledV1 (48 bytes), max 16
-           0  32 key: [u8; 32]
-          32   8 at: PodU64
-          40   8 expires: PodU64
- 127   5 reserved: value
+ 124   5 reserved: value

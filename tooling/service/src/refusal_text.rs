@@ -165,7 +165,7 @@ mod tests {
 
         assert_eq!(
             refused("0x1"),
-            "The bunker's guard refused the plan: this action waits: schedule it first, then run it once its wait passes and before its schedule ends (Delay)."
+            "The bunker's guard refused the plan: this action waits: schedule the same action, then run it once its wait passes; a step that reads an earlier step cannot be scheduled, so send it alone (Delay)."
         );
         assert_eq!(
             refused("0x2"),

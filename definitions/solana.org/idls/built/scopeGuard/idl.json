@@ -28,18 +28,19 @@
           "name": "scope"
         },
         {
+          "name": "wallet",
+          "writable": true
+        },
+        {
           "name": "counter",
           "writable": true
         }
       ],
       "args": [
         {
-          "name": "digest",
+          "name": "action",
           "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "vec": "u8"
           }
         }
       ]
@@ -169,6 +170,30 @@
       "args": []
     },
     {
+      "name": "release",
+      "discriminator": [
+        253,
+        249,
+        15,
+        206,
+        28,
+        127,
+        193,
+        241
+      ],
+      "accounts": [
+        {
+          "name": "counter",
+          "writable": true
+        },
+        {
+          "name": "wallet",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "remove_mint_rule",
       "discriminator": [
         153,
@@ -284,6 +309,9 @@
     },
     {
       "name": "schedule",
+      "docs": [
+        "Schedules the stated `action`: the version accounts of its documents, then its intent."
+      ],
       "discriminator": [
         149,
         203,
@@ -305,15 +333,22 @@
         {
           "name": "counter",
           "writable": true
+        },
+        {
+          "name": "rent_payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
         }
       ],
       "args": [
         {
-          "name": "args",
+          "name": "action",
           "type": {
-            "defined": {
-              "name": "ScheduleArgs"
-            }
+            "vec": "u8"
           }
         }
       ]
@@ -533,7 +568,7 @@
     {
       "code": 1,
       "name": "Delay",
-      "msg": "The intent has no live schedule, or its delay did not pass"
+      "msg": "The action has no schedule, or its delay did not pass"
     },
     {
       "code": 2,
@@ -603,22 +638,22 @@
     {
       "code": 15,
       "name": "BadSchedule",
-      "msg": "The digest is zero, or the window is not between one second and 30 days"
+      "msg": "The stated action is not one intent after the version accounts of its interface and implementation"
     },
     {
       "code": 16,
       "name": "AlreadyScheduled",
-      "msg": "The intent is already scheduled"
+      "msg": "The action is already scheduled"
     },
     {
       "code": 17,
-      "name": "ScheduleFull",
-      "msg": "The counter has no free schedule slot"
+      "name": "NotCanceller",
+      "msg": "The signer is neither the scope authority nor the wallet"
     },
     {
       "code": 18,
       "name": "NotScheduled",
-      "msg": "The counter holds no schedule of the digest"
+      "msg": "The counter holds no schedule of the action"
     },
     {
       "code": 19,
@@ -648,7 +683,7 @@
     {
       "code": 24,
       "name": "TimingTooLong",
-      "msg": "A delay or a cooldown must be shorter than 30 days, the longest life of a schedule"
+      "msg": "A delay or a cooldown must be shorter than 30 days, so that a waiting scope change can meet it"
     },
     {
       "code": 25,
@@ -659,6 +694,11 @@
       "code": 26,
       "name": "TimedGuardRemoval",
       "msg": "scope.removeGuard cannot have a delay or a cooldown, because either can keep the guard for ever"
+    },
+    {
+      "code": 27,
+      "name": "TimedDefence",
+      "msg": "An action that only cancels or tightens cannot have a delay or a cooldown, because either can slow the owner's defence"
     }
   ],
   "types": [
@@ -721,7 +761,7 @@
     {
       "name": "CounterV2",
       "docs": [
-        "The Anchor header of a counter. The tail holds a `GuardCounterDoc`."
+        "The Anchor header of a counter. The tail holds a `GuardCounterDoc`, then the scheduled actions."
       ],
       "serialization": "bytemuck",
       "repr": {
@@ -812,33 +852,6 @@
           {
             "name": "limit",
             "type": "u64"
-          }
-        ]
-      }
-    },
-    {
-      "name": "ScheduleArgs",
-      "docs": [
-        "A request without a window gets the longest one."
-      ],
-      "type": {
-        "kind": "struct",
-        "fields": [
-          {
-            "name": "action",
-            "docs": [
-              "The stated action: the version accounts of its interface and implementation, then the intent",
-              "(`intents_spec::Versioned`)."
-            ],
-            "type": {
-              "vec": "u8"
-            }
-          },
-          {
-            "name": "window_seconds",
-            "type": {
-              "option": "u32"
-            }
           }
         ]
       }

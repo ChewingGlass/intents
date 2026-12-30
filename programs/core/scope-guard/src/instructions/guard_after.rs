@@ -9,7 +9,7 @@ use crate::clock::Now;
 use crate::error::GuardError;
 use crate::holdings::Losses;
 use crate::hook::{ClaimedAccounts, MeasuredWallet};
-use crate::state::{config_rules, config_scope, counter_identity, counter_state_mut, Config, Counter, EXECUTOR};
+use crate::state::{config_rules, config_scope, counter_identity, counter_tail, Config, Counter, EXECUTOR};
 
 /// The registry's hook after the steps of an `execute` call. It charges the principal's losses in
 /// the call and the relay fee to the spending limits of the config as it is now. A step of the call
@@ -38,8 +38,8 @@ pub(crate) fn guard_after(ctx: &mut Context<GuardAfter>, claim: &AfterClaim) -> 
         ClaimedAccounts { scope: accounts.scope.account(), counter: &counter_view, principal: &accounts.principal };
     let tracked = named.tracked(claim.head(), remaining)?;
     let config = config_rules(&accounts.config)?;
-    let mut state = counter_state_mut(&mut accounts.counter)?;
-    let parts = state.parts().map_err(|_| GuardError::WrongVersion)?;
+    let mut document = counter_tail(&mut accounts.counter)?.document;
+    let parts = document.parts().map_err(|_| GuardError::WrongVersion)?;
     let now = Now::read()?;
     let fixed = &*parts.fixed;
     require!(

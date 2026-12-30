@@ -6,7 +6,7 @@
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "solana.org/guard.schedule@^2",
   "restrictions": "notStated",
-  "message": "schedule for {inputs.wallet} under scope {inputs.scope}; this action runs only after the guard's wait, within 30 days, and only when its owner signs it again{inputs.action}",
+  "message": "schedule for {inputs.wallet} under scope {inputs.scope}; the action runs only after the guard's wait, and only when its owner signs it again; the schedule stays until the action runs or a cancel removes it{inputs.action}",
   "recipe": {
     "kind": "static",
     "accounts": [
@@ -41,6 +41,16 @@
             ]
           }
         }
+      },
+      {
+        "name": "rentPayer",
+        "address": "{payers.rent}",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "systemProgram",
+        "address": "11111111111111111111111111111111"
       }
     ],
     "instructions": [
@@ -49,7 +59,9 @@
         "accounts": [
           "wallet",
           "scope",
-          "counter"
+          "counter",
+          "rentPayer",
+          "systemProgram"
         ],
         "data": [
           {
@@ -59,10 +71,6 @@
           {
             "value": "{inputs.action}",
             "encoding": "borsh"
-          },
-          {
-            "value": "00",
-            "encoding": "hex"
           }
         ]
       }

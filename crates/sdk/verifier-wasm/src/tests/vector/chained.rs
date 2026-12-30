@@ -133,13 +133,11 @@ fn a_reference_does_not_review_as_a_stated_amount() {
     }
 }
 
-/// The review names the digest that `guard.schedule` takes for each step, from the shared function
-/// that the registry calls. The second step reads the first one's output, so its digest covers the
-/// first digest.
+/// The review names, for each step, the action that a schedule of it states: its version accounts,
+/// then its intent. The second step reads the first one's output, so no schedule names it.
 #[test]
-fn each_step_has_the_digest_that_the_guard_schedules() {
-    use intents_compiler::Sha256Hasher;
-    use intents_spec::registry::guard_hook::{step_digest, ChainedSourceV1};
+fn each_step_has_the_action_that_a_schedule_states() {
+    use base64::Engine as _;
 
     use crate::guard_steps::interface_scope_key;
 
@@ -150,35 +148,27 @@ fn each_step_has_the_digest_that_the_guard_schedules() {
     let source = plan_source(&commands, Payers { fee: &FEE_PAYER, rent: &system }).to_string();
     let catalog = catalog();
     let compiled = catalog.compile_plan(&source).unwrap().intents;
-    let documents = |at: usize| {
-        let versions = VersionAddresses::of_documents(
-            &compiled[at].interface.document_id,
-            &compiled[at].implementation.document_id,
-        )
-        .unwrap();
-        intents_spec::IntentVersions { interface: versions.interface, implementation: versions.implementation }
-    };
-    let first = step_digest::<Sha256Hasher>(&compiled[0].bytes, &documents(0), &[]);
-    let source =
-        ChainedSourceV1 { input: REQUESTED.input.into(), output: REQUESTED.output.into(), source_digest: first };
-    let second = step_digest::<Sha256Hasher>(&compiled[1].bytes, &documents(1), &[source]);
-    let named = |digest: [u8; 32], at: usize| {
-        json!({
-            "digest": base58(&Address(digest)),
-            "interfaceKey": base58(&Address(interface_scope_key(&compiled[at].interface.document_id))),
-        })
-    };
+    let versions =
+        VersionAddresses::of_documents(&compiled[0].interface.document_id, &compiled[0].implementation.document_id)
+            .unwrap();
+    let versions =
+        intents_spec::IntentVersions { interface: versions.interface, implementation: versions.implementation };
+    let stated = intents_spec::Versioned { versions, bytes: &compiled[0].bytes }.to_vec();
+    let key = |at: usize| base58(&Address(interface_scope_key(&compiled[at].interface.document_id)));
+    let expected = json!([
+        { "interfaceKey": key(0), "action": base64::engine::general_purpose::STANDARD.encode(&stated) },
+        { "interfaceKey": key(1), "action": null },
+    ]);
 
     assert_eq!(compiled[1].chained, [REQUESTED]);
-    assert_ne!(first, step_digest::<Sha256Hasher>(&compiled[1].bytes, &documents(1), &[]));
-    assert_eq!(answer["reviewed"]["guardSteps"], json!([named(first, 0), named(second, 1)]), "{answer}");
+    assert_eq!(answer["reviewed"]["guardSteps"], expected, "{answer}");
 }
 
-/// A request alone, whose intents name exact versions, answers the digests that the review of its
-/// prepared transaction answers. So a wallet knows the digest of a step before the service can
+/// A request alone, whose intents name exact versions, answers the guard steps that the review of
+/// its prepared transaction answers. So a wallet knows whether a step waits before the service can
 /// prepare it.
 #[test]
-fn a_request_with_exact_versions_has_the_digests_of_its_review() {
+fn a_request_with_exact_versions_has_the_guard_steps_of_its_review() {
     let fixture = flow(None);
     let reviewed = fixture.review(&fixture.request);
     let system = fixture.system;
@@ -225,10 +215,10 @@ fn an_interface_named_by_its_major_has_the_key_of_its_steps() {
     assert_eq!(crate::guard_steps::interface_key_json(b"{}")["error"]["code"], "interfaceKey");
 }
 
-/// A schedule's stated value reads back as the intent that the request named, with the digest that
+/// A schedule's stated value reads back as the intent that the request named. It is the action that
 /// the review answers for its step.
 #[test]
-fn a_stated_action_reads_back_as_its_intent_and_digest() {
+fn a_stated_action_reads_back_as_its_intent() {
     use base64::Engine as _;
     use intents_registry_client::organization_data;
 
@@ -254,7 +244,7 @@ fn a_stated_action_reads_back_as_its_intent_and_digest() {
     ));
     let answer = crate::stated_action::stated_action_json(&encoded(request.to_string().as_bytes(), &chain));
 
-    assert_eq!(answer["digest"], reviewed["reviewed"]["guardSteps"][0]["digest"], "{answer}");
+    assert_eq!(request["action"], reviewed["reviewed"]["guardSteps"][0]["action"], "{answer}");
     assert_eq!(answer["intent"]["interface"], "solana.org/test.pull@1.0.0", "{answer}");
     assert_eq!(answer["intent"]["implementation"], "solana.org/test-pull-sol@1.0.0", "{answer}");
     assert_eq!(answer["intent"]["inputs"]["amount"], "2000000000", "{answer}");

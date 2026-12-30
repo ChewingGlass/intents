@@ -1,15 +1,13 @@
-//! The action that a schedule states, read back from the schedule's instruction data. The counter
-//! holds only the action's digest, and the transaction that scheduled it holds the action, so a
-//! wallet on any device can say what waits and run it. The input's message is JSON:
-//! `{ "action": base64 }`, the stated value that `guard.schedule` passed to the guard. The answer is
-//! `{ "intent": { interface, implementation, inputs }, "digest": base58 }`, with exact versions and
-//! inputs in base units, as a plan request writes an intent.
+//! The action that a schedule states, read back from the guard's counter. The counter holds the
+//! stated action, so a wallet on any device can say what waits, run it and cancel it. The input's
+//! message is JSON: `{ "action": base64 }`, the stated value of one schedule. The answer is
+//! `{ "intent": { interface, implementation, inputs } }`, with exact versions and inputs in base
+//! units, as a plan request writes an intent.
 
 use base64::Engine as _;
-use intents_compiler::{decompile_intent, IntentDocumentBytes, Organizations, Sha256Hasher};
+use intents_compiler::{decompile_intent, IntentDocumentBytes, Organizations};
 use intents_planner::json::base58;
 use intents_registry_client::{organization_address, OrganizationView, REGISTRY_PROGRAM};
-use intents_spec::registry::guard_hook::step_digest;
 use intents_spec::{Address, Implementation, Interface, Versioned};
 use serde_json::{json, Value};
 
@@ -49,9 +47,8 @@ fn stated_action(input: &Input) -> Result<Bound<Value>, String> {
         publishers.iter().map(|publisher| organization(input, publisher)).collect::<Result<_, String>>()?;
     let bytes = IntentDocumentBytes { interface: documents.interface, implementation: documents.implementation };
     let intent = decompile_intent(stated.bytes, bytes, &organizations).map_err(error)?;
-    let digest = step_digest::<Sha256Hasher>(stated.bytes, &stated.versions, &[]);
 
-    Ok(Bound::Known(json!({ "intent": intent, "digest": base58(&Address(digest)) })))
+    Ok(Bound::Known(json!({ "intent": intent })))
 }
 
 /// The name of the organization at `publisher`, which must be the account of that name.

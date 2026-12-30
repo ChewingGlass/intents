@@ -23,8 +23,8 @@ use super::refused;
 use super::scope_policy::{scope_policy, ScopePolicy};
 
 const FOLLOW_INTERFACE: &str = "solana.org/scope.follow";
-/// A counter account holds the Anchor discriminator, the reserved header and the tail's length
-/// before the counter document.
+/// A new counter account holds the Anchor discriminator, the reserved header and the tail's length
+/// before the counter document. It holds no schedule yet.
 const COUNTER_ACCOUNT_LEN: usize = 8 + 8 + 4 + GUARD_COUNTER_LEN;
 
 /// The registrations that a text runs before its `Verify`, and the rent that they cost.
@@ -135,10 +135,10 @@ async fn counter_rent(service: &Service, count: usize) -> Result<u64, ServiceErr
 mod tests {
     use super::*;
 
-    /// The counter of the scope guard's LiteSVM tests holds 10,136 bytes.
+    /// A new counter holds 9,365 bytes. Each schedule adds its entry later.
     #[test]
     fn a_counter_account_holds_its_header_and_the_counter_document() {
-        assert_eq!(COUNTER_ACCOUNT_LEN, 10_136);
+        assert_eq!(COUNTER_ACCOUNT_LEN, 9_365);
     }
 
     #[test]

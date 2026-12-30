@@ -164,10 +164,10 @@ impl Guarded {
                 SolanaMeta::new_readonly(setup.from.pubkey(), true),
                 SolanaMeta::new_readonly(self.scope, false),
                 SolanaMeta::new(self.counter, false),
+                SolanaMeta::new(setup.fee_payer.pubkey(), true),
+                SolanaMeta::new_readonly(Address::default(), false),
             ],
-            data: anchor_lang::InstructionData::data(&scope_guard::instruction::Schedule {
-                args: scope_guard::instructions::ScheduleArgs { action, window_seconds: None },
-            }),
+            data: anchor_lang::InstructionData::data(&scope_guard::instruction::Schedule { action }),
         };
         send(&mut setup.svm, &[schedule], &[&setup.fee_payer, &setup.from]).unwrap();
 
@@ -317,7 +317,7 @@ fn a_built_instruction_that_names_an_executor_fails() {
 /// A delay covers the implementation, so a schedule of one implementation does not run the same
 /// intent bytes under another approved version.
 #[test]
-fn a_scheduled_digest_does_not_run_under_another_implementation() {
+fn a_schedule_does_not_run_under_another_implementation() {
     let mut guarded = Guarded::with_delay(&[cap(Address::default(), 100 * SOL)], Some(DELAY_SECONDS));
     let terms = guarded.terms(None);
     let scheduled = guarded.setup.step("system.token.transfer", &system_program(), AMOUNT).unwrap();

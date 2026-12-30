@@ -1,11 +1,13 @@
 //! The guard's accounts, and the registry scope that it reads. The config and the counter hold the
 //! documents of `intents_spec::registry::guard` after an Anchor header, and the program reads them in
 //! place. Only `configure` and its single-rule steps write a config, after its checks pass, so a
-//! reader skips the checks.
+//! reader skips the checks. The counter's scheduled actions follow its document
+//! (`intents_spec::registry::guard::schedule`).
 
 use anchor_lang::prelude::*;
 use intents_accounts::stored::TailAccount;
-use intents_spec::registry::guard::{GuardConfig, GuardCounter, GuardCounterDoc};
+use intents_spec::registry::guard::schedule::Schedules;
+use intents_spec::registry::guard::{GuardConfig, GuardCounter, GuardCounterDoc, GUARD_COUNTER_LEN};
 use intents_spec::registry::scope::{GUARD_CONFIG_SEED, GUARD_COUNTER_SEED};
 use intents_spec::wire::DocumentMut;
 use intents_spec::{Address as SpecAddress, REGISTRY_PROGRAM};
@@ -17,23 +19,17 @@ mod registry_scope;
 
 pub use counter::*;
 pub use intents_spec::limits::{
-    GUARD_MINT_RULES as MAX_MINTS, GUARD_SCHEDULED as MAX_SCHEDULED, GUARD_TIMING_RULES as MAX_TIMINGS,
-    GUARD_TRACKED as MAX_TRACKED,
+    GUARD_MINT_RULES as MAX_MINTS, GUARD_TIMING_RULES as MAX_TIMINGS, GUARD_TRACKED as MAX_TRACKED,
 };
 pub use intents_spec::registry::guard::{
-    DebtV1 as Debt, HoldingV1 as Holding, MintRuleV1 as MintRule, ScheduledV1 as Scheduled, StampV1 as Stamp,
-    TimingRuleV1 as TimingRule,
+    DebtV1 as Debt, HoldingV1 as Holding, MintRuleV1 as MintRule, StampV1 as Stamp, TimingRuleV1 as TimingRule,
 };
 pub use registry_scope::*;
 
 pub const REGISTRY: Address = Address::new_from_array(REGISTRY_PROGRAM.0);
 /// The PDA `[EXECUTOR_SEED, crate::ID]` of the registry. It signs both hooks.
 pub const EXECUTOR: Address = anchor_lang::address!("BwABKHKwuMKZnqagRGk7keWdHnkL62KJNKHWpwdVk162");
-pub use intents_spec::limits::{
-    GUARD_MIN_SOL_CAP_LAMPORTS as MIN_SOL_CAP_LAMPORTS, GUARD_SCHEDULE_WINDOW_SECONDS as MAX_SCHEDULE_WINDOW_SECONDS,
-};
-
-const _: () = assert!(MAX_SCHEDULE_WINDOW_SECONDS > 0);
+pub use intents_spec::limits::GUARD_MIN_SOL_CAP_LAMPORTS as MIN_SOL_CAP_LAMPORTS;
 
 /// The Anchor header of a config. The tail holds a `GuardConfigDoc`.
 #[account]
@@ -41,7 +37,7 @@ pub struct ConfigV2 {
     pub reserved: [u8; 8],
 }
 
-/// The Anchor header of a counter. The tail holds a `GuardCounterDoc`.
+/// The Anchor header of a counter. The tail holds a `GuardCounterDoc`, then the scheduled actions.
 #[account]
 pub struct CounterV2 {
     pub reserved: [u8; 8],
@@ -56,11 +52,27 @@ pub fn config_rules(config: &Config) -> Result<GuardConfig<'_>> {
 }
 
 pub fn counter_state(counter: &Counter) -> Result<GuardCounter<'_>> {
-    GuardCounter::parse_stored(counter.as_slice()).map_err(|_| GuardError::WrongVersion.into())
+    let document = counter.as_slice().get(..GUARD_COUNTER_LEN).ok_or(GuardError::WrongVersion)?;
+
+    GuardCounter::parse_stored(document).map_err(|_| GuardError::WrongVersion.into())
 }
 
-pub fn counter_state_mut(counter: &mut Counter) -> Result<DocumentMut<'_, GuardCounterDoc>> {
-    DocumentMut::read(counter.as_mut_slice()).map_err(|_| GuardError::WrongVersion.into())
+pub fn counter_schedules(counter: &Counter) -> Result<Schedules<'_>> {
+    Ok(Schedules::new(counter.as_slice().get(GUARD_COUNTER_LEN..).ok_or(GuardError::WrongVersion)?))
+}
+
+/// A counter's document and its schedule bytes, borrowed apart.
+pub struct CounterTail<'a> {
+    pub document: DocumentMut<'a, GuardCounterDoc>,
+    pub schedules: &'a mut [u8],
+}
+
+pub fn counter_tail(counter: &mut Counter) -> Result<CounterTail<'_>> {
+    let (document, schedules) =
+        counter.as_mut_slice().split_at_mut_checked(GUARD_COUNTER_LEN).ok_or(GuardError::WrongVersion)?;
+    let document = DocumentMut::read(document).map_err(|_| GuardError::WrongVersion)?;
+
+    Ok(CounterTail { document, schedules })
 }
 
 /// The scope that a config guards, for an accounts struct's constraint.
@@ -189,17 +201,15 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap().trim(), hex);
     }
 
-    /// The wallet page reads the scheduled digests and the cooldown stamps of a counter by offsets. A
+    /// The wallet page reads the cooldown stamps and the scheduled actions of a counter by offsets. A
     /// change of this layout fails here until `fixtures/accounts/scope-guard-counter.hex` is recorded
     /// again with `RECORD_ACCOUNT_FIXTURES=1 cargo test -p scope-guard --lib`.
     #[test]
     fn the_counter_account_matches_the_recorded_bytes() {
         use bytemuck::Zeroable;
+        use intents_spec::registry::guard::schedule::ScheduleHeadV1;
         use intents_spec::registry::guard::{CallPhase, GUARD_CONFIG_VERSION};
 
-        let mut scheduled = vec![Scheduled::zeroed(); MAX_SCHEDULED];
-        scheduled[0] = Scheduled { key: [5; 32], at: PodU64::new(1_000), expires: PodU64::new(2_592_000 + 1_000) };
-        scheduled[3] = Scheduled { key: [6; 32], at: PodU64::new(2_000), expires: PodU64::new(2_060) };
         let mut cooldowns = vec![Stamp::zeroed(); MAX_TIMINGS];
         cooldowns[0] = Stamp { key: [4; 32], at: PodU64::new(1_500) };
         let builder = Builder::<GuardCounterDoc> {
@@ -213,12 +223,17 @@ mod tests {
             holdings: &vec![Holding::zeroed(); MAX_TRACKED],
             debts: &vec![Debt::zeroed(); MAX_MINTS],
             cooldowns: &cooldowns,
-            scheduled: &scheduled,
             pool: &[],
         };
         let mut document = vec![0; builder.head_len()];
         builder.write_head(&mut document).unwrap();
         assert!(GuardCounter::parse(&document).is_ok());
+
+        let actions = [[[5; 64].as_slice(), &[7, 7]].concat(), [[6; 64].as_slice(), &[8]].concat()];
+        for (at, action) in [1_000, 2_000].into_iter().zip(&actions) {
+            document.extend_from_slice(bytemuck::bytes_of(&ScheduleHeadV1::new(at, action).unwrap()));
+            document.extend_from_slice(action);
+        }
 
         let tail_len = u32::try_from(document.len()).unwrap().to_le_bytes();
         let bytes = [CounterV2::DISCRIMINATOR, &[0; 8], &tail_len, &document].concat();

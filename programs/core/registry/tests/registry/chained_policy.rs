@@ -209,9 +209,9 @@ impl Delayed {
     }
 }
 
-/// A schedule states one intent, and the digest of a chained step also covers its source. So no
-/// schedule matches a chained step, and a delayed interface runs only as a step that reads no
-/// earlier output.
+/// A schedule states one whole intent, and a chained step's intent holds a zero in place of the
+/// amount that it reads. So no schedule matches a chained step, even a schedule of the same bytes,
+/// and a delayed interface runs only as a step that reads no earlier output.
 #[test]
 fn a_chained_step_of_a_delayed_interface_never_runs() {
     let mut delayed = Delayed::new();

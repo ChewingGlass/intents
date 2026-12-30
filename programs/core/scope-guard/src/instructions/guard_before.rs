@@ -4,11 +4,13 @@ use intents_spec::registry::guard::CallPhase;
 use intents_spec::registry::guard_hook::BeforeClaim;
 use intents_spec::wire::{Checked, PodU64};
 
-use crate::breaker;
+use crate::breaker::{self, LiveSchedules};
 use crate::clock::Now;
 use crate::error::GuardError;
 use crate::hook::{ClaimedAccounts, MeasuredWallet};
-use crate::state::{config_rules, config_scope, counter_identity, counter_state_mut, Config, Counter, EXECUTOR};
+use crate::state::{
+    config_rules, config_scope, counter_identity, counter_tail, shrink_keeping_rent, Config, Counter, EXECUTOR,
+};
 
 /// The registry's hook before the steps of an `execute` call. It records the holdings of the
 /// principal, and checks and records the delay and cooldown of each step. The tracked accounts and
@@ -30,8 +32,8 @@ pub struct GuardBefore {
     pub principal: MeasuredWallet,
 }
 
-/// The after claim lists no steps, so this hook stamps each step's schedule and cooldown. A call
-/// that fails after it reverts the stamps with the rest of the transaction.
+/// The after claim lists no steps, so this hook takes each step's schedule and stamps its cooldown.
+/// A call that fails after it reverts both with the rest of the transaction.
 pub(crate) fn guard_before(ctx: &mut Context<GuardBefore>, claim: &BeforeClaim) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let accounts = &mut ctx.accounts;
@@ -42,11 +44,15 @@ pub(crate) fn guard_before(ctx: &mut Context<GuardBefore>, claim: &BeforeClaim) 
 
     let now = Now::read()?;
     let config = config_rules(&accounts.config)?;
-    let mut state = counter_state_mut(&mut accounts.counter)?;
-    let parts = state.parts().map_err(|_| GuardError::WrongVersion)?;
+    let tail = counter_tail(&mut accounts.counter)?;
+    let mut document = tail.document;
+    let parts = document.parts().map_err(|_| GuardError::WrongVersion)?;
+    let mut schedules = LiveSchedules::new(tail.schedules);
     for step in claim.steps() {
-        breaker::check_timing(&config, parts.cooldowns, parts.scheduled, step, now.unix_seconds)?;
-        breaker::complete(&config, parts.cooldowns, parts.scheduled, step, now.unix_seconds)?;
+        let key = breaker::interface_key(&step.documents.interface);
+        let scheduled_at = schedules.take(&step, &key)?;
+        breaker::check_timing(&config, parts.cooldowns, &key, scheduled_at, now.unix_seconds)?;
+        breaker::stamp_cooldown(&config, parts.cooldowns, &key, now.unix_seconds)?;
     }
 
     for (holding, view) in parts.holdings.iter_mut().zip(named.holders(tracked)) {
@@ -59,5 +65,8 @@ pub(crate) fn guard_before(ctx: &mut Context<GuardBefore>, claim: &BeforeClaim) 
     fixed.slot = PodU64::new(now.slot);
     fixed.phase = Checked::new(CallPhase::InCall);
 
-    Ok(())
+    match schedules.freed() {
+        0 => Ok(()),
+        freed => shrink_keeping_rent(&mut accounts.counter, freed),
+    }
 }
