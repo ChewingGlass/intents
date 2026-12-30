@@ -2,10 +2,13 @@
 //! of its keys and signatures. Each module also states the lengths that a Vector verifier and a
 //! host read: `KEY_LEN`, `ADDED_LEN` and `SIGNATURE`. A program takes them from its scheme's module.
 //! Host code that handles every scheme takes them from [`Scheme`].
+//!
+//! A program build has no `alloc`, so code that allocates on chain does not compile.
 
 #![no_std]
 #![deny(clippy::integer_division, clippy::print_stdout, clippy::print_stderr)]
 
+#[cfg(any(test, not(target_os = "solana")))]
 extern crate alloc;
 
 pub mod ed25519;
