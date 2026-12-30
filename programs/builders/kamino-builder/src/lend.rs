@@ -58,20 +58,21 @@ fn is_sol(asset: &Address, liquidity_mint: &Address) -> Result<bool, Refusal> {
     }
 }
 
-/// Each oracle that the refresh does not read is the klend program, which Anchor reads as no
-/// account. Since klend 1.29.0 the refresh reads only the Scope prices. The bytes of the Pyth and
-/// Switchboard configuration are padding, and a reserve that no refresh wrote since the upgrade can
-/// still hold old addresses there.
+/// klend refuses an oracle account for an oracle that the reserve does not use, so each unused
+/// oracle is the klend program, which Anchor reads as no account. klend 1.29.0 reads only the Scope
+/// prices and ignores the other slots. An earlier klend, such as the one on devnet, refuses a
+/// refresh without the Pyth or Switchboard account that the reserve states, so the builder passes it.
 pub(crate) fn refresh(address: Pubkey, reserve: &Reserve) -> Instruction {
-    let scope_prices = reserve.config.token_info.scope_configuration.price_feed;
+    let token_info = &reserve.config.token_info;
+    let oracle = |address: Pubkey| (address != Pubkey::default() && address != NULL_ORACLE).then_some(address);
 
     refresh_reserve(RefreshReserveAccounts {
         reserve: address,
         lending_market: reserve.lending_market,
-        pyth_oracle: None,
-        switchboard_price_oracle: None,
-        switchboard_twap_oracle: None,
-        scope_prices: (scope_prices != Pubkey::default() && scope_prices != NULL_ORACLE).then_some(scope_prices),
+        pyth_oracle: oracle(token_info.pyth_configuration.price),
+        switchboard_price_oracle: oracle(token_info.switchboard_configuration.price_aggregator),
+        switchboard_twap_oracle: oracle(token_info.switchboard_configuration.twap_aggregator),
+        scope_prices: oracle(token_info.scope_configuration.price_feed),
     })
 }
 
@@ -189,27 +190,16 @@ mod tests {
         assert_eq!(is_sol(&WRAPPED_SOL, &usdc), Err(Refusal::AssetMismatch));
     }
 
-    fn oracles(reserve: &Reserve) -> Vec<Pubkey> {
-        refresh(Pubkey::new_from_array([1; 32]), reserve).accounts.iter().skip(2).map(|meta| meta.pubkey).collect()
-    }
-
     #[test]
-    fn the_scope_prices_are_the_only_oracle_account() {
+    fn an_unused_oracle_is_no_account() {
         let mut reserve = reserve();
-        let scope = Pubkey::new_from_array([8; 32]);
-        reserve.config.token_info.scope_configuration.price_feed = scope;
-        reserve.config.token_info.pyth_configuration.price = Pubkey::new_from_array([7; 32]);
-        reserve.config.token_info.switchboard_configuration.price_aggregator = Pubkey::new_from_array([6; 32]);
-        reserve.config.token_info.switchboard_configuration.twap_aggregator = Pubkey::new_from_array([5; 32]);
-
-        assert_eq!(oracles(&reserve), [KLEND_PROGRAM_ID, KLEND_PROGRAM_ID, KLEND_PROGRAM_ID, scope]);
-    }
-
-    #[test]
-    fn an_unused_scope_feed_is_no_account() {
-        let mut reserve = reserve();
+        let pyth = Pubkey::new_from_array([7; 32]);
+        reserve.config.token_info.pyth_configuration.price = pyth;
         reserve.config.token_info.scope_configuration.price_feed = NULL_ORACLE;
 
-        assert_eq!(oracles(&reserve), [KLEND_PROGRAM_ID; 4]);
+        let refresh = refresh(Pubkey::new_from_array([1; 32]), &reserve);
+        let oracles: Vec<Pubkey> = refresh.accounts.iter().skip(2).map(|meta| meta.pubkey).collect();
+
+        assert_eq!(oracles, [pyth, KLEND_PROGRAM_ID, KLEND_PROGRAM_ID, KLEND_PROGRAM_ID]);
     }
 }
