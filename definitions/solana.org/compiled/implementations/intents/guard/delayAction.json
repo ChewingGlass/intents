@@ -2,9 +2,9 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "solana.org/intents.guard.delayAction",
-  "version": "1.3.0",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/guard.delayAction@^1.2",
+  "implements": "solana.org/guard.delayAction@^2",
   "restrictions": "notStated",
   "message": "under scope {inputs.scope}, as {inputs.authority}: each {inputs.action} major {inputs.major} of {inputs.organization} runs only {inputs.delaySeconds} seconds after its schedule, and {inputs.cooldownSeconds} seconds after the last; the guard then binds each wallet that the scope governs; create the counter of {inputs.wallet} if missing",
   "recipe": {

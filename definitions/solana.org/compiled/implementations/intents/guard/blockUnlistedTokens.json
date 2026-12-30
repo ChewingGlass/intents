@@ -2,9 +2,9 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "solana.org/intents.guard.blockUnlistedTokens",
-  "version": "1.3.0",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/guard.blockUnlistedTokens@^1.2",
+  "implements": "solana.org/guard.blockUnlistedTokens@^2",
   "restrictions": "notStated",
   "message": "make the guard of scope {inputs.scope} refuse each loss of a token that it has no limit for, as {inputs.authority}; it needs a limit for SOL; the guard then binds each wallet that the scope governs; create the counter of {inputs.wallet} if missing",
   "recipe": {

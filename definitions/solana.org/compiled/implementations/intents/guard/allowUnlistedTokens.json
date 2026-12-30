@@ -2,9 +2,9 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "solana.org/intents.guard.allowUnlistedTokens",
-  "version": "1.3.0",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/guard.allowUnlistedTokens@^1.2",
+  "implements": "solana.org/guard.allowUnlistedTokens@^2",
   "restrictions": "notStated",
   "message": "let any amount of a token without a guard limit leave under scope {inputs.scope}, as {inputs.authority}; the guard then binds each wallet that the scope governs; create the counter of {inputs.wallet} if missing",
   "recipe": {

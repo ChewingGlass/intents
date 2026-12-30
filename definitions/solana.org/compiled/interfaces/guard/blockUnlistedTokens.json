@@ -2,12 +2,12 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/guard.blockUnlistedTokens",
-  "version": "1.2.0",
+  "version": "2.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
       "solana.org/intents.guard.blockUnlistedTokens": [
-        "1.0.0"
+        "2.0.0"
       ]
     }
   },

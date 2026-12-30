@@ -25,7 +25,7 @@ const scopeAt = (address: string, overrides: Partial<ScopeView> = {}): ScopeView
 
 const cap = (scope: string): IntentRequest =>
   ({
-    interface: "solana.org/guard.limitOutflow@^1",
+    interface: "solana.org/guard.limitOutflow@^2",
     inputs: { scope, authority: "Vault", wallet: "Vault" },
   }) as unknown as IntentRequest;
 

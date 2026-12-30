@@ -51,12 +51,12 @@
       ]
     },
     "guard.limitOutflow": {
-      "version": "1.2.0",
+      "version": "2.0.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
           "solana.org/intents.guard.limitOutflow": [
-            "1.0.0"
+            "2.0.0"
           ]
         }
       },
@@ -178,12 +178,12 @@
       ]
     },
     "guard.blockUnlistedTokens": {
-      "version": "1.2.0",
+      "version": "2.0.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
           "solana.org/intents.guard.blockUnlistedTokens": [
-            "1.0.0"
+            "2.0.0"
           ]
         }
       },
@@ -229,12 +229,12 @@
       ]
     },
     "guard.allowUnlistedTokens": {
-      "version": "1.2.0",
+      "version": "2.0.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
           "solana.org/intents.guard.allowUnlistedTokens": [
-            "1.0.0"
+            "2.0.0"
           ]
         }
       },
@@ -280,12 +280,12 @@
       ]
     },
     "guard.delayAction": {
-      "version": "1.2.0",
+      "version": "2.0.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
           "solana.org/intents.guard.delayAction": [
-            "1.0.0"
+            "2.0.0"
           ]
         }
       },
