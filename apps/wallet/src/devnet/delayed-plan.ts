@@ -8,7 +8,7 @@ import { chainOrWallNowMs } from "@/devnet/chain-clock";
 import { fail } from "@/devnet/errors";
 import { readGuardSchedule } from "@/devnet/guard-schedule";
 import type { Session } from "@/devnet/session";
-import { guardStepsOf } from "@/devnet/verifier";
+import { guardStepsOf, resolveIntentAmounts } from "@/devnet/verifier";
 import { durationWords } from "@/model/duration";
 import { type GuardSchedule, hasFreeSlot, type StepWait, stepWait } from "@/model/guard-schedule";
 
@@ -137,9 +137,22 @@ function scheduledAction(
   return { intents, digest, delaySeconds, scope: schedule.scope };
 }
 
-/// The `guard.schedule` intent that starts the wait of `action`. The system wallet signs it.
-export const scheduleIntent = (action: DelayedAction, session: Session): IntentRequest => ({
-  interface: "solana.org/guard.schedule@^1",
-  implementation: "solana.org/intents.guard.schedule@^1",
-  inputs: { wallet: session.wallet.vault, scope: action.scope, digest: action.digest },
-});
+/// The `guard.schedule` intent that starts the wait of `action`. It states the action itself, so the
+/// registry renders the action's text in what the owner signs, and the guard records the digest of
+/// that stated action. A stated intent holds its amounts in base units. The system wallet signs it.
+export async function scheduleIntent(
+  action: DelayedAction,
+  session: Session
+): Promise<IntentRequest> {
+  const [stated] = action.intents;
+  if (stated === undefined)
+    return fail({ kind: "wallet", reason: "There is no action to schedule." });
+
+  const inputs = await resolveIntentAmounts(stated, session.wallet.vault);
+
+  return {
+    interface: "solana.org/guard.schedule@^2",
+    implementation: "solana.org/intents.guard.schedule@^2",
+    inputs: { wallet: session.wallet.vault, scope: action.scope, action: { ...stated, inputs } },
+  };
+}

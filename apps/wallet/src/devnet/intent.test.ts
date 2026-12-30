@@ -48,24 +48,26 @@ vi.mock("@/devnet/payer", async (original) => ({
 const review = vi.fn();
 const approve = vi.fn();
 const reviewBuffer = vi.fn();
+
+const delayCheck = vi.fn(async (): Promise<unknown> => ({ kind: "none" }));
+vi.mock("@/devnet/delayed-plan", async (original) => ({
+  ...(await original<typeof import("@/devnet/delayed-plan")>()),
+  delayCheck: () => delayCheck(),
+}));
+
 vi.mock("@/devnet/verifier", () => ({
   reviewVectorText: (...input: unknown[]) => review(...input),
   approveVectorRelay: (...input: unknown[]) => approve(...input),
   reviewSignatureBuffer: (...input: unknown[]) => reviewBuffer(...input),
   signatureBufferOf: async () => "buffer",
   followSetupOf: async () => [],
+  resolveIntentAmounts: async (intent: { inputs: Record<string, unknown> }) => intent.inputs,
 }));
 
 const setupReview = vi.fn();
 vi.mock("@intents/client/fee-payer-setup-review", async (original) => ({
   ...(await original<typeof import("@intents/client/fee-payer-setup-review")>()),
   reviewFeePayerSetup: (...input: unknown[]) => setupReview(...input),
-}));
-
-const delayCheck = vi.fn(async (): Promise<unknown> => ({ kind: "none" }));
-vi.mock("@/devnet/delayed-plan", async (original) => ({
-  ...(await original<typeof import("@/devnet/delayed-plan")>()),
-  delayCheck: () => delayCheck(),
 }));
 
 const submitReview = vi.fn();
@@ -134,9 +136,9 @@ describe("a delayed action", () => {
     expect(planned.delayed).toEqual(action);
     expect(planned.intents).toEqual([
       {
-        interface: "solana.org/guard.schedule@^1",
-        implementation: "solana.org/intents.guard.schedule@^1",
-        inputs: { wallet: "vault", scope: "followed", digest: "digest" },
+        interface: "solana.org/guard.schedule@^2",
+        implementation: "solana.org/intents.guard.schedule@^2",
+        inputs: { wallet: "vault", scope: "followed", action: intent },
       },
     ]);
   });

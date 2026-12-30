@@ -29,7 +29,7 @@ import { commandService } from "@/devnet/command-service";
 import { type ExplorerLink, explorerLinks } from "@/devnet/config";
 import { rememberCreated } from "@/devnet/created";
 import { describeUnknown, failedTransaction, isPreviewExpired } from "@/devnet/errors";
-import { afterDelayedText, guardScheduleKey } from "@/devnet/guard-schedule";
+import { guardScheduleKey } from "@/devnet/guard-schedule";
 import { type Planned, planIntents, type Ran, run, signPlanned } from "@/devnet/intent";
 import { useDebounced } from "@/devnet/queries";
 import { afterScopeText } from "@/devnet/scope-landing";
@@ -438,8 +438,6 @@ function useSigning(onLanded: (landed: Landed, command: LandedCommand) => void) 
       const created = ready.newKeys.map((key) => key.address);
       rememberCreated(session.wallet.vault, created);
       await afterScopeText(ready.planned, session, queryClient);
-      const shown = waitingDisplay(signed) ?? displayTitle(ready.planned.text.display);
-      afterDelayedText(ready.planned, session, shown);
       void queryClient.invalidateQueries({ queryKey: guardScheduleKey(session.wallet.vault) });
 
       return landedCommand(signed, ran);

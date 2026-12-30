@@ -4,9 +4,8 @@ import {
   cooldownEnd,
   type GuardSchedule,
   hasFreeSlot,
-  type RememberedAction,
+  type ScheduledAction,
   stepWait,
-  stillRemembered,
   waitingRows,
   waitSentence,
 } from "@/model/guard-schedule";
@@ -26,14 +25,13 @@ const schedule = (overrides: Partial<GuardSchedule> = {}): GuardSchedule => ({
   ...overrides,
 });
 
-const remembered = (digest: string, scheduledAt: number): RememberedAction => ({
+const action = (digest: string): ScheduledAction => ({
   digest,
-  display: `Label ${digest}`,
-  intents: [],
-  delaySeconds: HOUR,
-  scheduledAt,
-  expiresAt: scheduledAt + MONTH,
+  intent: { interface: "solana.org/labels.add@1.2.0", implementation: "x@1.0.0", inputs: {} },
+  interfaceKey: "labels",
 });
+
+const known = (...actions: ScheduledAction[]) => new Map(actions.map((one) => [one.digest, one]));
 
 describe("stepWait", () => {
   const labels = { digest: "d1", interfaceKey: "labels" };
@@ -92,8 +90,8 @@ describe("waitingRows", () => {
     { digest: "elsewhere", at: 500, expiresAt: 500 + MONTH },
   ];
 
-  it("joins each live slot with the action that this browser remembers", () => {
-    const rows = waitingRows(schedule({ slots }), [remembered("known", 1000)], 1000 + HOUR);
+  it("joins each live slot with the action that its schedule states", () => {
+    const rows = waitingRows(schedule({ slots }), known(action("known")), 1000 + HOUR);
 
     expect(rows).toEqual([
       {
@@ -101,34 +99,28 @@ describe("waitingRows", () => {
         slot: slots[1],
         ready: { kind: "between", first: 500 + HOUR, last: 500 + 24 * HOUR },
       },
-      {
-        kind: "known",
-        slot: slots[0],
-        action: remembered("known", 1000),
-        readyAt: 1000 + HOUR,
-        ready: true,
-      },
+      { kind: "known", slot: slots[0], action: action("known"), readyAt: 1000 + HOUR, ready: true },
     ]);
   });
 
   it("names one ready time for an unknown action when every delay is the same", () => {
     const timings = [{ interfaceKey: "labels", delaySeconds: HOUR, cooldownSeconds: 0 }];
     const elsewhere = { digest: "elsewhere", at: 500, expiresAt: 500 + MONTH };
-    const [row] = waitingRows(schedule({ timings, slots: [elsewhere] }), [], 0);
+    const [row] = waitingRows(schedule({ timings, slots: [elsewhere] }), known(), 0);
 
     expect(row).toMatchObject({ kind: "unknown", ready: { kind: "at", readyAt: 500 + HOUR } });
   });
 
-  it("shows a remembered action whose schedule ended, and drops one that ran", () => {
-    const ended = remembered("ended", 0);
-    const ran = remembered("ran", 1000);
-    const now = MONTH + 10;
+  it("shows an ended schedule of a known action, so it can be scheduled again", () => {
+    const ended = { digest: "ended", at: 0, expiresAt: MONTH };
+    const lost = { digest: "lost", at: 0, expiresAt: MONTH };
+    const rows = waitingRows(
+      schedule({ slots: [ended, lost] }),
+      known(action("ended")),
+      MONTH + 10
+    );
 
-    expect(waitingRows(schedule(), [ended, ran], now)).toEqual([
-      { kind: "expired", action: ended },
-    ]);
-    expect(stillRemembered(schedule(), [ended, ran], now)).toEqual([ended]);
-    expect(stillRemembered(schedule({ slots }), [remembered("known", 1000)], 2000)).toHaveLength(1);
+    expect(rows).toEqual([{ kind: "expired", slot: ended, action: action("ended") }]);
   });
 });
 

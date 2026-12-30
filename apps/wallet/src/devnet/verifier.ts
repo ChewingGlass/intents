@@ -36,6 +36,7 @@ import type {
   GuardStepsRequest,
   IntentAmountsRequest,
   ReviewedVectorText,
+  StatedAction,
   VectorApproval,
   VectorTextReviewRequest,
 } from "@intents/verifier";
@@ -135,6 +136,11 @@ export async function readRegistryInterfaces(
 /// page from the version accounts, so the service does not choose what a schedule names.
 export async function guardStepsOf(request: GuardStepsRequest): Promise<GuardStep[]> {
   return (await verifier()).guardSteps(request, RPC_URL);
+}
+
+/// The action that a schedule states, from its stated value in base64, with its digest.
+export async function statedActionOf(action: string): Promise<StatedAction> {
+  return (await verifier()).statedAction(action, RPC_URL);
 }
 
 /// The scope key of `interface`, named as `<id>@^<major>`, which a guard's timing rule names.

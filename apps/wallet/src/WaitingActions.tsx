@@ -1,21 +1,18 @@
 // What waits for a delay: each action that the guard holds a schedule of, and the change of the scope
-// that waits for the scope's loosening delay. The chain says what waits and when. This browser adds
-// what each action does, when it scheduled the action itself.
+// that waits for the scope's loosening delay. The chain says what waits, when, and what each
+// scheduled action does, so every device shows the same list.
 
 import type { IntentRequest } from "@intents/command/fill/prepare";
+import { displayTitle } from "@intents/command/model/display-words";
+import { SOL_DECIMALS } from "@intents/command/model/holdings";
 import { Button } from "@solana/ui/button";
 import { List } from "@solana/ui/list";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useState } from "react";
-
+import { type ReactNode, useState } from "react";
 import type { Landed, WalletState } from "@/data";
 import { timeText } from "@/devnet/delayed-plan";
-import {
-  forgetAction,
-  keepActions,
-  rememberedActions,
-  useGuardSchedule,
-} from "@/devnet/guard-schedule";
+import { useGuardSchedule } from "@/devnet/guard-schedule";
+import { useScheduledActions } from "@/devnet/scheduled-actions";
 import { readScope, type ScopeView, scopeKey } from "@/devnet/scope";
 import {
   changeWindow,
@@ -28,14 +25,16 @@ import {
 import { landScopeAction, planScopeAction } from "@/devnet/scope-edit";
 import { useSession } from "@/devnet/session-context";
 import { useChainNowMs } from "@/devnet/use-chain-now";
+import { actionDisplay } from "@/model/action-display";
 import {
   type GuardSchedule,
-  stillRemembered,
+  type ScheduledAction,
   type WaitingRow,
   waitingRows,
 } from "@/model/guard-schedule";
 import { namedText } from "@/names";
 import { TextReview } from "@/TextReview";
+import { SOL_MINT } from "@/tokens";
 
 /// The text that a row's button reviews: what it signs, and the title of the landed action.
 interface Review {
@@ -73,11 +72,25 @@ function cancelBlocked(
     : "This registry does not publish guard.cancelSchedule yet, so a wait cannot be cancelled here. A schedule ends on its own 30 days after it starts.";
 }
 
-function rowText(row: WaitingRow): { title: string; detail: string } {
+/// The action in words: the display of its interface with its inputs, or its interface's id when the
+/// page does not offer the interface.
+function displayOf(action: ScheduledAction, wallet: WalletState): string {
+  const definition = wallet.offered?.definitions.get(action.intent.interface.split("@")[0] ?? "");
+  const decimalsOf = (mint: string) =>
+    mint === SOL_MINT
+      ? SOL_DECIMALS
+      : wallet.holdings.find((holding) => holding.mint === mint)?.decimals;
+
+  return definition === undefined
+    ? action.intent.interface
+    : displayTitle([actionDisplay(definition, action.intent.inputs, decimalsOf)]);
+}
+
+function rowText(row: WaitingRow, wallet: WalletState): { title: string; detail: string } {
   switch (row.kind) {
     case "known":
       return {
-        title: row.action.display,
+        title: displayOf(row.action, wallet),
         detail: row.ready
           ? `Ready. It can run until ${timeText(row.slot.expiresAt)}.`
           : `Ready at ${timeText(row.readyAt)}. It can run until ${timeText(row.slot.expiresAt)}.`,
@@ -89,19 +102,19 @@ function rowText(row: WaitingRow): { title: string; detail: string } {
           row.ready.kind === "at"
             ? `Ready at ${timeText(row.ready.readyAt)}.`
             : `Ready between ${timeText(row.ready.first)} and ${timeText(row.ready.last)}, by the delay of its action.`
-        } It can run until ${timeText(row.slot.expiresAt)}. This device does not know what it does. To run it, type the same action again.`,
+        } It can run until ${timeText(row.slot.expiresAt)}. The page found no transaction that states it, so to run it, type the same action again.`,
       };
     case "expired":
       return {
-        title: row.action.display,
-        detail: `Its schedule ended at ${timeText(row.action.expiresAt)} before it ran. Schedule it again to start a new wait.`,
+        title: displayOf(row.action, wallet),
+        detail: `Its schedule ended at ${timeText(row.slot.expiresAt)} before it ran. Schedule it again to start a new wait.`,
       };
     default:
       return row satisfies never;
   }
 }
 
-const rowKey = (row: WaitingRow) => (row.kind === "expired" ? row.action.digest : row.slot.digest);
+const rowKey = (row: WaitingRow) => row.slot.digest;
 
 /// The chain's reads that the list joins: the guard's schedules and the own scope's waiting change.
 function useWaitingReads() {
@@ -127,15 +140,8 @@ export function WaitingActions(props: { wallet: WalletState; onLanded: (landed: 
   const { vault, schedule, own, pending } = useWaitingReads();
   const now = Math.floor((useChainNowMs(schedule !== null) ?? Date.now()) / 1000);
   const [review, setReview] = useState<Review | null>(null);
-  const [forgotten, setForgotten] = useState(0);
-  const remembered = rememberedActions(vault);
-  const rows = schedule === null ? [] : waitingRows(schedule, remembered, now);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: prunes once for each counter read.
-  useEffect(() => {
-    if (schedule !== null) keepActions(vault, stillRemembered(schedule, remembered, now));
-  }, [schedule, forgotten]);
-
+  const actions = useScheduledActions(schedule, vault).data ?? new Map<string, ScheduledAction>();
+  const rows = schedule === null ? [] : waitingRows(schedule, actions, now);
   if (rows.length === 0 && pending === null) return null;
 
   const blocked =
@@ -145,10 +151,7 @@ export function WaitingActions(props: { wallet: WalletState; onLanded: (landed: 
     scope: schedule?.scope ?? "",
     blocked,
     onReview: setReview,
-    onForget: (digest) => {
-      forgetAction(vault, digest);
-      setForgotten(forgotten + 1);
-    },
+    displayOf: (action) => displayOf(action, props.wallet),
   };
   const reviewed = (key: string) =>
     review?.key === key ? (
@@ -190,7 +193,7 @@ function RowItem(props: {
   buttons: ReactNode;
   review: ReactNode;
 }) {
-  const { title, detail } = rowText(props.row);
+  const { title, detail } = rowText(props.row, props.wallet);
 
   return (
     <List.Item>
@@ -211,30 +214,25 @@ interface RowContext {
   scope: string;
   blocked: string | null;
   onReview: (review: Review) => void;
-  onForget: (digest: string) => void;
+  displayOf: (action: ScheduledAction) => string;
 }
 
 function rowButtons(row: WaitingRow, context: RowContext): ReactNode {
   const key = rowKey(row);
   if (row.kind === "expired")
     return (
-      <div className="flex gap-2xs">
-        <Button
-          size="sm"
-          onClick={() =>
-            context.onReview({
-              key,
-              intents: row.action.intents,
-              landed: `Waiting: ${row.action.display}`,
-            })
-          }
-        >
-          Schedule again
-        </Button>
-        <Button size="sm" variant="ghost" onClick={() => context.onForget(row.action.digest)}>
-          Forget
-        </Button>
-      </div>
+      <Button
+        size="sm"
+        onClick={() =>
+          context.onReview({
+            key,
+            intents: [row.action.intent],
+            landed: `Waiting: ${context.displayOf(row.action)}`,
+          })
+        }
+      >
+        Schedule again
+      </Button>
     );
 
   const cancel = {
@@ -249,7 +247,11 @@ function rowButtons(row: WaitingRow, context: RowContext): ReactNode {
         <Button
           size="sm"
           onClick={() =>
-            context.onReview({ key, intents: row.action.intents, landed: row.action.display })
+            context.onReview({
+              key,
+              intents: [row.action.intent],
+              landed: context.displayOf(row.action),
+            })
           }
         >
           Run

@@ -8,7 +8,7 @@ import { useState } from "react";
 import { DelayNotice } from "@/DelayNotice";
 import { type Landed, landedOnDevnet } from "@/data";
 import { isPreviewExpired } from "@/devnet/errors";
-import { afterDelayedText, guardScheduleKey } from "@/devnet/guard-schedule";
+import { guardScheduleKey } from "@/devnet/guard-schedule";
 import type { Planned } from "@/devnet/intent";
 import type { Session } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
@@ -60,7 +60,6 @@ export function TextReview<Text extends ReviewedText>(props: Props<Text>) {
     mutationFn: async (text: Text) => {
       const signature = await props.land(text.planned);
       rememberSigned(text.planned.preview);
-      afterDelayedText(text.planned, session, text.landed);
       void queryClient.invalidateQueries({ queryKey: guardScheduleKey(session.wallet.vault) });
 
       return { text, signature };

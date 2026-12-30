@@ -1,8 +1,6 @@
-// What the guard's delay means for the text above it: a text that starts the wait of an action, or a
-// text that runs an action whose wait passed. The signed text of a schedule names only the action's
-// digest, so the notice names the action, which the page computed the digest from.
+// What the guard's delay means for the text below it: a text that starts the wait of an action, or a
+// text that runs an action whose wait passed. A schedule's signed text holds the action's own text.
 
-import { short } from "@intents/command/model/addresses";
 import { RiTimerLine } from "@remixicon/react";
 import { Alert } from "@solana/ui/alert";
 
@@ -41,12 +39,11 @@ export function DelayNotice(props: { planned: Planned; action: string }) {
             Runs later: <strong className="text-strong">{props.action}</strong>
           </span>
           <span className="wrap-anywhere">
-            The message names this action by its digest, {short(delayed.digest)}. Bunker computed
-            the digest from the action, so the wait counts only for this exact action. After the
-            wait, it runs only when you sign it. It must run within{" "}
-            {durationWords(SCHEDULE_WINDOW_SECONDS)} of this schedule.
+            The message that you sign holds this exact action, and the wait counts only for it.
+            After the wait, it runs only when you sign it again, within{" "}
+            {durationWords(SCHEDULE_WINDOW_SECONDS)} of this schedule. Every device of this bunker
+            shows it under Waiting.
           </span>
-          <span>This device remembers the action. On another device, type it again exactly.</span>
         </Alert.Description>
       </div>
     </Alert.Root>

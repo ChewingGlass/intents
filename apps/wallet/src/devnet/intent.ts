@@ -179,7 +179,11 @@ export async function planIntents(
   const intents = await withGuardWallets(requested, session);
   const delay = await delayCheck(intents, session, newKeys.length);
   if (delay.kind === "schedule") {
-    const scheduling = await planIntents([scheduleIntent(delay.action, session)], session, []);
+    const scheduling = await planIntents(
+      [await scheduleIntent(delay.action, session)],
+      session,
+      []
+    );
 
     return { ...scheduling, delayed: delay.action };
   }

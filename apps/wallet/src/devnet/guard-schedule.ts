@@ -1,32 +1,21 @@
 // The guard's timing rules and this bunker's counter (`counter_layout.txt` in the spec crate). The
-// chain holds only the digest and the time of a schedule, so this browser keeps the action that a
-// schedule lets run. On another device the owner types the action again, and the wallet finds its
-// digest.
+// counter holds each schedule's digest and times. The schedule's transaction holds its action
+// (`scheduled-actions.ts`).
 
 import { base58, fromBase58 } from "@intents/client/encoding";
 import type { PageAccount } from "@intents/client/page-account";
-import { persisted } from "@intents/client/persisted";
 import { SCOPE_GUARD_PROGRAM } from "@intents/client/vector-create-review";
 import { useQuery } from "@tanstack/react-query";
-import { z } from "zod";
 
 import { dataView, utf8 } from "@/devnet/bytes";
-import { chainOrWallNowMs } from "@/devnet/chain-clock";
 import { fail } from "@/devnet/errors";
 import { guardConfigAddress } from "@/devnet/guard-lockout";
-import type { Planned } from "@/devnet/intent";
 import { readAccount } from "@/devnet/rpc";
 import { readScope, type ScopeView } from "@/devnet/scope";
 import { parseGuardConfig } from "@/devnet/scope-guard";
-import type { Session } from "@/devnet/session";
 import { interfaceKeyOf, programAddress } from "@/devnet/verifier";
 import type { NamedDelay } from "@/model/delay-check";
-import type {
-  CooldownStamp,
-  GuardSchedule,
-  RememberedAction,
-  ScheduleSlot,
-} from "@/model/guard-schedule";
+import type { CooldownStamp, GuardSchedule, ScheduleSlot } from "@/model/guard-schedule";
 import type { Catalog } from "@/model/publisher-catalog";
 
 /// The Anchor discriminator of `CounterV2`.
@@ -159,65 +148,8 @@ export function useGuardSchedule(ownScope: string, vault: string) {
   });
 }
 
-const Remembered = z.array(
-  z.object({
-    digest: z.string(),
-    display: z.string(),
-    intents: z
-      .array(
-        z.object({
-          interface: z.string(),
-          implementation: z.string(),
-          inputs: z.record(z.string(), z.unknown()),
-        })
-      )
-      .readonly(),
-    delaySeconds: z.number(),
-    scheduledAt: z.number(),
-    expiresAt: z.number(),
-  })
-);
-
-const kept = (vault: string) => persisted(`intents:scheduled-actions:${vault}`, Remembered);
-
-/// The actions that this browser scheduled for `vault`.
-export const rememberedActions = (vault: string): RememberedAction[] => kept(vault).read() ?? [];
-
-/// Keeps `action` in place of any earlier one with its digest.
-export function rememberAction(vault: string, action: RememberedAction): void {
-  const others = rememberedActions(vault).filter(({ digest }) => digest !== action.digest);
-  kept(vault).write([...others, action]);
-}
-
-export function forgetAction(vault: string, digest: string): void {
-  kept(vault).write(rememberedActions(vault).filter((action) => action.digest !== digest));
-}
-
-/// Keeps only `actions`, the ones that the waiting list still shows.
-export function keepActions(vault: string, actions: readonly RememberedAction[]): void {
-  kept(vault).write([...actions]);
-}
-
 /// The window that `guard.schedule` asks for: none, so the guard gives the longest, 30 days.
 export const SCHEDULE_WINDOW_SECONDS = 30 * 24 * 60 * 60;
-
-/// After a text lands, keeps the action whose wait it started, with `display`. The waiting list
-/// drops an action once the counter no longer holds its slot, so a run needs no step here.
-export function afterDelayedText(planned: Planned, session: Session, display: string): void {
-  const { vault } = session.wallet;
-  if (planned.delayed === undefined) return;
-
-  const { digest, intents, delaySeconds } = planned.delayed;
-  const scheduledAt = Math.floor(chainOrWallNowMs() / 1000);
-  rememberAction(vault, {
-    digest,
-    display,
-    intents,
-    delaySeconds,
-    scheduledAt,
-    expiresAt: scheduledAt + SCHEDULE_WINDOW_SECONDS,
-  });
-}
 
 /// The delays of `schedule`, each named by the catalog action whose scope key it holds. A delay of
 /// an action that the catalog does not list keeps its key as its id.

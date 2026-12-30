@@ -1,7 +1,7 @@
 // The delays of the scope guard as the wallet reads them. A timing rule names an interface by its
-// scope key, and the counter holds each schedule by the digest of the intent that it lets run. The
-// chain holds no other record of a scheduled action, so this browser keeps the action itself
-// (`devnet/guard-schedule.ts`), and the waiting list joins the two.
+// scope key, and the counter holds each schedule by the digest of the action that it lets run. The
+// schedule's transaction holds the action (`devnet/scheduled-actions.ts`), and the waiting list joins
+// the two.
 
 import type { IntentRequest } from "@intents/command/fill/prepare";
 import type { GuardStep } from "@intents/verifier";
@@ -34,15 +34,12 @@ export interface GuardSchedule {
   capacity: number;
 }
 
-/// An action that this browser scheduled, kept so it can run once its wait passes.
-export interface RememberedAction {
+/// A scheduled action as its schedule states it: the intent at exact versions with inputs in base
+/// units, and the scope key of its interface, which names its delay.
+export interface ScheduledAction {
   digest: string;
-  display: string;
-  intents: readonly IntentRequest[];
-  delaySeconds: number;
-  /// When the schedule landed and when it ends, in Unix seconds.
-  scheduledAt: number;
-  expiresAt: number;
+  intent: IntentRequest;
+  interfaceKey: string;
 }
 
 /// Where one step stands against the guard's delay.
@@ -110,39 +107,36 @@ export function unknownReady(schedule: GuardSchedule, slot: ScheduleSlot): Unkno
 
 /// One row of the waiting list.
 export type WaitingRow =
-  | {
-      kind: "known";
-      slot: ScheduleSlot;
-      action: RememberedAction;
-      readyAt: number;
-      ready: boolean;
-    }
+  | { kind: "known"; slot: ScheduleSlot; action: ScheduledAction; readyAt: number; ready: boolean }
   | { kind: "unknown"; slot: ScheduleSlot; ready: UnknownReady }
-  /// A remembered action whose schedule ended before it ran. Its slot is free again.
-  | { kind: "expired"; action: RememberedAction };
+  /// A schedule that ended before its action ran. Its slot is free for a new schedule.
+  | { kind: "expired"; slot: ScheduleSlot; action: ScheduledAction };
 
-/// The live slots of the counter, each with the action that this browser remembers for it, and the
-/// remembered actions whose schedule ended. A remembered action whose slot is gone before its end ran
-/// or was cancelled, so it leaves the list. Rows sort by the time that they are ready.
+function rowOf(
+  schedule: GuardSchedule,
+  slot: ScheduleSlot,
+  action: ScheduledAction | undefined,
+  now: number
+) {
+  if (slot.expiresAt <= now)
+    return action === undefined ? [] : [{ kind: "expired" as const, slot, action }];
+  if (action === undefined)
+    return [{ kind: "unknown" as const, slot, ready: unknownReady(schedule, slot) }];
+
+  const readyAt = slot.at + delayOf(schedule, action.interfaceKey);
+  return [{ kind: "known" as const, slot, action, readyAt, ready: now >= readyAt }];
+}
+
+/// Each slot of the counter with the action that its schedule states, sorted by the time that it is
+/// ready. An ended schedule shows only when its action is known, so it can be scheduled again.
 export function waitingRows(
   schedule: GuardSchedule,
-  remembered: readonly RememberedAction[],
+  actions: ReadonlyMap<string, ScheduledAction>,
   nowSeconds: number
 ): WaitingRow[] {
-  const live = liveSlots(schedule, nowSeconds);
-  const slotRows = live.map((slot): WaitingRow => {
-    const action = remembered.find((one) => one.digest === slot.digest);
-    if (action === undefined) return { kind: "unknown", slot, ready: unknownReady(schedule, slot) };
-
-    const readyAt = slot.at + action.delaySeconds;
-    return { kind: "known", slot, action, readyAt, ready: nowSeconds >= readyAt };
-  });
-  const expired = remembered
-    .filter((action) => action.expiresAt <= nowSeconds)
-    .filter((action) => !live.some((slot) => slot.digest === action.digest))
-    .map((action): WaitingRow => ({ kind: "expired", action }));
-
-  return [...slotRows, ...expired].sort((one, other) => rowTime(one) - rowTime(other));
+  return schedule.slots
+    .flatMap((slot): WaitingRow[] => rowOf(schedule, slot, actions.get(slot.digest), nowSeconds))
+    .sort((one, other) => rowTime(one) - rowTime(other));
 }
 
 function rowTime(row: WaitingRow): number {
@@ -152,24 +146,10 @@ function rowTime(row: WaitingRow): number {
     case "unknown":
       return row.ready.kind === "at" ? row.ready.readyAt : row.ready.first;
     case "expired":
-      return row.action.expiresAt;
+      return row.slot.expiresAt;
     default:
       return row satisfies never;
   }
-}
-
-/// The remembered actions that the waiting list still shows: the ones with a live slot, and the
-/// ones whose schedule ended. A remembered action whose slot left before its end ran or was cancelled.
-export function stillRemembered(
-  schedule: GuardSchedule,
-  remembered: readonly RememberedAction[],
-  nowSeconds: number
-): RememberedAction[] {
-  const live = liveSlots(schedule, nowSeconds);
-
-  return remembered.filter(
-    (action) => action.expiresAt <= nowSeconds || live.some((slot) => slot.digest === action.digest)
-  );
 }
 
 /// "This bunker waits 24 hours before it runs this action."
