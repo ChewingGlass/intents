@@ -61,6 +61,29 @@ pub(crate) fn pinned_costs() -> Result<NestedCosts, Failure> {
     Ok(NestedCosts { propose: proposed, approve: approved, execute: executed })
 }
 
+/// What a member's proposal of an Orca swap costs. Its stored message is the largest of the
+/// measured proposals.
+pub(crate) fn pinned_large_propose_cost() -> Result<Cost, Failure> {
+    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS)?;
+    let propose = Stored::OrcaSwap.propose(&mut setup, &member.pubkey())?;
+
+    plan_cost(&setup.svm, &propose, &[&member])
+}
+
+#[test]
+#[ignore]
+#[allow(clippy::print_stdout, reason = "a measurement prints its result")]
+fn measure_the_proposal_of_each_stored_kind() {
+    for stored in Stored::ALL {
+        let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
+        let propose = stored.propose(&mut setup, &member.pubkey()).unwrap();
+        let message = intents_program_testing::built(&propose).iter().map(|call| call.data.len()).max().unwrap_or(0);
+        let cost = plan_cost(&setup.svm, &propose, &[&member]).unwrap();
+
+        println!("MEASURE propose {stored:?}: {message} bytes in the largest call, {cost:?}");
+    }
+}
+
 #[test]
 #[ignore]
 fn measure_squads_execute_of_a_stored_transfer() {

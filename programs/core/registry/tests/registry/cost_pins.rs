@@ -1,7 +1,9 @@
 //! The heap and the compute units of the main flows, each pinned to a limit.
 //!
 //! The heap is the smallest heap in KiB in which the transaction lands. The compute pin is the
-//! measured value plus about 3 percent. The fixtures use fixed keys, so a run repeats its numbers.
+//! measured value plus about 3 percent. A flow that calls a program with the allocator of
+//! `solana-program`, such as Whirlpool or Kamino, measures at least 32 KiB, because that allocator
+//! starts at the top of a 32 KiB heap. The fixtures use fixed keys, so a run repeats its numbers.
 //! Lower a pin when a change improves a flow. A change that raises a pin states why in its commit.
 //! Run `cargo test -p registry --test registry cost_pins -- --nocapture` to print each measurement.
 #![allow(
@@ -18,7 +20,7 @@ use intents_spec::registry::checks::{BundleForm, TextChecks};
 use intents_spec::wire::DocumentKind;
 
 use crate::chained::with_chain;
-use crate::chained_flows::{from_first, stake, swap, swapping_owner, MIN_SWAPPED};
+use crate::chained_flows::{from_first, stake, swap, swapping_owner, VaultOwner, MIN_SWAPPED};
 use crate::check_direct::{direct_transfer, Direct};
 use crate::check_render::{render_check_plan, RenderCall, Rendered};
 use crate::client::system_program;
@@ -39,29 +41,35 @@ struct Pin {
     compute_units: u64,
 }
 
-const PLAIN_SEND: Pin = Pin { flow: "plain send", heap_kib: 5, compute_units: 15650 };
-const ORCA_SWAP: Pin = Pin { flow: "Orca swap", heap_kib: 32, compute_units: 93476 };
-const SWAP_THEN_STAKE: Pin = Pin { flow: "chained swap then stake", heap_kib: 33, compute_units: 174148 };
-const GUARDED_SEND: Pin = Pin { flow: "guarded send, 1 guard", heap_kib: 8, compute_units: 57836 };
-const GUARDED_TWO_SENDS: Pin = Pin { flow: "guarded 2 steps, 1 guard", heap_kib: 14, compute_units: 84270 };
-const SQUADS_PROPOSE: Pin = Pin { flow: "Squads propose", heap_kib: 15, compute_units: 94584 };
-const SQUADS_APPROVE: Pin = Pin { flow: "Squads approve", heap_kib: 9, compute_units: 42958 };
+const PLAIN_SEND: Pin = Pin { flow: "plain send", heap_kib: 3, compute_units: 15650 };
+const ORCA_SWAP: Pin = Pin { flow: "Orca swap", heap_kib: 32, compute_units: 90428 };
+const SWAP_THEN_STAKE: Pin = Pin { flow: "chained swap then stake", heap_kib: 32, compute_units: 169309 };
+const VAULT_WITHDRAW_DEPOSIT: Pin =
+    Pin { flow: "chained Kamino withdraw then deposit", heap_kib: 32, compute_units: 435178 };
+const GUARDED_SEND: Pin = Pin { flow: "guarded send, 1 guard", heap_kib: 4, compute_units: 57836 };
+const GUARDED_TWO_SENDS: Pin = Pin { flow: "guarded 2 steps, 1 guard", heap_kib: 7, compute_units: 84270 };
+const SQUADS_PROPOSE: Pin = Pin { flow: "Squads propose", heap_kib: 9, compute_units: 91579 };
+const SQUADS_PROPOSE_SWAP: Pin = Pin { flow: "Squads propose of an Orca swap", heap_kib: 12, compute_units: 121107 };
+const SQUADS_APPROVE: Pin = Pin { flow: "Squads approve", heap_kib: 5, compute_units: 40763 };
 const SQUADS_EXECUTE: Pin = Pin { flow: "Squads execute", heap_kib: 6, compute_units: 42445 };
-const CHECK_RENDER_ONE: Pin = Pin { flow: "check_render_v1, 1 step", heap_kib: 4, compute_units: 12359 };
-const CHECK_RENDER_TWO: Pin = Pin { flow: "check_render_v1, 2 steps", heap_kib: 6, compute_units: 24107 };
-const CHECK_DIRECT: Pin = Pin { flow: "check_direct_v1", heap_kib: 4, compute_units: 13632 };
-const CHECK_DIRECT_RELAYED: Pin = Pin { flow: "check_direct_v1, relayed", heap_kib: 5, compute_units: 15492 };
-const DIRECT_OP: Pin = Pin { flow: "Vector direct op", heap_kib: 4, compute_units: 27659 };
+const CHECK_RENDER_ONE: Pin = Pin { flow: "check_render_v1, 1 step", heap_kib: 2, compute_units: 12359 };
+const CHECK_RENDER_TWO: Pin = Pin { flow: "check_render_v1, 2 steps", heap_kib: 3, compute_units: 24107 };
+const CHECK_DIRECT: Pin = Pin { flow: "check_direct_v1", heap_kib: 2, compute_units: 13608 };
+const CHECK_DIRECT_RELAYED: Pin = Pin { flow: "check_direct_v1, relayed", heap_kib: 2, compute_units: 14928 };
+const DIRECT_OP: Pin = Pin { flow: "Vector direct op", heap_kib: 2, compute_units: 27631 };
 const PUBLISH: Pin = Pin { flow: "publish", heap_kib: 1, compute_units: 18443 };
-const SCOPE_SEND: Pin = Pin { flow: "send under 16 scope entries", heap_kib: 5, compute_units: 45259 };
-const SCOPE_WIDEN: Pin = Pin { flow: "update_scope widen, 16 entries", heap_kib: 10, compute_units: 30513 };
-const GUARD_SCHEDULE: Pin = Pin { flow: "guard schedule", heap_kib: 14, compute_units: 89210 };
-const GUARD_CANCEL: Pin = Pin { flow: "guard cancel", heap_kib: 14, compute_units: 81723 };
-const LABEL_ADD: Pin = Pin { flow: "label add, 16 labels held", heap_kib: 1, compute_units: 9662 };
+const SCOPE_SEND: Pin = Pin { flow: "send under 16 scope entries", heap_kib: 3, compute_units: 45259 };
+const SCOPE_WIDEN: Pin = Pin { flow: "update_scope widen, 16 entries", heap_kib: 2, compute_units: 12676 };
+const LARGE_SCOPE_NARROW: Pin = Pin { flow: "update_scope narrow, 128 entries", heap_kib: 3, compute_units: 10774 };
+const LARGE_SCOPE_WIDEN: Pin = Pin { flow: "update_scope widen, 128 entries", heap_kib: 2, compute_units: 16372 };
+const GUARD_SCHEDULE: Pin = Pin { flow: "guard schedule", heap_kib: 7, compute_units: 89210 };
+const GUARD_CANCEL: Pin = Pin { flow: "guard cancel", heap_kib: 7, compute_units: 81723 };
+const LABEL_ADD: Pin = Pin { flow: "label add, 16 labels held", heap_kib: 1, compute_units: 7213 };
 
 const DEFAULT_FRAME_KIB: u32 = 32;
 const DEFAULT_FRAME_SIZE: u32 = 32 * 1024;
 const SCOPE_ENTRIES: usize = 16;
+const LARGE_SCOPE_ENTRIES: usize = 128;
 const HELD_LABELS: u32 = 16;
 const RELAY_FEE: u64 = 5_000;
 
@@ -121,6 +129,15 @@ fn a_program_recipe_and_a_chained_flow_stay_within_their_pins() {
 }
 
 #[test]
+fn a_chained_vault_withdrawal_and_deposit_stay_within_their_pins() {
+    let owner = VaultOwner::new().unwrap();
+    let plan = owner.withdraw_then_deposit().unwrap();
+    let signers = [&owner.wallets.fee_payer, &owner.wallets.owner];
+
+    VAULT_WITHDRAW_DEPOSIT.holds(plan_cost(&owner.wallets.svm, &plan, &signers).unwrap());
+}
+
+#[test]
 fn a_guarded_send_stays_within_its_pins() {
     let costs = guarded_costs().unwrap();
 
@@ -135,6 +152,11 @@ fn a_nested_squads_vote_stays_within_its_pins() {
     SQUADS_PROPOSE.holds(costs.propose);
     SQUADS_APPROVE.holds(costs.approve);
     SQUADS_EXECUTE.holds(costs.execute);
+}
+
+#[test]
+fn a_squads_proposal_of_a_large_message_stays_within_its_pins() {
+    SQUADS_PROPOSE_SWAP.holds(squads::measure::pinned_large_propose_cost().unwrap());
 }
 
 #[test]
@@ -218,6 +240,10 @@ fn a_scope_update_stays_within_its_pins() {
 
     SCOPE_SEND.holds(costs.send);
     SCOPE_WIDEN.holds(costs.widen);
+
+    let large = scope_costs(LARGE_SCOPE_ENTRIES).unwrap();
+    LARGE_SCOPE_NARROW.holds(large.narrow);
+    LARGE_SCOPE_WIDEN.holds(large.widen);
 }
 
 #[test]

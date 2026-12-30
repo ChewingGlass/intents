@@ -175,10 +175,11 @@ fn a_waiting_widening_is_refused_when_the_scope_filled_in_the_wait() {
     assert!(refused.is(RegistryError::TooManyScopeEntries), "{refused}");
 }
 
-/// What a send by a wallet that follows a scope of `held` entries costs, and what a widening of the
-/// scope by one entry costs.
+/// What a send by a wallet that follows a scope of `held` entries costs, what a narrowing of the scope
+/// by one replacement costs, and what a widening of the scope by one entry costs.
 pub(crate) struct ScopeCosts {
     pub(crate) send: Cost,
+    pub(crate) narrow: Cost,
     pub(crate) widen: Cost,
 }
 
@@ -187,8 +188,13 @@ pub(crate) fn pinned_costs(held: usize) -> Result<ScopeCosts, Failure> {
     let plan = setup.plan("system.token.transfer", setup.wallet.system_address(), Address::default(), 1)?;
     let send = setup.cost_of(&plan)?;
 
+    let replace = ScopeReplacement { entry: capped_name(&setup, &scope), new_entry: capped(SOL - 1) };
+    let narrowing = ScopeUpdate::Narrow(NarrowScopeArgs { remove: vec![], replace: vec![replace] });
+    let narrowing = scope.change_instruction(&setup, narrowing, &scope.admin);
+    let narrow = instructions_cost(&setup.svm, &[narrowing], &[&scope.admin])?;
+
     let widening = scope.change_instruction(&setup, widen(held), &scope.admin);
     let widen = instructions_cost(&setup.svm, &[widening], &[&scope.admin])?;
 
-    Ok(ScopeCosts { send, widen })
+    Ok(ScopeCosts { send, narrow, widen })
 }

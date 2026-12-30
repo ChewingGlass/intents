@@ -300,37 +300,67 @@ const VAULT_PROGRAMS: [Deployed; 3] = [
     },
 ];
 
+const VAULT_SHARES_HELD: u64 = 50 * USDC_UNIT;
+const USDC_HELD: u64 = 7 * USDC_UNIT;
+
+/// An owner with 50 shares of the USDC vault and 7 USDC, and the withdrawal of every share.
+pub(crate) struct VaultOwner {
+    pub(crate) wallets: Wallets,
+    withdrawal: Documents,
+}
+
+impl VaultOwner {
+    pub(crate) fn new() -> Result<Self, Failure> {
+        let documents = [("vault.withdraw", "kamino.vault.withdraw"), ("vault.deposit", "kamino.vault.deposit")];
+        let mut wallets = Wallets::new(&VAULT_PROGRAMS, &["kamino-builder/fixtures/accounts.json"], &documents)?;
+        wallets.hold(&VAULT_SHARES, VAULT_SHARES_HELD)?;
+        wallets.hold(&USDC, USDC_HELD)?;
+        let withdrawal = format!(
+            r#"{{ {}, "shares": "{VAULT_SHARES_HELD}", "minAmount": "{VAULT_SHARES_HELD}" }}"#,
+            vault(&wallets)
+        );
+        let withdrawal = wallets.documents("vault.withdraw", "kamino.vault.withdraw", &withdrawal)?;
+
+        Ok(Self { wallets, withdrawal })
+    }
+
+    fn deposit(&self, amount: u64) -> Result<Documents, Failure> {
+        let inputs = format!(r#"{{ {}, "amount": "{amount}", "minShares": "1" }}"#, vault(&self.wallets));
+
+        self.wallets.documents("vault.deposit", "kamino.vault.deposit", &inputs)
+    }
+
+    /// The withdrawal, then a deposit of what the withdrawal paid.
+    pub(crate) fn withdraw_then_deposit(&self) -> Result<Plan, Failure> {
+        let plan = self.wallets.plan(&[&self.withdrawal, &self.deposit(VAULT_SHARES_HELD)?])?;
+
+        with_chain(&plan, 1, &[from_first(3, 1)])
+    }
+}
+
+fn vault(wallets: &Wallets) -> String {
+    format!(r#""owner": "{}", "vault": "{VAULT}", "asset": "{USDC}""#, wallets.owner.pubkey())
+}
+
 /// The two flows end in the same state: a deposit that reads what the withdrawal paid, and a deposit
 /// that states it after the withdrawal landed. The USDC that the owner held before does not move.
 #[test]
 fn a_deposit_spends_what_the_withdrawal_paid() {
-    const SHARES: u64 = 50 * USDC_UNIT;
-    const HELD: u64 = 7 * USDC_UNIT;
-    let documents = [("vault.withdraw", "kamino.vault.withdraw"), ("vault.deposit", "kamino.vault.deposit")];
-    let mut wallets = Wallets::new(&VAULT_PROGRAMS, &["kamino-builder/fixtures/accounts.json"], &documents).unwrap();
-    wallets.hold(&VAULT_SHARES, SHARES).unwrap();
-    wallets.hold(&USDC, HELD).unwrap();
-    let vault = format!(r#""owner": "{}", "vault": "{VAULT}", "asset": "{USDC}""#, wallets.owner.pubkey());
-    let withdrawal = format!(r#"{{ {vault}, "shares": "{SHARES}", "minAmount": "{SHARES}" }}"#);
-    let withdrawal = wallets.documents("vault.withdraw", "kamino.vault.withdraw", &withdrawal).unwrap();
-    let deposit = |wallets: &Wallets, amount: u64| {
-        let inputs = format!(r#"{{ {vault}, "amount": "{amount}", "minShares": "1" }}"#);
+    let mut owner = VaultOwner::new().unwrap();
+    let chained = owner.withdraw_then_deposit().unwrap();
+    let before = owner.wallets.svm.clone();
 
-        wallets.documents("vault.deposit", "kamino.vault.deposit", &inputs).unwrap()
-    };
-    let plan = wallets.plan(&[&withdrawal, &deposit(&wallets, SHARES)]).unwrap();
-    let before = wallets.svm.clone();
+    let withdrawal = owner.wallets.plan(&[&owner.withdrawal]).unwrap();
+    owner.wallets.send("vault withdrawal", &withdrawal, Kept::Yes).unwrap();
+    let paid = owner.wallets.holding(&USDC) - USDC_HELD;
+    assert!(paid > VAULT_SHARES_HELD, "{paid}");
+    let deposit = owner.wallets.plan(&[&owner.deposit(paid).unwrap()]).unwrap();
+    owner.wallets.send("vault deposit", &deposit, Kept::Yes).unwrap();
+    let expected = [owner.wallets.holding(&USDC), owner.wallets.holding(&VAULT_SHARES)];
 
-    wallets.send("vault withdrawal", &wallets.plan(&[&withdrawal]).unwrap(), Kept::Yes).unwrap();
-    let paid = wallets.holding(&USDC) - HELD;
-    assert!(paid > SHARES, "{paid}");
-    wallets.send("vault deposit", &wallets.plan(&[&deposit(&wallets, paid)]).unwrap(), Kept::Yes).unwrap();
-    let expected = [wallets.holding(&USDC), wallets.holding(&VAULT_SHARES)];
+    owner.wallets.svm = before;
+    owner.wallets.send("vault withdrawal then deposit", &chained, Kept::Yes).unwrap();
 
-    wallets.svm = before;
-    let chained = with_chain(&plan, 1, &[from_first(3, 1)]).unwrap();
-    wallets.send("vault withdrawal then deposit", &chained, Kept::Yes).unwrap();
-
-    assert_eq!([wallets.holding(&USDC), wallets.holding(&VAULT_SHARES)], expected);
-    assert!(wallets.holding(&USDC) - HELD <= 1);
+    assert_eq!([owner.wallets.holding(&USDC), owner.wallets.holding(&VAULT_SHARES)], expected);
+    assert!(owner.wallets.holding(&USDC) - USDC_HELD <= 1);
 }
