@@ -20,7 +20,7 @@ import { useHistory } from "@/devnet/queries";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
 import { typedTitle } from "@/model/display-title";
 import { NamedText } from "@/NamedText";
-import { inputAddresses, signedParts } from "@/names";
+import { addressesIn, historyParts, inputAddresses } from "@/names";
 import { TextBox } from "@/SignedText";
 
 interface ActivityProps {
@@ -179,11 +179,9 @@ export function historyDisplay(intent: HistoryIntent, wallet: WalletState): stri
 function ServedDisplay(props: { intent: HistoryIntent; wallet: WalletState }) {
   const { intent, wallet } = props;
   const multisig = multisigOf(intent, wallet);
-  const parts = signedParts(
-    historyDisplay(intent, wallet),
-    wallet,
-    inputAddresses(intent.inputs ?? {})
-  );
+  // The signed text holds the whole address of a nested action, whose inputs the row lacks.
+  const printed = [...inputAddresses(intent.inputs ?? {}), ...addressesIn(intent.message ?? "")];
+  const parts = historyParts(historyDisplay(intent, wallet), wallet, printed);
 
   return (
     <>

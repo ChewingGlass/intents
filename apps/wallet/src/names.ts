@@ -110,15 +110,30 @@ export function namedParts(
   return [...between, tail].filter((part) => part.kind === "address" || part.text !== "");
 }
 
-/// A history row names its addresses as the service rendered them. The service renders the row's
-/// display with the book that the call names, or with no label when no signature covers the labels.
-/// So the page adds no label itself. A token that no label named gets its symbol with its short address.
-export function signedParts(
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/// Whether `label` stands as a word of `text`.
+const printsLabel = (text: string, label: string) =>
+  new RegExp(`(^|[^\\w-])${escapeRegExp(label)}($|[^\\w-])`).test(text);
+
+/// A history row with each address named as the previews name it, by today's book. A row that also
+/// prints the label as text, such as the label action that wrote it, keeps the address there, so
+/// it never reads "Label solflare-main as solflare-main". The signed text under the row keeps its
+/// own words.
+export function historyParts(
   text: string,
-  { offered, holdings }: Pick<Naming, "offered" | "holdings">,
+  wallet: Naming,
   printed: readonly string[]
 ): NamedPart[] {
-  return namedParts(text, { book: [], offered, holdings }, [], printed);
+  const parts = namedParts(text, wallet, [], printed);
+  const written = parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])).join(" ");
+  const unbooked: Naming = { ...wallet, book: [], self: undefined, siblings: [] };
+
+  return parts.map((part) =>
+    part.kind === "address" && part.name.kind === "book" && printsLabel(written, part.name.label)
+      ? { ...part, name: shownName(part.address, unbooked) }
+      : part
+  );
 }
 
 /// The text with each address in it named, such as a guarantee or a display, which name only what
@@ -134,6 +149,10 @@ export function namedText(
     .map((part) => (part.kind === "text" ? part.text : nameText(part.name)))
     .join("");
 }
+
+/// The whole addresses that `text` writes, such as the parties of a signed text.
+export const addressesIn = (text: string): string[] =>
+  [...text.matchAll(ADDRESS_RUN)].map((match) => match[0]).filter(isAddress);
 
 /// The addresses among an intent's inputs, alone or in a list.
 export function inputAddresses(inputs: Readonly<Record<string, unknown>>): string[] {
