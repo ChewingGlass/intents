@@ -1,6 +1,6 @@
    0   8 header: value
    8  70 id: value
-  78   4 name: text, max 256 bytes
+  78   4 name: text, max 128 bytes
   82   4 display: text, max 256 bytes
   86   1 flags: value
   87   3 inputs: table of InputV1 (10 bytes), max 32

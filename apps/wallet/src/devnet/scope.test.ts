@@ -7,9 +7,9 @@ import { parseScope } from "./scope";
 
 /// A frozen scope with no authority.
 function frozenScopeAccount(rules: readonly string[]): Uint8Array {
-  const bytes = new Uint8Array(536 + rules.length * 408);
+  const bytes = new Uint8Array(536 + rules.length * 536);
   bytes.set([212, 27, 141, 63, 221, 164, 102, 214]);
-  bytes[8] = 6;
+  bytes[8] = 7;
   bytes[9] = 2;
   bytes[8 + 108] = 3;
   const view = new DataView(bytes.buffer);
@@ -19,9 +19,9 @@ function frozenScopeAccount(rules: readonly string[]): Uint8Array {
   view.setBigUint64(8 + 516, 9000n, true);
   view.setUint32(532, rules.length, true);
   rules.forEach((rule, index) => {
-    const start = 536 + index * 408;
+    const start = 536 + index * 536;
     bytes.set(new TextEncoder().encode(rule), start + 32);
-    bytes[start + 126] = rule.length;
+    bytes[start + 248] = rule.length;
   });
 
   return bytes;

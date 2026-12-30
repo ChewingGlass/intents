@@ -3,7 +3,7 @@ use intents_spec::wire::text_offset;
 
 use crate::error::RegistryError;
 
-pub const MAX_ORGANIZATION_NAME: usize = 64;
+pub use intents_spec::limits::MAX_ORGANIZATION_NAME;
 
 /// An organization, such as `chewing.glass`. Its address is the PDA of `"org"` and the SHA-256 of the
 /// name, so each name has one organization. Documents name it as their `publisher`. Each step's text

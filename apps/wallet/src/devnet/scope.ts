@@ -15,7 +15,7 @@ import type { Session } from "@/devnet/session";
 
 const DISCRIMINATOR = [212, 27, 141, 63, 221, 164, 102, 214];
 /// `SCOPE_VERSION` of the registry.
-const SCOPE_VERSION = 6;
+const SCOPE_VERSION = 7;
 const ACCOUNT_PREFIX = 8;
 const HEADER_LENGTH = 536;
 const ENTRY_COUNT_OFFSET = 532;
@@ -29,18 +29,18 @@ const MINIMUM_VERSION_AGE_OFFSET = ACCOUNT_PREFIX + 508;
 const MINIMUM_BUILDER_AGE_OFFSET = ACCOUNT_PREFIX + 516;
 const GUARD_LENGTH = 98;
 const MAX_GUARDS = 4;
-export const ENTRY_LENGTH = 408;
+export const ENTRY_LENGTH = 536;
 const RULE_OFFSET = 32;
-const RULE_LENGTH_OFFSET = 126;
-const LIMIT_COUNT_OFFSET = 127;
-const LIMITS_OFFSET = 128;
+const RULE_LENGTH_OFFSET = 248;
+const LIMIT_COUNT_OFFSET = 249;
+const LIMITS_OFFSET = 250;
 const LIMIT_LENGTH = 68;
 const LIMIT_VALUE_OFFSET = 32;
 const LIMIT_OP_OFFSET = 64;
 const LIMIT_BASE_TYPE_OFFSET = 65;
 const LIMIT_ARRAY_OFFSET = 66;
 /// `EntryEffect` of the registry: 0 allows, 1 restricts.
-const EFFECT_OFFSET = 400;
+const EFFECT_OFFSET = 522;
 const ALLOW = 0;
 const RESTRICT = 1;
 const WORD = 32;
@@ -105,7 +105,7 @@ function malformed(): never {
 }
 
 /// The scope account at `address`, as the registry lays it out: an 8-byte discriminator, a 524-byte
-/// header, a u32 count, then 408-byte entries. An account that another program owns is refused.
+/// header, a u32 count, then 536-byte entries. An account that another program owns is refused.
 export function parseScope(address: string, { owner, data: bytes }: PageAccount): ScopeView {
   const view = dataView(bytes);
   const entryCount = bytes.length < HEADER_LENGTH ? 0 : view.getUint32(ENTRY_COUNT_OFFSET, true);

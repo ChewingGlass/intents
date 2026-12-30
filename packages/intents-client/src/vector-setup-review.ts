@@ -4,6 +4,7 @@
 
 import { concat, u16le, u32le, u64le } from "#/bytes";
 import { fromBase58 } from "#/encoding";
+import { MAX_RULE_BYTES } from "#/own-scope";
 import {
   type AddressDeriver,
   deriveVectorWallet,
@@ -30,7 +31,6 @@ const SCOPE_UPDATE_TAG = { AddGuard: 3, SetAuthority: 7 } as const;
 
 const MAX_U64 = (1n << 64n) - 1n;
 const MAX_RULES = 8;
-const MAX_RULE_BYTES = 94;
 const SCOPE_CREATE_LOCK = 0;
 const SCOPE_MAXIMUM_AGE_SECONDS = 300;
 /// The period of the guard's cap that a setup writes.

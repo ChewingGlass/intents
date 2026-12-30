@@ -132,7 +132,7 @@ describe("the readable state of the scope page", () => {
     };
     state.governing = own({
       loosenDelayHours: 24,
-      restrictions: [{ rule, limits: [raw], entry: new Uint8Array(408) }],
+      restrictions: [{ rule, limits: [raw], entry: new Uint8Array(536) }],
     });
     state.limits = new Map([[rule, [{ name: "to", operator: 5, value: null }]]]);
     renderScopePage();

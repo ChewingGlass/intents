@@ -2,7 +2,7 @@
 //! the proving keys and the prover module by hash, and lists where to fetch them. The bytes stay off
 //! chain, because a wrong key only makes a proof that fails.
 
-use crate::limits::{SOURCES, TEMPLATE_BYTES};
+use crate::limits::{MAX_DOCUMENT_NAME, SOURCES};
 use crate::wire::code::wire_code;
 use crate::wire::document::{CheckedPart, DocumentView, NamedPart};
 use crate::wire::{Checked, DocumentHeaderV1, DocumentIdV1, Reserved};
@@ -22,7 +22,7 @@ pub struct CircuitDoc {
     pub header: DocumentHeaderV1,
     pub id: DocumentIdV1,
     /// The name of the circuit. The id holds only its hash.
-    #[text(max = TEMPLATE_BYTES)]
+    #[text(max = MAX_DOCUMENT_NAME)]
     pub name: Text,
     /// The protocol whose spends the circuit proves. The planner refuses a circuit whose protocol is
     /// not the protocol of the shielded recipe.

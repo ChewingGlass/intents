@@ -58,8 +58,8 @@ pub use view::Implementation;
 
 use crate::limits::{
     ACCOUNTS, ACCOUNT_KINDS, ADDRESSES, APPLIES, AUTHORITIES, COMPUTE_NODES, IMPLEMENTATION_INPUTS, INSTRUCTIONS,
-    INSTRUCTION_ACCOUNTS, LITERALS, NAMES, OUTPUTS, POST_CONDITIONS, READS, READ_INPUTS, SEEDS, SEGMENTS,
-    TEMPLATE_BYTES,
+    INSTRUCTION_ACCOUNTS, LITERALS, MAX_DOCUMENT_NAME, NAMES, OUTPUTS, POST_CONDITIONS, READS, READ_INPUTS, SEEDS,
+    SEGMENTS, TEMPLATE_BYTES,
 };
 use crate::wire::{Accounts, Checked, ComputeNodes, DocumentHeaderV1, DocumentIdV1, Index, PodU64, Reserved};
 use crate::{document, Address, InputV1, LiteralV1, PostConditionV1, ReadInputV1, Table, Text};
@@ -82,7 +82,7 @@ pub struct ImplementationDoc {
     /// (`RecipeKind::parts`).
     pub recipe_kind: Checked<RecipeKind, 1>,
     /// The name of the implementation, such as `token2022.transfer`. The id holds only its hash.
-    #[text(max = TEMPLATE_BYTES)]
+    #[text(max = MAX_DOCUMENT_NAME)]
     pub name: Text,
     /// The template that the signer reads, such as `transfer {inputs.amount} {inputs.mint} to {inputs.to}`.
     #[text(max = TEMPLATE_BYTES)]

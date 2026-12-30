@@ -69,14 +69,14 @@ describe("the registry scope account", () => {
 
   it("refuses an entry of an unknown effect", () => {
     const next = Uint8Array.from(bytes);
-    next[536 + 400] = 2;
+    next[536 + 522] = 2;
 
     expect(() => parseScope("scope", { owner: REGISTRY, data: next })).toThrow(/scope account/);
   });
 
   it("refuses a layout of another version", () => {
     const next = Uint8Array.from(bytes);
-    next[8] = 7;
+    next[8] = 9;
 
     expect(() => parseScope("scope", { owner: REGISTRY, data: next })).toThrow(/scope account/);
   });

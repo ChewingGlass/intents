@@ -184,4 +184,6 @@ pub enum RegistryError {
     GuardOfFollowingScope,
     #[msg("A step calls a guard's schedule or cancel more than once, outside the interface of that call, or with another action than it states")]
     GuardCallDiffers,
+    #[msg("The scope holds the most entries that it can. Remove one first")]
+    TooManyScopeEntries,
 }

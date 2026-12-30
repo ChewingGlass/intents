@@ -42,8 +42,14 @@ pub(crate) fn maximum_age(seconds: u32) -> Result<PodU32> {
     Ok(PodU32::new(age.seconds()))
 }
 
+/// Reserves the list once. The program heap never frees, so each growth of a list keeps the old
+/// buffer, and a growing list of 18 entries used the whole heap.
 pub(crate) fn compile_entries(args: &[ScopeEntryArgs], remaining: &[AccountView]) -> Result<Vec<ScopeEntry>> {
-    args.iter().map(|arg| compile_entry(arg, remaining)).collect()
+    args.iter().try_fold(Vec::with_capacity(args.len()), |mut entries, arg| {
+        entries.push(compile_entry(arg, remaining)?);
+
+        Ok(entries)
+    })
 }
 
 pub(crate) fn compile_entry(args: &ScopeEntryArgs, remaining: &[AccountView]) -> Result<ScopeEntry> {

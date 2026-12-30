@@ -11,6 +11,7 @@ use intents_registry_client::{
     configure_sol_cap, create_scope, guard_config_address, guard_counter_address, register_with_guard, scope_address,
     update_scope, RegistryError, RegistryInstruction, ScopeUpdate,
 };
+use intents_spec::registry::scope::RULE_LEN;
 use intents_spec::{AccountRole, Address, REGISTRY_PROGRAM};
 use intents_vector_text::identity::{VectorIdentityTail, VectorScope};
 
@@ -25,7 +26,6 @@ const SCOPE_MAXIMUM_AGE_SECONDS: u32 = 300;
 /// The window of the guard's cap that a setup writes: 60 seconds.
 const GUARD_WINDOW: NonZeroU32 = NonZeroU32::MIN.saturating_add(59);
 const MAX_RULES: usize = 8;
-const MAX_RULE_LEN: usize = 94;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -104,8 +104,8 @@ fn setup_stages(programs: VectorPrograms, request: &Setup) -> Result<SetupStages
         .transpose()
         .map_err(|_| refused("the guard cap must be a positive lamport amount"))?;
     let rules: Vec<&str> = request.rules.iter().map(String::as_str).collect();
-    if rules.len() > MAX_RULES || rules.iter().any(|rule| rule.len() > MAX_RULE_LEN) {
-        return Err(refused("a setup can create up to eight scope rules of 94 bytes each"));
+    if rules.len() > MAX_RULES || rules.iter().any(|rule| rule.len() > RULE_LEN) {
+        return Err(refused(format!("a setup can create up to eight scope rules of {RULE_LEN} bytes each")));
     }
 
     let setup = ScopeSetup { payer, scope, wallet: wallet.system, vector: wallet.vector };

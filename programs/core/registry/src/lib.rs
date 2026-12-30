@@ -85,6 +85,7 @@ pub mod registry {
         instructions::guard_cancel_by_version(ctx, args)
     }
 
+    #[access_control(args.check_count())]
     pub fn set_scope_defaults(ctx: &mut Context<SetScopeDefaults>, args: SetScopeDefaultsArgs) -> Result<()> {
         instructions::set_scope_defaults(ctx, args)
     }

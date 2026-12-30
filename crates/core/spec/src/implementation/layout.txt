@@ -3,7 +3,7 @@
   78  70 implements: value
  148  32 cluster: value
  180   1 recipe_kind: value
- 181   4 name: text, max 256 bytes
+ 181   4 name: text, max 128 bytes
  185   4 message: text, max 256 bytes
  189   4 url: text, max 256 bytes
  193   3 applies_checks: table of AppliesV1 (13 bytes), max 4

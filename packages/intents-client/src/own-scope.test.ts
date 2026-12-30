@@ -95,9 +95,12 @@ describe("checkOwnScopeEntries", () => {
   it("refuses malformed entries", () => {
     expect(() => checkOwnScopeEntries(["org:solana.org", ""])).toThrow();
     expect(() => checkOwnScopeEntries(["org:solana.org", "org:solana.org"])).toThrow(/twice/);
-    expect(() => checkOwnScopeEntries(["org:solana.org", `org:${"a".repeat(100)}`])).toThrow(
+    expect(() => checkOwnScopeEntries(["org:solana.org", `org:${"a".repeat(213)}`])).toThrow(
       /bytes/
     );
+    const longest = `impl:${"o".repeat(64)}/${"n".repeat(128)}@65535.65535.65535`;
+    const limited = `limit:${longest} where amount <= 1 and mint == ${"m".repeat(44)}`;
+    expect(() => checkOwnScopeEntries(["org:solana.org", limited])).not.toThrow();
   });
 });
 

@@ -36,7 +36,8 @@ export interface OwnScopeEditRequest {
   maxRent?: string;
 }
 
-const MAX_ENTRY_BYTES = 94;
+/// `RULE_LEN` of the spec crate: the longest rule, `impl:<organization>/<name>@65535.65535.65535`.
+export const MAX_RULE_BYTES = 216;
 
 /// Rules that let the scope run `solana.org/scope.widen`: the organization, the interface at any major version, or the implementation at any version.
 const WIDEN_RULES: readonly RegExp[] = [
@@ -56,6 +57,10 @@ const SCOPE_CHANGE_RULES: readonly RegExp[] = [
   /^impl:solana\.org\/intents\.scope\.(widen|narrow)@\d+\.\d+\.\d+$/,
 ];
 const RESTRICTION = /^(limit|deny):(\S+)/;
+
+/// The rule of an entry: its text after a `limit:` or `deny:` prefix and before its ` where` limits.
+const ruleOf = (entry: string): string =>
+  (RESTRICTION.exec(entry)?.[2] ?? entry).split(" where ")[0] ?? "";
 
 /// Whether `entry` is a restriction of the actions that change the scope. A deny of them stops the
 /// bunker for ever, and a limit of them can, so both are refused.
@@ -85,8 +90,8 @@ export function checkOwnScopeEntries(entries: readonly string[]): void {
     throw new Error("An entry cannot be empty or start or end with a space.");
   }
 
-  if (entries.some((entry) => new TextEncoder().encode(entry).length > MAX_ENTRY_BYTES)) {
-    throw new Error(`An entry has at most ${MAX_ENTRY_BYTES} bytes.`);
+  if (entries.some((entry) => new TextEncoder().encode(ruleOf(entry)).length > MAX_RULE_BYTES)) {
+    throw new Error(`The rule of an entry has at most ${MAX_RULE_BYTES} bytes.`);
   }
 
   if (new Set(entries).size !== entries.length) {

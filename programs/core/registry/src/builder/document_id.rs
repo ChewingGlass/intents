@@ -8,8 +8,7 @@ use crate::state::semver;
 use crate::state::wire::SemverV1;
 
 use crate::builder::refusal::Refusal;
-
-const MAX_NAME: usize = 128;
+use intents_spec::limits::MAX_DOCUMENT_NAME as MAX_NAME;
 
 #[derive(Clone, Copy)]
 pub struct DocumentId<'a> {

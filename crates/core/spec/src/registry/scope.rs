@@ -1,6 +1,8 @@
 use crate::Entry;
 use bytemuck::{CheckedBitPattern, NoUninit, Pod, Zeroable};
 
+use crate::chain::cluster::Cluster;
+use crate::limits::{ACCOUNT_GROWTH_PER_INSTRUCTION, MAX_DOCUMENT_NAME, MAX_ORGANIZATION_NAME};
 use crate::wire::code::wire_code;
 use crate::wire::pod::{PodU16, PodU32, PodU64};
 use crate::wire::region::{length_prefixed, Region};
@@ -18,13 +20,14 @@ pub fn own_scope_seeds(owner: &Address) -> [&[u8]; 2] {
 }
 pub const SCOPE_DEFAULTS_SEED: &[u8] = b"scope defaults";
 pub const SCOPE_DEFAULTS_DISCRIMINATOR: [u8; 8] = [188, 13, 147, 34, 65, 207, 102, 206];
-pub const SCOPE_DEFAULTS_VERSION: u8 = 2;
+pub const SCOPE_DEFAULTS_VERSION: u8 = 3;
 /// Where the entries start, after the discriminator, the header and the `u32` entry count.
 pub const SCOPE_DEFAULTS_HEADER_LEN: usize = text_offset(8 + core::mem::size_of::<ScopeDefaultsHeader>() + 4);
 pub const SCOPE_DISCRIMINATOR: [u8; 8] = [212, 27, 141, 63, 221, 164, 102, 214];
-pub const SCOPE_VERSION: u8 = 6;
+pub const SCOPE_VERSION: u8 = 7;
 pub const MAX_LIMITS: usize = 4;
-pub const RULE_LEN: usize = 94;
+/// The longest rule, `impl:<organization>/<name>@65535.65535.65535`.
+pub const RULE_LEN: usize = "impl:/@65535.65535.65535".len() + MAX_ORGANIZATION_NAME + MAX_DOCUMENT_NAME;
 pub const GUARD_CONFIG_SEED: &[u8] = b"guard";
 pub const GUARD_COUNTER_SEED: &[u8] = b"breaker";
 
@@ -295,7 +298,8 @@ pub struct ScopeEntry {
     pub limit_count: u8,
     pub limits: [ScopeLimit; MAX_LIMITS],
     pub effect: Checked<EntryEffect, 1>,
-    pub reserved: Reserved<7>,
+    /// Pads the entry to a multiple of `TEXT_ALIGN`, so the rule of each entry stays aligned.
+    pub reserved: Reserved<13>,
 }
 
 impl ScopeEntry {
@@ -360,7 +364,11 @@ impl ScopeEntry {
 
 /// Where the entries start, after the discriminator, the header and the `u32` entry count.
 pub const SCOPE_HEADER_LEN: usize = text_offset(8 + core::mem::size_of::<ScopeHeader>() + 4);
-pub const SCOPE_ENTRY_LEN: usize = 408;
+pub const SCOPE_ENTRY_LEN: usize = 536;
+/// The most entries of the scope defaults. `create_own_scope` creates a scope that holds all of them
+/// in one instruction, which grows the new account by at most `ACCOUNT_GROWTH_PER_INSTRUCTION`.
+pub const MAX_SCOPE_DEFAULT_ENTRIES: usize =
+    (ACCOUNT_GROWTH_PER_INSTRUCTION - SCOPE_HEADER_LEN).div_euclid(SCOPE_ENTRY_LEN);
 
 const _: () = {
     assert!(SCOPE_HEADER_LEN == 536);
@@ -370,11 +378,15 @@ const _: () = {
     assert!(core::mem::size_of::<ScopeEntry>() == SCOPE_ENTRY_LEN);
     assert!(core::mem::align_of::<ScopeEntry>() == 1);
     assert!(core::mem::offset_of!(ScopeEntry, rule) == 32);
-    assert!(core::mem::offset_of!(ScopeEntry, rule_len) == 126);
-    assert!(core::mem::offset_of!(ScopeEntry, limit_count) == 127);
-    assert!(core::mem::offset_of!(ScopeEntry, limits) == 128);
-    assert!(core::mem::offset_of!(ScopeEntry, effect) == 400);
-    assert!(core::mem::offset_of!(ScopeEntry, reserved) == 401);
+    assert!(core::mem::offset_of!(ScopeEntry, rule_len) == 248);
+    assert!(core::mem::offset_of!(ScopeEntry, limit_count) == 249);
+    assert!(core::mem::offset_of!(ScopeEntry, limits) == 250);
+    assert!(core::mem::offset_of!(ScopeEntry, effect) == 522);
+    assert!(core::mem::offset_of!(ScopeEntry, reserved) == 523);
+    assert!(RULE_LEN == 216);
+    assert!(MAX_SCOPE_DEFAULT_ENTRIES == 18);
+    assert!(Cluster::Mainnet.scope_default_rules().len() <= MAX_SCOPE_DEFAULT_ENTRIES);
+    assert!(Cluster::Devnet.scope_default_rules().len() <= MAX_SCOPE_DEFAULT_ENTRIES);
     assert!(core::mem::size_of::<ScopeLimit>() == 68);
 };
 
@@ -740,14 +752,14 @@ mod tests {
         assert!(low.compare(&ScopeEntry { key: [1; 32], ..low }).is_lt());
     }
 
-    /// Version 1 of each account holds 400-byte entries. An old account fails on its version
+    /// Version 2 of the defaults holds 408-byte entries. An old account fails on its version
     /// before its length is read.
     #[test]
-    fn an_account_of_the_400_byte_entries_fails_on_its_version() {
-        assert_eq!((SCOPE_VERSION, SCOPE_DEFAULTS_VERSION, SCOPE_ENTRY_LEN), (6, 2, 408));
+    fn an_account_of_the_408_byte_entries_fails_on_its_version() {
+        assert_eq!((SCOPE_VERSION, SCOPE_DEFAULTS_VERSION, SCOPE_ENTRY_LEN), (7, 3, 536));
 
-        let header = ScopeDefaultsHeader { version: 1, maximum_age: PodU32::new(300), ..Zeroable::zeroed() };
-        let old = [SCOPE_DEFAULTS_DISCRIMINATOR.as_slice(), bytes_of(&header), &1u32.to_le_bytes(), &[0; 400]].concat();
+        let header = ScopeDefaultsHeader { version: 2, maximum_age: PodU32::new(300), ..Zeroable::zeroed() };
+        let old = [SCOPE_DEFAULTS_DISCRIMINATOR.as_slice(), bytes_of(&header), &1u32.to_le_bytes(), &[0; 408]].concat();
 
         assert_eq!(ScopeDefaults::parse(&old).err(), Some(SpecError::UnsupportedVersion));
     }

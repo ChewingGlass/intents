@@ -1841,7 +1841,9 @@ owner would create and does not fail the create transaction.
 **Scope defaults.** The registry PDA `["scope defaults"]` holds `ScopeDefaultsV1`: the maximum age
 and the entries. Only the registry admin writes it, with `set_scope_defaults`. A change applies to
 own scopes created after it. The default of every cluster is `org:solana.org` (4.23). Ship runs
-`intents set-scope-defaults` after it applies the definitions.
+`intents set-scope-defaults` after it applies the definitions. The defaults hold at most
+`MAX_SCOPE_DEFAULT_ENTRIES` (18) entries. `create_own_scope` creates the scope with all of them in
+one instruction, and one instruction grows an account by at most 10,240 bytes.
 
 **Entries.** A rule has one canonical text:
 
@@ -1855,7 +1857,9 @@ The key is the SHA-256 of `intents-bunker/scope/v1`, the kind byte, the organiza
 account, the SHA-256 of the name, and the version rule as little-endian `u16`s
 (`crates/core/vector-text/src/scope.rs`). An organization rule stops after the account. The check reads
 the ids only from registry version accounts. Entries sort by key and then by their limits, so one
-rule can have several entries. Each entry is 400 bytes. An edit names the whole entry by its
+rule can have several entries. Each entry is 536 bytes. The rule field holds 216 bytes, the
+longest rule: `impl:`, an organization of 64 bytes, a name of 128 bytes and `65535.65535.65535`.
+Thirteen reserved bytes keep the size a multiple of 8. An edit names the whole entry by its
 SHA-256, so a stale edit cannot select another entry.
 
 **Limits.** An `interface:` or `impl:` entry holds up to four limits on the intent's inputs, such as
@@ -2661,6 +2665,7 @@ count or offset does not fit its field, so no element of the JSON is dropped wit
 | :-- | :-- |
 | Document | 10,000 bytes, so a version account fits a 10,240-byte CPI allocation |
 | Byte pool, template | 4,096 and 256 bytes |
+| Organization name, document name | 64 and 128 bytes |
 | Inputs, outputs, postconditions, literals | 32, 32, 16, 32 |
 | Reads, read inputs, compute nodes, read bindings, implementation inputs | 8, 32, 64, 8, 8 |
 | `applies` hints, keywords | 4, 8 |
@@ -2701,8 +2706,8 @@ refuses until the config exists.
 A stored text that a program validates, such as an organization name, a scope rule, a label or a
 kind, starts at a data offset that is a multiple of 8. `core::str::from_utf8` reads 16 bytes in one
 step only from such an address, and the runtime places account data at one. So the labels header
-holds 3 reserved bytes, the scope defaults header 7, and the organization name comes before its
-length. A field marked `#[text]` in a `#[derive(Entry)]` struct, and a table start that
+holds 3 reserved bytes, the scope defaults header 7, a scope entry 13, and the organization name
+comes before its length. A field marked `#[text]` in a `#[derive(Entry)]` struct, and a table start that
 `text_offset` computes, fail the build when they leave a multiple of 8.
 
 ```rust

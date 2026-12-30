@@ -1,7 +1,9 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_spec::registry::scope::{ScopeDefaultsHeader, ScopeEntry, SCOPE_DEFAULTS_SEED, SCOPE_DEFAULTS_VERSION};
+use intents_spec::registry::scope::{
+    ScopeDefaultsHeader, ScopeEntry, MAX_SCOPE_DEFAULT_ENTRIES, SCOPE_DEFAULTS_SEED, SCOPE_DEFAULTS_VERSION,
+};
 use intents_spec::wire::Reserved;
 
 use crate::error::RegistryError;
@@ -29,6 +31,15 @@ pub struct SetScopeDefaults {
 pub struct SetScopeDefaultsArgs {
     pub maximum_age: u32,
     pub entries: Vec<ScopeEntryArgs>,
+}
+
+impl SetScopeDefaultsArgs {
+    /// `create_own_scope` can copy every entry.
+    pub fn check_count(&self) -> Result<()> {
+        require!(self.entries.len() <= MAX_SCOPE_DEFAULT_ENTRIES, RegistryError::TooManyScopeEntries);
+
+        Ok(())
+    }
 }
 
 pub fn set_scope_defaults(ctx: &mut Context<SetScopeDefaults>, args: SetScopeDefaultsArgs) -> Result<()> {

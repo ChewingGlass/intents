@@ -9,6 +9,11 @@ use crate::{Implementation, SpecError, Text};
 pub const DOCUMENT_BYTES: usize = 10_000;
 pub const POOL_BYTES: usize = 4_096;
 pub const TEMPLATE_BYTES: usize = 256;
+/// The longest name of an organization, and of an interface, implementation or circuit.
+pub const MAX_ORGANIZATION_NAME: usize = 64;
+pub const MAX_DOCUMENT_NAME: usize = 128;
+/// The runtime's `MAX_PERMITTED_DATA_INCREASE`: the most that one instruction grows an account.
+pub const ACCOUNT_GROWTH_PER_INSTRUCTION: usize = 10_240;
 pub const INPUTS: usize = 32;
 pub const OUTPUTS: usize = 32;
 pub const POST_CONDITIONS: usize = 16;
@@ -135,11 +140,13 @@ mod tests {
             AUTHORITIES,
             IMPLEMENTATION_INPUTS,
             INTENT_INPUTS,
+            MAX_ORGANIZATION_NAME,
+            MAX_DOCUMENT_NAME,
         ];
 
         assert_eq!(
             limits,
-            [10_000, 4_096, 256, 32, 32, 16, 32, 4, 32, 32, 32, 12, 128, 48, 32, 8, 8, 32, 64, 8, 4, 8, 8, 40]
+            [10_000, 4_096, 256, 32, 32, 16, 32, 4, 32, 32, 32, 12, 128, 48, 32, 8, 8, 32, 64, 8, 4, 8, 8, 40, 64, 128]
         );
     }
 

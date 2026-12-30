@@ -23,7 +23,8 @@ mod validate;
 mod view;
 
 use crate::limits::{
-    ADDRESSES, INPUTS, KEYWORDS, LITERALS, OUTPUTS, POST_CONDITIONS, READS, READ_INPUTS, TEMPLATE_BYTES,
+    ADDRESSES, INPUTS, KEYWORDS, LITERALS, MAX_DOCUMENT_NAME, OUTPUTS, POST_CONDITIONS, READS, READ_INPUTS,
+    TEMPLATE_BYTES,
 };
 use crate::wire::{DocumentHeaderV1, DocumentIdV1, Reserved};
 use crate::{document, Address, LiteralV1, PostConditionV1, Table, Text};
@@ -53,7 +54,7 @@ pub struct InterfaceDoc {
     pub header: DocumentHeaderV1,
     pub id: DocumentIdV1,
     /// The name of the interface, such as `token.transfer`. The id holds only its hash.
-    #[text(max = TEMPLATE_BYTES)]
+    #[text(max = MAX_DOCUMENT_NAME)]
     pub name: Text,
     /// A template, such as `Send {i3} {i2} to {i1}`.
     #[text(max = TEMPLATE_BYTES)]
