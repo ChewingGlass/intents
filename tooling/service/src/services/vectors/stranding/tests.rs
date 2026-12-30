@@ -228,3 +228,17 @@ fn a_guard_rule_that_turns_the_guard_on_is_a_known_tightening() {
         assert_eq!(strands(&before, std::slice::from_ref(&cap), 0), None, "{lock:?}");
     }
 }
+
+/// The service refuses a text with an interface that the model does not know, so the model knows each
+/// published guard action, such as the cancel of a schedule.
+#[test]
+fn every_published_guard_action_is_a_known_change() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org/interfaces/guard.json");
+    let published: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let names: Vec<&String> = published["interfaces"].as_object().unwrap().keys().collect();
+
+    assert!(names.iter().any(|name| *name == "guard.cancelSchedule"));
+    for name in names {
+        assert_eq!(strands(&scope(&["org:solana.org"]), &[intent(name, json!({}))], 0), None, "{name}");
+    }
+}

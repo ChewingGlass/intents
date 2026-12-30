@@ -281,7 +281,7 @@ fn prefixed(prefix: &str, values: &[String]) -> Vec<String> {
 /// The guard actions. Each one tightens: a rule that it sets also adds the scope guard to a scope that
 /// does not name it, and the others change only the guard's config or counter. The model holds no
 /// guard, because a guard limits how much leaves, not which action can pay out.
-const GUARD_ACTIONS: [&str; 8] = [
+const GUARD_ACTIONS: [&str; 10] = [
     "guard.limitOutflow",
     "guard.removeOutflowLimit",
     "guard.blockUnlistedTokens",
@@ -290,6 +290,8 @@ const GUARD_ACTIONS: [&str; 8] = [
     "guard.removeDelay",
     "guard.register",
     "guard.schedule",
+    "guard.cancelSchedule",
+    "guard.cancelByVersion",
 ];
 
 /// A removed text of a narrowing, as the registry's builder reads it
