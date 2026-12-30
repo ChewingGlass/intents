@@ -1515,7 +1515,7 @@ metadata `SetData`, so one stated intent covers both:
 ```
 propose tx 2 of <multisig> as <bunker system wallet>
   solana.org/bpf.program.release@2.1.0
-  upgrade program <program> to executable with SHA-256 <hash> from buffer <buffer>; its upgrade authority's verify record names <repository> at commit <commit>; set its IDL to json/utf8/uncompressed bytes with SHA-256 <hash> from buffer <idl buffer>
+  upgrade program <program> to executable with SHA-256 <hash> from buffer <buffer>; its upgrade authority's verify record names <repository> at commit <commit>; set its IDL to json/utf8/uncompressed bytes with SHA-256 <hash> from buffer <idl buffer>; pay at most 0.1 SOL of rent; spare rent goes to <vault>
 ```
 
 An approval names a stored transaction. Its `intent` output holds one hash of what the transaction
@@ -1595,6 +1595,19 @@ compares each output, so a changed buffer or record stops the execution. Hashing
 costs about one compute unit for every two bytes. The loader sends the buffer's lamports to `spill`.
 The implementation passes the authority as `spill`, and an address constraint of the builder refuses
 another key.
+
+`SetData` resizes the metadata account to the new IDL and adds no lamports. So for a larger IDL,
+the builder first moves the missing rent from the rent payer to the account. The lamports that the
+account holds above its old rent count toward it. The input `maxRent` caps that transfer, and the
+builder refuses a larger one (`rentAboveCap`). `execute` builds again, so the transfer is the rent
+that the account lacks when it runs, and never more than `maxRent`. The guards also bound the rent
+payer by the `Rent:` line.
+The runtime lets every call under one top-level instruction grow an account by 10,240 bytes in
+total, so an `Extend` in the same `execute` cannot raise the limit. The builder refuses a larger
+growth (`idlGrowsTooMuch`). The owner then extends the account with Program Metadata's `extend`
+first. When the account holds more than the rent of the new IDL, `Trim` returns the rest to the
+authority. The buffer keeps its rent until its authority closes it. An empty buffer is refused
+(`emptyIdl`), because `SetData` refuses it with `InvalidDataLength`.
 
 #### 4.7.1 The execute that a Squads transaction stores
 
