@@ -2,7 +2,6 @@
 //! suffix, and the cancel text. The verifiers and each client build the same text from these
 //! functions.
 
-use alloc::format;
 use alloc::string::String;
 
 use intents_render::base58;
@@ -21,17 +20,18 @@ pub fn vector_cancel_message(
     effective_nonce: &[u8; 32],
     relay_line: Option<&str>,
 ) -> String {
-    let relay = relay_line.map_or_else(String::new, |line| format!("\n{line}"));
+    let lane = lane.map(base58);
+    let [in_lane, lane] = lane.as_deref().map_or(["", ""], |lane| [" in lane ", lane]);
+    let [line_break, relay_line] = relay_line.map_or(["", ""], |line| ["\n", line]);
     let suffix = vector_message_suffix(cluster, effective_nonce);
 
-    match lane {
-        Some(lane) => format!("cancel every unsent text in lane {}{relay}{suffix}", base58(lane)),
-        None => format!("cancel every unsent text{relay}{suffix}"),
-    }
+    ["cancel every unsent text", in_lane, lane, line_break, relay_line, &suffix].concat()
 }
 
 #[cfg(test)]
 mod tests {
+    use alloc::format;
+
     use super::*;
 
     /// A Ledger signs at most 1,212 bytes of an off-chain message. The registry returns at most
@@ -67,6 +67,10 @@ mod tests {
         assert_eq!(
             vector_cancel_message(Cluster::Devnet, None, &[2; 32], Some(&relay)),
             "cancel every unsent text\nRelay: 0.000005 SOL to 4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi\nNetwork: Devnet\nNonce: 8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR"
+        );
+        assert_eq!(
+            vector_cancel_message(Cluster::Devnet, Some(&Address([1; 32])), &[2; 32], Some(&relay)),
+            "cancel every unsent text in lane 4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi\nRelay: 0.000005 SOL to 4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi\nNetwork: Devnet\nNonce: 8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR"
         );
     }
 }
