@@ -7,6 +7,7 @@ use intents_spec::builder::{
 };
 use intents_spec::{AccountRole, AccountV1, Address};
 
+use crate::run_first::RunFirstAction;
 use crate::{Account, AccountMeta, Instruction, PlanError, Transaction};
 
 const SCRATCH_LEN: u64 = 10_240;
@@ -212,8 +213,12 @@ impl BuilderAnswer {
             StagedResult::MoreAccounts(addresses) => Ok(BuilderResult::MoreAccounts(addresses)),
             StagedResult::Refused(refused) => {
                 let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+                let (code, message) = (text(refused.code), text(refused.message));
 
-                Err(PlanError::Refused { code: text(refused.code), message: text(refused.message) })
+                Err(match refused.run_first.as_ref().map(RunFirstAction::from) {
+                    Some(action) => PlanError::RunFirst { code, message, action: Box::new(action) },
+                    None => PlanError::Refused { code, message },
+                })
             }
         }
     }

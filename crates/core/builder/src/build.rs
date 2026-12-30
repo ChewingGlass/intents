@@ -16,6 +16,7 @@ use crate::layout::{self, Section};
 use crate::meta::RENT_PAYER;
 use crate::refusal::{Requested, Stop};
 use crate::result_account::{self, PassedRole};
+use crate::run_first::RunFirst;
 use crate::{BuildError, Meta, Outputs};
 
 /// The stack height of a top-level instruction. A builder runs there only in a simulation.
@@ -315,6 +316,19 @@ impl<'a> Build<'a> {
         match self.mode {
             Mode::Staged { scratch, scratch_index } => {
                 write_pointed(scratch, scratch_index, ResultKind::Refused, &layout::refused(code, message)?)
+            }
+            Mode::Executed { .. } => Err(BuildError::Refused),
+        }
+    }
+
+    /// [`Build::refuse`] that names the action that the person runs first, after which the build
+    /// can succeed.
+    pub fn refuse_running_first(self, code: &str, message: &str, action: &RunFirst<'_>) -> Result<(), BuildError> {
+        match self.mode {
+            Mode::Staged { scratch, scratch_index } => {
+                let refused = [layout::refused(code, message)?, action.bytes()?].concat();
+
+                write_pointed(scratch, scratch_index, ResultKind::Refused, &refused)
             }
             Mode::Executed { .. } => Err(BuildError::Refused),
         }

@@ -29,6 +29,12 @@ pub enum PlanError {
         code: String,
         message: String,
     },
+    /// The builder refused the intent until the person runs `action`.
+    RunFirst {
+        code: String,
+        message: String,
+        action: Box<crate::RunFirstAction>,
+    },
     /// The simulation failed, with the runtime error and the program logs.
     Simulation {
         error: String,
@@ -271,6 +277,7 @@ impl fmt::Display for PlanError {
             Self::Spec(error) => write!(f, "the builder result does not parse: {error}"),
             Self::DoesNotApply { implementation, reason } => write!(f, "{implementation} refused the request: {reason}."),
             Self::Refused { code, message } => write!(f, "the builder refused: {code}: {message}"),
+            Self::RunFirst { message, action, .. } => write!(f, "{message} {action}"),
             Self::Simulation { error, .. } => write!(f, "the simulation failed: {error}"),
             Self::BadClock => f.write_str("the Clock sysvar holds no Unix time, or the validity window passes the last one"),
             Self::NoBuilderResult => f.write_str("the builder returned no result"),

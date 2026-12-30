@@ -9,10 +9,10 @@ mod stored;
 pub use indexed::{IndexedHeaderV1, IndexedInstruction, IndexedInstructions, IndexedMetaV1, PassedAccountIndex};
 pub use result::{Built, BuiltAddress};
 #[cfg(not(target_os = "solana"))]
-pub use result::{Refused, StagedResult};
+pub use result::{Refused, RunFirst, RunFirstInput, RunFirstValue, StagedResult};
 pub use stored::{
-    AccountMetaV1, BuiltHeaderV1, MoreAccountsHeaderV1, RefusedHeaderV1, ResultKind, ResultPointerV1,
-    PAYER_RENT_PLACEHOLDER,
+    AccountMetaV1, BuiltHeaderV1, MoreAccountsHeaderV1, RefusedHeaderV1, ResultKind, ResultPointerV1, RunFirstHeaderV1,
+    RunFirstInputV1, RunFirstValueKind, PAYER_RENT_PLACEHOLDER,
 };
 
 /// The first seed of the result account, the PDA `["result", rent payer]` of the builder program.

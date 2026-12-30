@@ -58,6 +58,7 @@ mod read;
 mod read_json;
 mod registry;
 mod remote;
+mod run_first;
 mod segment;
 mod shielded;
 mod simulation;
@@ -114,6 +115,7 @@ pub use remote::{
     FrozenTransaction, InputValue, ProviderSignature, RemoteAnswer, RemoteBody, RemoteCall, RemoteInput, RemoteOutput,
     VerifiedProvider,
 };
+pub use run_first::{RunFirstAction, RunFirstInput};
 
 pub use intents_engine::{Absence, MeasuredValue, Payers, SignerKind, TokenBalance};
 pub use intents_render::{utc_time, with_decimals, Name, NameSource};

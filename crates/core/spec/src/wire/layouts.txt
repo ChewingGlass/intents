@@ -132,6 +132,15 @@ RefusedHeaderV1 (3 bytes)
    0   1 code_len: u8
    1   2 message_len: PodU16
 
+RunFirstHeaderV1 (3 bytes)
+   0   1 interface_len: u8
+   1   1 input_count: u8
+   2   1 times: u8
+
+RunFirstInputV1 (2 bytes)
+   0   1 name_len: u8
+   1   1 kind: Checked<RunFirstValueKind, 1>
+
 BuiltHeaderV1 (6 bytes)
    0   1 kind: Checked<ResultKind, 1>
    1   2 outputs_len: PodU16

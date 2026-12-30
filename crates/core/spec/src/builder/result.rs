@@ -4,13 +4,15 @@
 use super::indexed::{IndexedInstructions, PassedAccountIndex};
 use super::stored::{AccountMetaV1, BuiltHeaderV1, ResultKind};
 #[cfg(not(target_os = "solana"))]
-use super::stored::{MoreAccountsHeaderV1, RefusedHeaderV1, ResultPointerV1};
+use super::stored::{
+    MoreAccountsHeaderV1, RefusedHeaderV1, ResultPointerV1, RunFirstHeaderV1, RunFirstInputV1, RunFirstValueKind,
+};
 use crate::invocation::cursor::ByteCursor;
 use crate::{AccountRole, Address, SpecError};
 
 /// The result of a builder at stack height 1, which the service's simulation reads from scratch.
 #[cfg(not(target_os = "solana"))]
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub enum StagedResult<'a> {
     Built(Built<'a>),
     MoreAccounts(&'a [Address]),
@@ -49,22 +51,75 @@ fn more_accounts(bytes: &[u8]) -> Result<&[Address], SpecError> {
 }
 
 #[cfg(not(target_os = "solana"))]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Refused<'a> {
     pub code: &'a [u8],
     pub message: &'a [u8],
+    pub run_first: Option<RunFirst<'a>>,
+}
+
+/// The action that a refusal names for the person to run first, `times` times.
+#[cfg(not(target_os = "solana"))]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunFirst<'a> {
+    pub interface: &'a [u8],
+    pub times: u8,
+    pub inputs: alloc::vec::Vec<RunFirstInput<'a>>,
+}
+
+#[cfg(not(target_os = "solana"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RunFirstInput<'a> {
+    pub name: &'a [u8],
+    pub value: RunFirstValue<'a>,
+}
+
+#[cfg(not(target_os = "solana"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunFirstValue<'a> {
+    Address(&'a Address),
+    U64(u64),
 }
 
 #[cfg(not(target_os = "solana"))]
 impl<'a> Refused<'a> {
+    /// A refusal, with the run-first action when bytes follow its message.
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
         let mut cursor = ByteCursor::new(bytes, SpecError::Truncated);
         let header: &RefusedHeaderV1 = cursor.fixed()?;
         let code = cursor.take(usize::from(header.code_len))?;
         let message = cursor.take(usize::from(header.message_len.get()))?;
+        let rest = cursor.rest();
+        let run_first = (!rest.is_empty()).then(|| RunFirst::parse(rest)).transpose()?;
+
+        Ok(Self { code, message, run_first })
+    }
+}
+
+#[cfg(not(target_os = "solana"))]
+impl<'a> RunFirst<'a> {
+    fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
+        let mut cursor = ByteCursor::new(bytes, SpecError::Truncated);
+        let header: &RunFirstHeaderV1 = cursor.fixed()?;
+        let interface = cursor.take(usize::from(header.interface_len))?;
+        let inputs = (0..header.input_count).map(|_| RunFirstInput::read(&mut cursor)).collect::<Result<_, _>>()?;
         cursor.finish()?;
 
-        Ok(Self { code, message })
+        Ok(Self { interface, times: header.times, inputs })
+    }
+}
+
+#[cfg(not(target_os = "solana"))]
+impl<'a> RunFirstInput<'a> {
+    fn read(cursor: &mut ByteCursor<'a, SpecError>) -> Result<Self, SpecError> {
+        let header: &RunFirstInputV1 = cursor.fixed()?;
+        let name = cursor.take(usize::from(header.name_len))?;
+        let value = match header.kind.get()? {
+            RunFirstValueKind::Address => RunFirstValue::Address(cursor.fixed()?),
+            RunFirstValueKind::U64 => RunFirstValue::U64(cursor.u64()?),
+        };
+
+        Ok(Self { name, value })
     }
 }
 
@@ -151,6 +206,38 @@ mod tests {
 
         assert_eq!(result.code, b"paused");
         assert_eq!(result.message, b"vault paused");
+        assert_eq!(result.run_first, None);
+    }
+
+    #[test]
+    fn a_refusal_names_the_action_to_run_first() {
+        let header = RefusedHeaderV1 { code_len: 3, message_len: PodU16::new(3) };
+        let run_first = RunFirstHeaderV1 { interface_len: 6, input_count: 2, times: 2 };
+        let pool = RunFirstInputV1 { name_len: 4, kind: RunFirstValueKind::Address.into() };
+        let start = RunFirstInputV1 { name_len: 5, kind: RunFirstValueKind::U64.into() };
+        let bytes = [
+            bytes_of(&header),
+            b"due",
+            b"run",
+            bytes_of(&run_first),
+            b"a/b@^1",
+            bytes_of(&pool),
+            b"pool",
+            &[7; 32],
+            bytes_of(&start),
+            b"start",
+            &5u64.to_le_bytes(),
+        ]
+        .concat();
+
+        let refused = Refused::parse(&bytes).unwrap();
+
+        let inputs = [
+            RunFirstInput { name: b"pool", value: RunFirstValue::Address(&Address([7; 32])) },
+            RunFirstInput { name: b"start", value: RunFirstValue::U64(5) },
+        ];
+        assert_eq!(refused.run_first, Some(RunFirst { interface: b"a/b@^1", times: 2, inputs: inputs.to_vec() }));
+        assert!(Refused::parse(&bytes[..bytes.len() - 1]).is_err());
     }
 
     #[test]
