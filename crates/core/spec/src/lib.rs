@@ -81,8 +81,8 @@ pub use intent::{Intent, IntentVersions, Versioned};
 pub use intents_spec_derive::{document, Entry};
 #[cfg(not(target_os = "solana"))]
 pub use interface::{
-    bound_rank, check_keywords, display_verb, rank_faults, InputMode, KeywordError, RankFault, RankFinding,
-    RankedInput, MAX_KEYWORD_LEN,
+    bound_rank, check_keywords, display_verb, rank_faults, InputLayout, InputMode, InterfaceLayout, KeywordError,
+    RankFault, RankFinding, RankedInput, MAX_KEYWORD_LEN,
 };
 pub use interface::{check_minor_successor, AmountUnit, CompatError, Declared, InputSource, Interface, Rank};
 #[cfg(not(target_os = "solana"))]

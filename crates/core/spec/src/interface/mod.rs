@@ -13,6 +13,8 @@ mod entries;
 mod hints;
 #[cfg(not(target_os = "solana"))]
 mod keywords;
+#[cfg(not(target_os = "solana"))]
+mod layout;
 mod output_intents;
 #[cfg(not(target_os = "solana"))]
 mod rank;
@@ -35,6 +37,8 @@ pub use entries::{
 };
 #[cfg(not(target_os = "solana"))]
 pub use keywords::{check_keywords, display_verb, KeywordError, MAX_KEYWORD_LEN};
+#[cfg(not(target_os = "solana"))]
+pub use layout::{InputLayout, InterfaceLayout};
 pub use output_intents::OutputIntentSourceV1;
 #[cfg(not(target_os = "solana"))]
 pub use rank::{bound_rank, rank_faults, RankFault, RankFinding, RankedInput};
