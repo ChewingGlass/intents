@@ -55,9 +55,9 @@ pub fn execute(accounts: &Execute, remaining: &[AccountView], args: &ExecuteArgs
         system_program: *accounts.system_program.account(),
         remaining,
     };
-    let bundle = Bundle::check(&lookup, args)?;
+    let mut bundle = Bundle::check(&lookup, args)?;
 
-    bundle.hooks().map_or(Ok(()), GuardHooks::before)?;
+    bundle.hooks_mut().map_or(Ok(()), GuardHooks::before)?;
 
     let mut measured = UnspentOutputs::new(&args.steps);
     for (position, step) in args.steps.iter().enumerate() {
@@ -136,6 +136,10 @@ impl<'a> Bundle<'a> {
 
     fn hooks(&self) -> Option<&GuardHooks> {
         self.principal.as_ref().and_then(|principal| principal.hooks.as_ref())
+    }
+
+    fn hooks_mut(&mut self) -> Option<&mut GuardHooks> {
+        self.principal.as_mut().and_then(|principal| principal.hooks.as_mut())
     }
 
     /// Each step principal is the declared principal, or an authority input that is no payer. Only
