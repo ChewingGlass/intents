@@ -113,11 +113,10 @@ function MultisigDescription(props: Props) {
         <RowActions row={vaultRow} commands={props.commands} hintLabel={vaultName === undefined} />
       </span>
       <span className="flex flex-wrap items-center gap-xs">
-        Multisig account <Address value={multisig.address} /> cannot receive funds. Members use this
-        address to add the multisig to their wallets.
+        Multisig account <Address value={multisig.address} /> cannot receive funds.
       </span>
       <span>
-        Each action becomes a proposal. It can run once {votersNeeded(multisig)} approve it
+        A proposal runs once {votersNeeded(multisig)} approve it
         {multisig.timeLockSeconds === 0
           ? "."
           : ` and ${durationWords(multisig.timeLockSeconds)} pass.`}

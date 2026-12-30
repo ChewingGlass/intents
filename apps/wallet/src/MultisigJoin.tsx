@@ -39,7 +39,7 @@ export function JoinMultisig(props: Props) {
   return (
     <Page
       title="Add a multisig"
-      description="Share a vault with others. Nothing leaves it until enough members approve."
+      info="A multisig shares a vault. Nothing leaves it until enough members approve."
     >
       <div className="grid grid-cols-1 gap-xl lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
         <div className="flex min-w-0 max-w-sm flex-col gap-lg">
@@ -50,8 +50,7 @@ export function JoinMultisig(props: Props) {
         <aside className="flex min-w-0 flex-col gap-xs">
           <h2 className="type-heading-xs text-strong">Your member address</h2>
           <p className="type-body-sm text-subtle">
-            To join someone's multisig, give them this address. Once they add it, add the multisig
-            here.
+            Give this address to a member. Once they add it, add the multisig here.
           </p>
           <Address value={props.wallet.vault} variant="field" />
         </aside>
@@ -68,14 +67,13 @@ function CreatePrompt({ commands }: { commands: RowCommands }) {
   if (create === undefined) return null;
 
   return (
-    <div className="flex flex-col items-start gap-xs">
-      <Button variant="secondary" onClick={() => commands.onStart(commandAt(create))}>
-        Create a multisig
-      </Button>
-      <p className="type-body-sm text-subtle">
-        After it is created, this page asks you to name it.
-      </p>
-    </div>
+    <Button
+      variant="secondary"
+      className="self-start"
+      onClick={() => commands.onStart(commandAt(create))}
+    >
+      Create a multisig
+    </Button>
   );
 }
 
