@@ -54,6 +54,44 @@
         }
       ]
     },
+    "guard.cancelSchedule": {
+      "instruction": "scopeGuard.cancel",
+      "inputs": {
+        "authority": "accounts.authority",
+        "scope": "accounts.scope"
+      },
+      "accounts": {
+        "counter": {
+          "pda": {
+            "instruction": "scopeGuard.register",
+            "account": "counter",
+            "seeds": {
+              "scope": "{inputs.scope}",
+              "wallet": "{inputs.wallet}"
+            }
+          }
+        }
+      },
+      "data": {
+        "digest": {
+          "value": "{inputs.digest}",
+          "encoding": "address"
+        }
+      },
+      "implements": "solana.org/guard.cancelSchedule@^1",
+      "message": "cancel the schedule of intent digest {inputs.digest} of {inputs.wallet} under scope {inputs.scope} as {inputs.authority}",
+      "accountKinds": [
+        {
+          "name": "scope breaker",
+          "accountType": "scopeGuard.CounterV2",
+          "authorities": [
+            {
+              "offset": "63"
+            }
+          ]
+        }
+      ]
+    },
     "guard.limitOutflow": {
       "instructions": [
         {
@@ -279,7 +317,7 @@
         "cooldownSeconds": "instructions.setTiming.data.args.cooldown",
         "wallet": "instructions.register.accounts.wallet"
       },
-      "implements": "solana.org/guard.delayAction@^2",
+      "implements": "solana.org/guard.delayAction@^2.1",
       "message": "under scope {inputs.scope}, as {inputs.authority}: each {inputs.action} major {inputs.major} of {inputs.organization} runs only {inputs.delaySeconds} seconds after its schedule, and {inputs.cooldownSeconds} seconds after the last; the guard then binds each wallet that the scope governs; create the counter of {inputs.wallet} if missing",
       "postConditions": [
         {

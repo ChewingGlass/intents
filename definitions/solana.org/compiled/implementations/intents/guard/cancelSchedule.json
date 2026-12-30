@@ -1,0 +1,86 @@
+{
+  "spec": "intents@1",
+  "kind": "implementation",
+  "id": "solana.org/intents.guard.cancelSchedule",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "solana.org/guard.cancelSchedule@^1",
+  "restrictions": "notStated",
+  "message": "cancel the schedule of intent digest {inputs.digest} of {inputs.wallet} under scope {inputs.scope} as {inputs.authority}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "authority",
+        "address": "{inputs.authority}",
+        "signer": true
+      },
+      {
+        "name": "scope",
+        "address": "{inputs.scope}"
+      },
+      {
+        "name": "counter",
+        "writable": true,
+        "address": {
+          "pda": {
+            "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+            "seeds": [
+              {
+                "value": "breaker",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.scope}",
+                "encoding": "address"
+              },
+              {
+                "value": "{inputs.wallet}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "instructions": [
+      {
+        "program": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+        "accounts": [
+          "authority",
+          "scope",
+          "counter"
+        ],
+        "data": [
+          {
+            "value": "e8dbdf29dbecdcbe",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.digest}",
+            "encoding": "address"
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm"
+      ]
+    }
+  ],
+  "accountKinds": [
+    {
+      "name": "scope breaker",
+      "owner": "3tjNFiqSj6MxhKw7vPn8hxkj6z5y4R2VvrfTNpMi42Tm",
+      "discriminator": "f06a80f8cdf5b1ce",
+      "authorities": [
+        {
+          "offset": "63"
+        }
+      ]
+    }
+  ]
+}

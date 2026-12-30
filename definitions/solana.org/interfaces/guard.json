@@ -50,6 +50,61 @@
         }
       ]
     },
+    "guard.cancelSchedule": {
+      "version": "1.0.0",
+      "index": {
+        "approveNewVersions": false,
+        "approvals": {
+          "solana.org/intents.guard.cancelSchedule": [
+            "1.0.0"
+          ]
+        }
+      },
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "scope",
+          "type": "address"
+        },
+        {
+          "name": "wallet",
+          "type": "address",
+          "default": "{inputs.authority}"
+        },
+        {
+          "name": "digest",
+          "type": "address"
+        }
+      ],
+      "outputs": [],
+      "display": "Unschedule guard intent {inputs.digest} for scope {inputs.scope}",
+      "keywords": [
+        "scope",
+        "guard",
+        "spending cap",
+        "cancel"
+      ],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "inputs": {
+            "digest": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+            "scope": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+          },
+          "sentence": "Unschedule guard intent 9WzD…AWWM for scope EPjF…Dt1v"
+        }
+      ]
+    },
     "guard.limitOutflow": {
       "version": "2.0.0",
       "index": {
@@ -280,7 +335,7 @@
       ]
     },
     "guard.delayAction": {
-      "version": "2.0.0",
+      "version": "2.1.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
@@ -315,7 +370,8 @@
         },
         {
           "name": "major",
-          "type": "u16"
+          "type": "u16",
+          "default": "1"
         },
         {
           "name": "delaySeconds",
@@ -330,7 +386,7 @@
         }
       ],
       "outputs": [],
-      "display": "Wait {inputs.delaySeconds} seconds before each {inputs.action} major {inputs.major} of {inputs.organization} under scope {inputs.scope}",
+      "display": "Wait {inputs.delaySeconds} seconds before each {inputs.action} of {inputs.organization} under scope {inputs.scope}",
       "keywords": [
         "scope",
         "guard",
@@ -351,11 +407,10 @@
           "inputs": {
             "scope": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
             "organization": "solana.org",
-            "action": "token.transfer",
-            "major": "1",
+            "action": "labels.add",
             "delaySeconds": "3600"
           },
-          "sentence": "Wait 3600 seconds before each token.transfer major 1 of solana.org under scope 9WzD…AWWM"
+          "sentence": "Wait 3600 seconds before each labels.add of solana.org under scope 9WzD…AWWM"
         }
       ]
     },

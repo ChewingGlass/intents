@@ -56,6 +56,8 @@ fn guard_documents(name: &str) -> Option<(&'static str, &'static str)> {
         "blockUnlistedTokens" => Some(documents!("blockUnlistedTokens")),
         "allowUnlistedTokens" => Some(documents!("allowUnlistedTokens")),
         "delayAction" => Some(documents!("delayAction")),
+        "schedule" => Some(documents!("schedule")),
+        "cancelSchedule" => Some(documents!("cancelSchedule")),
         _ => None,
     }
 }
@@ -186,6 +188,22 @@ impl OneStep {
         let account =
             solana_account::Account { lamports: SOL, data: vec![1; 64], owner, executable: false, rent_epoch: 0 };
         self.setup.svm.set_account(address, account).unwrap();
+    }
+
+    /// The digest of a send of `lamports`, which `guard.schedule` names. The plan runs the guard's
+    /// hooks, so it is read before a delay applies.
+    fn send_digest(&self, lamports: u64) -> Address {
+        let text = self.setup.intent("system.token.transfer", self.vault(), Address::default(), lamports);
+        let documents = self.setup.published.compile(&text, &self.setup.payer.pubkey()).unwrap();
+        let plan = self.setup.planned(&[&documents], None).unwrap();
+
+        Address::new_from_array(crate::guard_hooks::scheduled_digest(&plan.intents[0].intent, &documents, &[]))
+    }
+
+    fn wait(&mut self, seconds: i64) {
+        let mut clock = self.setup.svm.get_sysvar::<solana_clock::Clock>();
+        clock.unix_timestamp += seconds;
+        self.setup.svm.set_sysvar(&clock);
     }
 
     fn send_sol(&mut self, lamports: u64) -> Result<TransactionMetadata, Failure> {
@@ -649,4 +667,39 @@ fn a_cap_on_an_own_scope_that_follows_another_scope_is_refused() {
     let refused = one.cap_sol(&scope, SOL).unwrap_err();
     assert!(refused.is(RegistryError::GuardOfFollowingScope), "{refused}");
     assert!(one.guards(&scope).is_empty() && !one.exists(&config_address(&scope)));
+}
+
+/// The published actions carry a delayed send: `guard.delayAction` times it, `guard.schedule` starts the
+/// wait for its digest, and the send runs once the wait passes. `guard.cancelSchedule` frees the
+/// schedule, and the send then waits again. Each schedule runs one send.
+#[test]
+fn a_delayed_send_runs_after_its_published_schedule_and_a_cancel_stops_it() {
+    let mut one = OneStep::new();
+    let (scope, vault) = (one.own_scope(), one.vault());
+    let digest = one.send_digest(TENTH_SOL);
+    one.run("delayAction", &delay_inputs(&vault, &scope, "token.transfer", 60)).unwrap();
+    let refused = one.send_sol(TENTH_SOL).unwrap_err();
+    assert!(refused.is(GuardError::Delay), "{refused}");
+
+    let schedule = format!(r#"{{"wallet":"{vault}","scope":"{scope}","digest":"{digest}"}}"#);
+    let text = one.run("schedule", &schedule).unwrap();
+    assert!(text.contains(&format!("schedule intent digest {digest} for scope {scope}")), "{text}");
+    let early = one.send_sol(TENTH_SOL).unwrap_err();
+    assert!(early.is(GuardError::Delay), "{early}");
+
+    one.wait(60);
+    one.send_sol(TENTH_SOL).unwrap();
+    let again = one.send_sol(TENTH_SOL).unwrap_err();
+    assert!(again.is(GuardError::Delay), "{again}");
+
+    one.run("schedule", &schedule).unwrap();
+    let cancel = format!(r#"{{"authority":"{vault}","scope":"{scope}","digest":"{digest}"}}"#);
+    let text = one.run("cancelSchedule", &cancel).unwrap();
+    assert!(text.contains(&format!("cancel the schedule of intent digest {digest} of {vault}")), "{text}");
+    one.wait(60);
+    let cancelled = one.send_sol(TENTH_SOL).unwrap_err();
+    assert!(cancelled.is(GuardError::Delay), "{cancelled}");
+
+    let unknown = one.run("cancelSchedule", &cancel).unwrap_err();
+    assert!(unknown.is(GuardError::NotScheduled), "{unknown}");
 }

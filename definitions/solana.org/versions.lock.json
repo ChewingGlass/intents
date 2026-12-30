@@ -103,11 +103,43 @@
       ]
     }
   },
-  "solana.org/guard.delayAction": {
-    "version": "2.0.0",
-    "sha256": "f1c9c27c18771571f2067a3d24877490cb2960b842dadf2409f290f8cc26b747",
+  "solana.org/guard.cancelSchedule": {
+    "version": "1.0.0",
+    "sha256": "416ab7614d34a12ea468341e0371eadebda48c83cf3bec069fd93d9892417fa3",
     "implements": "",
-    "facets": "61c609e80805ca22e6066c06bffeba4d3aa6b68330610a010f42e1f3e3b6d8ae",
+    "facets": "564f83d8c4b4a0446b0d04f83611b16b17fb0c6d8ad0c7982b0c4036ff1e056b",
+    "layout": {
+      "flags": 0,
+      "inputs": [
+        {
+          "entry": "79ceb1e1a11c23c9",
+          "optional": false
+        },
+        {
+          "entry": "62aeb1aa70f4b582",
+          "optional": false
+        },
+        {
+          "entry": "863dad46b6114562",
+          "optional": false
+        },
+        {
+          "entry": "9ec9e55c00f37973",
+          "optional": false
+        }
+      ],
+      "outputs": [],
+      "measuredOutputs": [],
+      "postConditions": [
+        "e208f082c3ea15f0"
+      ]
+    }
+  },
+  "solana.org/guard.delayAction": {
+    "version": "2.1.0",
+    "sha256": "1eeee5b767ed4335b9321a96961ab6713a205c78d3aaad84c3fd5032eb3ad961",
+    "implements": "",
+    "facets": "2c626ac249889bd4aa33290a425a3cb5352f30d29d0c3b8db1af4b1580837ff4",
     "layout": {
       "flags": 0,
       "inputs": [
@@ -351,11 +383,23 @@
       ]
     }
   },
+  "solana.org/intents.guard.cancelSchedule": {
+    "version": "1.0.0",
+    "sha256": "1acceb0dbed0ae59bd8537a2292559b6b934601c225f658a481f06c72a767b93",
+    "implements": "solana.org/guard.cancelSchedule@^1",
+    "facets": "b37b52527f789a68fa119ce891e4ce8ec208ffb290d824463b83df3a0be056cd",
+    "layout": {
+      "recipe": "96a7bc4185359e7d",
+      "postConditions": [
+        "7f3cd880565e131a"
+      ]
+    }
+  },
   "solana.org/intents.guard.delayAction": {
-    "version": "2.0.0",
-    "sha256": "845266c51c0d2ba089a2bbc03d248bcc0fb701ee251b6ee7ecac7cbeed9bbf36",
-    "implements": "solana.org/guard.delayAction@^2",
-    "facets": "3292fe8ef1b77d6455d3d3d0861f89e5537c1cf65b45b9fabbe88a9b94b077e0",
+    "version": "2.1.0",
+    "sha256": "b5e8e20a155f0167ee36a2df5561002188e3b533bf2795b763cbdb9b0ab8a8b5",
+    "implements": "solana.org/guard.delayAction@^2.1",
+    "facets": "c6602813ea1a18a18e33fa0b757a812808c6138a8118ab548b5e30909d9d77fc",
     "layout": {
       "recipe": "7ebd496608e13140",
       "postConditions": [
