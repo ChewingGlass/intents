@@ -74,6 +74,9 @@ interface Props {
   /** The labels page has its own form and its own warning that labels are public. */
   onLabelsPage?: boolean;
   surface?: Surface;
+  /// Whether a later landing of the page shows its own card. The bar's card then hides, so that its
+  /// balances do not show the change of that landing.
+  landedElsewhere?: boolean;
 }
 
 /// A page whose bar offers some of the wallet's actions, such as the scope page.
@@ -443,7 +446,7 @@ export function IntentPanel(props: Props) {
         onEscape={onEscape}
         route={command.route}
         landed={
-          command.landed !== null && command.text === "" ? (
+          command.landed !== null && command.text === "" && props.landedElsewhere !== true ? (
             <>
               <LandedCard
                 landed={command.landed}

@@ -4,7 +4,7 @@
 
 import type { IntentRequest } from "@intents/command/fill/prepare";
 import { displayTitle } from "@intents/command/model/display-words";
-import { SOL_DECIMALS } from "@intents/command/model/holdings";
+import { type Holding, SOL_DECIMALS } from "@intents/command/model/holdings";
 import { RiErrorWarningFill } from "@remixicon/react";
 import { Button } from "@solana/ui/button";
 import { List } from "@solana/ui/list";
@@ -39,12 +39,14 @@ import {
 import { namedText } from "@/names";
 import { TextReview } from "@/TextReview";
 import { SOL_MINT } from "@/tokens";
+import type { WaitingLanding } from "@/WaitingLandedCard";
 
 /// The text that a row's button reviews: what it signs, and the title of the landed action.
 interface Review {
   key: string;
   intents: readonly IntentRequest[];
   landed: string;
+  cancelsSchedule: boolean;
 }
 
 const CANCEL_SCHEDULE = "solana.org/guard.cancelSchedule";
@@ -175,7 +177,10 @@ function useWaitingReads() {
   return { vault, schedule, own, pending: delayed ? (pending ?? null) : null };
 }
 
-export function WaitingActions(props: { wallet: WalletState; onLanded: (landed: Landed) => void }) {
+export function WaitingActions(props: {
+  wallet: WalletState;
+  onLanded: (landed: Landed, waiting: WaitingLanding) => void;
+}) {
   const { vault, schedule, own, pending } = useWaitingReads();
   const now = Math.floor(
     (useChainNowMs(schedule !== null || pending !== null) ?? Date.now()) / 1000
@@ -196,7 +201,12 @@ export function WaitingActions(props: { wallet: WalletState; onLanded: (landed: 
   };
   const reviewed = (key: string) =>
     review?.key === key ? (
-      <WaitingReview review={review} onLanded={props.onLanded} onDone={() => setReview(null)} />
+      <WaitingReview
+        review={review}
+        holdings={props.wallet.holdings}
+        onLanded={props.onLanded}
+        onDone={() => setReview(null)}
+      />
     ) : null;
 
   return (
@@ -285,6 +295,7 @@ function rowButtons(row: WaitingRow, context: RowContext): ReactNode {
       key,
       intents: [cancelByVersionIntent(context.vault, context.scope, row.entry)],
       landed: "Cancelled the waiting actions of one version",
+      cancelsSchedule: true,
     };
 
     return (
@@ -304,6 +315,7 @@ function rowButtons(row: WaitingRow, context: RowContext): ReactNode {
     key,
     intents: [cancelIntent(context.vault, context.scope, row.action.intent)],
     landed: `Cancelled: ${context.displayOf(row.action)}`,
+    cancelsSchedule: true,
   };
 
   return (
@@ -316,6 +328,7 @@ function rowButtons(row: WaitingRow, context: RowContext): ReactNode {
               key,
               intents: [row.action.intent],
               landed: context.displayOf(row.action),
+              cancelsSchedule: false,
             })
           }
         >
@@ -359,6 +372,7 @@ function ScopeChangeRow(props: {
     key: CHANGE_KEY,
     intents: [cancelChangeIntent(context.vault, own.address)],
     landed: "Cancelled the waiting change",
+    cancelsSchedule: false,
   };
 
   return (
@@ -386,6 +400,7 @@ function ScopeChangeRow(props: {
                     key: CHANGE_KEY,
                     intents: waiting.intents,
                     landed: waiting.display,
+                    cancelsSchedule: false,
                   })
                 }
               >
@@ -404,7 +419,9 @@ function ScopeChangeRow(props: {
 
 function WaitingReview(props: {
   review: Review;
-  onLanded: (landed: Landed) => void;
+  /// What the bunker holds before the text lands, for the landed card's balances.
+  holdings: readonly Holding[];
+  onLanded: (landed: Landed, waiting: WaitingLanding) => void;
   onDone: () => void;
 }) {
   const session = useSession();
@@ -422,8 +439,14 @@ function WaitingReview(props: {
       refusedLead="This cannot run: "
       failedLead="This failed: "
       onCancel={props.onDone}
-      onLanded={(landed) => {
-        props.onLanded(landed);
+      onLanded={(landed, text) => {
+        props.onLanded(landed, {
+          title: props.review.landed,
+          cancelsSchedule: props.review.cancelsSchedule,
+          signature: landed.activity.signature ?? "",
+          before: props.holdings,
+          text: text.planned.text.text,
+        });
         void queryClient.invalidateQueries({
           queryKey: pendingChangeKey(session.wallet.scope.address),
         });

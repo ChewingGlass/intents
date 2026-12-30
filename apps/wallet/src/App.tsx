@@ -66,6 +66,7 @@ import { AppSidebar, BunkerNameContext, hashOf, Page, type Route, routeOf } from
 import { TransactionFailure } from "./TransactionFailure";
 import { listedHoldings } from "./tokens";
 import { WaitingActions } from "./WaitingActions";
+import { WaitingLandedCard, type WaitingLanding } from "./WaitingLandedCard";
 import { WalletsPage } from "./Wallets";
 import { useWalletLabel } from "./WalletTitle";
 
@@ -546,6 +547,9 @@ function WalletPage(props: {
 }) {
   const history = useHistory(props.wallet.vault);
   const recent = recentInterfaces(history.data?.pages.flatMap((page) => page.transactions) ?? []);
+  const [waitingLanding, setWaitingLanding] = useState<WaitingLanding | null>(null);
+  const waitingLatest =
+    waitingLanding !== null && waitingLanding.signature === props.activity[0]?.signature;
   const commands: RowCommands = {
     context: walletContext(props.wallet, recent),
     onStart: props.onStart,
@@ -568,8 +572,17 @@ function WalletPage(props: {
         />
       )}
       <BalanceCards wallet={props.wallet} />
-      <IntentPanel {...props} scope={{ kind: "wallet" }} />
-      <WaitingActions wallet={props.wallet} onLanded={props.onLanded} />
+      <IntentPanel {...props} scope={{ kind: "wallet" }} landedElsewhere={waitingLatest} />
+      {waitingLanding !== null && waitingLatest && (
+        <WaitingLandedCard landing={waitingLanding} wallet={props.wallet} />
+      )}
+      <WaitingActions
+        wallet={props.wallet}
+        onLanded={(landed, waiting) => {
+          setWaitingLanding(waiting);
+          props.onLanded(landed);
+        }}
+      />
       <div className="grid grid-cols-1 gap-xl pt-(--gap-lg) lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-xl">
           <Holdings
