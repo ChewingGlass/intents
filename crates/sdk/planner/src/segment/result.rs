@@ -32,7 +32,8 @@ impl<'a> SegmentPlanner<'a> {
             &checking.built.instructions,
             segment_fee,
         )?
-        .with_result_top_up(checking.result.map_or(0, |result| result.lamports));
+        .with_result_top_up(checking.result.map_or(0, |result| result.lamports))
+        .with_rent(checking.rent);
 
         verification.check(&checking.guarantees)?;
         check_provider_signers(&self.recipe, &checking.built, &snapshots)?;

@@ -164,6 +164,7 @@ struct Checking {
     display: String,
     signatures: Vec<RequiredSignature>,
     signer_inputs: Vec<crate::SignerInput>,
+    rent: intents_engine::Rent,
 }
 
 mod chained;

@@ -170,6 +170,7 @@ impl<'a> SegmentPlanner<'a> {
             display,
             signatures,
             signer_inputs,
+            rent,
         };
 
         self.state = State::AwaitingChecks(Box::new(checking));

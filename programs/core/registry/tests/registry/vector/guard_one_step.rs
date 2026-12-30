@@ -72,6 +72,8 @@ struct OneStep {
     extra: Vec<(&'static str, &'static str)>,
     /// The compute units of the last text that `run` sent.
     units: u64,
+    /// The rent payer of each plan, which is the wallet unless a test names another.
+    rent_payer: Option<Address>,
 }
 
 impl OneStep {
@@ -90,7 +92,7 @@ impl OneStep {
         setup.svm.add_program(scope_guard::ID, GUARD_SO).unwrap();
         setup.svm.airdrop(&setup.wallet.system_address(), 5 * SOL).unwrap();
 
-        Self { setup, published: Vec::new(), extra: Vec::new(), units: 0 }
+        Self { setup, published: Vec::new(), extra: Vec::new(), units: 0, rent_payer: None }
     }
 
     fn vault(&self) -> Address {
@@ -144,8 +146,10 @@ impl OneStep {
         let request = intent_text(name, implementation, inputs);
         let compiled = compiled.compile_intent(&request).map_err(compile_error)?;
         let documents = Documents::from_compiled(compiled, &self.setup.payer.pubkey());
+        let terms = PlanTerms { relay_fee: None, issued_at: NOW };
+        let rent_payer = self.rent_payer.unwrap_or_else(|| self.vault());
 
-        self.setup.planned(&[&documents], None)
+        self.setup.planned_with_rent_payer(&[&documents], terms, &rent_payer)
     }
 
     /// Signs the text that `plan` renders and sends it, and returns the text.
@@ -875,6 +879,34 @@ fn a_cancelled_schedule_lets_nothing_run() {
 
     let unknown = one.run("cancelSchedule", &cancel).unwrap_err();
     assert!(unknown.is(GuardError::NotScheduled), "{unknown}");
+}
+
+/// A run leaves its entry's rent in the counter, and the next schedule spends it first. The planner
+/// caps the schedule at the entry's whole rent, so a `release` that anyone sends before the
+/// schedule lands does not make it fail.
+#[test]
+fn a_release_before_a_schedule_lands_does_not_refuse_it() {
+    let (mut one, schedule) = delayed_send();
+    one.run("schedule", &schedule).unwrap();
+    one.wait(60);
+    one.send_sol(TENTH_SOL).unwrap();
+
+    one.rent_payer = Some(one.setup.payer.pubkey());
+    let plan = one.plan("schedule", &schedule_send(&one, 2 * TENTH_SOL)).unwrap();
+    let (scope, vault) = (one.own_scope(), one.vault());
+    let release = Instruction {
+        program_id: scope_guard::ID,
+        accounts: vec![AccountMeta::new(counter_address(&scope, &vault), false), AccountMeta::new(vault, false)],
+        data: scope_guard::instruction::Release {}.data(),
+    };
+    let payer = one.setup.payer.insecure_clone();
+    let held = one.setup.svm.get_account(&counter_address(&scope, &vault)).unwrap().lamports;
+    send(&mut one.setup.svm, &[release], &[&payer]).unwrap();
+    assert!(one.setup.svm.get_account(&counter_address(&scope, &vault)).unwrap().lamports < held);
+
+    one.sign_and_send(&plan).unwrap();
+    one.wait(60);
+    one.send_sol(2 * TENTH_SOL).unwrap();
 }
 
 /// The `guard.cancelSchedule` inputs with which `authority` cancels `action` of `vault`.

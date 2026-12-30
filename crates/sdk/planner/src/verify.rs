@@ -2,7 +2,7 @@
 //! of `DESIGN.md`, section 4.5. Each check compares an account before the transaction with the
 //! same account after it.
 
-use intents_engine::{NoAccounts, Recipe};
+use intents_engine::{NoAccounts, Recipe, Rent};
 use intents_spec::wire::ImplementationAddresses;
 use intents_spec::PostConditionV1;
 use intents_spec::Range;
@@ -37,6 +37,21 @@ impl Snapshot {
             true => self.after.lamports.saturating_sub(self.before.lamports),
             false => 0,
         }
+    }
+
+    /// The spare rent of an account that existed before the transaction, which its growth used in
+    /// place of new lamports. Anyone can take that spare before the call lands, as the scope guard's
+    /// `release` does, so the rent payer must be able to fund the whole growth.
+    fn spare_spent(&self, rent: &Rent) -> u64 {
+        let (before, after) = (self.before.data.len(), self.after.data.len());
+        if plain_system(&self.before) || after <= before {
+            return 0;
+        }
+
+        let minimum = |len: usize| u64::try_from(len).ok().and_then(|len| rent.exempt_minimum(len)).unwrap_or(0);
+        let growth = minimum(after).saturating_sub(minimum(before));
+
+        growth.saturating_sub(self.landed_in_created_or_grown())
     }
 }
 
@@ -79,6 +94,8 @@ pub(crate) struct Verification<'v, 'a> {
     account_kinds: Vec<DeclaredKind<'a>>,
     /// The lamports that `execute` moves from the rent payer to the builder's result account.
     result_top_up: u64,
+    /// The cluster's rent, which prices the growth of an account that holds spare rent.
+    rent: Option<Rent>,
 }
 
 impl<'v, 'a> Verification<'v, 'a> {
@@ -103,12 +120,17 @@ impl<'v, 'a> Verification<'v, 'a> {
             signer_inputs,
             account_kinds,
             result_top_up: 0,
+            rent: None,
         })
     }
 
     /// The rent payer also funds this top-up of the builder's result account.
     pub(crate) fn with_result_top_up(self, lamports: u64) -> Self {
         Self { result_top_up: lamports, ..self }
+    }
+
+    pub(crate) fn with_rent(self, rent: Rent) -> Self {
+        Self { rent: Some(rent), ..self }
     }
 
     /// `guarantees` holds the message of each postcondition, in the order of `conditions`, for the
@@ -364,33 +386,40 @@ impl<'v, 'a> Verification<'v, 'a> {
     /// that an instruction naming the rent payer creates or grows, and the top-up of a result
     /// account. An account that another instruction creates credits no payer (F33).
     fn funded_rent(&self) -> u64 {
+        self.funded().map(Snapshot::landed_in_created_or_grown).fold(self.result_top_up, u64::saturating_add)
+    }
+
+    /// The accounts that an instruction naming the rent payer names.
+    fn funded(&self) -> impl Iterator<Item = &Snapshot> {
         let rent_payer = self.values.recipe.payers().rent;
         let names_the_rent_payer =
             |instruction: &&Instruction| instruction.accounts.iter().any(|meta| meta.address == *rent_payer);
         let funding: Vec<&Instruction> = self.instructions.iter().filter(names_the_rent_payer).collect();
-        let funded = |snapshot: &&Snapshot| {
-            funding.iter().any(|instruction| instruction.accounts.iter().any(|meta| meta.address == snapshot.address))
-        };
 
-        self.snapshots
-            .iter()
-            .filter(funded)
-            .map(Snapshot::landed_in_created_or_grown)
-            .fold(self.result_top_up, u64::saturating_add)
+        self.snapshots.iter().filter(move |snapshot| {
+            funding.iter().any(|instruction| instruction.accounts.iter().any(|meta| meta.address == snapshot.address))
+        })
     }
 
-    /// What the rent payer can spend on rent onchain: the new accounts' rent, but no more than the
-    /// rent payer loses in the simulation less its fee. Another signer, such as the owner, can fund
-    /// a new account that a program creates. The lamports of an account that a `closes` returns to
-    /// the rent payer count as spent too, because the guards add them to its bound: a transfer of
-    /// everything to a new account pays the account's rent and gets the closed account's back.
+    /// The spare rent that the funded accounts used in the simulation.
+    fn spare_spent(&self) -> u64 {
+        let Some(rent) = &self.rent else { return 0 };
+
+        self.funded().map(|snapshot| snapshot.spare_spent(rent)).fold(0, u64::saturating_add)
+    }
+
+    /// What the rent payer can spend on rent onchain: the funded accounts' rent, but no more than it
+    /// loses in the simulation less its fee, because another signer can fund a new account. The
+    /// lamports that a `closes` returns to it count as spent, as the guards count them. So does the
+    /// spare rent that a grown account used, which anyone can take before the call lands.
     pub(crate) fn rent_cap(&self) -> u64 {
         let rent_payer = self.values.recipe.payers().rent;
         let fee = if rent_payer == self.values.recipe.payers().fee { self.fee } else { 0 };
         let rent_payer_spend =
             self.lamport_loss(rent_payer).saturating_add(self.closed_to(rent_payer)).saturating_sub(fee);
+        let spare = self.spare_spent();
 
-        self.funded_rent().min(rent_payer_spend)
+        self.funded_rent().saturating_add(spare).min(rent_payer_spend.saturating_add(spare))
     }
 
     /// The lamports before the transaction of the token accounts of `owner` that a `closes`
@@ -570,6 +599,38 @@ mod tests {
             check(creates_to(false), 2_000_000).is_err_and(|error| error.to_string().contains("loses")),
             "an account that another instruction creates credits no payer"
         );
+    }
+
+    /// A grown account can hold spare rent, which pays part of its growth in the simulation. Anyone
+    /// can take the spare before the call lands, so the rent cap is the whole growth.
+    #[test]
+    fn the_rent_cap_of_a_grown_account_ignores_its_spare_rent() {
+        let compiled = Compiled::spl_transfer();
+        let payer = account(PAYER);
+        let recipe = recipe(&compiled, &payer);
+        let minimum = |len: u64| intents_engine::Rent::HIGHEST.exempt_minimum(len).unwrap();
+        let (growth, spare) = (minimum(300) - minimum(100), 400_000);
+        let counter = |lamports: u64, len: usize| Account { owner: account(PROGRAM), lamports, data: vec![1; len] };
+        let paid = growth - spare;
+        let snapshots = [
+            Snapshot {
+                address: account(TO),
+                before: counter(minimum(100) + spare, 100),
+                after: counter(minimum(300), 300),
+            },
+            Snapshot {
+                address: account(PAYER),
+                before: Account { lamports: 10_000_000, ..Account::default() },
+                after: Account { lamports: 9_995_000 - paid, ..Account::default() },
+            },
+        ];
+        let instructions = [creates_to(true)];
+        let verification = Verification::new(&recipe, &[], &snapshots, &instructions, 5_000).unwrap();
+
+        assert_eq!(verification.rent_cap(), paid);
+        let priced = verification.with_rent(intents_engine::Rent::HIGHEST);
+        assert_eq!(priced.check_payers(), Ok(()));
+        assert_eq!(priced.rent_cap(), growth);
     }
 
     /// The payer is no signer input, so it loses no token, and it may gain one.
