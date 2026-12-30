@@ -3,7 +3,7 @@
 
 use alloc::borrow::ToOwned;
 use alloc::format;
-use alloc::string::{String, ToString};
+use alloc::string::String;
 use alloc::vec::Vec;
 
 use intents_engine::Chain;
@@ -12,7 +12,7 @@ use intents_spec::values::mint::NATIVE_MINT_DECIMALS;
 use intents_spec::Address;
 use intents_spec::{Implementation, RecipeKind};
 
-use crate::template::{with_decimals, Column};
+use crate::template::{push_amount, Column};
 use crate::values::Values;
 use crate::RenderError;
 
@@ -112,14 +112,35 @@ pub fn rent_line(rent_cap: u64, payer: &str) -> String {
 }
 
 fn rent_text(rent_cap: u64, payer: Option<&str>) -> String {
-    let from = payer.map_or("", |_| " from ");
+    let mut out = Vec::new();
+    push_rent_line(&mut out, rent_cap, payer);
 
-    ["Rent: up to ", &sol(rent_cap), " SOL", from, payer.unwrap_or_default()].concat()
+    String::from_utf8(out).unwrap_or_default()
+}
+
+/// [`rent_line`] at the end of `out`. The line names no payer when `payer` is `None`.
+pub(crate) fn push_rent_line(out: &mut Vec<u8>, rent_cap: u64, payer: Option<&str>) {
+    out.extend_from_slice(b"Rent: up to ");
+    push_sol(out, rent_cap);
+    out.extend_from_slice(b" SOL");
+
+    if let Some(payer) = payer {
+        out.extend_from_slice(b" from ");
+        out.extend_from_slice(payer.as_bytes());
+    }
 }
 
 /// Lamports as SOL, such as `0.00148844`.
 pub fn sol(lamports: u64) -> String {
-    with_decimals(lamports.to_string(), Some(NATIVE_MINT_DECIMALS))
+    let mut out = Vec::new();
+    push_sol(&mut out, lamports);
+
+    String::from_utf8(out).unwrap_or_default()
+}
+
+/// [`sol`] at the end of `out`.
+pub(crate) fn push_sol(out: &mut Vec<u8>, lamports: u64) {
+    push_amount(out, u128::from(lamports), Some(NATIVE_MINT_DECIMALS));
 }
 
 /// Program recipes rebuild instructions. External builders permit only program and guarantee checks.

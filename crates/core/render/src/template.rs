@@ -23,6 +23,7 @@ const RENDER_SLACK: usize = 160;
 const U128_DIGITS: usize = 39;
 /// The longest amount text: a leading zero, the point, and 255 decimals.
 const AMOUNT_TEXT: usize = 257;
+const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Column {
@@ -246,7 +247,7 @@ fn write_value(
         Value::Text(text) if column == Column::Message => out.extend_from_slice(printed_text(text).as_bytes()),
         Value::Text(text) => out.extend_from_slice(text.as_bytes()),
         Value::Bytes([]) if column == Column::Message => out.extend_from_slice(printed_text("").as_bytes()),
-        Value::Bytes(bytes) => out.extend_from_slice(hex_text(bytes).as_bytes()),
+        Value::Bytes(bytes) => push_hex(bytes, out),
         Value::List(items) => {
             write_list(items, column, out, |item, out| write_value(item, base, decimals, column, out))?
         }
@@ -276,7 +277,7 @@ fn write_list(
 }
 
 /// `integer` with the decimal point `decimals` places from the right, as [`with_decimals`] prints it.
-fn push_amount(out: &mut Vec<u8>, integer: u128, decimals: Option<u8>) {
+pub(crate) fn push_amount(out: &mut Vec<u8>, integer: u128, decimals: Option<u8>) {
     let mut digits = [b'0'; U128_DIGITS];
     let len = decimal_ascii(integer, &mut digits);
     let digits = digits.get(U128_DIGITS.saturating_sub(len)..).unwrap_or_default();
@@ -289,6 +290,11 @@ fn push_amount(out: &mut Vec<u8>, integer: u128, decimals: Option<u8>) {
     };
 
     out.extend_from_slice(printed.unwrap_or_default());
+}
+
+/// `count` in decimal at the end of `out`.
+pub(crate) fn push_count(out: &mut Vec<u8>, count: usize) {
+    push_amount(out, u128::try_from(count).unwrap_or(u128::MAX), None);
 }
 
 /// Writes the decimal digits of `integer` at the end of `digits`, and returns how many it wrote. A
@@ -362,7 +368,18 @@ fn shortened(text: &str) -> String {
 
 /// Bytes as the text prints them: two lowercase hex digits for each byte.
 pub fn hex_text(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    let mut out = Vec::new();
+    push_hex(bytes, &mut out);
+
+    String::from_utf8(out).unwrap_or_default()
+}
+
+/// [`hex_text`] at the end of `out`.
+fn push_hex(bytes: &[u8], out: &mut Vec<u8>) {
+    let digit = |nibble: u8| HEX_DIGITS.get(usize::from(nibble)).copied().unwrap_or(b'0');
+
+    out.reserve(bytes.len().saturating_mul(2));
+    out.extend(bytes.iter().flat_map(|byte| [byte.div_euclid(16), byte.rem_euclid(16)].map(digit)));
 }
 
 /// The bytes that [`hex_text`] printed as `text`, or `None` for a text that it never prints.
@@ -418,6 +435,16 @@ mod tests {
         assert_eq!(with_decimals("1500000".into(), Some(6)), "1.5");
         assert_eq!(with_decimals("5".into(), Some(9)), "0.000000005");
         assert_eq!(with_decimals("42".into(), None), "42");
+    }
+
+    proptest! {
+        #[test]
+        fn hex_prints_two_lowercase_digits_for_each_byte(bytes in prop::collection::vec(any::<u8>(), 0..80)) {
+            let expected: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+
+            prop_assert_eq!(hex_text(&bytes), expected.clone());
+            prop_assert_eq!(hex_bytes(&expected), Some(bytes));
+        }
     }
 
     #[test]

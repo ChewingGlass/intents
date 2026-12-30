@@ -1,12 +1,14 @@
 //! The text of one `execute` bundle: the part of each step, the rent and relay lines, and the
 //! validity window. The registry renders it on chain, and each client renders it off chain.
 
-use alloc::string::{String, ToString};
+use alloc::string::String;
 use alloc::vec::Vec;
 
 use intents_spec::{Address, MessageWindow};
 
-use crate::{base58, rent_line, sol, MessagePart, RenderError};
+use crate::intent::{push_rent_line, push_sol};
+use crate::template::push_count;
+use crate::{MessagePart, RenderError};
 
 /// The text of one step of a bundle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,7 +33,18 @@ pub struct RelayLine<'a> {
 /// `Relay: <SOL> SOL to <recipient>`. The relay fee is outside the intent, but inside the owner's
 /// signature.
 pub fn relay_line(lamports: u64, recipient: &Address) -> String {
-    ["Relay: ", &sol(lamports), " SOL to ", &base58(recipient)].concat()
+    let mut out = Vec::new();
+    push_relay_line(&mut out, lamports, recipient);
+
+    String::from_utf8(out).unwrap_or_default()
+}
+
+/// [`relay_line`] at the end of `out`.
+fn push_relay_line(out: &mut Vec<u8>, lamports: u64, recipient: &Address) {
+    out.extend_from_slice(b"Relay: ");
+    push_sol(out, lamports);
+    out.extend_from_slice(b" SOL to ");
+    out.extend_from_slice(intents_base58::encode_32(&recipient.0).as_bytes());
 }
 
 /// A bundle with no step is a relayed cancel, so its text is only the relay line. The verifier
@@ -84,7 +97,7 @@ impl BundleText {
             return out.len();
         }
 
-        out.extend_from_slice(self.steps.to_string().as_bytes());
+        push_count(out, self.steps);
         out.extend_from_slice(b". ");
         out.extend_from_slice(implementation);
         out.extend_from_slice(FLOW_INDENT);
@@ -95,11 +108,13 @@ impl BundleText {
     /// Ends the step whose body starts at `body`. A flow indents each later line of the body. Then
     /// the rent line, when the principal pays the step's rent.
     pub fn end_step(&self, body: usize, rent: Option<RentLine<'_>>, out: &mut Vec<u8>) {
-        let rent = rent.map(|rent| rent_line(rent.lamports, rent.payer));
-
         if !self.flow {
             out.extend_from_slice(b"\n\n");
-            push_line(rent, out);
+
+            if let Some(rent) = rent {
+                push_rent_line(out, rent.lamports, Some(rent.payer));
+                out.push(b'\n');
+            }
 
             return;
         }
@@ -115,7 +130,7 @@ impl BundleText {
 
         if let Some(rent) = rent {
             out.extend_from_slice(FLOW_INDENT);
-            out.extend_from_slice(rent.as_bytes());
+            push_rent_line(out, rent.lamports, Some(rent.payer));
         }
 
         out.push(b'\n');
@@ -128,29 +143,24 @@ impl BundleText {
         window: MessageWindow,
         out: &mut Vec<u8>,
     ) -> Result<(), RenderError> {
-        let relay = relay.map(|relay| relay_line(relay.lamports, relay.recipient));
-
         match (self.steps, relay) {
-            (0, relay) => out.extend_from_slice(relay.ok_or(RenderError::BadTemplate)?.as_bytes()),
+            (0, None) => return Err(RenderError::BadTemplate),
+            (0, Some(relay)) => push_relay_line(out, relay.lamports, relay.recipient),
             (_, relay) => {
                 if self.flow {
                     out.push(b'\n');
                 }
 
-                push_line(relay, out);
+                if let Some(relay) = relay {
+                    push_relay_line(out, relay.lamports, relay.recipient);
+                    out.push(b'\n');
+                }
+
                 window.write_text(out);
             }
         }
 
         Ok(())
-    }
-}
-
-/// The line and its line break, or nothing.
-fn push_line(line: Option<String>, out: &mut Vec<u8>) {
-    if let Some(line) = line {
-        out.extend_from_slice(line.as_bytes());
-        out.push(b'\n');
     }
 }
 
@@ -163,6 +173,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::{base58, rent_line};
 
     const WINDOW: &str = "Valid: until 00:01:00 UTC";
     const RECIPIENT: Address = Address([3; 32]);
