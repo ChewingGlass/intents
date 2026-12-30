@@ -73,6 +73,10 @@ gets an independent security review before it merges.
   check (`cargo kani -p text-ed25519 -Z stubbing` from `programs`). Run it once, on the final
   commit of the change.
 - A commit that only removes code needs only the checks of the code it touches.
+- `programs/core/registry/tests/registry/cost_pins.rs` pins the peak heap and the compute units of the main
+  flows, one line each at the top of the file. A change that raises a pin says why in its commit. A change
+  that improves a flow lowers the pin. A direct op must stay in the 32 KiB default frame. The test runs in
+  `programs test`.
 
 ## Account checks
 
