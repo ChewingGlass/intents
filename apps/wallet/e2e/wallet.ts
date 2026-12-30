@@ -111,6 +111,8 @@ export interface WalletPage {
   /// Opens a page of the wallet with an empty command bar. The bar keeps its text across pages,
   /// so a case would otherwise type after the text of an earlier case.
   open: (hash: string) => Promise<void>;
+  /// Opens the Scope page once its scope loads. Its bar asks its own question, not "Command".
+  openScope: () => Promise<void>;
   command: Locator;
   type: (text: string) => Promise<void>;
   /// Waits until the preview can be signed, and returns its region.
@@ -171,6 +173,13 @@ export const test = base.extend<{ wallet: WalletPage }, { walletContext: Browser
         await page.goto(`${KEY_ORIGIN}/${hash}`);
         await expect(command).toBeVisible();
         if ((await command.inputValue()) !== "") await command.fill("");
+      },
+      openScope: async () => {
+        await page.goto(`${KEY_ORIGIN}/#scope`);
+        await expect(page.getByRole("heading", { name: "Scope", level: 1 })).toBeVisible();
+        await expect(
+          page.getByRole("region", { name: "Command" }).getByRole("combobox")
+        ).toBeVisible();
       },
       type: async (text) => {
         await command.click();
