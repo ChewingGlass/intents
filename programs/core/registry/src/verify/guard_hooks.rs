@@ -14,8 +14,8 @@ use intents_spec::registry::guard_hook::{
     GUARD_BEFORE_V2, GUARD_CLAIM_VERSION,
 };
 use intents_spec::registry::scope::GuardTarget;
-use intents_spec::wire::{DocumentIdV1, PodU64, Reserved};
-use intents_spec::{AccountRole, Address as SpecAddress};
+use intents_spec::wire::{PodU64, Reserved};
+use intents_spec::{AccountRole, Address as SpecAddress, IntentVersions};
 use pinocchio::cpi::{invoke_signed_with_slice, Seed, Signer};
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 
@@ -241,15 +241,19 @@ fn step_claim(step: &StepArgs<'_>, earlier: &[GuardStepV2], lookup: &Lookup<'_>)
     else {
         return Err(RegistryError::WrongStepAccounts.into());
     };
+    let addresses = IntentVersions {
+        interface: spec_address(interface.address()),
+        implementation: spec_address(implementation.address()),
+    };
     let versions = StepVersions::load([interface_index, implementation_index, interface, implementation])?;
-    let documents = versions.ids()?;
-    let [interface, implementation] = documents;
+    let [interface, implementation] = versions.ids()?;
 
-    Ok(GuardStepV2 { digest: chained_digest(step, &documents, earlier)?, interface, implementation })
+    Ok(GuardStepV2 { digest: chained_digest(step, &addresses, earlier)?, interface, implementation })
 }
 
-/// The [`step_digest`] of `step`. Each chained input names an earlier step of the bundle.
-fn chained_digest(step: &StepArgs<'_>, documents: &[DocumentIdV1; 2], earlier: &[GuardStepV2]) -> Result<[u8; 32]> {
+/// The [`step_digest`] of `step` under its version accounts. Each chained input names an earlier
+/// step of the bundle.
+fn chained_digest(step: &StepArgs<'_>, versions: &IntentVersions, earlier: &[GuardStepV2]) -> Result<[u8; 32]> {
     let sources = step.chained.into_iter().flatten().map(|reference| {
         let source = earlier.get(reference.step()).ok_or(RegistryError::ChainSourceMissing)?;
 
@@ -260,5 +264,5 @@ fn chained_digest(step: &StepArgs<'_>, documents: &[DocumentIdV1; 2], earlier: &
         })
     });
 
-    Ok(step_digest::<ProgramHasher>(step.intent, documents, &sources.collect::<Result<Vec<_>>>()?))
+    Ok(step_digest::<ProgramHasher>(step.intent, versions, &sources.collect::<Result<Vec<_>>>()?))
 }

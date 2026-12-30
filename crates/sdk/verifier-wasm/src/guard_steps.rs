@@ -14,7 +14,7 @@ use intents_spec::invocation::execute_args::ChainedInputV1;
 use intents_spec::registry::guard_hook::{step_digest, ChainedSourceV1};
 use intents_spec::registry::scope_rule::interface_key;
 use intents_spec::wire::{DocumentIdV1, DocumentKind};
-use intents_spec::{Address, Implementation, Interface};
+use intents_spec::{Address, IntentVersions, Interface};
 use serde_json::{json, Value};
 
 use crate::amounts::{base_unit_request, AmountReview, ExactVersion};
@@ -38,10 +38,11 @@ impl GuardStep {
     }
 }
 
-/// What the digest of one step covers.
+/// What the digest of one step covers, and the interface whose key a timing rule names.
 struct StepIdentity<'a> {
     intent: &'a [u8],
-    documents: [DocumentIdV1; 2],
+    versions: IntentVersions,
+    interface: DocumentIdV1,
     chained: Vec<ChainedInputV1>,
 }
 
@@ -62,8 +63,8 @@ fn guard_steps_of<'a>(steps: impl IntoIterator<Item = StepIdentity<'a>>) -> Resu
         let sources = sources.collect::<Result<Vec<_>, &str>>()?;
 
         guarded.push(GuardStep {
-            digest: step_digest::<Sha256Hasher>(step.intent, &step.documents, &sources),
-            interface_key: interface_scope_key(&step.documents[0]),
+            digest: step_digest::<Sha256Hasher>(step.intent, &step.versions, &sources),
+            interface_key: interface_scope_key(&step.interface),
         });
     }
 
@@ -77,15 +78,11 @@ pub(crate) fn guard_steps(
     requested: &[RequestedIntent],
 ) -> Result<Vec<GuardStep>, String> {
     let identities = steps.iter().zip(requested).map(|(step, whole)| {
-        let documents = whole.versions.documents(input)?;
-        let interface = *Interface::parse(documents.interface).map_err(error)?.id();
-        let implementation = *Implementation::parse(documents.implementation).map_err(error)?.id();
+        let interface = *Interface::parse(whole.versions.documents(input)?.interface).map_err(error)?.id();
+        let versions =
+            IntentVersions { interface: whole.versions.interface, implementation: whole.versions.implementation };
 
-        Ok(StepIdentity {
-            intent: step.intent(),
-            documents: [interface, implementation],
-            chained: step.chained_inputs(),
-        })
+        Ok(StepIdentity { intent: step.intent(), versions, interface, chained: step.chained_inputs() })
     });
 
     guard_steps_of(identities.collect::<Result<Vec<_>, String>>()?)
@@ -139,13 +136,19 @@ fn requested_guard_steps(input: &Input) -> Result<Bound<Vec<GuardStep>>, String>
     intents_check_call::set_stated_signers(&catalog, &mut plan)?;
     let source = plan.to_string();
     let compiled = catalog.compile_plan(&source).map_err(|report| report.render("the requested command", &source))?;
-    let identities = compiled.intents.iter().map(|intent| StepIdentity {
-        intent: &intent.bytes,
-        documents: [intent.interface.document_id, intent.implementation.document_id],
-        chained: intent.chained.clone(),
+    let identities = compiled.intents.iter().map(|intent| {
+        let versions =
+            VersionAddresses::of_documents(&intent.interface.document_id, &intent.implementation.document_id)?;
+
+        Ok(StepIdentity {
+            intent: &intent.bytes,
+            versions: IntentVersions { interface: versions.interface, implementation: versions.implementation },
+            interface: intent.interface.document_id,
+            chained: intent.chained.clone(),
+        })
     });
 
-    guard_steps_of(identities).map(Bound::Known)
+    guard_steps_of(identities.collect::<Result<Vec<_>, String>>()?).map(Bound::Known)
 }
 
 /// The catalog of the exact versions that `intents` name, read from their version accounts.

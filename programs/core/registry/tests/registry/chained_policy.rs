@@ -9,7 +9,6 @@ use bytemuck::bytes_of;
 use intents_planner::{AccountMeta, Instruction, Plan};
 use intents_program_testing::definitions;
 use intents_registry_client::own_scope_address;
-use intents_spec::invocation::execute_args::ChainedInputV1;
 use intents_spec::registry::scope::Scope;
 use intents_spec::AccountRole;
 use registry::{NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeReplacement};
@@ -20,7 +19,7 @@ use crate::chained::{with_chain, with_zero, AMOUNT_OF_FIRST, EARN, EARN_REMOTELY
 use crate::client::system_program;
 use crate::execute::{change_own_scope, enforce, BundleTerms, TestStep, Transfer};
 use crate::fixture::Organization;
-use crate::guard_hooks::{refused_by, scheduled_digest, Guarded};
+use crate::guard_hooks::{refused_by, stated_action, Guarded};
 use crate::intents::{publish_pair, spec_address, system_transfer, Published};
 use crate::svm::{lamports, send, Failure, SOL};
 use crate::vector::guard::cap;
@@ -191,9 +190,9 @@ impl Delayed {
         Self { guarded, source }
     }
 
-    /// Schedules `digest` as `from`, then waits for the delay.
-    fn schedule(&mut self, digest: [u8; 32]) {
-        self.guarded.schedule(digest, DELAY_SECONDS);
+    /// Schedules the stated action `action` as `from`, then waits for the delay.
+    fn schedule(&mut self, action: Vec<u8>) {
+        self.guarded.schedule(action, DELAY_SECONDS);
     }
 
     fn source_step(&self, minimum: u64) -> TestStep {
@@ -208,35 +207,18 @@ impl Delayed {
 
         self.guarded.setup.send(&plan)
     }
-
-    /// The digest of the transfer that reads the output of the source with `minimum`.
-    fn digest(&self, minimum: u64) -> [u8; 32] {
-        let transfer = self.guarded.setup.step("system.token.transfer", &system_program(), MINIMUM).unwrap();
-        let ChainedInputV1 { input, output, .. } = AMOUNT_OF_FIRST;
-        let source_documents = self.source_step(minimum).documents;
-        let source = scheduled_digest(&source_documents.intent, &source_documents, &[]);
-
-        let intent = with_zero(&transfer.documents.intent, &[AMOUNT_OF_FIRST]).unwrap();
-
-        scheduled_digest(&intent, &transfer.documents, &[&[input.into(), output.into()], &source[..]].concat())
-    }
 }
 
-/// The intent alone, or the same intent after another source, does not start the delay.
+/// A schedule states one intent, and the digest of a chained step also covers its source. So no
+/// schedule matches a chained step, and a delayed interface runs only as a step that reads no
+/// earlier output.
 #[test]
-fn a_delay_covers_the_source_of_a_chain() {
+fn a_chained_step_of_a_delayed_interface_never_runs() {
     let mut delayed = Delayed::new();
     let transfer = delayed.guarded.setup.step("system.token.transfer", &system_program(), MINIMUM).unwrap();
 
     let intent = with_zero(&transfer.documents.intent, &[AMOUNT_OF_FIRST]).unwrap();
-    delayed.schedule(scheduled_digest(&intent, &transfer.documents, &[]));
+    delayed.schedule(stated_action(&intent, &transfer.documents));
     let failed = delayed.run(MINIMUM).unwrap_err();
     assert!(refused_by(&failed, GuardError::Delay), "{failed}");
-
-    delayed.schedule(delayed.digest(MINIMUM));
-    let failed = delayed.run(MINIMUM + 1).unwrap_err();
-    assert!(refused_by(&failed, GuardError::Delay), "{failed}");
-
-    delayed.run(MINIMUM).unwrap();
-    assert_eq!(lamports(&delayed.guarded.setup.svm, &delayed.guarded.setup.to.pubkey()), GAIN);
 }

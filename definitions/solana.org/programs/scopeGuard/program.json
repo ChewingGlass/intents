@@ -19,7 +19,8 @@
       "instruction": "scopeGuard.schedule",
       "inputs": {
         "wallet": "accounts.wallet",
-        "scope": "accounts.scope"
+        "scope": "accounts.scope",
+        "action": "data.args.action"
       },
       "accounts": {
         "counter": {
@@ -34,14 +35,10 @@
         }
       },
       "data": {
-        "args.digest": {
-          "value": "{inputs.digest}",
-          "encoding": "address"
-        },
         "args.window_seconds": null
       },
-      "implements": "solana.org/guard.schedule@^1.1",
-      "message": "schedule intent digest {inputs.digest} for scope {inputs.scope} of {inputs.wallet}",
+      "implements": "solana.org/guard.schedule@^2",
+      "message": "schedule for {inputs.wallet} under scope {inputs.scope}; this action runs only after the guard's wait, within 30 days, and only when its owner signs it again{inputs.action}",
       "accountKinds": [
         {
           "name": "scope breaker",

@@ -7,7 +7,7 @@ use scope_guard::{MintMode, Unlisted};
 
 use super::scope::{entry, install, Scopes};
 use super::*;
-use crate::guard_hooks::scheduled_digest;
+use crate::guard_hooks::stated_action;
 
 mod in_force;
 mod schedule;
@@ -125,15 +125,27 @@ impl Guarded {
         Ok(self.setup.published.compile(&text, &self.setup.payer.pubkey())?.interface)
     }
 
-    /// The digest of a 1 SOL send, which the guard's timing rules name.
-    fn send_digest(&self) -> Result<Address, Failure> {
+    /// A send of `lamports` as the `action` input of `guard.schedule` takes it.
+    fn send_action(&self, lamports: u64) -> String {
         let system = self.setup.wallet.system_address();
-        let text = self.setup.intent("system.token.transfer", system, Address::default(), SOL);
-        let documents = self.setup.published.compile(&text, &self.setup.payer.pubkey())?;
-        let plan = self.setup.planned(&[&documents], None)?;
-        let planned = plan.intents.first().ok_or_else(|| failure("missing intent".into()))?;
+        let text = self.setup.intent("system.token.transfer", system, Address::default(), lamports);
+        let mut action: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+        if let Some(fields) = action.as_object_mut() {
+            fields.remove("spec");
+            fields.remove("kind");
+        }
 
-        Ok(Address::new_from_array(scheduled_digest(&planned.intent, &documents, &[])))
+        action.to_string()
+    }
+
+    /// The digest that the guard records for a schedule of a send of `lamports`.
+    fn send_digest(&self, lamports: u64) -> Result<Address, Failure> {
+        let system = self.setup.wallet.system_address();
+        let text = self.setup.intent("system.token.transfer", system, Address::default(), lamports);
+        let documents = self.setup.published.compile(&text, &self.setup.payer.pubkey())?;
+        let stated = stated_action(&documents.intent, &documents);
+
+        Ok(Address::new_from_array(anchor_lang::solana_program::hash::hash(&stated).to_bytes()))
     }
 }
 
@@ -267,13 +279,13 @@ fn a_guarded_usdc_send_lands() {
 #[test]
 fn the_delay_uses_a_scheduled_intent_digest_once() {
     let mut guarded = Guarded::new(definitions::SYSTEM_TRANSFER).unwrap();
-    let digest = guarded.send_digest().unwrap();
+    let action = guarded.send_action(SOL);
     let interface = guarded.send_interface().unwrap();
     guarded.set_rules(&[cap(Address::default(), 3 * SOL)], &[timing(&interface, 10, 0).unwrap()]).unwrap();
     let missing = guarded.send_sol(SOL, None).unwrap_err();
     assert!(missing.is(scope_guard::GuardError::Delay), "{missing}");
 
-    schedule(&mut guarded, digest).unwrap();
+    schedule(&mut guarded, &action).unwrap();
     let early = guarded.send_sol(SOL, None).unwrap_err();
     assert!(early.is(scope_guard::GuardError::Delay), "{early}");
 
@@ -283,7 +295,7 @@ fn the_delay_uses_a_scheduled_intent_digest_once() {
     assert!(replay.is(scope_guard::GuardError::Delay), "{replay}");
 }
 
-fn schedule(guarded: &mut Guarded, digest: Address) -> Result<TransactionMetadata, Failure> {
+fn schedule(guarded: &mut Guarded, action: &str) -> Result<TransactionMetadata, Failure> {
     use crate::fixture::DocumentTarget;
     use crate::intents::{catalog, intent_text, report as compile_error};
     use intents_spec::wire::DocumentKind;
@@ -291,6 +303,8 @@ fn schedule(guarded: &mut Guarded, digest: Address) -> Result<TransactionMetadat
     let setup = &mut guarded.setup;
     let organization = &setup.published.organization;
     let mut compiled = catalog(organization);
+    compiled.compile_interface(definitions::TOKEN_TRANSFER).map_err(compile_error)?;
+    compiled.compile_implementation(definitions::SYSTEM_TRANSFER).map_err(compile_error)?;
     let interface = include_str!("../../../../../../definitions/solana.org/compiled/interfaces/guard/schedule.json");
     let implementation =
         include_str!("../../../../../../definitions/solana.org/compiled/implementations/intents/guard/schedule.json");
@@ -305,7 +319,7 @@ fn schedule(guarded: &mut Guarded, digest: Address) -> Result<TransactionMetadat
 
     let wallet = setup.wallet.system_address();
     let scope = guarded.scope.key;
-    let inputs = format!(r#"{{"wallet":"{wallet}","scope":"{scope}","digest":"{digest}"}}"#);
+    let inputs = format!(r#"{{"wallet":"{wallet}","scope":"{scope}","action":{action}}}"#);
     let request = intent_text("guard.schedule", "intents.guard.schedule", &inputs);
     let compiled = compiled.compile_intent(&request).map_err(compile_error)?;
     let documents = Documents::from_compiled(compiled, &setup.payer.pubkey());

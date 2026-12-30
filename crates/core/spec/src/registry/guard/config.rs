@@ -47,6 +47,12 @@ pub const SCHEDULE_INTERFACE_KEY: [u8; 32] = [
     0xe4, 0xe2, 0x9c, 0xdf, 0x4e, 0x5c, 0x1f, 0x80, 0x65, 0x40, 0x9d, 0x3b, 0xaa,
 ];
 
+/// The scope key of `solana.org/guard.schedule@^2`, whose schedule states the action that it lets run.
+pub const SCHEDULE_V2_INTERFACE_KEY: [u8; 32] = [
+    0x89, 0x88, 0x5b, 0xc6, 0x64, 0x11, 0x0f, 0x13, 0x02, 0xf3, 0x56, 0x3a, 0x3a, 0x1a, 0x2e, 0x18, 0xd4, 0xd6, 0xcd,
+    0x66, 0xcd, 0x58, 0xc4, 0xdc, 0xbc, 0x76, 0x41, 0x46, 0xed, 0xdd, 0x46, 0x99,
+];
+
 /// The scope key of `solana.org/scope.removeGuard@^1`. A delay or a cooldown on it can keep the guard
 /// for ever, so a config cannot add one. The scope guard's tests pin it.
 pub const REMOVE_GUARD_INTERFACE_KEY: [u8; 32] = [
@@ -154,7 +160,9 @@ impl TimingRuleV1 {
 
         match self.interface {
             _ if !short(&self.delay) || !short(&self.cooldown) => Some(RulesProblem::TimingTooLong),
-            SCHEDULE_INTERFACE_KEY if self.delay.get() > 0 => Some(RulesProblem::DelayedSchedule),
+            SCHEDULE_INTERFACE_KEY | SCHEDULE_V2_INTERFACE_KEY if self.delay.get() > 0 => {
+                Some(RulesProblem::DelayedSchedule)
+            }
             REMOVE_GUARD_INTERFACE_KEY if timed => Some(RulesProblem::TimedGuardRemoval),
             _ => None,
         }
@@ -359,6 +367,8 @@ mod tests {
         assert_eq!(added(long(window, 0)), Some(RulesProblem::TimingTooLong));
         assert_eq!(added(long(0, window)), Some(RulesProblem::TimingTooLong));
         assert_eq!(added(schedule), Some(RulesProblem::DelayedSchedule));
+        let stating = TimingRuleV1 { interface: SCHEDULE_V2_INTERFACE_KEY, ..schedule };
+        assert_eq!(added(stating), Some(RulesProblem::DelayedSchedule));
         let removal = |delay: u32, cooldown: u32| TimingRuleV1 {
             interface: REMOVE_GUARD_INTERFACE_KEY,
             cooldown: PodU32::new(cooldown),

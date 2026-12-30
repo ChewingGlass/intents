@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "solana.org/test.scheduleWindow@^1",
-  "message": "schedule intent digest {inputs.digest} for scope {inputs.scope} of {inputs.wallet} for {inputs.windowSeconds} seconds",
+  "message": "for {inputs.windowSeconds} seconds under scope {inputs.scope}, {inputs.wallet} schedules: {inputs.action}",
   "recipe": {
     "kind": "static",
     "accounts": [
@@ -56,8 +56,8 @@
             "encoding": "hex"
           },
           {
-            "value": "{inputs.digest}",
-            "encoding": "address"
+            "value": "{inputs.action}",
+            "encoding": "borsh"
           },
           {
             "value": "01",

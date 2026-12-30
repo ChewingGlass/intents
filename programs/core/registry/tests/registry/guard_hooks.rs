@@ -10,7 +10,6 @@
 use anchor_lang::solana_program::instruction::{AccountMeta as SolanaMeta, Instruction as SolanaInstruction};
 use anchor_lang::Address;
 use anchor_v2_testing::Signer;
-use bytemuck::bytes_of;
 use intents_planner::AccountMeta;
 use intents_program_testing::{definitions, Documents};
 use intents_spec::registry::guard::{GuardCounter, GuardCounterDoc};
@@ -156,8 +155,8 @@ impl Guarded {
         self.setup.send(&bundle)
     }
 
-    /// Schedules `digest` as `from`, then waits `seconds`.
-    pub fn schedule(&mut self, digest: [u8; 32], seconds: u32) {
+    /// Schedules the stated action `action` as `from`, then waits `seconds`.
+    pub fn schedule(&mut self, action: Vec<u8>, seconds: u32) {
         let setup = &mut self.setup;
         let schedule = SolanaInstruction {
             program_id: scope_guard::ID,
@@ -167,7 +166,7 @@ impl Guarded {
                 SolanaMeta::new(self.counter, false),
             ],
             data: anchor_lang::InstructionData::data(&scope_guard::instruction::Schedule {
-                args: scope_guard::instructions::ScheduleArgs { digest, window_seconds: None },
+                args: scope_guard::instructions::ScheduleArgs { action, window_seconds: None },
             }),
         };
         send(&mut setup.svm, &[schedule], &[&setup.fee_payer, &setup.from]).unwrap();
@@ -199,14 +198,18 @@ impl Guarded {
     }
 }
 
-/// The digest that a delay schedules for `intent` of `documents`. `sources` holds each chained input:
-/// its index, the index of the output and the digest of the step that it reads.
-pub fn scheduled_digest(intent: &[u8], documents: &Documents, sources: &[u8]) -> [u8; 32] {
+/// The stated value that schedules `intent` of `documents`: the version accounts of its documents,
+/// then the intent. The guard records its SHA-256, which `execute` claims for an unchained step.
+pub fn stated_action(intent: &[u8], documents: &Documents) -> Vec<u8> {
     let interface = Interface::parse(&documents.interface).unwrap();
     let implementation = Implementation::parse(&documents.implementation).unwrap();
-    let ids = [bytes_of(interface.id()), bytes_of(implementation.id())].concat();
+    let version = |kind, id| intents_engine::version_address(kind, id).unwrap();
+    let versions = intents_spec::IntentVersions {
+        interface: version(intents_spec::wire::DocumentKind::Interface, interface.id()),
+        implementation: version(intents_spec::wire::DocumentKind::Implementation, implementation.id()),
+    };
 
-    solana_sha256_hasher::hashv(&[intent, &ids, sources]).to_bytes()
+    intents_spec::Versioned { versions, bytes: intent }.to_vec()
 }
 
 pub fn refused_by(failed: &crate::svm::Failure, error: GuardError) -> bool {
@@ -311,8 +314,8 @@ fn a_built_instruction_that_names_an_executor_fails() {
     assert!(failed.is(RegistryError::ReservedAccountInSpan), "{failed}");
 }
 
-/// A delay covers the implementation, so a digest scheduled for one implementation does not run the
-/// same intent bytes under another approved version.
+/// A delay covers the implementation, so a schedule of one implementation does not run the same
+/// intent bytes under another approved version.
 #[test]
 fn a_scheduled_digest_does_not_run_under_another_implementation() {
     let mut guarded = Guarded::with_delay(&[cap(Address::default(), 100 * SOL)], Some(DELAY_SECONDS));
@@ -322,7 +325,7 @@ fn a_scheduled_digest_does_not_run_under_another_implementation() {
     let other = guarded.under_next_implementation(next);
     assert_eq!(other.documents.intent, scheduled.documents.intent);
 
-    guarded.schedule(scheduled_digest(&scheduled.documents.intent, &scheduled.documents, &[]), DELAY_SECONDS);
+    guarded.schedule(stated_action(&scheduled.documents.intent, &scheduled.documents), DELAY_SECONDS);
     let bundle = guarded.setup.bundle_with(&[other], &terms).unwrap();
     let failed = guarded.setup.send(&bundle).unwrap_err();
     assert!(refused_by(&failed, GuardError::Delay), "{failed}");

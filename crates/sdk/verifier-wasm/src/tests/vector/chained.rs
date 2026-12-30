@@ -150,7 +150,14 @@ fn each_step_has_the_digest_that_the_guard_schedules() {
     let source = plan_source(&commands, Payers { fee: &FEE_PAYER, rent: &system }).to_string();
     let catalog = catalog();
     let compiled = catalog.compile_plan(&source).unwrap().intents;
-    let documents = |at: usize| [compiled[at].interface.document_id, compiled[at].implementation.document_id];
+    let documents = |at: usize| {
+        let versions = VersionAddresses::of_documents(
+            &compiled[at].interface.document_id,
+            &compiled[at].implementation.document_id,
+        )
+        .unwrap();
+        intents_spec::IntentVersions { interface: versions.interface, implementation: versions.implementation }
+    };
     let first = step_digest::<Sha256Hasher>(&compiled[0].bytes, &documents(0), &[]);
     let source =
         ChainedSourceV1 { input: REQUESTED.input.into(), output: REQUESTED.output.into(), source_digest: first };

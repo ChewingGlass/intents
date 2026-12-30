@@ -2,11 +2,11 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "solana.org/intents.guard.schedule",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/guard.schedule@^1.1",
+  "implements": "solana.org/guard.schedule@^2",
   "restrictions": "notStated",
-  "message": "schedule intent digest {inputs.digest} for scope {inputs.scope} of {inputs.wallet}",
+  "message": "schedule for {inputs.wallet} under scope {inputs.scope}; this action runs only after the guard's wait, within 30 days, and only when its owner signs it again{inputs.action}",
   "recipe": {
     "kind": "static",
     "accounts": [
@@ -57,8 +57,8 @@
             "encoding": "hex"
           },
           {
-            "value": "{inputs.digest}",
-            "encoding": "address"
+            "value": "{inputs.action}",
+            "encoding": "borsh"
           },
           {
             "value": "00",

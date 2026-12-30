@@ -9,6 +9,7 @@
 )]
 
 use anchor_lang::InstructionData;
+use intents_planner::Plan;
 use intents_spec::invocation::execute_args::StepView;
 use intents_spec::registry::guard::GuardConfig;
 use intents_spec::registry::scope::{
@@ -72,7 +73,17 @@ struct OneStep {
 
 impl OneStep {
     fn new() -> Self {
-        let mut setup = Setup::for_definition(definitions::TOKEN_TRANSFER, definitions::SYSTEM_TRANSFER).unwrap();
+        Self::with_setup(Setup::for_definition(definitions::TOKEN_TRANSFER, definitions::SYSTEM_TRANSFER).unwrap())
+    }
+
+    /// A wallet whose own scope starts with `rules` only.
+    fn with_rules(rules: &[&str]) -> Self {
+        let setup = Setup::with_default_rules(definitions::TOKEN_TRANSFER, definitions::SYSTEM_TRANSFER, rules);
+
+        Self::with_setup(setup.unwrap())
+    }
+
+    fn with_setup(mut setup: Setup) -> Self {
         setup.svm.add_program(scope_guard::ID, GUARD_SO).unwrap();
         setup.svm.airdrop(&setup.wallet.system_address(), 5 * SOL).unwrap();
 
@@ -90,10 +101,19 @@ impl OneStep {
 
     /// Signs and sends `guard.<action>` with `inputs`, and returns the signed text.
     fn run(&mut self, action: &'static str, inputs: &str) -> Result<String, Failure> {
+        let plan = self.plan(action, inputs)?;
+
+        self.sign_and_send(&plan)
+    }
+
+    /// The plan of `guard.<action>` with `inputs`, once its documents are published.
+    fn plan(&mut self, action: &'static str, inputs: &str) -> Result<Plan, Failure> {
         let (interface, implementation) =
             guard_documents(action).ok_or_else(|| failure(format!("no guard action {action}")))?;
         let name = format!("guard.{action}");
         let mut compiled = catalog(&self.setup.published.organization);
+        compiled.compile_interface(definitions::TOKEN_TRANSFER).map_err(compile_error)?;
+        compiled.compile_implementation(definitions::SYSTEM_TRANSFER).map_err(compile_error)?;
         let interface_doc = compiled.compile_interface(interface).map_err(compile_error)?.bytes.clone();
         let implementation_doc = compiled.compile_implementation(implementation).map_err(compile_error)?.bytes.clone();
         if !self.published.contains(&action) {
@@ -101,13 +121,18 @@ impl OneStep {
             self.published.push(action);
         }
 
-        let slot = self.setup.svm.get_sysvar::<solana_clock::Clock>().slot;
-        self.setup.svm.warp_to_slot(slot + 1);
         let request = intent_text(&name, &format!("intents.{name}"), inputs);
         let compiled = compiled.compile_intent(&request).map_err(compile_error)?;
         let documents = Documents::from_compiled(compiled, &self.setup.payer.pubkey());
-        let plan = self.setup.planned(&[&documents], None)?;
-        let statement = self.setup.prepare(&plan, None)?;
+
+        self.setup.planned(&[&documents], None)
+    }
+
+    /// Signs the text that `plan` renders and sends it, and returns the text.
+    fn sign_and_send(&mut self, plan: &Plan) -> Result<String, Failure> {
+        let slot = self.setup.svm.get_sysvar::<solana_clock::Clock>().slot;
+        self.setup.svm.warp_to_slot(slot + 1);
+        let statement = self.setup.prepare(plan, None)?;
         let text = statement.text.clone();
         let signature = self.setup.owner.sign_message(text.as_bytes());
         let transaction = statement.instructions(signature.as_ref(), None)?;
@@ -190,14 +215,19 @@ impl OneStep {
         self.setup.svm.set_account(address, account).unwrap();
     }
 
-    /// The digest of a send of `lamports`, which `guard.schedule` names. The plan runs the guard's
-    /// hooks, so it is read before a delay applies.
-    fn send_digest(&self, lamports: u64) -> Address {
+    /// The stated value of a send of `lamports`: its version accounts, then its intent.
+    fn stated_send(&self, lamports: u64) -> Vec<u8> {
         let text = self.setup.intent("system.token.transfer", self.vault(), Address::default(), lamports);
         let documents = self.setup.published.compile(&text, &self.setup.payer.pubkey()).unwrap();
-        let plan = self.setup.planned(&[&documents], None).unwrap();
+        let version = |kind, id: &intents_spec::wire::DocumentIdV1| intents_engine::version_address(kind, id).unwrap();
+        let interface = intents_spec::Interface::parse(&documents.interface).unwrap();
+        let implementation = intents_spec::Implementation::parse(&documents.implementation).unwrap();
+        let versions = intents_spec::IntentVersions {
+            interface: version(DocumentKind::Interface, interface.id()),
+            implementation: version(DocumentKind::Implementation, implementation.id()),
+        };
 
-        Address::new_from_array(crate::guard_hooks::scheduled_digest(&plan.intents[0].intent, &documents, &[]))
+        intents_spec::Versioned { versions, bytes: &documents.intent }.to_vec()
     }
 
     fn wait(&mut self, seconds: i64) {
@@ -669,30 +699,99 @@ fn a_cap_on_an_own_scope_that_follows_another_scope_is_refused() {
     assert!(one.guards(&scope).is_empty() && !one.exists(&config_address(&scope)));
 }
 
-/// The published actions carry a delayed send: `guard.delayAction` times it, `guard.schedule` starts the
-/// wait for its digest, and the send runs once the wait passes. `guard.cancelSchedule` frees the
-/// schedule, and the send then waits again. Each schedule runs one send.
-#[test]
-fn a_delayed_send_runs_after_its_published_schedule_and_a_cancel_stops_it() {
+/// The `guard.schedule` inputs that schedule a SOL send of `lamports` to the setup's recipient.
+fn schedule_send(one: &OneStep, lamports: u64) -> String {
+    let (scope, vault, recipient) = (one.own_scope(), one.vault(), one.setup.recipient);
+    let mint = Address::default();
+
+    format!(
+        r#"{{"wallet":"{vault}","scope":"{scope}","action":{{"interface":"solana.org/token.transfer@^1","implementation":"solana.org/system.token.transfer@^1","inputs":{{"from":"{vault}","to":"{recipient}","mint":"{mint}","amount":"{lamports}"}}}}}}"#
+    )
+}
+
+/// A send that waits a minute, with the schedule of a send of a tenth of a SOL.
+fn delayed_send() -> (OneStep, String) {
     let mut one = OneStep::new();
     let (scope, vault) = (one.own_scope(), one.vault());
-    let digest = one.send_digest(TENTH_SOL);
     one.run("delayAction", &delay_inputs(&vault, &scope, "token.transfer", 60)).unwrap();
+    let schedule = schedule_send(&one, TENTH_SOL);
+
+    (one, schedule)
+}
+
+/// The owner signs the action that a schedule lets run, never a bare digest. The registry renders the
+/// stated send in the text, and the guard records the digest of the same stated value, so the send
+/// runs once its wait passes, and only that send: another amount still waits.
+#[test]
+fn a_schedule_renders_its_action_and_lets_only_that_action_run_after_the_wait() {
+    let (mut one, schedule) = delayed_send();
     let refused = one.send_sol(TENTH_SOL).unwrap_err();
     assert!(refused.is(GuardError::Delay), "{refused}");
 
-    let schedule = format!(r#"{{"wallet":"{vault}","scope":"{scope}","digest":"{digest}"}}"#);
     let text = one.run("schedule", &schedule).unwrap();
-    assert!(text.contains(&format!("schedule intent digest {digest} for scope {scope}")), "{text}");
+    println!("MEASURE schedule of a send: {} CU, {} text bytes", one.units, text.len());
+    let recipient = one.setup.recipient;
+    assert!(text.contains("runs only after the guard's wait, within 30 days, and only when its owner signs it again\n  solana.org/system.token.transfer@"), "{text}");
+    assert!(text.contains("solana.org/system.token.transfer@"), "{text}");
+    assert!(text.contains("transfer 0.1 SOL from") && text.contains(&recipient.to_string()), "{text}");
+    assert!(!text.contains("digest"), "{text}");
     let early = one.send_sol(TENTH_SOL).unwrap_err();
     assert!(early.is(GuardError::Delay), "{early}");
 
     one.wait(60);
+    let other = one.send_sol(2 * TENTH_SOL).unwrap_err();
+    assert!(other.is(GuardError::Delay), "{other}");
     one.send_sol(TENTH_SOL).unwrap();
     let again = one.send_sol(TENTH_SOL).unwrap_err();
     assert!(again.is(GuardError::Delay), "{again}");
+}
 
+/// The registry checks the stated action against the scope when the schedule is signed, as it
+/// checks a multisig vote on a stored send. A scope that does not allow sends refuses the schedule.
+#[test]
+fn a_schedule_of_an_action_that_the_scope_denies_is_refused() {
+    let mut one = OneStep::with_rules(&[
+        "interface:solana.org/guard.delayAction@^2",
+        "interface:solana.org/guard.schedule@^2",
+        "interface:solana.org/guard.cancelSchedule@^1",
+    ]);
+    let (scope, vault) = (one.own_scope(), one.vault());
+    one.run("delayAction", &delay_inputs(&vault, &scope, "token.transfer", 60)).unwrap();
+
+    let refused = one.run("schedule", &schedule_send(&one, TENTH_SOL)).unwrap_err();
+    assert!(refused.is(RegistryError::OutOfScope), "{refused}");
+}
+
+/// The registry renders the nested call and the guard hashes the stated input, so the two must be one
+/// action. A schedule that states one send and carries the nested call of another is refused, so the
+/// owner cannot sign a text that names one action while the guard records another.
+#[test]
+fn a_schedule_whose_rendered_action_is_not_its_stated_action_is_refused() {
+    let (mut one, schedule) = delayed_send();
+    let stated = one.plan("schedule", &schedule).unwrap();
+    let other = one.plan("schedule", &schedule_send(&one, 2 * TENTH_SOL)).unwrap();
+    let nested_of = |plan: &Plan| {
+        let position = plan.intents[0].verify.unwrap();
+        let data = plan.transaction.instructions[position].data.strip_prefix(&intents_spec::EXECUTE[..]).unwrap();
+        intents_spec::invocation::execute_args::ExecuteArgsView::parse(data).unwrap().steps[0].nested_calls.to_vec()
+    };
+    let swapped = nested_of(&other);
+    let tampered = crate::intents::with_steps(&stated, |step| StepView { nested_calls: &swapped, ..step }).unwrap();
+    assert_ne!(nested_of(&tampered), nested_of(&stated));
+
+    let refused = one.sign_and_send(&tampered).unwrap_err();
+    assert!(refused.is(RegistryError::NestedCallDiffers), "{refused}");
+}
+
+/// A cancel frees the slot, so the send waits for a new schedule. A second cancel finds nothing.
+#[test]
+fn a_cancelled_schedule_lets_nothing_run() {
+    let (mut one, schedule) = delayed_send();
+    let digest =
+        Address::new_from_array(anchor_lang::solana_program::hash::hash(&one.stated_send(TENTH_SOL)).to_bytes());
+    let (scope, vault) = (one.own_scope(), one.vault());
     one.run("schedule", &schedule).unwrap();
+
     let cancel = format!(r#"{{"authority":"{vault}","scope":"{scope}","digest":"{digest}"}}"#);
     let text = one.run("cancelSchedule", &cancel).unwrap();
     assert!(text.contains(&format!("cancel the schedule of intent digest {digest} of {vault}")), "{text}");
@@ -702,4 +801,31 @@ fn a_delayed_send_runs_after_its_published_schedule_and_a_cancel_stops_it() {
 
     let unknown = one.run("cancelSchedule", &cancel).unwrap_err();
     assert!(unknown.is(GuardError::NotScheduled), "{unknown}");
+}
+
+/// A schedule of the published action lasts 30 days, after which the send waits again.
+/// `schedule.rs` schedules the same send again after a shorter window.
+#[test]
+fn an_expired_schedule_lets_nothing_run() {
+    let (mut one, schedule) = delayed_send();
+    one.run("schedule", &schedule).unwrap();
+    let refused = one.run("schedule", &schedule).unwrap_err();
+    assert!(refused.is(GuardError::AlreadyScheduled), "{refused}");
+
+    one.wait(i64::from(scope_guard::state::MAX_SCHEDULE_WINDOW_SECONDS));
+    let expired = one.send_sol(TENTH_SOL).unwrap_err();
+    assert!(expired.is(GuardError::Delay), "{expired}");
+}
+
+/// The counter holds 16 schedules. A 17th is refused until one frees its slot.
+#[test]
+fn a_full_schedule_table_refuses_another_schedule() {
+    let (mut one, _) = delayed_send();
+    let capacity = u64::try_from(scope_guard::state::MAX_SCHEDULED).unwrap();
+    for lamports in 1..=capacity {
+        one.run("schedule", &schedule_send(&one, lamports)).unwrap();
+    }
+
+    let full = one.run("schedule", &schedule_send(&one, capacity + 1)).unwrap_err();
+    assert!(full.is(GuardError::ScheduleFull), "{full}");
 }

@@ -120,25 +120,27 @@ impl Harness {
         }])
     }
 
-    fn schedule(&mut self, digest: [u8; 32], window_seconds: u32) -> Result<Logs, String> {
+    /// Schedules the stated action of `seed`, whose digest [`digest_of`] gives.
+    fn schedule(&mut self, seed: u8, window_seconds: u32) -> Result<Logs, String> {
         let accounts = vec![
             AccountMeta::new_readonly(self.principal.pubkey(), true),
             AccountMeta::new_readonly(self.scope, false),
             AccountMeta::new(self.counter(), false),
         ];
-        let args = scope_guard::instructions::ScheduleArgs { digest, window_seconds: Some(window_seconds) };
+        let args =
+            scope_guard::instructions::ScheduleArgs { action: stated(seed), window_seconds: Some(window_seconds) };
         let data = anchor_lang::InstructionData::data(&scope_guard::instruction::Schedule { args });
 
         self.send(&[Instruction { program_id: scope_guard::ID, accounts, data }])
     }
 
-    fn cancel(&mut self, authority: Address, digest: [u8; 32]) -> Result<Logs, String> {
+    fn cancel(&mut self, authority: Address, seed: u8) -> Result<Logs, String> {
         let accounts = vec![
             AccountMeta::new_readonly(authority, true),
             AccountMeta::new_readonly(self.scope, false),
             AccountMeta::new(self.counter(), false),
         ];
-        let data = anchor_lang::InstructionData::data(&scope_guard::instruction::Cancel { digest });
+        let data = anchor_lang::InstructionData::data(&scope_guard::instruction::Cancel { digest: digest_of(seed) });
 
         self.send(&[Instruction { program_id: scope_guard::ID, accounts, data }])
     }
@@ -330,12 +332,34 @@ fn organization(name: &str) -> SpecAddress {
     spec(&Address::find_program_address(&seeds, &REGISTRY).0)
 }
 
+/// A stated action with no input under version accounts of `seed`: what `guard.schedule` states.
+fn stated(seed: u8) -> Vec<u8> {
+    let inputs: &[intents_spec::Text] = &[];
+    let builder = intents_spec::wire::Builder::<intents_spec::IntentDoc> {
+        flags: Reserved::ZERO,
+        intent_inputs: inputs,
+        pool: &[],
+    };
+    let intent = builder.build().unwrap_or_default();
+    let versions = intents_spec::IntentVersions {
+        interface: SpecAddress([seed; 32]),
+        implementation: SpecAddress([seed.wrapping_add(100); 32]),
+    };
+
+    intents_spec::Versioned { versions, bytes: &intent }.to_vec()
+}
+
+/// The digest that `execute` claims for a step of the stated action of `seed`.
+fn digest_of(seed: u8) -> [u8; 32] {
+    anchor_lang::sha256(&stated(seed))
+}
+
 fn step(interface: u8, digest: u8) -> GuardStepV2 {
     let named = action(interface);
     let name_hash = anchor_lang::sha256(named.name.as_bytes());
     let id = DocumentIdV1 { publisher: organization(&named.organization), name_hash, ..Default::default() };
 
-    GuardStepV2 { digest: [digest; 32], interface: id, implementation: id }
+    GuardStepV2 { digest: digest_of(digest), interface: id, implementation: id }
 }
 
 fn cap(mint: Address, amount: u64) -> MintRule {
@@ -440,7 +464,7 @@ fn an_account_of_another_scope_or_wallet_is_refused() {
         AccountMeta::new_readonly(harness.scope, false),
         AccountMeta::new(counter, false),
     ];
-    let args = scope_guard::instructions::ScheduleArgs { digest: [1; 32], window_seconds: Some(60) };
+    let args = scope_guard::instructions::ScheduleArgs { action: stated(1), window_seconds: Some(60) };
     let data = anchor_lang::InstructionData::data(&scope_guard::instruction::Schedule { args });
     let schedule = Instruction { program_id: scope_guard::ID, accounts, data };
     assert!(refused_by(&harness.send(&[schedule]), GuardError::WrongScope));
@@ -502,7 +526,7 @@ fn the_delay_uses_a_scheduled_intent_digest_once() {
     let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 10, 0)]).unwrap();
     assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
 
-    harness.schedule([1; 32], 600).unwrap();
+    harness.schedule(1, 600).unwrap();
     assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
     harness.advance_seconds(10);
     harness.send_sol(SOL, 0).unwrap();
@@ -512,12 +536,12 @@ fn the_delay_uses_a_scheduled_intent_digest_once() {
 #[test]
 fn each_delayed_step_needs_its_own_schedule() {
     let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 10, 0)]).unwrap();
-    harness.schedule([1; 32], 600).unwrap();
+    harness.schedule(1, 600).unwrap();
     harness.advance_seconds(10);
     let transfer = system_transfer(&harness.principal.pubkey(), &harness.recipient, 100_000_000);
 
     assert!(refused_by(&harness.call(&[step(1, 1), step(1, 2)], transfer.clone(), 0), GuardError::Delay));
-    harness.schedule([2; 32], 600).unwrap();
+    harness.schedule(2, 600).unwrap();
     harness.advance_seconds(10);
     harness.call(&[step(1, 1), step(1, 2)], transfer, 0).unwrap();
 }
@@ -653,11 +677,11 @@ fn an_assignment_of_the_principal_counts_its_entire_balance() {
 #[test]
 fn an_expired_schedule_cannot_run_and_its_digest_schedules_again() {
     let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 10, 0)]).unwrap();
-    harness.schedule([1; 32], 30).unwrap();
+    harness.schedule(1, 30).unwrap();
     harness.advance_seconds(30);
     assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
 
-    harness.schedule([1; 32], 30).unwrap();
+    harness.schedule(1, 30).unwrap();
     harness.advance_seconds(10);
     harness.send_sol(SOL, 0).unwrap();
 }
@@ -665,12 +689,12 @@ fn an_expired_schedule_cannot_run_and_its_digest_schedules_again() {
 #[test]
 fn only_the_scope_authority_cancels_a_schedule_and_a_cancelled_schedule_cannot_run() {
     let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, 10, 0)]).unwrap();
-    harness.schedule([1; 32], 600).unwrap();
+    harness.schedule(1, 600).unwrap();
     harness.advance_seconds(10);
 
     let principal = harness.principal.pubkey();
-    assert!(refused_by(&harness.cancel(principal, [1; 32]), GuardError::NotScopeAuthority));
-    harness.cancel(harness.authority.pubkey(), [1; 32]).unwrap();
+    assert!(refused_by(&harness.cancel(principal, 1), GuardError::NotScopeAuthority));
+    harness.cancel(harness.authority.pubkey(), 1).unwrap();
     assert!(refused_by(&harness.send_sol(SOL, 0), GuardError::Delay));
 }
 
@@ -689,7 +713,7 @@ fn a_malformed_scope_is_refused() {
 
         assert!(refused_by(&harness.configure(&[], &[]), GuardError::BadScope));
         assert!(refused_by(&harness.register(), GuardError::BadScope));
-        assert!(refused_by(&harness.cancel(harness.authority.pubkey(), [1; 32]), GuardError::BadScope));
+        assert!(refused_by(&harness.cancel(harness.authority.pubkey(), 1), GuardError::BadScope));
     }
 }
 
@@ -698,12 +722,12 @@ fn an_expired_schedule_frees_its_slot_for_one_digest_more_than_the_counter_holds
     let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
     let full = u8::try_from(scope_guard::state::MAX_SCHEDULED).unwrap();
     for digest in 1..=full {
-        harness.schedule([digest; 32], 5).unwrap();
+        harness.schedule(digest, 5).unwrap();
     }
 
-    assert!(refused_by(&harness.schedule([full + 1; 32], 5), GuardError::ScheduleFull));
+    assert!(refused_by(&harness.schedule(full + 1, 5), GuardError::ScheduleFull));
     harness.advance_seconds(5);
-    harness.schedule([full + 1; 32], 5).unwrap();
+    harness.schedule(full + 1, 5).unwrap();
 }
 
 /// The units of each hook of a SOL send. The bounds are the measured costs, rounded up.
@@ -1154,7 +1178,7 @@ fn a_delay_or_cooldown_of_30_days_is_refused() {
 fn the_longest_delay_runs_after_a_schedule_of_the_longest_window() {
     let window = scope_guard::state::MAX_SCHEDULE_WINDOW_SECONDS;
     let mut harness = Harness::new(&[cap(Address::default(), 3 * SOL)], &[timing(1, window - 1, 0)]).unwrap();
-    harness.schedule([1; 32], window).unwrap();
+    harness.schedule(1, window).unwrap();
     harness.advance_seconds(i64::from(window - 1));
 
     harness.send_sol(SOL, 0).unwrap();

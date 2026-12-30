@@ -15,7 +15,7 @@ use bytemuck::{Pod, Zeroable};
 
 use crate::invocation::cursor::ByteCursor;
 use crate::wire::{DocumentIdV1, PodU16, PodU64, Reserved};
-use crate::{Address, NameHasher, SpecError};
+use crate::{Address, IntentVersions, NameHasher, SpecError};
 
 pub const GUARD_BEFORE_V2: [u8; 8] = [216, 229, 105, 5, 254, 242, 233, 60];
 pub const GUARD_AFTER_V2: [u8; 8] = [48, 174, 185, 54, 59, 222, 251, 74];
@@ -74,16 +74,14 @@ const _: () = {
     assert!(size_of::<ChainedSourceV1>() == 34);
 };
 
-/// The digest that a delay schedules: the SHA-256 of the intent, the ids of its interface and
-/// implementation, then each chained source. So a schedule covers the documents that run the intent
-/// and where its amount comes from. The intent's header holds its length, so the ids cannot be read
-/// as part of the intent. The registry and the wallets compute it with this one function.
-pub fn step_digest<H: NameHasher>(
-    intent: &[u8],
-    documents: &[DocumentIdV1; 2],
-    sources: &[ChainedSourceV1],
-) -> [u8; 32] {
-    H::sha256(&[intent, bytemuck::bytes_of(documents), bytemuck::cast_slice(sources)])
+/// The digest that a delay schedules: the SHA-256 of the version accounts of the intent's interface
+/// and implementation, the intent, then each chained source. A version account sits at the address
+/// of its document's id, so a schedule covers the documents that run the intent and where its amount
+/// comes from. Without a chained source, the bytes are a stated intent's value ([`crate::Versioned`]),
+/// so the scope guard hashes the value that `guard.schedule` states. The registry, the guard and the
+/// wallets compute it with this one function.
+pub fn step_digest<H: NameHasher>(intent: &[u8], versions: &IntentVersions, sources: &[ChainedSourceV1]) -> [u8; 32] {
+    H::sha256(&[bytemuck::bytes_of(versions), intent, bytemuck::cast_slice(sources)])
 }
 
 fn parse_head<'a>(
@@ -275,15 +273,17 @@ mod tests {
     /// wallet's review computes the digest with this function. A change of the digest fails here first.
     #[test]
     fn the_step_digest_is_pinned() {
-        let documents = [step(1).interface, step(1).implementation];
-        let plain = step_digest::<Sha2>(b"intent", &documents, &[]);
+        let versions = IntentVersions { interface: Address([1; 32]), implementation: Address([2; 32]) };
+        let plain = step_digest::<Sha2>(b"intent", &versions, &[]);
         let source = ChainedSourceV1 { input: 2, output: 0, source_digest: plain };
-        let chained = step_digest::<Sha2>(b"intent", &documents, &[source]);
+        let chained = step_digest::<Sha2>(b"intent", &versions, &[source]);
 
-        let concatenated = [b"intent".as_slice(), bytes_of(&documents), &[2, 0], &plain].concat();
+        let stated = crate::Versioned { versions, bytes: b"intent" }.to_vec();
+        assert_eq!(plain, <[u8; 32]>::from(Sha256::digest(&stated)));
+        let concatenated = [stated.as_slice(), &[2, 0], &plain].concat();
         assert_eq!(chained, <[u8; 32]>::from(Sha256::digest(&concatenated)));
-        assert_eq!(hex(&plain), "47db6df1a2ad096fd9dc859d30cbd96047663a55260d530f1383e1d2e90591e4");
-        assert_eq!(hex(&chained), "9586153be46f94006f25b9f0ee3d36199cfe535b4f21035deb6fda0dac59ef59");
+        assert_eq!(hex(&plain), "601a311e4084c2621649dd947405ada3e4120ff71c2090ef3e311c02be9d04f5");
+        assert_eq!(hex(&chained), "6ab9b64aeb18e78d478e16776f6eed7b1a69da356bbb57610acec620830dd381");
     }
 
     fn hex(bytes: &[u8]) -> String {
