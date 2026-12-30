@@ -11,6 +11,8 @@ const calls = vi.hoisted(() => ({
   readScope: vi.fn(),
   readOwnGuardState: vi.fn(),
   readBook: vi.fn(),
+  guardSchedule: vi.fn(() => null as unknown),
+  namedDelays: vi.fn(() => [] as unknown[]),
 }));
 vi.mock("@/devnet/scope", async (actual) => ({
   ...(await actual<typeof import("./scope")>()),
@@ -24,6 +26,10 @@ vi.mock("@/devnet/guard-lockout", async (actual) => ({
 vi.mock("@/devnet/registry-labels", () => ({ readBook: calls.readBook }));
 vi.mock("@/devnet/scope-limits", () => ({ readEntryLimits: async () => [] }));
 vi.mock("@/devnet/catalog", () => ({ readCatalog: async () => CATALOG }));
+vi.mock("@/devnet/guard-schedule", () => ({
+  readGuardSchedule: async () => calls.guardSchedule(),
+  namedDelays: async () => calls.namedDelays(),
+}));
 
 const session = {
   wallet: { vault: "Vault", index: 3, scope: { kind: "own", address: "Own" } },
@@ -208,6 +214,32 @@ describe("the check of a planned text", () => {
 
     await expect(checkScopeLockout([allow], session)).rejects.toMatchObject({
       failure: { reason: expect.stringContaining("This bunker follows the scope at Followed") },
+    });
+  });
+
+  it("says what a new wait costs, and refuses one that no schedule outlives", async () => {
+    calls.readOwnGuardState.mockResolvedValue({
+      scope: "Own",
+      vault: "Vault",
+      config: "Config",
+      stored: { caps: [], unlisted: "unlimited", timingCount: 0, timings: [] },
+      counterExists: true,
+    });
+    const wait = (seconds: number) =>
+      intent("guard.delayAction", {
+        scope: "Own",
+        authority: "Vault",
+        wallet: "Vault",
+        organization: "solana.org",
+        action: "labels.add",
+        major: "1",
+        delaySeconds: String(seconds),
+      });
+
+    const { notes } = await checkScopeText([wait(3600)], session);
+    expect(notes?.lines).toContainEqual(expect.stringMatching(/will then wait 1 hour each time/));
+    await expect(checkScopeText([wait(30 * 24 * 3600)], session)).rejects.toMatchObject({
+      failure: { reason: expect.stringContaining("shorter than 30 days") },
     });
   });
 

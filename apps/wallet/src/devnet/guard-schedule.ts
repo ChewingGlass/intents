@@ -19,13 +19,15 @@ import { readAccount } from "@/devnet/rpc";
 import { readScope, type ScopeView } from "@/devnet/scope";
 import { parseGuardConfig } from "@/devnet/scope-guard";
 import type { Session } from "@/devnet/session";
-import { programAddress } from "@/devnet/verifier";
+import { interfaceKeyOf, programAddress } from "@/devnet/verifier";
+import type { NamedDelay } from "@/model/delay-check";
 import type {
   CooldownStamp,
   GuardSchedule,
   RememberedAction,
   ScheduleSlot,
 } from "@/model/guard-schedule";
+import type { Catalog } from "@/model/publisher-catalog";
 
 /// The Anchor discriminator of `CounterV2`.
 const COUNTER_TAG = Uint8Array.of(0xf0, 0x6a, 0x80, 0xf8, 0xcd, 0xf5, 0xb1, 0xce);
@@ -215,4 +217,26 @@ export function afterDelayedText(planned: Planned, session: Session, display: st
     scheduledAt,
     expiresAt: scheduledAt + SCHEDULE_WINDOW_SECONDS,
   });
+}
+
+/// The delays of `schedule`, each named by the catalog action whose scope key it holds. A delay of
+/// an action that the catalog does not list keeps its key as its id.
+export async function namedDelays(
+  schedule: GuardSchedule,
+  catalog: Catalog
+): Promise<NamedDelay[]> {
+  const timed = schedule.timings.filter((timing) => timing.delaySeconds > 0);
+  if (timed.length === 0) return [];
+
+  const keyed = await Promise.all(
+    catalog.actions.map(async (action) => ({
+      id: action.id,
+      key: await interfaceKeyOf(`${action.id}@^${action.major}`),
+    }))
+  );
+
+  return timed.map((timing) => ({
+    id: keyed.find(({ key }) => key === timing.interfaceKey)?.id ?? timing.interfaceKey,
+    delaySeconds: timing.delaySeconds,
+  }));
 }

@@ -13,16 +13,19 @@ import {
   setsGuardRule,
   touchesOwnGuard,
 } from "@/devnet/guard-lockout";
+import { namedDelays, readGuardSchedule } from "@/devnet/guard-schedule";
 import { guardRuleWarnings } from "@/devnet/guard-wallet";
 import { readHeldScope } from "@/devnet/held-scope";
 import { readBook } from "@/devnet/registry-labels";
 import { rentExemption } from "@/devnet/rpc";
 import { ENTRY_LENGTH, readScope, type ScopeView } from "@/devnet/scope";
 import type { Session } from "@/devnet/session";
+import { type DelayFindings, delayFindings } from "@/model/delay-check";
+import type { Catalog } from "@/model/publisher-catalog";
 import { changesFollowerEntries, type ScopeNotes, scopeNotes } from "@/model/scope-notes";
 import { classifyScopeText, type OneWayOutcome, type ScopeBefore } from "@/model/scope-outcome";
 import { entryEffectOf, ruleOfEntry } from "@/model/scope-rule";
-import { changesScope, ITEM_WORDS, itemWords, scopeStateOf } from "@/model/scope-state";
+import { applyText, changesScope, ITEM_WORDS, itemWords, scopeStateOf } from "@/model/scope-state";
 import type { HeldScope } from "@/model/send-limits";
 import { walletLabel } from "@/model/wallet-label";
 
@@ -234,9 +237,32 @@ export async function checkScopeText(
   const outcome = classifyScopeText(before, intents, catalog);
   if (outcome?.kind === "stranding") fail({ kind: "wallet", reason: outcome.reason });
 
+  const delays = await delaysOf(intents, before, catalog, session);
+  const [delayProblem] = delays.problems;
+  if (delayProblem !== undefined) fail({ kind: "wallet", reason: delayProblem });
+
+  const notes = scopeNotes(before, intents, catalog, rent);
   return {
     oneWay: outcome?.kind === "oneWay" ? { outcome, bunker } : null,
-    notes: scopeNotes(before, intents, catalog, rent),
-    dangers,
+    notes: notes === null ? null : { ...notes, lines: [...notes.lines, ...delays.notes] },
+    dangers: [...dangers, ...delays.dangers],
   };
+}
+
+/// What the guard's delays mean after `intents`, against the delays that the own scope's guard
+/// holds now. A bunker that follows another scope has no delays of its own to judge.
+async function delaysOf(
+  intents: readonly IntentRequest[],
+  before: ScopeBefore,
+  catalog: Catalog,
+  session: Session
+): Promise<DelayFindings> {
+  const after = applyText(before.state, before.labeled, intents, before.own).state;
+  const schedule = await readGuardSchedule(session.wallet.scope.address, session.wallet.vault);
+  const existing =
+    schedule === null || schedule.scope !== before.own.scope
+      ? []
+      : await namedDelays(schedule, catalog);
+
+  return delayFindings(intents, existing, after, catalog);
 }
