@@ -10,6 +10,9 @@ import type { GuardStep } from "@intents/verifier";
 import type { GuardTiming } from "@/devnet/scope-guard";
 import { durationWords } from "@/model/duration";
 
+/// The most schedules that the guard's counter holds (`MAX_SCHEDULES` in the spec crate).
+export const MAX_SCHEDULES = 256;
+
 /// One schedule of the counter: the stated action in base64, and its start in Unix seconds.
 export interface ScheduleEntry {
   action: string;

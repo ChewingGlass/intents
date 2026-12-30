@@ -11,7 +11,7 @@ import { readGuardSchedule } from "@/devnet/guard-schedule";
 import type { Session } from "@/devnet/session";
 import { guardStepsOf, resolveIntentAmounts } from "@/devnet/verifier";
 import { durationWords } from "@/model/duration";
-import { type GuardSchedule, type StepWait, stepWait } from "@/model/guard-schedule";
+import { type GuardSchedule, MAX_SCHEDULES, type StepWait, stepWait } from "@/model/guard-schedule";
 
 /// An action that waits for its schedule: the intents that run once the wait passes, with exact
 /// versions.
@@ -115,6 +115,12 @@ function scheduledAction(
     return fail({
       kind: "wallet",
       reason: `One step of this plan waits ${durationWords(delaySeconds)}. Schedule that action on its own, and run the other steps in their own text.`,
+    });
+
+  if (schedule.entries.length >= MAX_SCHEDULES)
+    return fail({
+      kind: "wallet",
+      reason: "This bunker has the most waiting actions it can hold. Run or cancel one first.",
     });
 
   if (newKeyCount > 0)

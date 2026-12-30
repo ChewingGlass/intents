@@ -60,6 +60,8 @@ pub enum GuardError {
     TimedDefence,
     #[msg("The action was scheduled before its delay was set or raised, so cancel it and schedule it again")]
     ScheduledBeforeDelay,
+    #[msg("The counter holds the most waiting schedules that it can, so run or cancel one first")]
+    SchedulesFull,
 }
 
 #[cfg(test)]

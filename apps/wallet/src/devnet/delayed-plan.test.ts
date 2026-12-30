@@ -85,6 +85,10 @@ describe("delayCheck", () => {
     );
     await expect(delayCheck([label], session, 1)).rejects.toThrow(/new key/);
 
+    const entries = Array.from({ length: 256 }, (_, index) => ({ action: `other${index}`, at: 0 }));
+    read.mockResolvedValueOnce(schedule({ entries }));
+    await expect(delayCheck([label], session, 0)).rejects.toThrow(/most waiting actions/);
+
     steps.mockResolvedValueOnce([{ action: null, interfaceKey: "labels" }]);
     await expect(delayCheck([label], session, 0)).rejects.toThrow(
       /uses the result of an earlier step/

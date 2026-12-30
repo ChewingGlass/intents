@@ -130,6 +130,10 @@ impl Harness {
     }
 
     fn schedule_instruction(&self, scope: Address, seed: u8) -> Instruction {
+        self.schedule_action_instruction(scope, stated(seed))
+    }
+
+    fn schedule_action_instruction(&self, scope: Address, action: Vec<u8>) -> Instruction {
         let accounts = vec![
             AccountMeta::new_readonly(EXECUTOR, true),
             AccountMeta::new_readonly(self.principal.pubkey(), true),
@@ -138,7 +142,7 @@ impl Harness {
             AccountMeta::new(self.payer.pubkey(), true),
             AccountMeta::new_readonly(Address::default(), false),
         ];
-        let data = anchor_lang::InstructionData::data(&scope_guard::instruction::Schedule { action: stated(seed) });
+        let data = anchor_lang::InstructionData::data(&scope_guard::instruction::Schedule { action });
 
         Instruction { program_id: scope_guard::ID, accounts, data }
     }
@@ -955,6 +959,38 @@ fn measure_the_before_hook_by_the_number_of_waiting_schedules() {
             delayed[0], normal[0], schedule[0], cancel[0],
         );
     }
+}
+
+/// The action of `index`, whose version accounts differ from those of every other index.
+fn numbered(index: u16) -> Vec<u8> {
+    let [low, high] = index.to_le_bytes();
+    let versions = intents_spec::IntentVersions {
+        interface: SpecAddress([[low, high, 1].as_slice(), &[0; 29]].concat().try_into().unwrap_or_default()),
+        implementation: SpecAddress([[low, high, 2].as_slice(), &[0; 29]].concat().try_into().unwrap_or_default()),
+    };
+
+    intents_spec::Versioned { versions, bytes: &intent() }.to_vec()
+}
+
+/// A counter holds `MAX_SCHEDULES` entries and refuses one more. A cancel of the last entry walks
+/// every entry and still lands.
+#[test]
+fn the_counter_refuses_a_schedule_past_the_most_and_cancels_the_last() {
+    let mut harness = Harness::new(&[cap(Address::default(), 100 * SOL)], &[timing(1, 10, 0)]).unwrap();
+    let most = u16::try_from(intents_spec::registry::guard::schedule::MAX_SCHEDULES).unwrap();
+    for index in 0..most {
+        harness.send(&[harness.schedule_action_instruction(harness.scope, numbered(index))]).unwrap();
+    }
+
+    let one_more = harness.schedule_action_instruction(harness.scope, numbered(most));
+    assert!(refused_by(&harness.send(&[one_more]), GuardError::SchedulesFull));
+
+    let data = anchor_lang::InstructionData::data(&scope_guard::instruction::Cancel { action: numbered(most - 1) });
+    let cancel = harness.cancel_instruction(EXECUTOR, harness.principal.pubkey(), data);
+    let units = guard_units(&harness.send(&[cancel]).unwrap());
+    println!("MEASURE scope guard, cancel of the last of {most} schedules: {} CU", units[0]);
+
+    harness.send(&[harness.schedule_action_instruction(harness.scope, numbered(most))]).unwrap();
 }
 
 /// The cost of the two hooks around one SOL send, by the number of rules of each kind.

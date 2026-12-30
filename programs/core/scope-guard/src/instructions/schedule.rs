@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use intents_accounts::account::AddressOnly;
 use intents_accounts::stored::insert;
-use intents_spec::registry::guard::schedule::ScheduleHeadV1;
+use intents_spec::registry::guard::schedule::{Admission, ScheduleHeadV1};
 use intents_spec::{Intent, Versioned};
 
 use crate::clock::Now;
@@ -40,8 +40,12 @@ pub fn stated_action(action: &[u8]) -> Result<Versioned<'_>> {
 
 pub fn schedule(ctx: &mut Context<Schedule>, action: Vec<u8>) -> Result<()> {
     let stated = stated_action(&action)?;
-    let scheduled = counter_schedules(&ctx.accounts.counter)?.find(&stated).map_err(|_| GuardError::WrongVersion)?;
-    require!(scheduled.is_none(), GuardError::AlreadyScheduled);
+    let admission = counter_schedules(&ctx.accounts.counter)?.admission(&stated);
+    match admission.map_err(|_| GuardError::WrongVersion)? {
+        Admission::Open => {}
+        Admission::AlreadyScheduled => return Err(GuardError::AlreadyScheduled.into()),
+        Admission::Full => return Err(GuardError::SchedulesFull.into()),
+    }
 
     let head = ScheduleHeadV1::new(Now::read()?.unix_seconds, &action).map_err(|_| GuardError::BadSchedule)?;
     let entry = [bytemuck::bytes_of(&head), &action].concat();

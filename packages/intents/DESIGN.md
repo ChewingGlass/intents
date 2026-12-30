@@ -2141,8 +2141,9 @@ a cluster that holds no old guard account. The ship deploy refuses while one exi
    value (`intents_spec::registry::guard::schedule`). The text's rent payer funds the new bytes
    after the counter's spare rent, and the `Rent:` line bounds them. The planner caps the rent at
    the whole entry, so a `release` before the schedule lands does not refuse it. A schedule of an
-   action that waits already fails with `AlreadyScheduled`. Rent bounds the number of schedules. No
-   slot table does.
+   action that waits already fails with `AlreadyScheduled`. A counter holds at most `MAX_SCHEDULES`
+   (256) entries, and a schedule past them fails with `SchedulesFull`. The walk that finds a
+   duplicate also counts the entries, so no stored counter exists.
 3. The before hook compares each step with the entries: the version accounts that the claim names,
    then the intent of the step's arguments. A version account sits at the address of its document's
    id, so a new version of either document is another action. No hash of an action crosses an
@@ -2155,9 +2156,9 @@ a cluster that holds no old guard account. The ship deploy refuses while one exi
    shorter one, cannot meet a delay that the owner adds later. The owner cancels such an entry and
    schedules the action again. A lower or an unchanged delay keeps `delay_since`. Only a step whose
    interface has a delay walks the entries in the before hook, so a long list slows no other step,
-   the owner's defence included. A schedule and a cancel walk the entries, at about 90 compute
-   units for each entry, so a cancel of an entry behind about 14,000 others does not fit in one
-   transaction. A delayed run removes its matching entry. A run without a delay leaves any entry of
+   the owner's defence included. A schedule and a cancel walk the entries, at about 60 to 94
+   compute units for each entry. The cap of 256 entries keeps the walk of any cancel under about
+   25,000 units. A cancel of the last of 256 entries costs 16,295 units in the guard's tests. A delayed run removes its matching entry. A run without a delay leaves any entry of
    its action. That entry runs nothing without a new text of the owner, and it does not count when
    a delay comes back. The hook moves the later entries up and shrinks the counter.
 5. The scope authority or the wallet removes an entry with `guard.cancelSchedule`, which states the

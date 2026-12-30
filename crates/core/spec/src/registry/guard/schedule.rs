@@ -1,7 +1,7 @@
 //! The actions that a wallet schedules under a scope. They follow the counter document in the
 //! counter's tail, one entry after another. The tail grows by an entry when the wallet schedules an
 //! action, and shrinks by it when the action runs or the schedule is cancelled. A schedule has no
-//! end, and the rent of the tail bounds how many there are.
+//! end, and a counter holds at most [`MAX_SCHEDULES`].
 //!
 //! An entry is a [`ScheduleHeadV1`], then `action_len` bytes of the stated action: the version
 //! accounts of its interface and implementation, then its intent ([`Versioned`]).
@@ -22,6 +22,10 @@ pub struct ScheduleHeadV1 {
 }
 
 pub const SCHEDULE_HEAD_LEN: usize = core::mem::size_of::<ScheduleHeadV1>();
+
+/// The most entries that a counter holds. A cancel walks up to every entry, at up to about 94 compute
+/// units each, so 256 keep the walk of any cancel under about 25,000 units.
+pub const MAX_SCHEDULES: usize = 256;
 
 const _: () = assert!(SCHEDULE_HEAD_LEN == 16);
 const _: () = assert!(core::mem::align_of::<ScheduleHeadV1>() == 1);
@@ -91,8 +95,23 @@ impl<'a> Schedules<'a> {
         ScheduleEntries { rest: self.bytes }
     }
 
-    pub fn find(&self, action: &Versioned<'_>) -> Result<Option<ScheduledAction<'a>>, SpecError> {
-        self.iter().find(|entry| entry.as_ref().map_or(true, |entry| entry.states(action))).transpose()
+    /// Whether a new entry of `action` fits: no entry states it, and fewer than [`MAX_SCHEDULES`]
+    /// entries wait. One walk finds both.
+    pub fn admission(&self, action: &Versioned<'_>) -> Result<Admission, SpecError> {
+        let mut count = 0usize;
+
+        for entry in self.iter() {
+            if entry?.states(action) {
+                return Ok(Admission::AlreadyScheduled);
+            }
+
+            count = count.saturating_add(1);
+        }
+
+        Ok(match count < MAX_SCHEDULES {
+            true => Admission::Open,
+            false => Admission::Full,
+        })
     }
 
     /// The start of the first entry that states `action`, and its removal.
@@ -114,6 +133,14 @@ impl<'a> Schedules<'a> {
 
         Ok(None)
     }
+}
+
+/// Whether a counter takes a new entry of an action.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Admission {
+    Open,
+    AlreadyScheduled,
+    Full,
 }
 
 pub struct ScheduleEntries<'a> {
@@ -220,12 +247,28 @@ mod tests {
     fn an_entry_states_only_its_own_versions_and_intent() {
         let bytes = entry(5, &stated(1, b"send"));
         let schedules = Schedules::new(&bytes);
-        let found = schedules.find(&Versioned { versions: versions(1), bytes: b"send" }).unwrap();
+        let admission =
+            |seed: u8, intent: &[u8]| schedules.admission(&Versioned { versions: versions(seed), bytes: intent });
 
-        assert_eq!(found.map(|entry| entry.scheduled_at()), Some(5));
-        assert_eq!(schedules.find(&Versioned { versions: versions(2), bytes: b"send" }), Ok(None));
-        assert_eq!(schedules.find(&Versioned { versions: versions(1), bytes: b"sen" }), Ok(None));
-        assert_eq!(schedules.find(&Versioned { versions: versions(1), bytes: b"sendx" }), Ok(None));
+        assert_eq!(admission(1, b"send"), Ok(Admission::AlreadyScheduled));
+        assert_eq!(admission(2, b"send"), Ok(Admission::Open));
+        assert_eq!(admission(1, b"sen"), Ok(Admission::Open));
+        assert_eq!(admission(1, b"sendx"), Ok(Admission::Open));
+    }
+
+    #[test]
+    fn a_counter_takes_no_entry_past_the_most_schedules() {
+        let full: Vec<u8> =
+            (0..MAX_SCHEDULES).flat_map(|at| entry(u64::try_from(at).unwrap(), &stated(1, &[0]))).collect();
+        let short = &full[SCHEDULE_HEAD_LEN + 65..];
+        let other = Versioned { versions: versions(2), bytes: b"send" };
+
+        assert_eq!(Schedules::new(&full).admission(&other), Ok(Admission::Full));
+        assert_eq!(Schedules::new(short).admission(&other), Ok(Admission::Open));
+        assert_eq!(
+            Schedules::new(&full).admission(&Versioned { versions: versions(1), bytes: &[0] }),
+            Ok(Admission::AlreadyScheduled)
+        );
     }
 
     #[test]
@@ -273,7 +316,7 @@ mod tests {
             let action = stated(seed, b"intent");
             let action = Versioned::parse(&action).unwrap();
             let _ = Schedules::new(&bytes).iter().count();
-            let _ = Schedules::new(&bytes).find(&action);
+            let _ = Schedules::new(&bytes).admission(&action);
             let mut copy = bytes.clone();
             let _ = remove(&mut copy, &action);
             let mut copy = bytes.clone();

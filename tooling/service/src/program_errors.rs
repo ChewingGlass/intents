@@ -16,7 +16,7 @@ pub const SQUADS_BUILDER: Address = program("Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZ
 
 /// Anchor numbers `GuardError` in order from 1.
 const FIRST_GUARD_CODE: u32 = 1;
-const GUARD_ERRORS: [ErrorText; 28] = [
+const GUARD_ERRORS: [ErrorText; 29] = [
     text(
         "Delay",
         "this action waits: schedule the same action, then run it once its wait passes; a step that reads an earlier step cannot be scheduled, so send it alone",
@@ -51,6 +51,7 @@ const GUARD_ERRORS: [ErrorText; 28] = [
         "ScheduledBeforeDelay",
         "this action was scheduled before its wait was set or made longer, so cancel it and schedule it again",
     ),
+    text("SchedulesFull", "this bunker has the most waiting actions it can hold, so run or cancel one first"),
 ];
 
 /// Anchor's first custom error code.
