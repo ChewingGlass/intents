@@ -295,6 +295,21 @@ impl OneStep {
         self.setup.svm.set_account(*scope, account).unwrap();
     }
 
+    /// Removes the entry `rule` from `scope`, and returns the scope account as it was.
+    fn remove_scope_entry(&mut self, scope: &Address, rule: &str) -> solana_account::Account {
+        let account = self.setup.svm.get_account(scope).unwrap();
+        let parsed = Scope::parse(&account.data).unwrap();
+        let kept: Vec<_> = parsed.entries.iter().filter(|entry| entry.rule().unwrap() != rule).collect();
+        assert_eq!(kept.len() + 1, parsed.entries.len());
+        let count = u32::try_from(kept.len()).unwrap().to_le_bytes();
+        let entries: Vec<u8> = kept.iter().flat_map(|entry| bytemuck::bytes_of(*entry).to_vec()).collect();
+        let start = intents_spec::registry::scope::SCOPE_HEADER_LEN;
+        let data = [&account.data[..start - 4], &count, &entries].concat();
+        self.setup.svm.set_account(*scope, solana_account::Account { data, ..account.clone() }).unwrap();
+
+        account
+    }
+
     fn exists(&self, address: &Address) -> bool {
         self.setup.svm.get_account(address).is_some_and(|account| account.lamports > 0)
     }
@@ -862,6 +877,48 @@ fn a_cancelled_schedule_lets_nothing_run() {
     assert!(unknown.is(GuardError::NotScheduled), "{unknown}");
 }
 
+/// The `guard.cancelSchedule` inputs with which `authority` cancels `action` of `vault`.
+fn cancel_as(authority: &Address, vault: &Address, action: &serde_json::Value) -> String {
+    let scope = own_scope::address(vault);
+
+    format!(r#"{{"authority":"{authority}","scope":"{scope}","wallet":"{vault}","action":{action}}}"#)
+}
+
+/// The scope authority cancels the vault's schedule with a text of its own, under its own governing
+/// scope, which does not allow the action. Another wallet cannot cancel it. The cancel returns the
+/// entry's rent to the vault.
+#[test]
+fn the_scope_authority_cancels_under_its_own_scope_and_no_other_wallet_can() {
+    let (mut one, schedule) = delayed_send();
+    let (scope, vault) = (one.own_scope(), one.vault());
+    one.run("schedule", &schedule).unwrap();
+    let action = serde_json::from_str::<serde_json::Value>(&schedule).unwrap()["action"].clone();
+    let counter = counter_address(&scope, &vault);
+    let scheduled = one.setup.svm.get_account(&counter).unwrap().lamports;
+    let payer = one.setup.payer.pubkey();
+    let governing = one.indexed_scope_with(6, payer, &["interface:solana.org/guard.cancelSchedule@^1"]);
+
+    let stranger = Keypair::new_from_array([0x64; 32]);
+    let stranger_vault = system_address(&stranger, VectorScope::Own);
+    install(&mut one.setup, stranger, governing).unwrap();
+    let refused = one.run("cancelSchedule", &cancel_as(&stranger_vault, &vault, &action)).unwrap_err();
+    assert!(refused.is(GuardError::NotCanceller), "{refused}");
+
+    let authority = Keypair::new_from_array([0x63; 32]);
+    let authority_vault = system_address(&authority, VectorScope::Own);
+    one.edit_header(&scope, |header| header.authority = spec_address(&authority_vault));
+    install(&mut one.setup, authority, governing).unwrap();
+    let before = one.setup.svm.get_account(&vault).unwrap().lamports;
+    one.run("cancelSchedule", &cancel_as(&authority_vault, &vault, &action)).unwrap();
+    let freed = scheduled - one.setup.svm.get_account(&counter).unwrap().lamports;
+    assert_eq!(one.setup.svm.get_account(&vault).unwrap().lamports - before, freed);
+
+    one.use_wallet(open_owner(), None);
+    one.wait(60);
+    let cancelled = one.send_sol(TENTH_SOL).unwrap_err();
+    assert!(cancelled.is(GuardError::Delay), "{cancelled}");
+}
+
 /// A second schedule of the same send waits until the first one runs. The guard's own tests show
 /// that a schedule has no end, because the texts of this fixture expire minutes after `NOW`.
 #[test]
@@ -1181,6 +1238,108 @@ fn an_unstated_step_cannot_schedule_under_another_scope() {
     let refused = plan.and_then(|plan| one.sign_and_send(&plan)).unwrap_err();
     assert!(refused_by_guard(&refused), "{refused}");
     assert_eq!(one.setup.svm.get_account(&counter).unwrap().data.len(), empty);
+}
+
+/// The `guard.cancelByVersion` inputs that cancel each schedule of the version accounts of `action`.
+fn cancel_by_version_inputs(one: &OneStep, action: &[u8]) -> String {
+    let (scope, vault) = (one.own_scope(), one.vault());
+    let interface = Address::try_from(&action[..32]).unwrap();
+    let implementation = Address::try_from(&action[32..64]).unwrap();
+
+    format!(
+        r#"{{"authority":"{vault}","scope":"{scope}","interfaceVersion":"{interface}","implementationVersion":"{implementation}"}}"#
+    )
+}
+
+/// A cancel only removes a schedule. The registry renders its action with no scope check, so the
+/// owner can block the action and still cancel the schedule, which does not come back when the
+/// action is allowed again.
+#[test]
+fn an_action_that_the_scope_blocks_can_still_be_cancelled() {
+    let mut one = OneStep::with_rules(&[
+        "interface:solana.org/guard.delayAction@^2",
+        "interface:solana.org/guard.schedule@^2",
+        "interface:solana.org/guard.cancelSchedule@^1",
+        "interface:solana.org/token.transfer@^1",
+    ]);
+    let (scope, vault) = (one.own_scope(), one.vault());
+    one.run("delayAction", &delay_inputs(&vault, &scope, "token.transfer", 60)).unwrap();
+    one.run("schedule", &schedule_send(&one, TENTH_SOL)).unwrap();
+    let allowed = one.remove_scope_entry(&scope, "interface:solana.org/token.transfer@^1");
+    one.wait(60);
+    let blocked = one.send_sol(TENTH_SOL).unwrap_err();
+    assert!(blocked.is(RegistryError::OutOfScope), "{blocked}");
+
+    let text = one.run("cancelSchedule", &cancel_send(&one, TENTH_SOL)).unwrap();
+    assert!(text.contains("transfer 0.1 SOL from"), "{text}");
+    one.setup.svm.set_account(scope, allowed).unwrap();
+    let cancelled = one.send_sol(TENTH_SOL).unwrap_err();
+    assert!(cancelled.is(GuardError::Delay), "{cancelled}");
+}
+
+/// A pause of the action's implementation does not stop its cancel, so the schedule does not run
+/// at once when the pause ends.
+#[test]
+fn an_action_whose_implementation_is_paused_can_still_be_cancelled() {
+    let (mut one, schedule) = delayed_send();
+    one.run("schedule", &schedule).unwrap();
+    let (pauser, admin) = (crate::svm::pause_authority(), crate::svm::pause_admin());
+    let index = one.setup.published.organization.index(DocumentKind::Implementation, "system.token.transfer");
+    let pause = crate::client::set_definition_paused(&pauser.pubkey(), &index, true);
+    crate::svm::send(&mut one.setup.svm, &[pause], &[&pauser]).unwrap();
+    let paused = one.run("schedule", &schedule_send(&one, 2 * TENTH_SOL)).unwrap_err();
+    assert!(paused.is(RegistryError::DefinitionPaused), "{paused}");
+
+    one.run("cancelSchedule", &cancel_send(&one, TENTH_SOL)).unwrap();
+    let unpause = crate::client::set_definition_paused(&admin.pubkey(), &index, false);
+    crate::svm::send(&mut one.setup.svm, &[unpause], &[&admin]).unwrap();
+    one.wait(60);
+    let cancelled = one.send_sol(TENTH_SOL).unwrap_err();
+    assert!(cancelled.is(GuardError::Delay), "{cancelled}");
+}
+
+/// When the registry can no longer read an action, its text names the two version accounts, and
+/// `guard.cancelByVersion` removes each schedule of them. The action does not run when its
+/// documents come back.
+#[test]
+fn a_schedule_whose_documents_are_gone_is_cancelled_by_its_versions() {
+    let (mut one, schedule) = delayed_send();
+    one.run("schedule", &schedule).unwrap();
+    let action = one.stated_send(TENTH_SOL);
+    let implementation = Address::try_from(&action[32..64]).unwrap();
+    let document = one.setup.svm.get_account(&implementation).unwrap();
+    one.setup.svm.set_account(implementation, solana_account::Account::default()).unwrap();
+    assert!(one.run("cancelSchedule", &cancel_send(&one, TENTH_SOL)).is_err());
+
+    let text = one.run("cancelByVersion", &cancel_by_version_inputs(&one, &action)).unwrap();
+    assert!(text.contains(&format!("implementation version {implementation}")), "{text}");
+    let none = one.run("cancelByVersion", &cancel_by_version_inputs(&one, &action)).unwrap_err();
+    assert!(none.is(GuardError::NotScheduled), "{none}");
+
+    one.setup.svm.set_account(implementation, document).unwrap();
+    one.wait(60);
+    let cancelled = one.send_sol(TENTH_SOL).unwrap_err();
+    assert!(cancelled.is(GuardError::Delay), "{cancelled}");
+}
+
+/// The counter keeps its entries while the scope names no guard. A cancelled entry is gone, so a
+/// guard added again does not bring it back, and an entry that nobody cancelled still counts.
+#[test]
+fn a_guard_removed_and_added_again_does_not_bring_back_a_cancelled_schedule() {
+    let (mut one, schedule) = delayed_send();
+    let scope = one.own_scope();
+    one.run("schedule", &schedule).unwrap();
+    one.run("schedule", &schedule_send(&one, 2 * TENTH_SOL)).unwrap();
+    one.run("cancelSchedule", &cancel_send(&one, TENTH_SOL)).unwrap();
+
+    let guards = one.header(&scope).guards;
+    one.edit_header(&scope, |header| header.guards = intents_spec::registry::scope::ScopeGuardsV3::NONE);
+    one.wait(60);
+    one.edit_header(&scope, |header| header.guards = guards);
+
+    let cancelled = one.send_sol(TENTH_SOL).unwrap_err();
+    assert!(cancelled.is(GuardError::Delay), "{cancelled}");
+    one.send_sol(2 * TENTH_SOL).unwrap();
 }
 
 /// A delay or a cooldown on an action that only cancels or tightens would let a thief with the owner's

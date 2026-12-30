@@ -84,6 +84,23 @@ impl<'v> StepVersions<'v> {
         unmeasured: ChainedMask,
         cutoff: &ReleaseCutoff,
     ) -> Result<ApprovedRecipe<'d>> {
+        let recipe = self.unapproved_recipe(intent, payers, builder_stated, unmeasured)?;
+
+        let [interface_index, implementation_index] = self.indexes;
+        let pin = check_passed_indexes(interface_index, implementation_index, DocumentIds::of(&recipe), cutoff)?;
+
+        Ok(ApprovedRecipe { recipe, pin })
+    }
+
+    /// The recipe of `intent` before any check of the indexes. Only a text that renders an action
+    /// and approves nothing reads it.
+    pub fn unapproved_recipe<'d>(
+        &'d self,
+        intent: &'d [u8],
+        payers: Payers<'d>,
+        builder_stated: &[u8],
+        unmeasured: ChainedMask,
+    ) -> Result<Box<Recipe<'d>>> {
         let interface = self.interface.as_slice();
         let implementation = self.implementation.as_slice();
         let recipe = Recipe::parse_unmeasured(interface, implementation, intent, payers, unmeasured.0);
@@ -91,16 +108,17 @@ impl<'v> StepVersions<'v> {
         recipe.check_implemented(self.implementation.implements_inputs).map_err(refused)?;
         recipe.state_to_builder(builder_stated).map_err(refused)?;
 
-        let [interface_index, implementation_index] = self.indexes;
-        let pin = check_passed_indexes(interface_index, implementation_index, DocumentIds::of(&recipe), cutoff)?;
-
-        Ok(ApprovedRecipe { recipe, pin })
+        Ok(recipe)
     }
 }
 
 impl<'d> ApprovedRecipe<'d> {
     pub fn recipe(&self) -> &Recipe<'d> {
         &self.recipe
+    }
+
+    pub fn into_recipe(self) -> Box<Recipe<'d>> {
+        self.recipe
     }
 
     /// One `resolve` completes, because every account is in the instruction. Each resolved address

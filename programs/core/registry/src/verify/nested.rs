@@ -9,8 +9,10 @@
 //!
 //! A static recipe that states an intent, such as a schedule, stores no `execute`. Nothing later
 //! checks the outputs of its call, so the call holds the intent alone and its text prints each
-//! output as unmeasured.
+//! output as unmeasured. The action of `guard.cancelSchedule` only leaves a counter, so it renders
+//! under [`NestedRules::Cancelled`].
 
+use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -19,6 +21,7 @@ use intents_engine::{Payers, Recipe, StoredCall};
 use intents_render::{intent_outputs, Name, OutputValues, Values};
 use intents_spec::builder::AccountMetaV1;
 use intents_spec::invocation::nested_call::{NestedCalls, StoredExecute, NESTED_DOCUMENT_ACCOUNTS};
+use intents_spec::registry::guard::CANCEL_SCHEDULE_INTERFACE_KEY;
 use intents_spec::{Address as SpecAddress, IntentVersions, RecipeKind, Runs};
 
 use crate::error::RegistryError;
@@ -29,7 +32,8 @@ use crate::state::spec_address;
 use crate::verify::build::StepBuild;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::ChainedMask;
-use crate::verify::registry::{ApprovedRecipe, StepVersions};
+use crate::verify::guard_calls;
+use crate::verify::registry::StepVersions;
 use crate::verify::scope::LabelBook;
 use crate::verify::text::not_rendered;
 use crate::verify::{refused, scope};
@@ -68,6 +72,10 @@ pub enum NestedRules<'s> {
     /// A signed text: the scope must allow the nested intent, and an unchecked message fails. The
     /// principal's book serves its `in label book` limits.
     Rendered(&'s ScopeAccount, LabelBook<'s>),
+    /// The action of a cancel, which renders with no approval, pause, version age or scope check.
+    /// So no block, pause or removal of approval of the action can keep a schedule that its owner
+    /// cancels.
+    Cancelled,
 }
 
 pub struct NestedCall<'a> {
@@ -90,7 +98,7 @@ const NOBODY: SpecAddress = SpecAddress([0; 32]);
 /// A nested call that passed [`check`], with the recipe that its text renders from.
 pub struct CheckedCall<'c> {
     outputs: OutputValues<'c>,
-    approved: ApprovedRecipe<'c>,
+    recipe: Box<Recipe<'c>>,
 }
 
 impl<'a> NestedCall<'a> {
@@ -123,8 +131,8 @@ impl<'a> NestedCall<'a> {
         StoredCall::Execute { data: self.data, versions: &self.version_addresses }.output()
     }
 
-    /// Fails unless the documents are approved under `cutoff` and the intent is one that `execute`
-    /// can run with no supplied instructions.
+    /// Fails unless the intent is one that `execute` can run with no supplied instructions, and,
+    /// under every rule but `Cancelled`, its documents are approved under `cutoff`.
     #[inline(never)]
     fn check(&self, rules: NestedRules<'_>, cutoff: &ReleaseCutoff, stored: Stored) -> Result<CheckedCall<'_>> {
         let step = self.stored.step();
@@ -134,20 +142,25 @@ impl<'a> NestedCall<'a> {
             Stored::Nothing => return Err(RegistryError::NestedCallDiffers.into()),
         };
         let payers = Payers { fee: &NOBODY, rent: &NOBODY };
-        let approved = self.versions.recipe(step.intent, payers, step.builder_stated, ChainedMask::NONE, cutoff)?;
-        let recipe = approved.recipe();
+        let (intent, stated, unmeasured) = (step.intent, step.builder_stated, ChainedMask::NONE);
+        let recipe = match rules {
+            NestedRules::Cancelled => self.versions.unapproved_recipe(intent, payers, stated, unmeasured)?,
+            NestedRules::Executed | NestedRules::Rendered(..) => {
+                self.versions.recipe(intent, payers, stated, unmeasured, cutoff)?.into_recipe()
+            }
+        };
 
         let runs = recipe.implementation().runs().map_err(refused)? == Runs::Execute && !recipe.interface().is_read();
-        let built = StepBuild::of(recipe)?.rebuilt();
+        let built = StepBuild::of(&recipe)?.rebuilt();
         require!(runs && built, RegistryError::WrongRecipeKind);
-        refuse_nested(recipe, outputs)?;
+        refuse_nested(&recipe, outputs)?;
 
         match rules {
-            NestedRules::Executed => Ok(()),
-            NestedRules::Rendered(scope, book) => scope::check(scope, recipe, ChainedMask::NONE, &book),
+            NestedRules::Executed | NestedRules::Cancelled => Ok(()),
+            NestedRules::Rendered(scope, book) => scope::check(scope, &recipe, ChainedMask::NONE, &book),
         }?;
 
-        Ok(CheckedCall { outputs, approved })
+        Ok(CheckedCall { outputs, recipe })
     }
 }
 
@@ -156,8 +169,7 @@ impl CheckedCall<'_> {
     /// accounts that only the text reads, such as the mints of its amounts.
     #[inline(never)]
     fn write(&self, names: &[Name], text_accounts: &PassedAccounts<'_>, text: &mut Vec<u8>) -> Result<()> {
-        let recipe = self.approved.recipe();
-        let values = Values { outputs: self.outputs, names, ..Values::new(recipe, text_accounts) };
+        let values = Values { outputs: self.outputs, names, ..Values::new(&self.recipe, text_accounts) };
 
         values.nested_into(text).map_err(not_rendered)
     }
@@ -178,6 +190,11 @@ pub fn check<'c>(
     let stored = match (&stated, recipe.implementation().recipe().map_err(refused)?) {
         (Some(_), RecipeKind::Static) => Stored::Nothing,
         _ => Stored::Execute,
+    };
+
+    let rules = match stated {
+        Some(_) if guard_calls::interface_key(recipe) == CANCEL_SCHEDULE_INTERFACE_KEY => NestedRules::Cancelled,
+        _ => rules,
     };
 
     match stated {
