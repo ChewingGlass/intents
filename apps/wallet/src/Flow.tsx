@@ -24,7 +24,6 @@ import { commandQuoteKey, NO_QUOTES, type Quotes } from "@intents/command/quotes
 import type { RunFirst } from "@intents/command/run-first";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-
 import { bookFingerprint, sendingSignedWithBook } from "@/devnet/book-change";
 import { commandService } from "@/devnet/command-service";
 import { type ExplorerLink, explorerLinks } from "@/devnet/config";
@@ -55,6 +54,7 @@ import { heldBackNotice, rememberSigned } from "@/model/version-notices";
 import { inputAddresses } from "@/names";
 import { type Landed, landedOnDevnet } from "./data";
 import { addedHoldings, type EarlierStep } from "./earlier-steps";
+import { useKeptRefusal } from "./kept-refusal";
 import { useValidity } from "./Validity";
 
 /// How long the command must rest before the page asks the service for a plan.
@@ -240,7 +240,9 @@ function usePlanning(
     retry: false,
   });
 
-  return { planned, complete, settled, key };
+  const refusal = useKeptRefusal(planned, key);
+
+  return { planned, refusal, complete, settled, key };
 }
 
 /// The fit of a command that no implementation applies to, kept by the command's values.
@@ -362,10 +364,10 @@ function previewOf(
   parsed: Parsed,
   previous: ReadyPreview | undefined
 ): Preview {
-  const { planned, complete, settled } = planning;
+  const { planned, refusal, complete, settled } = planning;
   if (!complete) return { kind: "incomplete" };
-  if (planned.isError) {
-    const failed = failedPreview(planned.error);
+  if (refusal !== null) {
+    const failed = failedPreview(refusal.error);
     const steps = (previous?.planned.intents.length ?? 0) + 1;
     return { ...failed, message: planSizeAdvice(failed.message, steps) };
   }
