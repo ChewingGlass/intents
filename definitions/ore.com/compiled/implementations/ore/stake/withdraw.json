@@ -5,7 +5,7 @@
   "version": "1.2.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "annotations": {
-    "release": "ORE Stake 0.3.0, source commit 7628af733d9338e9560b353ef731a66efe9db3c8, which OtterSec verified against the mainnet program."
+    "release": "ORE Stake 0.3.0, layout read from source commit 7628af733d9338e9560b353ef731a66efe9db3c8."
   },
   "implements": "ore.com/stake.withdraw@^1.1",
   "restrictions": "notStated",

@@ -368,6 +368,9 @@ the `implementations` map of `chewing.glass/programs/kamino/program.json` for a 
   that a read reports, such as `liquidMint` of a stake quote, is a unit the wallet knows.
 - Write no placeholder, except the `"builder"` annotation that names a builder address before
   its deploy. `lint` must pass before you report.
+- Do not write in an annotation that the deployed build of a program is verified or audited, or name
+  a commit as the deployed version. A redeploy makes the claim false. The service reads the
+  verified-build status from the chain.
 - An `applies` hint narrows the implementation to the vaults, mints, or markets that it serves.
   When a sibling implementation serves native SOL with `equals`, give the general one `notEquals`
   on the same input, so a request matches one implementation. A hard limit of the program, such as

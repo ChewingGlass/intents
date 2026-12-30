@@ -25,7 +25,7 @@
     "miner.claim.ore": {
       "implements": "ore.com/miner.claim@^1.1",
       "annotations": {
-        "release": "ORE 3.x, source commit 48c203bd75db3cc45105ec29d8f8db719e5a2263, which OtterSec verified against the mainnet program.",
+        "release": "ORE 3.x, layout read from source commit 48c203bd75db3cc45105ec29d8f8db719e5a2263.",
         "recipe": "Explicit: the ORE IDL names 6 checkpoint accounts, and the program takes 8."
       },
       "applies": [
@@ -261,7 +261,7 @@
     "miner.claim.sol": {
       "implements": "ore.com/miner.claim@^1.1",
       "annotations": {
-        "release": "ORE 3.x, source commit 48c203bd75db3cc45105ec29d8f8db719e5a2263, which OtterSec verified against the mainnet program.",
+        "release": "ORE 3.x, layout read from source commit 48c203bd75db3cc45105ec29d8f8db719e5a2263.",
         "recipe": "Explicit: the ORE IDL names 6 checkpoint accounts, and the program takes 8."
       },
       "applies": [
@@ -495,7 +495,7 @@
       },
       "implements": "ore.com/miner.deploy@^1.2",
       "annotations": {
-        "release": "ORE 3.x, source commit 48c203bd75db3cc45105ec29d8f8db719e5a2263, which OtterSec verified against the mainnet program.",
+        "release": "ORE 3.x, layout read from source commit 48c203bd75db3cc45105ec29d8f8db719e5a2263.",
         "builder": "The address is a placeholder until ore-builder is deployed."
       },
       "message": "deploy {inputs.amount} SOL from {inputs.owner} on each of the ORE squares {inputs.squares} in the current round, and spend at most {inputs.maxSpend} SOL with ORE's fees, and with the miner's rent on a first deploy",
@@ -587,7 +587,7 @@
       },
       "implements": "ore.com/stake.claim@^1.1",
       "annotations": {
-        "release": "ORE Stake 0.3.0, source commit 7628af733d9338e9560b353ef731a66efe9db3c8, which OtterSec verified against the mainnet program."
+        "release": "ORE Stake 0.3.0, layout read from source commit 7628af733d9338e9560b353ef731a66efe9db3c8."
       },
       "applies": [
         {
@@ -664,7 +664,7 @@
       },
       "implements": "ore.com/stake.deposit@^1.1",
       "annotations": {
-        "release": "ORE Stake 0.3.0, source commit 7628af733d9338e9560b353ef731a66efe9db3c8, which OtterSec verified against the mainnet program.",
+        "release": "ORE Stake 0.3.0, layout read from source commit 7628af733d9338e9560b353ef731a66efe9db3c8.",
         "builder": "The address is a placeholder until ore-builder is deployed."
       },
       "message": "stake {inputs.amount} ORE from {inputs.owner} in ORE staking, and keep its auto-compound fee",
@@ -754,7 +754,7 @@
       },
       "implements": "ore.com/stake.withdraw@^1.1",
       "annotations": {
-        "release": "ORE Stake 0.3.0, source commit 7628af733d9338e9560b353ef731a66efe9db3c8, which OtterSec verified against the mainnet program."
+        "release": "ORE Stake 0.3.0, layout read from source commit 7628af733d9338e9560b353ef731a66efe9db3c8."
       },
       "applies": [
         {
