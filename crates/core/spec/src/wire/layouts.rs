@@ -11,7 +11,7 @@ use alloc::string::String;
 use crate::builder::pin::BuilderPinV1;
 use crate::builder::{
     AccountMetaV1, BuiltHeaderV1, IndexedHeaderV1, IndexedMetaV1, MoreAccountsHeaderV1, RefusedHeaderV1,
-    ResultPointerV1,
+    ResultPointerV1, RunFirstHeaderV1, RunFirstInputV1,
 };
 use crate::invocation::execute_args::ChainedInputV1;
 use crate::registry::guard::schedule::ScheduleHeadV1;
@@ -57,6 +57,8 @@ fn layouts() -> String {
         describe::<AccountMetaV1>("AccountMetaV1"),
         describe::<MoreAccountsHeaderV1>("MoreAccountsHeaderV1"),
         describe::<RefusedHeaderV1>("RefusedHeaderV1"),
+        describe::<RunFirstHeaderV1>("RunFirstHeaderV1"),
+        describe::<RunFirstInputV1>("RunFirstInputV1"),
         describe::<BuiltHeaderV1>("BuiltHeaderV1"),
         describe::<IndexedHeaderV1>("IndexedHeaderV1"),
         describe::<IndexedMetaV1>("IndexedMetaV1"),

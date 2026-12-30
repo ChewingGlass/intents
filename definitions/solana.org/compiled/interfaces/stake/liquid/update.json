@@ -1,0 +1,50 @@
+{
+  "spec": "intents@1",
+  "kind": "interface",
+  "id": "solana.org/stake.liquid.update",
+  "version": "1.0.0",
+  "suggestions": "solana.org/assets",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "solana.org/splStakePool.liquid.update": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "owner",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "pool",
+      "type": "address",
+      "labelKind": "stake.pool"
+    }
+  ],
+  "outputs": [],
+  "display": "Update stake pool {inputs.pool}",
+  "keywords": [
+    "update pool",
+    "refresh pool",
+    "crank",
+    "liquid"
+  ],
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.owner}"
+      }
+    }
+  ],
+  "examples": [
+    {
+      "inputs": {
+        "pool": "Jito"
+      },
+      "sentence": "Update stake pool Jito"
+    }
+  ]
+}

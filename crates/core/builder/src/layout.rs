@@ -296,4 +296,28 @@ mod tests {
         };
         assert_eq!(refused.code, b"vaultPaused");
     }
+
+    #[test]
+    fn a_refusal_names_its_action_to_run_first() {
+        use crate::run_first::{RunFirst, RunFirstValue};
+
+        let pool = Address::new_from_array([7; 32]);
+        let inputs = [("pool", RunFirstValue::Address(pool)), ("start", RunFirstValue::U64(20))];
+        let action = RunFirst { interface: "solana.org/stake.liquid.update@^1", inputs: &inputs, times: 2 };
+        let bytes = [refused("poolUpdateDue", "update the pool first").unwrap(), action.bytes().unwrap()].concat();
+        let pointer = pointer(ResultKind::Refused, 6, bytes.len()).unwrap();
+
+        let Ok(StagedResult::Refused(refused)) = StagedResult::parse(bytes_of(&pointer), &bytes) else {
+            panic!("the result is not a refusal");
+        };
+        let run_first = refused.run_first.unwrap();
+        assert_eq!(run_first.interface, b"solana.org/stake.liquid.update@^1");
+        assert_eq!(run_first.times, 2);
+        assert_eq!(run_first.inputs.len(), 2);
+        assert_eq!(
+            run_first.inputs[0].value,
+            intents_spec::builder::RunFirstValue::Address(&intents_spec::Address([7; 32]))
+        );
+        assert_eq!(run_first.inputs[1].value, intents_spec::builder::RunFirstValue::U64(20));
+    }
 }

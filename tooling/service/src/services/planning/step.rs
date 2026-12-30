@@ -12,7 +12,7 @@ use crate::{ErrorCode, Service, ServiceError};
 use intents_client::{instructions_only, json as plan_json, prepared};
 use intents_compiler::{CompiledPlan, Id, PlanOutput};
 use intents_engine::{EngineError, Recipe, SignerKind};
-use intents_planner::{Account, Estimates, Payers, Plan, PlanError, RemoteAnswer, ShieldedCall};
+use intents_planner::{Estimates, Payers, Plan, PlanError, RemoteAnswer, ShieldedCall};
 use intents_spec::invocation::execute_args::ExecuteArgsView;
 use intents_spec::{Address, EXECUTE};
 use serde_json::Value;
@@ -191,17 +191,15 @@ pub(super) async fn planned(
     request: &ApiPlanRequest,
     answer: Option<RemoteAnswer>,
 ) -> Result<Planning, ServiceError> {
-    planned_until(service, request, answer, PlanTerms::default(), &[]).await
+    planned_until(service, request, answer, PlanTerms::default()).await
 }
 
-/// As [`planned`], with the terms that a signed text states beside its intents, over the chain where
-/// each account of `projected` holds its state there.
+/// As [`planned`], with the terms that a signed text states beside its intents.
 pub(crate) async fn planned_until(
     service: &Service,
     request: &ApiPlanRequest,
     answer: Option<RemoteAnswer>,
     terms: PlanTerms,
-    projected: &[(Address, Account)],
 ) -> Result<Planning, ServiceError> {
     let display_lists = request.display_lists.clone();
     let mut request = request.value()?;
@@ -233,7 +231,7 @@ pub(crate) async fn planned_until(
     };
     let plan_request = inputs.request();
 
-    let answered = plan(service, &plan_request, answer, projected)
+    let answered = plan(service, &plan_request, answer)
         .await
         .map_err(|refusal| refusal.naming_scope_of(&used_documents(&references)).with_slot_time(age.slot_time))?;
 

@@ -53,6 +53,35 @@ pub struct RefusedHeaderV1 {
     pub message_len: PodU16,
 }
 
+/// The action that a `Refused` result can name after its message, for the person to run first and
+/// `times` times, such as a stake pool's epoch update. The interface id follows, such as
+/// `solana.org/stake.liquid.update@^1`, then `input_count` inputs.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
+pub struct RunFirstHeaderV1 {
+    pub interface_len: u8,
+    pub input_count: u8,
+    pub times: u8,
+}
+
+wire_code! {
+    #[derive(CheckedBitPattern, NoUninit)]
+    pub enum RunFirstValueKind {
+        /// 32 bytes.
+        Address = 1,
+        /// 8 bytes, little-endian.
+        U64 = 2,
+    }
+}
+
+/// One input of a run-first action. The input's name follows, then its value.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable, Entry)]
+pub struct RunFirstInputV1 {
+    pub name_len: u8,
+    pub kind: Checked<RunFirstValueKind, 1>,
+}
+
 /// The start of `BuiltV1`, a builder's instructions: the return data under CPI, and the result in
 /// scratch in a simulation. The outputs follow, then the stated bytes, then 32 bytes for each inline
 /// address, then the instructions in the layout of `IndexedInstructions`. An index below the count of
@@ -77,6 +106,10 @@ const _: () = {
     assert!(size_of::<MoreAccountsHeaderV1>() == 1);
 
     assert!(size_of::<RefusedHeaderV1>() == 3);
+
+    assert!(size_of::<RunFirstHeaderV1>() == 3);
+
+    assert!(size_of::<RunFirstInputV1>() == 2);
 
     assert!(size_of::<BuiltHeaderV1>() == 6);
 };

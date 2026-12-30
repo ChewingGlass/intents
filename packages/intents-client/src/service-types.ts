@@ -1,7 +1,7 @@
 // Generated from the service's Rust types by `INTENTS_WRITE_TYPES=1 cargo test -p intents-service typescript`.
 // Do not edit.
 
-export type ErrorCode = "ambiguousImplementation" | "badDocument" | "builderTooNew" | "busy" | "cancelUnpaid" | "confirmedRead" | "destinationCannotSpend" | "doesNotApply" | "doesNotFit" | "ensureFailed" | "invalidIntent" | "invalidRequest" | "kora" | "labels" | "landed" | "mintsNotInPool" | "missingSigner" | "needsBuild" | "needsStoredExecute" | "newAccount" | "noDocument" | "noImplementation" | "noPayers" | "noPrice" | "noProver" | "noRoute" | "noVersion" | "notAMint" | "notAWhirlpool" | "notApproved" | "outOfScope" | "paused" | "plan" | "previewExpired" | "privateNotSupported" | "proverBusy" | "proverRefused" | "proverUnavailable" | "read" | "registryLoading" | "relay" | "relayUnavailable" | "remote" | "removed" | "rentCap" | "rpc" | "rpcAccounting" | "rpcBudget" | "signatureMismatch" | "signatureNeeded" | "strandsBunker" | "timeout" | "transaction" | "unknownCircuit" | "unknownImplementation" | "unknownInterface" | "unknownOrganization" | "unproven" | "unresolved" | "vectorWallet" | "verify" | "versionPin" | "versionTooNew" | "wrongAccount" | "wrongDocument";
+export type ErrorCode = "ambiguousImplementation" | "badDocument" | "builderTooNew" | "busy" | "cancelUnpaid" | "confirmedRead" | "destinationCannotSpend" | "doesNotApply" | "doesNotFit" | "ensureFailed" | "invalidIntent" | "invalidRequest" | "kora" | "labels" | "landed" | "mintsNotInPool" | "missingSigner" | "needsBuild" | "needsStoredExecute" | "newAccount" | "noDocument" | "noImplementation" | "noPayers" | "noPrice" | "noProver" | "noRoute" | "noVersion" | "notAMint" | "notAWhirlpool" | "notApproved" | "outOfScope" | "paused" | "plan" | "previewExpired" | "privateNotSupported" | "proverBusy" | "proverRefused" | "proverUnavailable" | "read" | "registryLoading" | "relay" | "relayUnavailable" | "remote" | "removed" | "rentCap" | "rpc" | "rpcAccounting" | "rpcBudget" | "runFirst" | "signatureMismatch" | "signatureNeeded" | "strandsBunker" | "timeout" | "transaction" | "unknownCircuit" | "unknownImplementation" | "unknownInterface" | "unknownOrganization" | "unproven" | "unresolved" | "vectorWallet" | "verify" | "versionPin" | "versionTooNew" | "wrongAccount" | "wrongDocument";
 
 export type Refusal = { error: RefusalBody, };
 
@@ -79,23 +79,13 @@ export type SubmittedMessageBytes = { messageBytes: string, lastValidBlockHeight
 /**
  * The keys of new accounts that sign beside the fee payer, after the page approves the message.
  */
-coSigners: Array<string>, 
-/**
- * Messages that only the fee payer signs, which land in order before `messageBytes`, such as
- * the epoch update of a stake pool.
- */
-setupMessages: Array<string>, };
+coSigners: Array<string>, };
 
 export type Submitted = { "kind": "landed", signature: string, } | { "kind": "sign", messageBytes: string, lastValidBlockHeight: number, 
 /**
  * The keys of new accounts that sign beside the fee payer, after the page approves the message.
  */
-coSigners: Array<string>, 
-/**
- * Messages that only the fee payer signs, which land in order before `messageBytes`, such as
- * the epoch update of a stake pool.
- */
-setupMessages: Array<string>, } | { "kind": "buffered", signatureBufferMessages: Array<string>, closeMessageBytes: string, 
+coSigners: Array<string>, } | { "kind": "buffered", signatureBufferMessages: Array<string>, closeMessageBytes: string, 
 /**
  * The writer of the buffer of a relayed text, which the relay request names again.
  */
@@ -103,12 +93,7 @@ signatureWriter?: string, messageBytes: string, lastValidBlockHeight: number,
 /**
  * The keys of new accounts that sign beside the fee payer, after the page approves the message.
  */
-coSigners: Array<string>, 
-/**
- * Messages that only the fee payer signs, which land in order before `messageBytes`, such as
- * the epoch update of a stake pool.
- */
-setupMessages: Array<string>, };
+coSigners: Array<string>, };
 
 export type ScopeSetupMessages = { wallet: string, systemWallet: string, scope: string, index: number, messages: Array<string>, };
 

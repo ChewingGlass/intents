@@ -10,10 +10,9 @@ use intents_planner::{Budget, Instruction, Transaction};
 use intents_spec::Address;
 
 use crate::planning::lookup_tables;
-use crate::services::message_simulation::failed_run_over;
+use crate::services::message_simulation::failed_run;
 use crate::{Service, ServiceError};
 
-use super::before_text::state_after;
 use super::buffer::SignatureBuffer;
 use super::cancel::{read_lane, wallet_and_lane};
 use super::chain_reads::not_open;
@@ -69,9 +68,6 @@ pub(crate) struct SubmittedMessageBytes {
     last_valid_block_height: u64,
     /// The keys of new accounts that sign beside the fee payer, after the page approves the message.
     co_signers: Vec<String>,
-    /// Messages that only the fee payer signs, which land in order before `messageBytes`, such as
-    /// the epoch update of a stake pool.
-    setup_messages: Vec<String>,
 }
 
 pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Submitted, ServiceError> {
@@ -117,8 +113,7 @@ pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Submitt
     // The owner's wallet pays for a direct send, and its RPC states a refusal as a code. A Verify
     // that reads a signature buffer fails until the page writes the buffer.
     if !pending.relay && pending.call.signature == SignatureSlot::Inline {
-        let state = state_after(service, &pending.setup).await?;
-        if let Some(failed) = failed_run_over(service, &message, &tables, state).await {
+        if let Some(failed) = failed_run(service, &message, &tables).await {
             return Err(failed.into());
         }
     }
@@ -129,18 +124,14 @@ pub(crate) async fn submit(service: &Service, request: Submit) -> Result<Submitt
 
     // A new key or a signature buffer needs the page's steps first, so that relay goes to
     // `POST /v1/vector-wallets/relay`.
-    let lands_at_once = pending.call.new_signers.is_empty() && pending.setup.is_empty();
-    if pending.relay && lands_at_once && pending.call.signature == SignatureSlot::Inline {
+    if pending.relay && pending.call.new_signers.is_empty() && pending.call.signature == SignatureSlot::Inline {
         return Ok(Submitted::Landed { signature: submitted.relay(service, &message, programs).await? });
     }
 
-    let setup =
-        pending.setup.iter().map(|setup| compile(setup.fee_payer, setup.instructions.clone(), &recent, setup.budget));
     let message = SubmittedMessageBytes {
         message_bytes: base64(message.bytes()),
         last_valid_block_height: recent.last_valid_block_height,
         co_signers: pending.call.new_signers.iter().map(base58).collect(),
-        setup_messages: setup.collect::<Result<_, _>>()?,
     };
     let SignatureSlot::Buffer { writer } = pending.call.signature else {
         return Ok(Submitted::Sign { message });

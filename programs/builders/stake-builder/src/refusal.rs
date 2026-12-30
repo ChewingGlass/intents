@@ -5,13 +5,7 @@ pub use intents_builder::refusal::finish;
 intents_builder::refusals! {
     pub enum Refusal {
         NoFreeSeed => ("noFreeSeed", "an account exists at every stake seed of the owner that the builder tries"),
-        PoolUpdateTooLarge => (
-            "poolUpdateTooLarge",
-            "the stake pool's epoch update is due, and it names more stake accounts than one transaction holds",
-        ),
-        PoolUpdateDue => (
-            "poolUpdateDue",
-            "the stake pool's epoch update is due, and the plan did not run it; prepare the deposit again",
-        ),
+        PoolUpdateDue => ("poolUpdateDue", "This stake pool needs its update for this epoch first."),
+        PoolCurrent => ("poolCurrent", "This stake pool is already updated for this epoch."),
     }
 }

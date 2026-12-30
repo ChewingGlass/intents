@@ -109,6 +109,10 @@ impl StakePoolHeadV1 {
 }
 
 impl ValidatorStakeInfoV1 {
+    pub fn last_update_epoch(&self) -> u64 {
+        u64::from_le_bytes(self.last_update_epoch)
+    }
+
     /// The last seed of the validator stake account, which a zero suffix leaves out.
     pub fn validator_seed(&self) -> Option<&[u8; 4]> {
         (self.validator_seed_suffix != [0; 4]).then_some(&self.validator_seed_suffix)

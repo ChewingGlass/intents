@@ -641,6 +641,8 @@ pub fn build_transfer_v1(ctx: &mut Context<BuildTransferV1>, amount: u64, memo: 
 1. `require_accounts` returns `None` when the caller did not pass the accounts, and `finish` then
    writes `MoreAccounts`. In executed mode a missing account is an error.
 2. `refuse(code, message)` writes `Refused` in staged mode and fails in executed mode.
+   `refuse_running_first` also names an action that the person runs first, such as a stake pool's
+   epoch update before a deposit. The planner returns it as `RunFirst`, and a wallet offers it.
 3. `program_address` and `associated_token_address` search for the canonical bump in both modes.
 4. `stated(chosen)` records a choice that the build makes from live state, and returns the planner's
    bytes in executed mode, so the executed build makes the same choice. A missing or left-over byte
@@ -684,7 +686,7 @@ pub const PAYER_RENT_PLACEHOLDER: [u8; 32] = *b"intents/payer/rent\0\0\0\0\0\0\0
 | :-- | :-- |
 | `Ready` | Header, the outputs in borsh, 32 bytes for each signer, the stated bytes, then the instruction section: for each instruction, its header, its `AccountMetaV1` entries, and its data |
 | `MoreAccounts` | A count, then 32 bytes for each address. At most 4 rounds and 64 accounts. |
-| `Refused` | Code length, message length, the code, and the message |
+| `Refused` | Code length, message length, the code, and the message. A run-first action can follow: `RunFirstHeaderV1`, the interface id, then for each input a `RunFirstInputV1`, its name, and 32 bytes of an address or 8 bytes of a `u64` |
 
 Return data holds 1,024 bytes. A builder whose `BuiltV1` can be longer needs a result account. A changed
 call is a new instruction, such as `build_deposit_v2`.

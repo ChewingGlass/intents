@@ -24,6 +24,14 @@ The wallet plugin remembers the connected wallet. On a later visit the page show
 wallet page while the wallet reconnects and the session starts (`src/ShellSkeleton.tsx`). It shows
 the connect page only when setup fails, asks for funds, or finds no wallet to reconnect.
 
+## Words and screens
+
+The page says "label", never "contact", and "scope", never "list". A description does not repeat its
+title, background goes behind an info icon, and a warning about funds or a change that cannot be
+undone stays on screen. A sentence names no raw id or address. A visual change ships with
+screenshots at desktop width and at 390 px, which `scripts/wallet-spec.mjs` takes. The full rules are
+in `AGENTS.md`, "Words and UI text".
+
 ## Accounts, scopes and owners
 
 - One key opens many accounts, each at an index. `src/devnet/session.ts` finds them with

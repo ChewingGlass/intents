@@ -14,7 +14,7 @@ use intents_client::json::base58;
 use intents_client::{ClientError, MessageError};
 use intents_compiler::diagnostic::Report;
 use intents_compiler::Id;
-use intents_planner::{PlanError, Simulation, SlotTime, VerifyError};
+use intents_planner::{PlanError, RunFirstAction, RunFirstInput, Simulation, SlotTime, VerifyError};
 
 use crate::refusal_text::{is_out_of_scope, refusal_text, too_new_code};
 
@@ -77,6 +77,9 @@ pub enum ErrorCode {
     Rpc,
     RpcAccounting,
     RpcBudget,
+    /// The builder refused until the person runs another action first, which `details.runFirst`
+    /// names.
+    RunFirst,
     SignatureMismatch,
     SignatureNeeded,
     /// The text would leave the bunker with no action that can move value out of its vault, and no
@@ -301,6 +304,10 @@ impl From<PlanError> for ServiceError {
                 details: json!({ "refusal": { "code": code, "message": message } }),
                 ..Self::refused(ErrorCode::Plan, error.to_string())
             },
+            PlanError::RunFirst { code, message, action } => Self {
+                details: json!({ "refusal": { "code": code, "message": message }, "runFirst": run_first_json(action) }),
+                ..Self::refused(ErrorCode::RunFirst, error.to_string())
+            },
             PlanError::Engine(_)
             | PlanError::Spec(_)
             | PlanError::DoesNotApply { .. }
@@ -444,6 +451,19 @@ impl IntoResponse for ServiceError {
     }
 }
 
+/// The action that a refusal names, as a wallet fills its command: an address input in base58, and a
+/// number input in decimal.
+fn run_first_json(action: &RunFirstAction) -> Value {
+    let value = |input: &RunFirstInput| match input {
+        RunFirstInput::Address(address) => Value::from(base58(address)),
+        RunFirstInput::U64(number) => Value::from(number.to_string()),
+    };
+    let inputs: serde_json::Map<String, Value> =
+        action.inputs.iter().map(|(name, input)| (name.clone(), value(input))).collect();
+
+    json!({ "interface": action.interface, "inputs": inputs, "times": action.times })
+}
+
 #[cfg(test)]
 mod tests {
     use intents_compiler::diagnostic::{Code, Diagnostic};
@@ -457,10 +477,11 @@ mod tests {
     /// A client branches on these codes, so their JSON names stay fixed.
     #[test]
     fn the_codes_that_a_wallet_branches_on_keep_their_names() {
-        let names = [ErrorCode::RelayUnavailable, ErrorCode::CancelUnpaid, ErrorCode::PreviewExpired]
-            .map(|code| code.to_string());
+        let names =
+            [ErrorCode::RelayUnavailable, ErrorCode::CancelUnpaid, ErrorCode::PreviewExpired, ErrorCode::RunFirst]
+                .map(|code| code.to_string());
 
-        assert_eq!(names, ["relayUnavailable", "cancelUnpaid", "previewExpired"]);
+        assert_eq!(names, ["relayUnavailable", "cancelUnpaid", "previewExpired", "runFirst"]);
     }
 
     #[test]
@@ -625,6 +646,34 @@ mod tests {
         assert_eq!(refusal.code, ErrorCode::Plan);
         assert_eq!(refusal.message, "the builder refused: uncovered: outside");
         assert_eq!(refusal.details, json!({ "refusal": { "code": "uncovered", "message": "outside" } }));
+    }
+
+    /// A refusal that names an action to run first gives the action as a wallet fills its command.
+    #[test]
+    fn a_refusal_that_names_an_action_carries_it() {
+        let action = RunFirstAction {
+            interface: "solana.org/stake.liquid.update@^1".to_owned(),
+            inputs: vec![("pool".to_owned(), RunFirstInput::Address(Address([7; 32])))],
+            times: 2,
+        };
+        let message = "This stake pool needs its update for this epoch first.".to_owned();
+        let refused = PlanError::RunFirst { code: "poolUpdateDue".to_owned(), message, action: Box::new(action) };
+
+        let refusal = ServiceError::from(refused);
+
+        let pool = base58(&Address([7; 32]));
+        assert_eq!(refusal.code, ErrorCode::RunFirst);
+        assert_eq!(
+            refusal.message,
+            format!(
+                "This stake pool needs its update for this epoch first. Run solana.org/stake.liquid.update@^1 with pool {pool} 2 times first."
+            )
+        );
+        assert_eq!(
+            refusal.details["runFirst"],
+            json!({ "interface": "solana.org/stake.liquid.update@^1", "inputs": { "pool": pool }, "times": 2 })
+        );
+        assert_eq!(refusal.details["refusal"]["code"], "poolUpdateDue");
     }
 
     #[test]

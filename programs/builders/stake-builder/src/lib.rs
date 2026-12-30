@@ -1,7 +1,8 @@
 //! Builds native stake delegations for the `chewing.glass/stakeProgram.delegate` implementation of
 //! `chewing.glass/stake.delegate`, with the instruction layouts that every version of the Stake
 //! program accepts. `build_pool_deposit_v1` builds SPL stake pool deposits for
-//! `chewing.glass/splStakePool.liquid`.
+//! `solana.org/splStakePool.liquid`, and `build_pool_update_v1` a part of a pool's epoch update for
+//! `solana.org/splStakePool.liquid.update`.
 //!
 //! The stake account is at a seed of the owner (`CreateAccountWithSeed`), so the owner signs for it,
 //! and a PDA owner such as a Vector wallet needs no new keypair. The seed is `stake:<n>` for the first
@@ -13,6 +14,7 @@
 extern crate alloc;
 
 mod instructions;
+mod pool_update;
 pub mod refusal;
 mod stake_pool;
 
@@ -41,6 +43,10 @@ pub mod stake_builder {
         args: BuildPoolDepositV1Args<'_>,
     ) -> Result<()> {
         instructions::build_pool_deposit_v1::handler(ctx, args)
+    }
+
+    pub fn build_pool_update_v1(ctx: &mut Context<BuildPoolUpdateV1>, args: BuildPoolUpdateV1Args<'_>) -> Result<()> {
+        instructions::build_pool_update_v1::handler(ctx, args)
     }
 
     pub fn read_stakes_v1(ctx: &mut Context<ReadStakesV1>, args: ReadStakesV1Args<'_>) -> Result<()> {

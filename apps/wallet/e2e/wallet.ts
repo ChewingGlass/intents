@@ -10,7 +10,7 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
-import { type SeedEnvironment, seedTestKey } from "./seed";
+import { seedTestKey } from "./seed";
 
 /// The origin whose IndexedDB holds the test key. A wallet served elsewhere is reached through it.
 const KEY_ORIGIN = "http://localhost:5180";
@@ -28,14 +28,6 @@ function required(name: string): string {
 
 /// The service that the wallet's `/api` proxy reaches, as `vite.config.ts` reads it.
 const serviceUrl = () => process.env.WALLET_SERVICE_URL ?? "http://127.0.0.1:8790";
-
-/// The key origin, the service and the RPC that the seed and the cases that land without the
-/// page use.
-export const smokeEnvironment = (): SeedEnvironment => ({
-  keyOrigin: KEY_ORIGIN,
-  service: serviceUrl(),
-  rpc: required("WALLET_SMOKE_RPC"),
-});
 
 /// A copy of the saved profile, so that a run never locks or changes the original. Without
 /// `WALLET_SMOKE_PROFILE`, an empty profile that `seedTestKey` fills.
@@ -119,6 +111,8 @@ export interface WalletPage {
   /// Opens a page of the wallet with an empty command bar. The bar keeps its text across pages,
   /// so a case would otherwise type after the text of an earlier case.
   open: (hash: string) => Promise<void>;
+  /// Opens the Scope page once its scope loads. Its bar asks its own question, not "Command".
+  openScope: () => Promise<void>;
   command: Locator;
   type: (text: string) => Promise<void>;
   /// Waits until the preview can be signed, and returns its region.
@@ -146,7 +140,12 @@ export const test = base.extend<{ wallet: WalletPage }, { walletContext: Browser
       });
       await routeKeyOrigin(context, new URL(process.env.WALLET_URL ?? KEY_ORIGIN));
       await routeRpc(context, process.env.WALLET_SMOKE_RPC);
-      if (!process.env.WALLET_SMOKE_PROFILE) await seedTestKey(context, smokeEnvironment());
+      if (!process.env.WALLET_SMOKE_PROFILE)
+        await seedTestKey(context, {
+          keyOrigin: KEY_ORIGIN,
+          service: serviceUrl(),
+          rpc: required("WALLET_SMOKE_RPC"),
+        });
       await use(context);
       await context.unrouteAll({ behavior: "ignoreErrors" });
       await context.close();
@@ -174,6 +173,13 @@ export const test = base.extend<{ wallet: WalletPage }, { walletContext: Browser
         await page.goto(`${KEY_ORIGIN}/${hash}`);
         await expect(command).toBeVisible();
         if ((await command.inputValue()) !== "") await command.fill("");
+      },
+      openScope: async () => {
+        await page.goto(`${KEY_ORIGIN}/#scope`);
+        await expect(page.getByRole("heading", { name: "Scope", level: 1 })).toBeVisible();
+        await expect(
+          page.getByRole("region", { name: "Command" }).getByRole("combobox")
+        ).toBeVisible();
       },
       type: async (text) => {
         await command.click();

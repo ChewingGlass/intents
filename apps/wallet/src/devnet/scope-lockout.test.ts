@@ -18,6 +18,10 @@ vi.mock("@/devnet/scope", async (actual) => ({
   ...(await actual<typeof import("./scope")>()),
   readScope: calls.readScope,
 }));
+vi.mock("@/devnet/rpc", async (actual) => ({
+  ...(await actual<typeof import("./rpc")>()),
+  rentExemption: async (bytes: number) => BigInt((128 + bytes) * 6960),
+}));
 vi.mock("@/devnet/guard-lockout", async (actual) => ({
   ...(await actual<typeof import("./guard-lockout")>()),
   readOwnGuardState: calls.readOwnGuardState,

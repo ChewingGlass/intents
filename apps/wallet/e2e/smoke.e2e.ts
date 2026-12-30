@@ -1,15 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { base58 } from "@intents/client/encoding";
-import { RECIPIENT_LABEL, stakeAsFunder, VAULT_LABEL } from "./seed";
+import { RECIPIENT_LABEL, VAULT_LABEL } from "./seed";
 import type { WalletPage } from "./wallet";
-import { addressesIn, expect, smokeEnvironment, test } from "./wallet";
+import { addressesIn, expect, test } from "./wallet";
 
 const RECIPIENT = RECIPIENT_LABEL;
 const KAMINO_DEPOSIT_SOL = "0.001";
 const ORCA_SWAP_SOL = "0.001";
-// biome-ignore lint/security/noSecrets: a public stake pool address.
-const JITO_POOL = "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb";
-const STAKE_LAMPORTS = 1_000_000n;
+/// The most update texts that the case runs. Devnet's Jito pool takes two.
+const MAX_UPDATE_TEXTS = 4;
 const STAKE = "liquid stake 0.001 sol in jito";
 const SEND = `send 0.001 sol to ${RECIPIENT}`;
 /// The signed text names its document first, and its relay and validity after the intent.
@@ -334,19 +333,18 @@ test("an Orca swap of SOL for devUSDC lands on devnet (spends 0.002 devnet SOL)"
   expect(wallet.errors).toEqual([]);
 });
 
-// When devnet's Jito pool needs its epoch update, the update does not fit the text's transaction,
-// and the relay does not pay for it. So the seed's funder first pays a stake without the relay, and
-// the service lands a due update before it. The test key signs no transactions, so the page's own
-// path for the update has unit tests only.
-test("a liquid stake in Jito lands on devnet after the pool's epoch update (spends 0.002 devnet SOL and a token account's rent)", async ({
+// Devnet's Jito pool needs its epoch update each epoch until someone runs it. Then the stake is
+// refused, and the bar names the update action. The case runs each update text through the relay,
+// then the stake. When the pool is current, the stake lands at once.
+test("a liquid stake in Jito lands on devnet, after the pool's epoch update when it is due (spends 0.001 devnet SOL and a token account's rent)", async ({
   wallet,
 }) => {
   skipUnlessSpending();
-  test.setTimeout(360_000);
+  test.setTimeout(480_000);
   const { page, command } = wallet;
-  await wallet.open("#wallet");
-  const updates = await stakeAsFunder(page, smokeEnvironment(), JITO_POOL, STAKE_LAMPORTS);
-  test.info().annotations.push({ type: "pool update", description: `${updates} transactions` });
+  const runFirst = page.getByRole("status", { name: "Run first" });
+  const ready = page.getByRole("status").filter({ hasText: "Press Enter to sign" });
+  const settled = () => expect(runFirst.or(ready).first()).toBeVisible({ timeout: 60_000 });
 
   await wallet.open("#wallet");
   await wallet.type(STAKE);
@@ -355,7 +353,19 @@ test("a liquid stake in Jito lands on devnet after the pool's epoch update (spen
   await page.keyboard.press("Tab");
   await expect(command).toHaveValue(`${STAKE} `);
   await acceptQuote(wallet, /^min out \d/);
-  await expect(command).toHaveValue(new RegExp(`^${STAKE} min out \\d[\\d.]* $`));
+  const stake = (await command.inputValue()).trim();
+  await settled();
+
+  for (let part = 0; part < MAX_UPDATE_TEXTS && (await runFirst.isVisible()); part++) {
+    await runFirst.getByRole("button").click();
+    await expect(command).toHaveValue(/^update stake pool jito/);
+    await wallet.ready();
+    await wallet.land();
+    test.info().annotations.push({ type: "pool update", description: `text ${part + 1}` });
+    await page.getByRole("button", { name: stake }).click();
+    await settled();
+  }
+
   await wallet.ready();
   await expect(await wallet.land()).toContainText("JitoSOL");
 

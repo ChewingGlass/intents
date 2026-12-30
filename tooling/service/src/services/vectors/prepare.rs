@@ -9,7 +9,7 @@ use intents_check_call::vector::{
 };
 use intents_client::json::{base58, base64, from_base58};
 use intents_client::message::{MessageVersion, WireMessage};
-use intents_planner::{Account, Plan};
+use intents_planner::Plan;
 use intents_spec::Address;
 
 use crate::builder_program::{BuilderFacts, BuilderProgram};
@@ -20,7 +20,6 @@ use crate::requests::plan::{JsonInteger, PlanOptions, PlanRequest};
 use crate::requests::wire::WireAddress;
 use crate::{ErrorCode, Service, ServiceError};
 
-use super::before_text::BeforeText;
 use super::chain_reads::{chain_unix_time, find_account, not_open, require_rent_funds};
 use super::create::own_scope;
 use super::guard_setup::{guard_setup, GuardSetup};
@@ -189,7 +188,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Prepa
         send,
         now,
     };
-    let (Text { planned, held_back, call }, before) = draft.text_or_setup().await?;
+    let Text { planned, held_back, call } = draft.text().await?;
 
     let preview = base58(&intents_client::fresh_address());
     let builders = step_builders(service, &planned).await;
@@ -197,7 +196,6 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Prepa
     // The unsigned transaction that a wallet reviews the text against. A zero blockhash cannot land.
     let unsigned =
         WireMessage::compile(&call.transaction, intents_client::Blockhash::default(), MessageVersion::V1, &[])?;
-    let also_runs = guards.sentence().into_iter().chain(before.as_ref().map(BeforeText::sentence)).collect();
     let answer = Prepared {
         shown: ShownIntents::of(&planned),
         preview: preview.clone(),
@@ -207,7 +205,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Prepa
         signer: scheme.key_text(&call.key),
         wallet: base58(&vector),
         system_wallet: base58(&wallet.addresses.system),
-        also_runs,
+        also_runs: guards.sentence().into_iter().collect(),
         held_back,
         implementations: planned.intents.iter().map(|intent| intent.part.implementation.clone()).collect(),
         builders,
@@ -215,8 +213,7 @@ pub(crate) async fn prepare(service: &Service, request: Prepare) -> Result<Prepa
     let verifier = wallet.verifier;
     let saved = Instant::now();
     let preamble = guards.instructions;
-    let setup = before.map(|before| before.transactions).unwrap_or_default();
-    let pending = Pending { call, relay: request.relay, verifier, vector, migration, preamble, setup, saved, tables };
+    let pending = Pending { call, relay: request.relay, verifier, vector, migration, preamble, saved, tables };
     service.vector_wallets.save(preview, pending)?;
 
     Ok(answer)
@@ -252,38 +249,13 @@ struct Text {
 }
 
 impl TextDraft<'_> {
-    /// The text over the live chain. When it does not fit one transaction and a stake pool that it
-    /// names needs its epoch update, the update lands first in transactions of its own, and the text
-    /// is planned over the state after it.
-    async fn text_or_setup(&self) -> Result<(Text, Option<BeforeText>), ServiceError> {
-        let failed = match self.text(&[]).await {
-            Ok(text) => return Ok((text, None)),
-            Err(failed) if BeforeText::can_fix(&failed) => failed,
-            Err(failed) => return Err(failed),
-        };
-
-        let payers = self.plan.payers.as_ref().and_then(|payers| payers.fee.as_deref());
-        let fee_payer = payers.and_then(from_base58).ok_or_else(|| refused("the fee payer is a base58 address"))?;
-        let Some(before) = BeforeText::pool_updates(self.service, self.plan, fee_payer).await? else {
-            return Err(failed);
-        };
-
-        if self.send.relay {
-            return Err(before.relay_refusal());
-        }
-
-        let before = before.with_state(self.service).await?;
-
-        Ok((self.text(&before.state).await?, Some(before)))
-    }
-
-    async fn text(&self, projected: &[(Address, Account)]) -> Result<Text, ServiceError> {
+    async fn text(&self) -> Result<Text, ServiceError> {
         let service = self.service;
         let system = self.wallet.addresses.system;
         let issued_at = self.now.saturating_sub(CLOCK_SKEW_SECONDS);
         let relay_price = self.send.relay_price;
         let plan_terms = PlanTerms { expires_at: None, principal: Some(system), issued_at, relay_price };
-        let planned = planned_text(service, self.plan, plan_terms, self.now, projected).await?;
+        let planned = planned_text(service, self.plan, plan_terms, self.now).await?;
         let Planned { plan: planned, relay_fee, held_back, .. } = planned;
         if runs_direct(&planned) {
             self.settings.check_direct_relay(relay_fee)?;
@@ -352,20 +324,18 @@ impl Prepare {
     }
 }
 
-/// The checked plan of every intent of the request, as one `execute` that one text approves, over
-/// the chain where each account of `projected` holds its state there.
+/// The checked plan of every intent of the request, as one `execute` that one text approves.
 async fn planned_text(
     service: &Service,
     plan: &PlanRequest,
     terms: PlanTerms,
     now: u64,
-    projected: &[(Address, Account)],
 ) -> Result<Planned, ServiceError> {
     let lifetime = plan.options.as_ref().and_then(|options| options.valid_for_seconds.as_ref());
     let expires_at = lifetime.map(JsonInteger::number).transpose()?.and_then(|seconds| now.checked_add(seconds));
     let terms = PlanTerms { expires_at, ..terms };
 
-    without_private_proof(planned_until(service, plan, None, terms, projected).await?)
+    without_private_proof(planned_until(service, plan, None, terms).await?)
 }
 
 /// The spender's wallet builds the proof of a shielded step, and a Vector preview takes no proof.
