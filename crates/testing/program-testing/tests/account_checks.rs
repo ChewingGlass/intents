@@ -4,6 +4,9 @@
 #![allow(clippy::unwrap_used, reason = "the helpers panic like the tests that call them")]
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde_json::Value;
 
 const PROGRAMS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../programs");
 const BUILDER_LIBRARY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../core/builder");
@@ -65,4 +68,72 @@ fn one_clippy_configuration_covers_every_program() {
         files_under(Path::new(PROGRAMS)).into_iter().filter(|path| path.ends_with("clippy.toml")).collect();
 
     assert_eq!(configurations, [Path::new(PROGRAMS).join("clippy.toml")]);
+}
+
+fn field<'v>(value: &'v Value, name: &str) -> &'v Value {
+    value.get(name).unwrap()
+}
+
+/// The folders of the path crates outside `programs` that a program builds: each dependency that is
+/// not a dev, optional or offchain dependency, from each program, in turn.
+fn shared_program_crates() -> Vec<PathBuf> {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let output = Command::new(cargo)
+        .args(["metadata", "--format-version", "1", "--locked"])
+        .current_dir(PROGRAMS)
+        .output()
+        .unwrap();
+    let metadata: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let packages = field(&metadata, "packages").as_array().unwrap();
+    let folder = |package: &Value| {
+        Path::new(field(package, "manifest_path").as_str().unwrap()).parent().unwrap().canonicalize().unwrap()
+    };
+    let is_program = |package: &&Value| {
+        let targets = field(package, "targets").as_array().unwrap();
+        targets
+            .iter()
+            .any(|target| field(target, "crate_types").as_array().unwrap().iter().any(|kind| kind == "cdylib"))
+    };
+    let onchain_paths = |package: &Value| -> Vec<PathBuf> {
+        let dependencies = field(package, "dependencies").as_array().unwrap().iter();
+        let onchain = dependencies.filter(|dependency| {
+            let kind = field(dependency, "kind").as_str().unwrap_or("normal");
+            let offchain = field(dependency, "target").as_str().is_some_and(|target| target.contains("not(target_os"));
+            kind != "dev" && field(dependency, "optional") == false && !offchain
+        });
+
+        onchain.filter_map(|dependency| Path::new(dependency.get("path")?.as_str()?).canonicalize().ok()).collect()
+    };
+
+    let mut found: Vec<PathBuf> = Vec::new();
+    let mut waiting: Vec<PathBuf> = packages.iter().filter(is_program).map(folder).collect();
+
+    while let Some(next) = waiting.pop() {
+        let package = packages.iter().find(|package| folder(package) == next).unwrap();
+        let unseen: Vec<PathBuf> = onchain_paths(package).into_iter().filter(|path| !found.contains(path)).collect();
+        found.extend(unseen.iter().cloned());
+        waiting.extend(unseen);
+    }
+
+    let programs = Path::new(PROGRAMS).canonicalize().unwrap();
+    found.retain(|path| !path.starts_with(&programs));
+    found.sort();
+    found
+}
+
+/// Clippy reads the `clippy.toml` in a crate's folder before the one of the workspace that it lints.
+/// The root workspace lints the shared crates that programs build, so each one links the program
+/// configuration.
+#[test]
+fn every_shared_program_crate_links_the_program_configuration() {
+    let configuration = Path::new(PROGRAMS).join("clippy.toml").canonicalize().unwrap();
+    let crates = shared_program_crates();
+    let unlinked: Vec<String> = crates
+        .iter()
+        .filter(|folder| folder.join("clippy.toml").canonicalize().ok() != Some(configuration.clone()))
+        .map(|folder| folder.display().to_string())
+        .collect();
+
+    assert!(crates.iter().any(|folder| folder.ends_with("crates/core/accounts")));
+    assert!(unlinked.is_empty(), "link `clippy.toml` to `programs/clippy.toml` in:\n{}", unlinked.join("\n"));
 }

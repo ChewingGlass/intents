@@ -91,7 +91,9 @@ the constraints of each field say what the program proves about that account.
 - An account that the program finds in the remaining accounts goes through one typed loader. The loader
   is the only way to its bytes, and it checks the owner and the discriminator first.
 - `programs/clippy.toml` and `crates/testing/program-testing/tests/account_checks.rs` enforce these rules.
-  Do not add a `clippy.toml` to a program crate, because it turns the bans off there. A real exception
+  Do not add a `clippy.toml` to a program crate, because it turns the bans off there. Each crate
+  outside `programs` that a program builds has a `clippy.toml` link to `programs/clippy.toml`, because
+  the root workspace lints it. `account_checks.rs` fails when one has none. A real exception
   carries `#[allow(clippy::…, reason = "…")]`, or an `// allow-account-check: <reason>` comment for
   a call that only the test bans. The derive copies the type of a field, so an `#[allow]` on the field
   has no effect. Put it on a type alias that says what the account is.
