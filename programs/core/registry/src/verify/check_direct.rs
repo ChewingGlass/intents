@@ -27,7 +27,7 @@ use crate::verify::chained::ChainedMask;
 use crate::verify::guards::guarded;
 use crate::verify::nested::{self, NestedRules};
 use crate::verify::program_recipe::RentPayer;
-use crate::verify::registry::ResolvedRecipe;
+use crate::verify::registry::{RecipeInputs, ResolvedRecipe};
 use crate::verify::scope::{Binding, LabelBook, OwnScope};
 use crate::verify::span::{self, Addressed, RunningCalls, SpanInstruction};
 use crate::verify::step::{check_signer_inputs, step_accounts, InstructionAccounts, LoadedStep};
@@ -158,7 +158,9 @@ impl DirectOp<'_> {
         let passed = step_accounts(self.passed, self.step.accounts)?;
         let loaded = LoadedStep::load(&passed, self.step)?;
         let payers = PayerAddresses { fee: self.authority, rent: self.rent_payer };
-        let approved = loaded.recipe(self.step, payers.borrow(), Runs::Direct, ChainedMask::NONE, &self.cutoff)?;
+        let mut slot = None;
+        let inputs = RecipeInputs::of(self.step, payers.borrow(), ChainedMask::NONE);
+        let approved = loaded.recipe(&mut slot, inputs, Runs::Direct, &self.cutoff)?;
         let chain = PassedAccounts::borrow(loaded.chain)?;
         let resolved = approved.resolve(&chain)?;
 

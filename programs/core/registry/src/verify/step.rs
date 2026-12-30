@@ -5,16 +5,15 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use intents_builder::account::is_uninitialized;
-use intents_engine::{Payers, PresentSigner, SignerKind};
+use intents_engine::{PresentSigner, Recipe, SignerKind};
 use intents_spec::{Address as SpecAddress, Runs};
 
 use crate::error::RegistryError;
 use crate::instructions::StepCore;
 use crate::state::index::ReleaseCutoff;
 use crate::state::spec_address;
-use crate::verify::chained::ChainedMask;
 use crate::verify::nested::StepAccounts;
-use crate::verify::registry::{ApprovedRecipe, StepVersions};
+use crate::verify::registry::{ApprovedRecipe, RecipeInputs, StepVersions};
 use crate::verify::{collect_sized, refused, PayerAddresses};
 
 /// The accounts of an `execute` call: its three fixed accounts, then the remaining accounts, which a
@@ -85,17 +84,16 @@ impl<'a> LoadedStep<'a> {
         Ok(Self { versions: StepVersions::load(fixed.each_ref())?, accounts, chain })
     }
 
-    /// The step's approved recipe under `cutoff`. A read fails, and so does an implementation that
-    /// does not run as `runs` says.
+    /// The step's approved recipe in `slot` under `cutoff`. A read fails, and so does an
+    /// implementation that does not run as `runs` says.
     pub fn recipe<'d>(
         &'d self,
-        step: &'d StepCore<'d>,
-        payers: Payers<'d>,
+        slot: &'d mut Option<Recipe<'d>>,
+        inputs: RecipeInputs<'d>,
         runs: Runs,
-        unmeasured: ChainedMask,
         cutoff: &ReleaseCutoff,
     ) -> Result<ApprovedRecipe<'d>> {
-        let approved = self.versions.recipe(step.intent, payers, step.builder_stated, unmeasured, cutoff)?;
+        let approved = self.versions.recipe(slot, inputs, cutoff)?;
         let recipe = approved.recipe();
 
         match (runs, recipe.implementation().runs().map_err(refused)?) {

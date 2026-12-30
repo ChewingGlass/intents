@@ -33,7 +33,7 @@ use crate::verify::build::StepBuild;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::ChainedMask;
 use crate::verify::guard_calls;
-use crate::verify::registry::StepVersions;
+use crate::verify::registry::{RecipeInputs, StepVersions};
 use crate::verify::scope::LabelBook;
 use crate::verify::text::not_rendered;
 use crate::verify::{collect_with_capacity, refused, scope};
@@ -143,12 +143,15 @@ impl<'a> NestedCall<'a> {
             Stored::Nothing => return Err(RegistryError::NestedCallDiffers.into()),
         };
         let payers = Payers { fee: &NOBODY, rent: &NOBODY };
-        let (intent, stated, unmeasured) = (step.intent, step.builder_stated, ChainedMask::NONE);
+        let inputs = RecipeInputs {
+            intent: step.intent,
+            payers,
+            builder_stated: step.builder_stated,
+            unmeasured: ChainedMask::NONE,
+        };
         let recipe = match rules {
-            NestedRules::Cancelled => self.versions.unapproved_recipe(intent, payers, stated, unmeasured)?,
-            NestedRules::Executed | NestedRules::Rendered(..) => {
-                self.versions.recipe(intent, payers, stated, unmeasured, cutoff)?.into_recipe()
-            }
+            NestedRules::Cancelled => self.versions.unapproved_recipe(inputs)?,
+            NestedRules::Executed | NestedRules::Rendered(..) => self.versions.boxed_recipe(inputs, cutoff)?,
         };
 
         let runs = recipe.implementation().runs().map_err(refused)? == Runs::Execute && !recipe.interface().is_read();

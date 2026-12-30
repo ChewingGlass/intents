@@ -40,7 +40,7 @@ use crate::verify::guard_hooks::{GuardHooks, HookedBundle};
 use crate::verify::guards::{evaluate, snapshot, BorrowedAccounts};
 use crate::verify::nested::{self, NestedRules};
 use crate::verify::program_recipe::{RentPayer, ResultAccount};
-use crate::verify::registry::ResolvedRecipe;
+use crate::verify::registry::{RecipeInputs, ResolvedRecipe};
 use crate::verify::scope::{self, Binding, Governing, LabelBook, OwnScope};
 use crate::verify::span::{self, RunningCalls, SpanInstruction};
 use crate::verify::step::{check_new_accounts, LoadedStep, Lookup};
@@ -250,7 +250,9 @@ fn check_step(lookup: &Lookup<'_>, step: &StepArgs<'_>, links: &StepLinks, bundl
     let passed = lookup.step_accounts(step.accounts)?;
     let loaded = LoadedStep::load(&passed, &core)?;
     let payers = lookup.payers();
-    let approved = loaded.recipe(&core, payers.borrow(), Runs::Execute, ChainedMask::NONE, &bundle.cutoff)?;
+    let mut slot = None;
+    let inputs = RecipeInputs::of(&core, payers.borrow(), ChainedMask::NONE);
+    let approved = loaded.recipe(&mut slot, inputs, Runs::Execute, &bundle.cutoff)?;
 
     let result_account = ResultAccount::top_up(approved.recipe(), loaded.chain, &lookup.rent_payer)?;
     let chain = PassedAccounts::borrow_except(loaded.chain, result_account.map(|account| account.position))?;

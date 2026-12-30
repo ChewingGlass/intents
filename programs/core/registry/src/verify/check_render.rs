@@ -29,7 +29,7 @@ use crate::verify::build::StepBuild;
 use crate::verify::chain::PassedAccounts;
 use crate::verify::chained::{ChainedInputs, ChainedMask, MeasuredOutput, SourceOutput, UnspentOutputs};
 use crate::verify::nested::{self, NestedRules};
-use crate::verify::registry::{present_signers, ApprovedRecipe};
+use crate::verify::registry::{present_signers, ApprovedRecipe, RecipeInputs};
 use crate::verify::scope::{self, LabelBook, OwnScope};
 use crate::verify::step::{check_signer_inputs, LoadedStep, Lookup};
 use crate::verify::text::{self, StepPart};
@@ -147,8 +147,10 @@ impl RenderedBundle<'_> {
         let loaded = LoadedStep::load(&passed, &core)?;
         let payers = self.lookup.payers();
         let unmeasured = ChainedMask::of(step)?;
-        let approved = loaded.recipe(&core, payers.borrow(), Runs::Execute, unmeasured, &self.cutoff)?;
-        let recipe = &*self.with_table(approved, loaded.chain, &chained_inputs, step.outputs)?;
+        let mut slot = None;
+        let inputs = RecipeInputs::of(&core, payers.borrow(), unmeasured);
+        let approved = loaded.recipe(&mut slot, inputs, Runs::Execute, &self.cutoff)?;
+        let recipe = self.with_table(approved, loaded.chain, &chained_inputs, step.outputs)?;
 
         let signers = present_signers(recipe)?;
         check_signer_inputs(&signers, &[*self.principal], |address| self.lookup.view(address))?;
@@ -187,12 +189,12 @@ impl RenderedBundle<'_> {
         chain: &'d [AccountView],
         chained_inputs: &ChainedInputs<()>,
         outputs: &[u8],
-    ) -> Result<Box<Recipe<'d>>> {
+    ) -> Result<&'d Recipe<'d>> {
         match self.checks {
             TextChecks::Everything => {
                 let recipe = approved.resolve(&PassedAccounts::borrow(chain)?)?.into_recipe();
-                StepBuild::of(&recipe)?;
-                chained_inputs.check_sinks(&recipe, outputs)?;
+                StepBuild::of(recipe)?;
+                chained_inputs.check_sinks(recipe, outputs)?;
 
                 Ok(recipe)
             }
