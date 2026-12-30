@@ -53,6 +53,7 @@ pub(crate) mod scope_restrictions;
 mod scope_stories;
 mod scope_story_settings;
 mod signature;
+mod stale_pool;
 mod text_length;
 mod versions;
 

@@ -9,5 +9,9 @@ intents_builder::refusals! {
             "poolUpdateTooLarge",
             "the stake pool's epoch update is due, and it names more stake accounts than one transaction holds",
         ),
+        PoolUpdateDue => (
+            "poolUpdateDue",
+            "the stake pool's epoch update is due, and the plan did not run it; prepare the deposit again",
+        ),
     }
 }

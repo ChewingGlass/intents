@@ -162,16 +162,16 @@ pub(crate) const WHIRLPOOLS: Deployed = Deployed::Fixture {
     builder: "orca-builder",
     file: "whirlpool.so",
 };
-const STAKE_BUILDER: Deployed = Deployed::Built {
+pub(crate) const STAKE_BUILDER: Deployed = Deployed::Built {
     address: Address::from_str_const("StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA"),
     file: "stake_builder.so",
 };
-const STAKE_POOL: Deployed = Deployed::Fixture {
+pub(crate) const STAKE_POOL: Deployed = Deployed::Fixture {
     address: Address::from_str_const("SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy"),
     builder: "stake-builder",
     file: "stake_pool.so",
 };
-const STAKE: Deployed = Deployed::Fixture {
+pub(crate) const STAKE: Deployed = Deployed::Fixture {
     address: Address::from_str_const("Stake11111111111111111111111111111111111111"),
     builder: "stake-builder",
     file: "stake.so",

@@ -101,11 +101,17 @@ outputs! {
 
 /// Whether the build runs the pool's epoch update. The build states its choice, so `execute`
 /// builds the same instructions after another transaction runs the update first. The stake pool
-/// program accepts an update that already ran, and refuses a deposit whose update is missing.
+/// program accepts an update that already ran. A plan that skips the update fails here when a new
+/// epoch started after it, because the stake pool program then refuses the deposit.
 fn update_due(build: &mut Build<'_>, head: &StakePoolHeadV1) -> core::result::Result<bool, Stop> {
     let due = Clock::get()?.epoch > head.last_update_epoch();
+    let planned = build.stated(due)?.checked_elsewhere();
 
-    Ok(build.stated(due)?.checked_elsewhere())
+    if due && !planned {
+        return Err(Refusal::PoolUpdateDue.into());
+    }
+
+    Ok(planned)
 }
 
 struct StakePool<'a> {
