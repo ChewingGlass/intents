@@ -22,7 +22,7 @@ This organization adds no RPC calls. Existing route budgets and concurrency limi
 Request types describe HTTP fields. Registry-defined inputs remain JSON because each interface defines their shape.
 The compiler still validates these inputs and reports unknown plan fields with JSON pointers.
 Malformed HTTP field types return `400 invalidRequest`. Compiler diagnostics return `422 invalidIntent`.
-Progress version 3 stores exact document pairs by request, step, and recovery occurrence.
+Progress version 1 stores exact document pairs by request, step, and recovery occurrence.
 An older continuation requires the original application version to interpret its history.
 A continuation compares each confirmed transaction with the planned message or caller-compiled instruction set.
 An expired attempt with unknown history remains pending until the RPC reports its outcome.

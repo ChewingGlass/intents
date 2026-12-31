@@ -2309,7 +2309,7 @@ authority sets them. This is a Critical change under SDLC §2.
 | :-- | :-- | :-- |
 | `released_at: PodU64` | `VersionEntryV1`, after `tier`. An entry is 25 bytes. | The unix time from which the version's age counts |
 | `minimum_version_age_seconds: PodU64` | `ScopeHeader`, after `guards` | The minimum age of a version in seconds. Zero is no minimum. |
-| `minimum_builder_age_slots: PodU64` | `ScopeHeader`, last. The header is 524 bytes, so the entries start at byte 536, a multiple of 8. `SCOPE_VERSION` is 4. | The minimum age of a builder deploy in slots. Zero is no minimum. |
+| `minimum_builder_age_slots: PodU64` | `ScopeHeader`, last. The header is 524 bytes, so the entries start at byte 536, a multiple of 8. `SCOPE_VERSION` is 1. | The minimum age of a builder deploy in slots. Zero is no minimum. |
 | `ScopeOp::InLabelBook` | Limit operator 5 | The input's address is in the principal's own label book |
 
 Three instructions write `released_at`, each with the Clock's unix time:
@@ -3071,7 +3071,7 @@ call. It builds, proves, records, checks, signs, and sends Privacy Rings spends.
 The service separates HTTP controllers, Serde request contracts, shared HTTP middleware, and service operations.
 `tooling/service/README.md` describes the source layout. Each controller declares its routes and their fixed RPC budgets.
 Shared middleware records metrics and enforces those budgets. Response serialization reads the current request's RPC counters.
-Progress version 3 stores one attempt per step and exact document versions for each step and recovery. The service reads confirmed transaction history before it returns settled outputs.
+Progress version 1 stores one attempt per step and exact document versions for each step and recovery. The service reads confirmed transaction history before it returns settled outputs.
 Malformed HTTP field types return `400 invalidRequest`. Compiler diagnostics retain `422 invalidIntent` and JSON pointers.
 Registry-defined inputs remain JSON. Metrics include deserialization failures and use fixed route names without request data.
 

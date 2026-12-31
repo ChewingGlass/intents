@@ -9,9 +9,9 @@ import { parseScope } from "./scope";
 function frozenScopeAccount(rules: readonly string[]): Uint8Array {
   const bytes = new Uint8Array(536 + rules.length * 536);
   bytes.set([212, 27, 141, 63, 221, 164, 102, 214]);
-  bytes[8] = 7;
+  bytes[8] = 1;
   bytes[9] = 2;
-  bytes[8 + 108] = 3;
+  bytes[8 + 108] = 1;
   const view = new DataView(bytes.buffer);
   view.setUint16(8 + 2, 24, true);
   view.setUint32(8 + 70, 300, true);

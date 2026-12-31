@@ -20,7 +20,7 @@ function guardConfig(unlisted = 0): Uint8Array {
 
   const document = new DataView(bytes.buffer, DOCUMENT_OFFSET);
   bytes.set([0x49, 0x4e, 0x54, 0x4e, 1, 5], DOCUMENT_OFFSET);
-  bytes.set([3, unlisted], DOCUMENT_OFFSET + 8);
+  bytes.set([1, unlisted], DOCUMENT_OFFSET + 8);
   document.setUint16(50, MINTS_AT, true);
   document.setUint8(52, 2);
   document.setUint16(53, MINTS_AT + 2 * MINT_LENGTH, true);

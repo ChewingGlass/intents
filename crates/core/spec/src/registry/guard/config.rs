@@ -13,7 +13,7 @@ use crate::wire::{Checked, DocumentHeaderV1, PodU32, PodU64, Reserved};
 use crate::{document, Address, Entry, SpecError, Table};
 
 /// The guard's own version, which the config holds. A document's header holds the spec version.
-pub const GUARD_CONFIG_VERSION: u8 = 3;
+pub const GUARD_CONFIG_VERSION: u8 = 1;
 
 /// The most that a mint may lose in a window that decays linearly. `Percent` counts basis points of
 /// the holdings at the start of the call.

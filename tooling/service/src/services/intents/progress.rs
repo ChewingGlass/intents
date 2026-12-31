@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::error::ServiceError;
 
-pub const VERSION: u8 = 4;
+pub const VERSION: u8 = 1;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Progress {

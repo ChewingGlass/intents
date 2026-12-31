@@ -292,7 +292,7 @@ pub fn check_kind(kind: &str) -> Result<(), LabelError> {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn the_discriminator_is_the_one_of_labels_v2() {
+    fn the_discriminator_is_the_one_of_labels_v1() {
         let digest = <sha2::Sha256 as sha2::Digest>::digest(b"account:LabelsV1");
 
         assert_eq!(digest.get(..8), Some(&super::LABELS_DISCRIMINATOR[..]));

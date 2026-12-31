@@ -15,7 +15,7 @@ import type { Session } from "@/devnet/session";
 
 const DISCRIMINATOR = [212, 27, 141, 63, 221, 164, 102, 214];
 /// `SCOPE_VERSION` of the registry.
-const SCOPE_VERSION = 7;
+const SCOPE_VERSION = 1;
 const ACCOUNT_PREFIX = 8;
 const HEADER_LENGTH = 536;
 const ENTRY_COUNT_OFFSET = 532;

@@ -1,4 +1,4 @@
-//! The v3 hooks in LiteSVM. The SVM checks no signatures, so a top-level hook, schedule or cancel
+//! The hooks in LiteSVM. The SVM checks no signatures, so a top-level hook, schedule or cancel
 //! names the executor PDA as a signer, as the registry's `invoke_signed` does. A system or token transfer of the
 //! principal between the two hooks stands in for the steps of an `execute` call.
 

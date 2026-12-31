@@ -20,7 +20,7 @@ use crate::{Address, IntentVersions, SpecError, Versioned};
 
 pub const GUARD_BEFORE_V1: [u8; 8] = [189, 89, 97, 249, 70, 129, 234, 80];
 pub const GUARD_AFTER_V1: [u8; 8] = [82, 224, 97, 75, 34, 75, 15, 55];
-pub const GUARD_CLAIM_VERSION: u8 = 3;
+pub const GUARD_CLAIM_VERSION: u8 = 1;
 /// The executor PDA of a guard is `[EXECUTOR_SEED, guard_program]`, so a guard cannot replay its
 /// executor signature into the hooks of another guard program.
 pub const EXECUTOR_SEED: &[u8] = b"executor";
@@ -252,7 +252,7 @@ mod tests {
         assert_eq!(executor_seeds(&Address([7; 32])), [b"executor".as_slice(), &[7; 32]]);
 
         let bytes = bytes_of(&head(1, 0x0102)).to_vec();
-        assert_eq!(bytes.get(..12), Some(&[3, 1, 2, 1, 0, 0, 0, 0, 2, 1, 0, 0][..]));
+        assert_eq!(bytes.get(..12), Some(&[1, 1, 2, 1, 0, 0, 0, 0, 2, 1, 0, 0][..]));
         assert_eq!(bytes.get(16..17), Some(&[1][..]));
         assert_eq!(bytes.get(112..113), Some(&[4][..]));
     }
@@ -323,7 +323,7 @@ mod tests {
         nonzero[12] = 1;
         assert_eq!(BeforeClaim::parse(&nonzero).err(), Some(SpecError::NotCanonical));
         let mut version = valid.clone();
-        version[8] = 1;
+        version[8] = GUARD_CLAIM_VERSION + 1;
         assert_eq!(BeforeClaim::parse(&version).err(), Some(SpecError::UnsupportedVersion));
         let after = [GUARD_AFTER_V1.as_slice(), &valid[8..]].concat();
         assert_eq!(BeforeClaim::parse(&after).err(), Some(SpecError::WrongKind));

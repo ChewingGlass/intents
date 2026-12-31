@@ -20,11 +20,11 @@ pub fn own_scope_seeds(owner: &Address) -> [&[u8]; 2] {
 }
 pub const SCOPE_DEFAULTS_SEED: &[u8] = b"scope defaults";
 pub const SCOPE_DEFAULTS_DISCRIMINATOR: [u8; 8] = [188, 13, 147, 34, 65, 207, 102, 206];
-pub const SCOPE_DEFAULTS_VERSION: u8 = 3;
+pub const SCOPE_DEFAULTS_VERSION: u8 = 1;
 /// Where the entries start, after the discriminator, the header and the `u32` entry count.
 pub const SCOPE_DEFAULTS_HEADER_LEN: usize = text_offset(8 + core::mem::size_of::<ScopeDefaultsHeader>() + 4);
 pub const SCOPE_DISCRIMINATOR: [u8; 8] = [212, 27, 141, 63, 221, 164, 102, 214];
-pub const SCOPE_VERSION: u8 = 7;
+pub const SCOPE_VERSION: u8 = 1;
 pub const MAX_LIMITS: usize = 4;
 /// The longest rule, `impl:<organization>/<name>@65535.65535.65535`.
 pub const RULE_LEN: usize = "impl:/@65535.65535.65535".len() + MAX_ORGANIZATION_NAME + MAX_DOCUMENT_NAME;
@@ -109,7 +109,7 @@ pub struct GuardTarget {
     pub reserved: Reserved<1>,
 }
 
-pub const SCOPE_GUARDS_VERSION: u8 = 3;
+pub const SCOPE_GUARDS_VERSION: u8 = 1;
 pub const MAX_GUARDS: usize = 4;
 const GUARD_SLOT_EMPTY: GuardTarget = GuardTarget {
     program: Address([0; 32]),
@@ -533,7 +533,7 @@ mod tests {
         let mut guards = ScopeGuardsV1 { version: SCOPE_GUARDS_VERSION, count: 1, ..ScopeGuardsV1::zeroed() };
         guards.guards[0] = target;
         let bytes = bytes_of(&guards).to_vec();
-        assert_eq!(bytes.get(..9), Some(&[3, 1, 0, 0, 0, 0, 0, 0, 1][..]));
+        assert_eq!(bytes.get(..9), Some(&[1, 1, 0, 0, 0, 0, 0, 0, 1][..]));
         assert_eq!(bytes.get(40..41), Some(&[2][..]));
         assert_eq!(bytes.get(72..73), Some(&[0xee][..]));
         assert_eq!(bytes.get(104..106), Some(&[254, 0][..]));
@@ -682,7 +682,7 @@ mod tests {
         let mut unknown = bytes.clone();
         unknown[8 + 75] = 2;
         let mut guards = bytes.clone();
-        guards[8 + 108] = 1;
+        guards[8 + 108] = SCOPE_GUARDS_VERSION + 1;
 
         assert_eq!(Scope::parse(&own).map(|scope| scope.header.kind()).ok(), Some(Ok(ScopeKind::Own)));
         assert_eq!(Scope::parse(&unknown).err(), Some(SpecError::BadCode));
@@ -760,18 +760,6 @@ mod tests {
 
         assert!(high.compare(&low).is_lt());
         assert!(low.compare(&ScopeEntry { key: [1; 32], ..low }).is_lt());
-    }
-
-    /// Version 2 of the defaults holds 408-byte entries. An old account fails on its version
-    /// before its length is read.
-    #[test]
-    fn an_account_of_the_408_byte_entries_fails_on_its_version() {
-        assert_eq!((SCOPE_VERSION, SCOPE_DEFAULTS_VERSION, SCOPE_ENTRY_LEN), (7, 3, 536));
-
-        let header = ScopeDefaultsHeader { version: 2, maximum_age: PodU32::new(300), ..Zeroable::zeroed() };
-        let old = [SCOPE_DEFAULTS_DISCRIMINATOR.as_slice(), bytes_of(&header), &1u32.to_le_bytes(), &[0; 408]].concat();
-
-        assert_eq!(ScopeDefaults::parse(&old).err(), Some(SpecError::UnsupportedVersion));
     }
 
     #[test]
