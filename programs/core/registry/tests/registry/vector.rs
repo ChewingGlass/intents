@@ -193,6 +193,17 @@ impl Setup {
         terms: PlanTerms,
         rent_payer: &Address,
     ) -> Result<Plan, Failure> {
+        self.planned_with_book(intents, terms, rent_payer, None)
+    }
+
+    /// [`Self::planned_with_rent_payer`] whose texts print the labels of `book`.
+    pub(crate) fn planned_with_book(
+        &self,
+        intents: &[&Documents],
+        terms: PlanTerms,
+        rent_payer: &Address,
+        book: Option<intents_spec::Address>,
+    ) -> Result<Plan, Failure> {
         let first = intents.first().ok_or_else(|| failure("a plan needs an intent".into()))?;
         let system = spec_address(&self.wallet.system_address());
         let rent_payer = spec_address(rent_payer);
@@ -203,6 +214,7 @@ impl Setup {
             principal: Some(system),
             issued_at: terms.issued_at,
             relay_fee: terms.relay_fee,
+            labels: book.or(request.labels),
             ..request
         };
 

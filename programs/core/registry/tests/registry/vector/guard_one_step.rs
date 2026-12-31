@@ -75,6 +75,8 @@ struct OneStep {
     units: u64,
     /// The rent payer of each plan, which is the wallet unless a test names another.
     rent_payer: Option<Address>,
+    /// The book whose labels each text prints, once the bunker opened.
+    book: Option<intents_spec::Address>,
 }
 
 impl OneStep {
@@ -93,7 +95,7 @@ impl OneStep {
         setup.svm.add_program(scope_guard::ID, GUARD_SO).unwrap();
         setup.svm.airdrop(&setup.wallet.system_address(), 5 * SOL).unwrap();
 
-        Self { setup, published: Vec::new(), extra: Vec::new(), units: 0, rent_payer: None }
+        Self { setup, published: Vec::new(), extra: Vec::new(), units: 0, rent_payer: None, book: None }
     }
 
     fn vault(&self) -> Address {
@@ -150,7 +152,21 @@ impl OneStep {
         let terms = PlanTerms { relay_fee: None, issued_at: NOW };
         let rent_payer = self.rent_payer.unwrap_or_else(|| self.vault());
 
-        self.setup.planned_with_rent_payer(&[&documents], terms, &rent_payer)
+        self.setup.planned_with_book(&[&documents], terms, &rent_payer, self.book)
+    }
+
+    /// Signs and sends `bunker.open` as the wallet opens a new bunker, and prints the book's labels
+    /// in each later text.
+    fn open_bunker(&mut self) -> Result<String, Failure> {
+        let vault = self.vault();
+        let inputs = format!(r#"{{"owner":"{vault}","name":"Bunker 0","scopeName":"Bunker 0 scope"}}"#);
+        let documents = (super::open_bunker::OPEN_INTERFACE, super::open_bunker::OPEN);
+        let plan = self.plan_of("open", "bunker.open", "intents.bunker.open", documents, &inputs)?;
+        let text = self.sign_and_send(&plan)?;
+        let book = intents_registry_client::labels_address(&spec_address(&vault), "");
+        self.book = Some(book.map_err(|error| failure(format!("{error:?}")))?);
+
+        Ok(text)
     }
 
     /// Signs the text that `plan` renders and sends it, and returns the text.
@@ -1467,4 +1483,41 @@ pub(crate) fn pinned_costs() -> Result<ScheduleCosts, Failure> {
     let cancel = one.cost_of("cancelSchedule", &cancel_send(&one, TENTH_SOL))?;
 
     Ok(ScheduleCosts { schedule: schedule_cost, cancel })
+}
+
+/// The open text labels the bunker and its own scope in the bunker's book. Each later text of the
+/// guard and of `scope.widen` prints the two labels in place of the two addresses.
+#[test]
+#[allow(clippy::print_stdout, reason = "the test prints each signed text")]
+fn a_freshly_opened_bunker_prints_its_name_and_the_name_of_its_scope() {
+    let mut one = OneStep::new();
+    let (scope, vault) = (one.own_scope(), one.vault());
+    let open = one.open_bunker().unwrap();
+    let delay = one.run("delayAction", &delay_inputs(&vault, &scope, "token.transfer", 60)).unwrap();
+    let schedule = one.run("schedule", &schedule_send(&one, TENTH_SOL)).unwrap();
+    let cancel = one.run("cancelSchedule", &cancel_send(&one, TENTH_SOL)).unwrap();
+    let widen_inputs = format!(r#"{{"authority":"{vault}","scope":"{scope}","entries":["org:ore.com"]}}"#);
+    let widen = one.plan_of(
+        "widen",
+        "scope.widen",
+        "intents.scope.widen",
+        super::scope_changes::widen_definitions(),
+        &widen_inputs,
+    );
+    let widen = one.sign_and_send(&widen.unwrap()).unwrap();
+
+    for (name, text) in
+        [("open", &open), ("add-delay", &delay), ("schedule", &schedule), ("cancel", &cancel), ("widen", &widen)]
+    {
+        println!("{name} ({} bytes)\n{text}\n", text.len());
+    }
+
+    assert!(delay.contains("under scope \"Bunker 0 scope\", as \"Bunker 0\": "), "{delay}");
+    assert!(delay.contains("create the counter of \"Bunker 0\" if missing"), "{delay}");
+    assert!(schedule.contains("for \"Bunker 0\" under scope \"Bunker 0 scope\""), "{schedule}");
+    assert!(cancel.contains("cancel the schedule of \"Bunker 0\" under scope \"Bunker 0 scope\""), "{cancel}");
+    assert!(widen.contains("add entries to scope \"Bunker 0 scope\" as \"Bunker 0\": "), "{widen}");
+    for text in [&delay, &schedule, &cancel, &widen] {
+        assert!(!text.contains(&vault.to_string()) && !text.contains(&scope.to_string()), "{text}");
+    }
 }
