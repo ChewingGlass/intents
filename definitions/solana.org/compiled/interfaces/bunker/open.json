@@ -2,22 +2,52 @@
   "spec": "intents@1",
   "kind": "interface",
   "id": "solana.org/bunker.open",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "index": {
     "approveNewVersions": false,
-    "approvals": { "solana.org/intents.bunker.open": ["1.0.2"] }
+    "approvals": {
+      "solana.org/intents.bunker.open": [
+        "2.0.0"
+      ]
+    }
   },
   "inputs": [
-    { "name": "owner", "type": "address", "signer": true },
-    { "name": "name", "type": "string" }
+    {
+      "name": "owner",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "name",
+      "type": "string"
+    },
+    {
+      "name": "scopeName",
+      "type": "string"
+    }
   ],
   "outputs": [],
-  "display": "Open bunker as {inputs.name}",
-  "keywords": ["new wallet", "open wallet", "name wallet"],
+  "display": "Open bunker as {inputs.name} with scope {inputs.scopeName}",
+  "keywords": [
+    "new wallet",
+    "open wallet",
+    "name wallet"
+  ],
   "postConditions": [
-    { "noOtherOutflows": { "from": "{inputs.owner}" } }
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.owner}"
+      }
+    }
   ],
   "examples": [
-    {"inputs": {"owner": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", "name": "Bunker 0"}, "sentence": "Open bunker as Bunker 0"}
+    {
+      "inputs": {
+        "owner": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+        "name": "Bunker 0",
+        "scopeName": "Bunker 0 scope"
+      },
+      "sentence": "Open bunker as Bunker 0 with scope Bunker 0 scope"
+    }
   ]
 }

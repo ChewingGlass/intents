@@ -24,10 +24,10 @@
     }
   },
   "solana.org/bunker.open": {
-    "version": "1.0.1",
-    "sha256": "e4b0bcd6c88e9182e1ffa795b464ac83566c3b6bf1050a255afdc7d79156b216",
+    "version": "2.0.0",
+    "sha256": "c402015dfd19a11ea39190d542c701ab2e9a5b99c87372ac915becf404bbebcc",
     "implements": "",
-    "facets": "93f14b30c42b216873ccc96805d7019aff42b01e6d515b819c0bc53f482bde0e",
+    "facets": "7899548b3cda34ebda081f0c5d3b7743f7ec67595b44b44e9f951c6a7abb6fd2",
     "layout": {
       "flags": 0,
       "inputs": [
@@ -37,6 +37,10 @@
         },
         {
           "entry": "03b8eea2ad555487",
+          "optional": false
+        },
+        {
+          "entry": "11be66c9022ca35c",
           "optional": false
         }
       ],
@@ -384,12 +388,12 @@
     }
   },
   "solana.org/intents.bunker.open": {
-    "version": "1.0.3",
-    "sha256": "1e2488ab5c4ee86179b1d023e624e6c9e6e1cbfbd8e5d35ae56edede4c3eae69",
-    "implements": "solana.org/bunker.open@^1.0.1",
-    "facets": "887ef8242e7f16d0379657831cc768b40713967e0e4200bc3a4b1c1c89ea016d",
+    "version": "2.0.0",
+    "sha256": "7f5afff77aa6b013700d697da36f5347f97516232f615a43d3f19800e99818c1",
+    "implements": "solana.org/bunker.open@^2",
+    "facets": "c99bbe6f9a6c17c51852d4d6b950a502bd4802415f038c93a2ea925d793889d7",
     "layout": {
-      "recipe": "8b3799fcd2a4d15b",
+      "recipe": "638d5859fd9f20af",
       "postConditions": [
         "0d272e0d8acc4dcc"
       ]

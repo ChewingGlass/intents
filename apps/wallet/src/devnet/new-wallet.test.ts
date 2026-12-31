@@ -82,7 +82,7 @@ beforeEach(() => {
 });
 
 describe("a new wallet's scope", () => {
-  it("opens the default choice with the create and one signed text that names the bunker", async () => {
+  it("opens the default choice with the create and one signed text that names the bunker and its scope", async () => {
     const { openFirstWalletUnder } = await import("@/devnet/new-wallet");
 
     const session = await openFirstWalletUnder(owner, { kind: "default" });
@@ -91,9 +91,9 @@ describe("a new wallet's scope", () => {
     expect(calls.openWallet).toHaveBeenCalledWith(owner, 0, null, FUNDING);
     expect(openedIntents()).toEqual([
       {
-        interface: "solana.org/bunker.open@^1",
-        implementation: "solana.org/intents.bunker.open@^1",
-        inputs: { owner: "vault", name: "Bunker 0" },
+        interface: "solana.org/bunker.open@^2",
+        implementation: "solana.org/intents.bunker.open@^2",
+        inputs: { owner: "vault", name: "Bunker 0", scopeName: "Bunker 0 scope" },
       },
     ]);
     expect(calls.signPlanned).toHaveBeenCalledOnce();
@@ -112,7 +112,7 @@ describe("a new wallet's scope", () => {
     expect(calls.planIntents).toHaveBeenCalledOnce();
     const intents = openedIntents();
     expect(intents.map((intent) => intent.interface)).toEqual([
-      "solana.org/bunker.open@^1",
+      "solana.org/bunker.open@^2",
       "solana.org/scope.widen@^1",
       "solana.org/scope.narrow@^1",
     ]);
@@ -163,7 +163,7 @@ describe("a new wallet's scope", () => {
     await openFirstWalletUnder(owner, { kind: "existing", address });
 
     expect(openedIntents().map((intent) => intent.interface)).toEqual([
-      "solana.org/bunker.open@^1",
+      "solana.org/bunker.open@^2",
       "solana.org/scope.follow@^1",
     ]);
     expect(openedIntents()[1]?.inputs).toEqual({

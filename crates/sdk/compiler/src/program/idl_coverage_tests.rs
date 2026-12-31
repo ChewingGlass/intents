@@ -25,7 +25,7 @@ const NO_IDL: [(&str, &str); 4] = [
 ];
 
 /// Explicit static or program recipes in a program file that reads an IDL.
-const EXPLICIT: [(&str, &str); 5] = [
+const EXPLICIT: [(&str, &str); 6] = [
     (
         "chewing.glass/jupiter.lend.vault.deposit",
         "A composition orders the account table by first use, so the ATA create would move every account.",
@@ -39,6 +39,10 @@ const EXPLICIT: [(&str, &str); 5] = [
     (
         "solana.org/squads.v4.closeReview",
         "The account table holds the multisig, which no instruction names. A short entry drops it.",
+    ),
+    (
+        "solana.org/intents.bunker.open",
+        "The data writes the address of the own scope, which `add_labels` does not take as an account.",
     ),
 ];
 

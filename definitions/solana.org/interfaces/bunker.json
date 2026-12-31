@@ -2,12 +2,12 @@
   "organization": "solana.org",
   "interfaces": {
     "bunker.open": {
-      "version": "1.0.1",
+      "version": "2.0.0",
       "index": {
         "approveNewVersions": false,
         "approvals": {
           "solana.org/intents.bunker.open": [
-            "1.0.2"
+            "2.0.0"
           ]
         }
       },
@@ -20,10 +20,14 @@
         {
           "name": "name",
           "type": "string"
+        },
+        {
+          "name": "scopeName",
+          "type": "string"
         }
       ],
       "outputs": [],
-      "display": "Open bunker as {inputs.name}",
+      "display": "Open bunker as {inputs.name} with scope {inputs.scopeName}",
       "keywords": [
         "new wallet",
         "open wallet",
@@ -40,9 +44,10 @@
         {
           "inputs": {
             "owner": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
-            "name": "Bunker 0"
+            "name": "Bunker 0",
+            "scopeName": "Bunker 0 scope"
           },
-          "sentence": "Open bunker as Bunker 0"
+          "sentence": "Open bunker as Bunker 0 with scope Bunker 0 scope"
         }
       ]
     }

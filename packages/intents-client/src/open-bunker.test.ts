@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bunkerName, openBunkerFunding, openBunkerPlan } from "./open-bunker";
+import { bunkerName, openBunkerFunding, openBunkerPlan, scopeName } from "./open-bunker";
 
 const DEFAULTS = ["org:solana.org", "org:chewing.glass"];
 
@@ -10,9 +10,9 @@ describe("openBunkerPlan", () => {
 
     expect(plan.intents).toEqual([
       {
-        interface: "solana.org/bunker.open@^1",
-        implementation: "solana.org/intents.bunker.open@^1",
-        inputs: { owner: "System1", name: "Bunker 2" },
+        interface: "solana.org/bunker.open@^2",
+        implementation: "solana.org/intents.bunker.open@^2",
+        inputs: { owner: "System1", name: "Bunker 2", scopeName: "Bunker 2 scope" },
       },
     ]);
   });
@@ -31,11 +31,12 @@ describe("openBunkerPlan", () => {
     });
 
     expect(plan.intents.map((intent) => intent.interface)).toEqual([
-      "solana.org/bunker.open@^1",
+      "solana.org/bunker.open@^2",
       "solana.org/scope.widen@^1",
       "solana.org/scope.narrow@^1",
     ]);
     expect(plan.intents[0]?.inputs.name).toBe("Savings");
+    expect(plan.intents[0]?.inputs.scopeName).toBe("Savings scope");
   });
 
   it("refuses an empty name and a name past the label limit", () => {
@@ -53,6 +54,19 @@ describe("openBunkerFunding", () => {
     expect(openBunkerFunding({ labelBook: 100n, entry: 10n, addedEntries: 2 })).toBe(
       120n + 5_000_000n
     );
+  });
+});
+
+describe("scopeName", () => {
+  it("names the scope after the bunker while the label fits in 30 bytes", () => {
+    expect(scopeName("x".repeat(24), 7)).toBe(`${"x".repeat(24)} scope`);
+    expect(scopeName("x".repeat(25), 7)).toBe("Bunker 7 scope");
+  });
+
+  it("never gives the label of the bunker", () => {
+    const name = `${"x".repeat(24)} scope`;
+
+    expect(scopeName(name, 0)).toBe("Bunker 0 scope");
   });
 });
 

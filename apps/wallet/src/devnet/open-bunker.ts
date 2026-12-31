@@ -1,5 +1,5 @@
-// Opening a bunker: the create transaction, then one signed text that names the wallet in its own
-// label book and, for custom entries, edits the own scope. A bunker that joins a shared scope
+// Opening a bunker: the create transaction, then one signed text that names the wallet and its own
+// scope in the wallet's own label book and, for custom entries, edits the own scope. A bunker that joins a shared scope
 // follows it in the same text. The create sends the vault the rent of that text, so opening is one
 // action of the owner.
 

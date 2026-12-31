@@ -1,19 +1,32 @@
-// The signed text that opens a new bunker: it names the wallet in its own label book and, when the
-// owner chose entries other than the defaults, edits the own scope in the same flow. A bunker that
-// joins a shared scope follows it in the same text.
+// The signed text that opens a new bunker: it names the wallet and its own scope in the wallet's own
+// label book and, when the owner chose entries other than the defaults, edits the own scope in the
+// same flow. A bunker that joins a shared scope follows it in the same text.
 
 import { type OwnScopeEditRequest, ownScopeEditPlan, type ScopeEditPlan } from "#/own-scope";
 
-const OPEN_INTERFACE = "solana.org/bunker.open@^1";
-const OPEN_IMPLEMENTATION = "solana.org/intents.bunker.open@^1";
+const OPEN_INTERFACE = "solana.org/bunker.open@^2";
+const OPEN_IMPLEMENTATION = "solana.org/intents.bunker.open@^2";
 
 /// Added to the rent of the label book and the entries: the network fee and the relay fee of the open text.
 export const OPEN_FEE_ALLOWANCE_LAMPORTS = 5_000_000n;
 
-/// The label book's size after its first label, in bytes. The rent of a new book is the rent of this size.
-export const LABEL_BOOK_BYTES = 205;
+/// The label book's size after the open, in bytes: the header, the kinds `wallet` and `scope`, and the
+/// entries of the wallet and its scope (`crates/core/spec/src/registry/labels.rs`). The rent of a
+/// new book is the rent of this size.
+export const LABEL_BOOK_BYTES = 112 + 2 * 32 + 2 * 64;
 
 export const bunkerName = (index: number): string => `Bunker ${index}`;
+
+const SCOPE_SUFFIX = " scope";
+
+/// The label of the bunker's own scope: `<name> scope`. A name too long for that label gives
+/// `Bunker <index> scope`. That label is shorter than such a name, so the book refuses neither.
+export function scopeName(name: string, index: number): string {
+  const named = `${name}${SCOPE_SUFFIX}`;
+  return labelBytes(named) <= MAX_NAME_BYTES ? named : `${bunkerName(index)}${SCOPE_SUFFIX}`;
+}
+
+const labelBytes = (label: string): number => new TextEncoder().encode(label).length;
 
 export interface OpenBunkerRequest {
   /// The system wallet of the new Vector wallet. It owns the label book that the open text writes.
@@ -42,7 +55,7 @@ export function openBunkerFunding(rent: {
 /// before its narrow, then the follow.
 export function openBunkerPlan(request: OpenBunkerRequest): ScopeEditPlan {
   const name = (request.name ?? bunkerName(request.index)).trim();
-  if (name === "" || new TextEncoder().encode(name).length > MAX_NAME_BYTES) {
+  if (name === "" || labelBytes(name) > MAX_NAME_BYTES) {
     throw new Error(`A bunker name has 1 to ${MAX_NAME_BYTES} bytes.`);
   }
 
@@ -62,7 +75,7 @@ export function openBunkerPlan(request: OpenBunkerRequest): ScopeEditPlan {
       {
         interface: OPEN_INTERFACE,
         implementation: OPEN_IMPLEMENTATION,
-        inputs: { owner: request.systemWallet, name },
+        inputs: { owner: request.systemWallet, name, scopeName: scopeName(name, request.index) },
       },
       ...(edit?.intents ?? []),
       ...(request.follow === undefined

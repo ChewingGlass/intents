@@ -1353,8 +1353,13 @@ window does not prove when the owner signed.
    optional `fundLamports` funds the system wallet in the same transaction. A creator can name an
    existing shared scope, which the service checks is a registry scope.
 2. The owner signs one flow text: `solana.org/bunker.open`, which writes the wallet's name
-   (`Bunker <index>` or a typed name) to its own label book, then `scope.widen` and `scope.narrow`
-   when the owner chose custom entries. `openBunkerPlan` builds the plan.
+   (`Bunker <index>` or a typed name) and the name of its own scope to its own label book, then
+   `scope.widen` and `scope.narrow` when the owner chose custom entries. `openBunkerPlan` builds the
+   plan. The scope's name is `<name> scope`, or `Bunker <index> scope` when that is longer than 30
+   bytes. Both are ordinary entries, so the owner can change or remove them with `labels.add` and
+   `labels.remove`. The open text reads `open bunker <address> as "Bunker 0" and label its scope as
+   "Bunker 0 scope", where both names are public on-chain`. A bunker that opened before 2.0.0 has
+   no entry for its scope, and the wallet offers the `labels.add` command for it.
 
 The create never writes custom entries, because the own scope address commits only to its owner.
 The client refuses a custom set that removes every entry that permits `scope.widen`. A shared scope
@@ -1997,7 +2002,7 @@ Every change to a bunker is an intent that the owner signs and that the current 
 
 | Intent | Implementation | Signs as | Does |
 | :-- | :-- | :-- | :-- |
-| `bunker.open` | `solana.org/intents.bunker.open` | System wallet | Writes the wallet's name to its own label book |
+| `bunker.open` | `solana.org/intents.bunker.open` | System wallet | Writes the names of the wallet and of its own scope to its own label book |
 | `scope.create` | `solana.org/intents.scope.create` | The creator | Creates a shared scope with an authority, a lock and entries |
 | `scope.widen` | `solana.org/intents.scope.widen` | The authority | Adds entries |
 | `scope.narrow` | `solana.org/intents.scope.narrow` | The authority | Removes entries, or sets stricter limits on an entry |

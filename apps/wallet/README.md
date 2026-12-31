@@ -41,7 +41,8 @@ in `AGENTS.md`, "Words and UI text".
 - A scope is a registry account that limits an account. A new account has an own scope with the
   registry's default entries, or joins a shared scope. The Scope page reads it, and the owner edits an
   own scope with registry scope intents. A new account opens with one signed text (`bunker.open`)
-  that names it in its own label book, `Bunker <index>` or the name that the owner typed. Custom
+  that names it and its own scope in its own label book, `Bunker <index>` or the name that the
+  owner typed, and `<name> scope`. Custom
   entries join the same text. The create sends the vault the rent for it (`fundLamports`), so the
   owner signs once. A shared scope that does not permit `bunker.open` gets no open text.
   `POST .../setup` creates a shared scope and an account under it.

@@ -44,6 +44,7 @@ import {
   LABEL_BOOK_BYTES,
   openBunkerFunding,
   openBunkerPlan,
+  scopeName,
 } from "../packages/intents-client/src/open-bunker.ts";
 // biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the helper by path.
 import { DEVNET_VECTOR_PROGRAMS, reviewVectorCreate, scopeGuardsOf } from "../packages/intents-client/src/vector-create-review.ts";
@@ -597,9 +598,13 @@ async function createOwn(owner, payer, index, { entries, relay = false, name } =
   const opening = relay ? plan : { ...plan, payers };
   const prepared = await call(SERVICE, "/v1/vector-wallets/prepare", { wallet: created.wallet, plan: opening, relay });
   console.log(prepared.text);
+  const printed = (text) => (/\s/.test(text) ? `"${text}"` : text);
+  const scopeLabel = scopeName(label, index);
   expect(
-    prepared.text.includes(`open bunker ${created.systemWallet} as ${/\s/.test(label) ? `"${label}"` : label}, where`),
-    "the text opens the bunker with its label"
+    prepared.text.includes(
+      `open bunker ${created.systemWallet} as ${printed(label)} and label its scope as ${printed(scopeLabel)}, where`
+    ),
+    "the text opens the bunker with its label and the label of its scope"
   );
   expect(
     steps === 1 || new RegExp(`^${steps}\\. \\S+@\\S+$`, "m").test(prepared.text),
@@ -613,15 +618,15 @@ async function createOwn(owner, payer, index, { entries, relay = false, name } =
   console.log(`open the bunker ${created.wallet}${relay ? " through Kora" : ""}: ${landed}`);
 
   expect((await balance(created.systemWallet)) < before, "the system wallet paid the rent of the open text");
-  await expectLabel(created, label);
+  await expectLabel(created, label, scopeLabel);
   if (entries !== undefined) await expectScope(created, entries, "the scope holds the custom entries");
   await fund(created.systemWallet, WALLET_FUNDS);
 
   return created;
 }
 
-/// The wallet's own label book holds `name` for the system wallet.
-async function expectLabel(wallet, name) {
+/// The wallet's own label book holds `name` for the system wallet and `scopeLabel` for its own scope.
+async function expectLabel(wallet, name, scopeLabel) {
   const verifier = await Verifier.load(
     readFileSync(new URL("../packages/intents-verifier/wasm/verifier.wasm", import.meta.url))
   );
@@ -632,6 +637,10 @@ async function expectLabel(wallet, name) {
   expect(
     data.includes(Buffer.from(name)) && data.includes(fromBase58(wallet.systemWallet)),
     `the wallet's own book labels it ${name}`
+  );
+  expect(
+    data.includes(Buffer.from(scopeLabel)) && data.includes(fromBase58(wallet.scope)),
+    `the wallet's own book labels its scope ${scopeLabel}`
   );
 }
 
@@ -696,7 +705,7 @@ async function mlDsaWallet(payer) {
 
   const plan = openBunkerPlan({ systemWallet: created.systemWallet, index: 0, payer: payer.address });
   await signedEdit({ owner, payer, wallet: created, plan, label: `open the ML-DSA-44 bunker ${created.wallet}` });
-  await expectLabel(created, bunkerName(0));
+  await expectLabel(created, bunkerName(0), scopeName(bunkerName(0), 0));
   await fund(created.systemWallet, WALLET_FUNDS);
   await listed(owner, created);
 

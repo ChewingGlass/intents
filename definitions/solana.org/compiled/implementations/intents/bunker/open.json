@@ -2,11 +2,11 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "solana.org/intents.bunker.open",
-  "version": "1.0.3",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/bunker.open@^1.0.1",
+  "implements": "solana.org/bunker.open@^2",
   "restrictions": "notStated",
-  "message": "open bunker {inputs.owner} as {inputs.name}, where the name is public on-chain",
+  "message": "open bunker {inputs.owner} as {inputs.name} and label its scope as {inputs.scopeName}, where both names are public on-chain",
   "recipe": {
     "kind": "static",
     "accounts": [
@@ -50,6 +50,24 @@
         }
       },
       {
+        "name": "scope",
+        "address": {
+          "pda": {
+            "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+            "seeds": [
+              {
+                "value": "scope",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.owner}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      },
+      {
         "name": "systemProgram",
         "address": "11111111111111111111111111111111"
       }
@@ -70,7 +88,7 @@
             "encoding": "hex"
           },
           {
-            "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b85501000000",
+            "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b85502000000",
             "encoding": "hex"
           },
           {
@@ -78,7 +96,11 @@
             "encoding": "address"
           },
           {
-            "value": "01000000",
+            "value": "{accounts.scope}",
+            "encoding": "address"
+          },
+          {
+            "value": "02000000",
             "encoding": "hex"
           },
           {
@@ -86,7 +108,11 @@
             "encoding": "borsh"
           },
           {
-            "value": "010000000600000077616c6c6574",
+            "value": "{inputs.scopeName}",
+            "encoding": "borsh"
+          },
+          {
+            "value": "020000000600000077616c6c65740500000073636f7065",
             "encoding": "hex"
           }
         ]
