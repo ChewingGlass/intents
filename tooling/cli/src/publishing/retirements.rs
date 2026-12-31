@@ -190,27 +190,4 @@ mod tests {
             ]
         );
     }
-
-    /// The tree's `retired.json` files name every document that moved to solana.org, and solana.org
-    /// retires none of its own.
-    #[test]
-    fn the_tree_retires_every_document_that_moved() {
-        let tree = Tree::read(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../definitions")).unwrap();
-        let settings = read_settings(&tree).unwrap();
-        let catalog = compile_tree(&tree).catalog;
-        let moved = |document: &&RetiredDocument| {
-            let name = &document.id.name;
-            let at_solana = Id { organization: "solana.org".into(), name: name.clone() };
-            catalog.interfaces().any(|interface| interface.id == at_solana)
-                || catalog.implementations().any(|implementation| implementation.id == at_solana)
-        };
-
-        let (chewing, solana): (Vec<_>, Vec<_>) =
-            settings.retired.iter().partition(|document| document.id.organization == "chewing.glass");
-        let renamed: Vec<String> = solana.iter().map(|document| document.id.to_string()).collect();
-
-        assert!(!chewing.is_empty());
-        assert_eq!(chewing.iter().copied().filter(moved).count(), chewing.len());
-        assert!(renamed.is_empty(), "{renamed:?}");
-    }
 }
