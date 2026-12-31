@@ -3,6 +3,7 @@ import type { IntentRequest } from "@intents/command/fill/prepare";
 import { describe, expect, it } from "vitest";
 
 import { CATALOG, SWAP, TRANSFER } from "@/test/catalog";
+import { labeledRecipients } from "./recipients";
 import { classifyScopeText, type ScopeBefore } from "./scope-outcome";
 import type { ScopeState } from "./scope-state";
 import type { HeldScope } from "./send-limits";
@@ -223,6 +224,23 @@ describe("a stranding change", () => {
       classify(bunker(stateOf({ allows: [SENDS] })), labeledOnly, freeze),
       /no labeled addresses/
     );
+  });
+
+  it("limits sends to labeled addresses and freezes a fresh bunker, whose book holds itself and its scope", () => {
+    const book = [
+      { address: OWN.vault, kind: "wallet" },
+      { address: OWN.scope, kind: "scope" },
+    ];
+    const opened = bunker(stateOf({ allows: [SENDS] }), labeledRecipients(book, OWN));
+    const labelScope = (kinds: string[]) => ({
+      interface: "solana.org/labels.add@^1",
+      implementation: "solana.org/intents.labels.add@^1",
+      inputs: { owner: OWN.vault, addresses: [LABELED], labels: ["other"], kinds },
+    });
+
+    strands(classify(opened, labeledOnly, freeze), /no labeled addresses/);
+    strands(classify(opened, labelScope(["scope"]), labeledOnly, freeze), /no labeled addresses/);
+    expect(classify(opened, labelScope(["wallet"]), labeledOnly, freeze)?.kind).toBe("oneWay");
   });
 
   it("forgets the last label of a frozen bunker that sends only to labeled addresses", () => {

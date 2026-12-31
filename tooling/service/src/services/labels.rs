@@ -33,9 +33,8 @@ pub(crate) struct LabelList {
 }
 
 impl LabelList {
-    /// The address of each entry, in Base58.
-    pub(crate) fn addresses(&self) -> impl Iterator<Item = &str> {
-        self.entries.iter().map(|entry| entry.address.as_str())
+    pub(crate) fn entries(&self) -> &[LabelEntry] {
+        &self.entries
     }
 }
 
@@ -46,6 +45,17 @@ pub(crate) struct LabelEntry {
     address: String,
     label: String,
     kind: String,
+}
+
+impl LabelEntry {
+    /// The address, in Base58.
+    pub(crate) fn address(&self) -> &str {
+        &self.address
+    }
+
+    pub(crate) fn kind(&self) -> &str {
+        &self.kind
+    }
 }
 
 /// `GET /v1/labels/book/{owner}`: the book of a user, or of a wallet's vault.

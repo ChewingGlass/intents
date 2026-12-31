@@ -8,6 +8,7 @@ import { MAKE_LABELS_WAIT, useLabelDelay } from "@/devnet/label-delay";
 import { InfoHint } from "@/InfoHint";
 import { durationWords } from "@/model/duration";
 import { reachSentence } from "@/model/reach-sentence";
+import { labeledRecipients } from "@/model/recipients";
 import { payReach, sendLimits } from "@/model/send-limits";
 import { ScopeGuards } from "@/ScopeSettings";
 import { LABELED_ONLY, LIMIT_SENDS } from "./commands";
@@ -54,7 +55,10 @@ export function PaySections() {
   const anyone = rows.some((row) => row.reach === "anyone");
   const unlimited = rows.some((row) => row.reach === "anyone" || row.reach === "labeled");
   const editable = page.readOnly === null && page.governing === page.own;
-  const labeled = page.wallet.book.length;
+  const labeled = labeledRecipients(page.wallet.book, {
+    scope: page.own.address,
+    vault: page.wallet.vault,
+  }).length;
   const toLabeled = rows.some((row) => row.reach === "labeled");
 
   return (

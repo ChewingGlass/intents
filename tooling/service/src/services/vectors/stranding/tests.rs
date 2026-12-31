@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::Path;
 
 use serde_json::{json, Value};
@@ -10,7 +11,7 @@ use intents_spec::Address;
 
 use super::catalog::{payout_of, Action, Payout, Provider};
 use super::model::{sha256, HeldEntry, ScopeModel, UnknownChange};
-use super::{labeled_after, stranding_of, Stranding};
+use super::{recipients_after, stranding_of, Stranding};
 use crate::requests::plan::IntentRequest;
 
 const SCOPE: Address = Address([3; 32]);
@@ -182,17 +183,53 @@ fn a_change_of_the_scope_that_the_service_does_not_know_is_refused() {
     );
 }
 
+/// A book of the system wallet and the labels that `entries` give each address.
+fn book(entries: &[(&Address, &str)]) -> HashMap<String, String> {
+    entries.iter().map(|(address, kind)| (base58(address), (*kind).to_owned())).collect()
+}
+
+fn label_change(name: &str, inputs: Value) -> IntentRequest {
+    let mut inputs = inputs.as_object().cloned().unwrap();
+    inputs.insert("owner".to_owned(), json!(base58(&SYSTEM)));
+
+    IntentRequest { interface: format!("solana.org/{name}@^1"), inputs, ..IntentRequest::default() }
+}
+
 #[test]
 fn a_removed_label_leaves_the_book_and_the_system_wallet_does_not_count() {
-    let book = vec![base58(&LABELED), base58(&SYSTEM)];
-    let remove = IntentRequest {
-        interface: "solana.org/labels.remove@^1".to_owned(),
-        inputs: json!({ "owner": base58(&SYSTEM), "addresses": [base58(&LABELED)] }).as_object().cloned().unwrap(),
-        ..IntentRequest::default()
+    let held = book(&[(&LABELED, "wallet"), (&SYSTEM, "wallet")]);
+    let remove = label_change("labels.remove", json!({ "addresses": [base58(&LABELED)] }));
+
+    assert_eq!(recipients_after(held.clone(), &[], &SYSTEM, &SCOPE), 1);
+    assert_eq!(recipients_after(held, &[remove], &SYSTEM, &SCOPE), 0);
+}
+
+/// `bunker.open` labels the system wallet and its own scope. Neither is a recipient whose funds can
+/// come back, so a new book holds no recipient, and an entry of the kind `scope` never counts.
+#[test]
+fn the_own_scope_and_an_entry_of_the_kind_scope_are_not_recipients() {
+    let opened = book(&[(&SYSTEM, "wallet"), (&SCOPE, "scope")]);
+    let other_scope = Address([6; 32]);
+    let add = |kinds: Value| {
+        let addresses = [base58(&other_scope), base58(&LABELED)];
+        label_change("labels.add", json!({ "addresses": addresses, "labels": ["a", "b"], "kinds": kinds }))
     };
 
-    assert_eq!(labeled_after(book.clone(), &[], &SYSTEM), 1);
-    assert_eq!(labeled_after(book, &[remove], &SYSTEM), 0);
+    assert_eq!(recipients_after(opened.clone(), &[], &SYSTEM, &SCOPE), 0);
+    assert_eq!(recipients_after(book(&[(&SCOPE, "wallet")]), &[], &SYSTEM, &SCOPE), 0);
+    assert_eq!(recipients_after(opened.clone(), &[add(json!(["scope", "wallet"]))], &SYSTEM, &SCOPE), 1);
+    assert_eq!(recipients_after(opened, &[add(json!(["scope"]))], &SYSTEM, &SCOPE), 1);
+}
+
+/// A freshly opened bunker whose every send must go to a labeled address, and that can neither
+/// label one nor loosen its scope, strands: its book holds only itself and its own scope.
+#[test]
+fn a_labels_limit_on_a_freshly_opened_bunker_strands_it() {
+    let labeled = intent("scope.story.sendToLabeled", json!({ "actions": ["solana.org/token.transfer@^1 to"] }));
+    let text = [labeled, freeze()];
+    let recipients = recipients_after(book(&[(&SYSTEM, "wallet"), (&SCOPE, "scope")]), &text, &SYSTEM, &SCOPE);
+
+    assert_eq!(strands(&scope(&[TRANSFER]), &text, recipients), Some(Stranding::NoLabeledAddresses));
 }
 
 #[test]

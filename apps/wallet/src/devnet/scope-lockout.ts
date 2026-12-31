@@ -28,6 +28,7 @@ import {
 import type { Session } from "@/devnet/session";
 import { type DelayFindings, delayFindings } from "@/model/delay-check";
 import type { Catalog } from "@/model/publisher-catalog";
+import { labeledRecipients } from "@/model/recipients";
 import { changesFollowerEntries, type ScopeNotes, scopeNotes } from "@/model/scope-notes";
 import { classifyScopeText, type OneWayOutcome, type ScopeBefore } from "@/model/scope-outcome";
 import { entryEffectOf, ruleOfEntry } from "@/model/scope-rule";
@@ -134,7 +135,7 @@ async function scopeBefore(
   const before: ScopeBefore = {
     own: { scope: scope.address, vault },
     state: scopeStateOf(scope, held),
-    labeled: book.map(({ address }) => address).filter((address) => address !== vault),
+    labeled: labeledRecipients(book, { scope: scope.address, vault }),
     followed,
   };
 

@@ -68,6 +68,23 @@ describe("problems", () => {
     expect(problems(`forget ${account}`)).toEqual({});
   });
 
+  it("leaves the bunker's own scope out of destinations, and offers it where a slot takes a scope", () => {
+    const scope = "Stake11111111111111111111111111111111111111";
+    const context = testContext({
+      book: [{ name: "Bunker 0 scope", address: scope, kind: "scope" }],
+      ownScope: scope,
+    });
+    const items = (text: string) => hintAt(text, text.length, context).items;
+
+    for (const text of ["send 1 sol to ", "exact payment of 1 sol to "]) {
+      expect(items(text).filter((item) => item.label === "Bunker 0 scope")).toEqual([]);
+    }
+
+    expect(items("forget ").find((item) => item.label === "Bunker 0 scope")?.detail).toBe(
+      short(scope)
+    );
+  });
+
   it("offers the vault of a followed multisig as a recipient, under the multisig's name", () => {
     const account = "Stake11111111111111111111111111111111111111";
     const vault = "Vote111111111111111111111111111111111111111";

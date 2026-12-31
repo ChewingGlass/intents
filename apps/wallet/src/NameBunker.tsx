@@ -1,9 +1,9 @@
 import { persisted } from "@intents/client/persisted";
+import { OWN_SCOPE_KIND } from "@intents/command/model/slot-type";
 import { Alert } from "@solana/ui/alert";
 import { Button } from "@solana/ui/button";
 import { type ReactNode, useState } from "react";
 import { z } from "zod";
-import { SCOPE_BOOK_KIND } from "@/model/wallet-label";
 import { TOUCH_BUTTON } from "@/touch";
 import { NamePrompt, type RowCommands } from "./RowActions";
 
@@ -51,7 +51,7 @@ export function NameScopeCallout(props: UnnamedScope) {
     kind: "address" as const,
     address: props.scope,
     name: props.name,
-    bookKind: SCOPE_BOOK_KIND,
+    bookKind: OWN_SCOPE_KIND,
   };
 
   return (

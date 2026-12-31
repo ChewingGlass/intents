@@ -10,7 +10,7 @@ mod reach;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use intents_client::json::base58;
 use intents_spec::Address;
@@ -53,23 +53,40 @@ fn changes_own(intent: &IntentRequest, scope: &Address, system: &Address) -> boo
     (names_scope && (name.starts_with("scope.") || name.starts_with("guard."))) || removes_label
 }
 
-/// The labeled addresses of `system` that the text's label changes leave, without the system wallet
-/// itself.
-fn labeled_after(book: Vec<String>, intents: &[IntentRequest], system: &Address) -> usize {
-    let own = base58(system);
+/// The kind of the entry that `bunker.open` writes for the own scope. A scope is a registry account,
+/// so funds that a send moves there cannot come back.
+const SCOPE_KIND: &str = "scope";
+
+/// The labeled recipients of `system` that the text's label changes leave. The system wallet, its
+/// own scope at `scope` and each entry of the kind `scope` hold no funds that can come back, so none
+/// counts. `book` maps each address of the book to the kind of its label.
+fn recipients_after(
+    book: HashMap<String, String>,
+    intents: &[IntentRequest],
+    system: &Address,
+    scope: &Address,
+) -> usize {
+    let not_recipients = [base58(system), base58(scope)];
     let changes = intents.iter().filter(|intent| input_address(&intent.inputs, "owner").as_ref() == Some(system));
-    let labeled = changes.fold(book.into_iter().collect::<HashSet<String>>(), |mut held, intent| {
+    let labeled = changes.fold(book, |mut held, intent| {
         let addresses = texts(&intent.inputs, "addresses");
         match solana_org_name(&intent.interface) {
-            Some("labels.add") => held.extend(addresses),
-            Some("labels.remove") => held.retain(|address| !addresses.contains(address)),
+            Some("labels.add") => held.extend(added_kinds(&addresses, &texts(&intent.inputs, "kinds"))),
+            Some("labels.remove") => held.retain(|address, _| !addresses.contains(address)),
             Some(_) | None => (),
         }
 
         held
     });
 
-    labeled.iter().filter(|address| **address != own).count()
+    labeled.iter().filter(|(address, kind)| !not_recipients.contains(address) && *kind != SCOPE_KIND).count()
+}
+
+/// Each added address with the kind at its place, or `wallet`, the default of `labels.add`.
+fn added_kinds(addresses: &[String], kinds: &[String]) -> Vec<(String, String)> {
+    let kind = |at: usize| kinds.get(at).cloned().unwrap_or_else(|| "wallet".to_owned());
+
+    addresses.iter().enumerate().map(|(at, address)| (address.clone(), kind(at))).collect()
 }
 
 /// Refuses `plan` when it strands the bunker whose own scope is `scope` and whose vault is `system`.
@@ -97,14 +114,15 @@ pub(super) async fn refuse_stranding(
         return Ok(());
     }
 
-    let book = labels::book(service, &system).await?.addresses().map(str::to_owned).collect();
-    match stranding_of(&after, &actions, labeled_after(book, &plan.intents, &system), &system) {
+    let book = labels::book(service, &system).await?;
+    let held = book.entries().iter().map(|entry| (entry.address().to_owned(), entry.kind().to_owned())).collect();
+    match stranding_of(&after, &actions, recipients_after(held, &plan.intents, &system, &scope), &system) {
         Some(stranding) => Err(stranding.refusal()),
         None => Ok(()),
     }
 }
 
-/// The stranding definition, for the own scope `after` that a text leaves and the `labeled` addresses
+/// The stranding definition, for the own scope `after` that a text leaves and the `labeled` recipients
 /// that the bunker's book then holds: no action that the scope permits pays out of the vault, and the
 /// bunker can no longer loosen its list.
 fn stranding_of(after: &ScopeModel, actions: &[Action], labeled: usize, system: &Address) -> Option<Stranding> {

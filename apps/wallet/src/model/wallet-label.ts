@@ -7,9 +7,6 @@ import type { VectorWallet } from "@/devnet/vector";
 
 type LabelledWallet = Pick<VectorWallet, "vault" | "index">;
 
-/// The kind of the own scope's entry, which the open text of a bunker writes.
-export const SCOPE_BOOK_KIND = "scope";
-
 /// `stored` is the label of the vault in its own book. `fallback` is the index name, which the book
 /// does not hold. `unread` is the index name while the book loads.
 export type WalletName =

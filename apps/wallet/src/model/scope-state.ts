@@ -9,6 +9,7 @@ import type { IntentRequest } from "@intents/command/fill/prepare";
 import type { ScopeLock, ScopeView } from "@/devnet/scope";
 import { SCOPE_LOCKS } from "@/devnet/scope";
 import type { ReadLimit } from "@/devnet/scope-limits";
+import { isRecipient } from "@/model/recipients";
 import { entryEffectOf, limitsOfEntry, ruleOfEntry } from "@/model/scope-rule";
 import type { HeldEntry, HeldScope } from "@/model/send-limits";
 
@@ -339,11 +340,15 @@ function waitsForDelay(effect: Effect, state: ScopeState): boolean {
   return effect === "handsOver" || (effect === "loosens" && state.lock === "editable");
 }
 
+/// The recipients that the book holds after `intent`. An added label counts as a recipient only when
+/// its kind can receive funds, and a missing kind is `wallet`, the default of `labels.add`.
 function bookAfter(labeled: readonly string[], intent: IntentRequest, own: OwnScope): string[] {
   const name = nameOf(intent);
-  const addresses = texts(intent.inputs.addresses).filter((address) => address !== own.vault);
+  const addresses = texts(intent.inputs.addresses);
+  const kinds = texts(intent.inputs.kinds);
+  const added = addresses.filter((address, at) => isRecipient(address, kinds[at] ?? "wallet", own));
   if (intent.inputs.owner !== own.vault) return [...labeled];
-  if (name === "labels.add") return [...new Set([...labeled, ...addresses])];
+  if (name === "labels.add") return [...new Set([...labeled, ...added])];
   if (name === "labels.remove") return labeled.filter((address) => !addresses.includes(address));
 
   return [...labeled];

@@ -14,6 +14,7 @@ import { type Holding, heldText, unitsText } from "#/model/holdings";
 import { referencedInput, words } from "#/model/inputs";
 import { liveEntries, SCOPE_LABEL_KIND } from "#/model/live";
 import { namedValues } from "#/model/named-values";
+import { isRecipientKind } from "#/model/recipients";
 import { OWN_SCOPE_KIND, SCOPE_RULE_KIND } from "#/model/slot-type";
 
 import { type ChainSource, chainSources, sourcesOf } from "./chain";
@@ -143,7 +144,15 @@ const NAMES_BOOK_ENTRIES: ReadonlySet<string> = new Set([
 
 /// Whether `step` leaves out the accounts of multisigs, which cannot receive funds.
 export function refusesMultisigAccount(action: Action, step: SlotStep): boolean {
-  return step.type.labelKind !== SCOPE_LABEL_KIND && !NAMES_BOOK_ENTRIES.has(action.id);
+  return refusesBookKind(action, step, SCOPE_LABEL_KIND);
+}
+
+/// Whether `step` leaves out the book entries of `kind`, because they name accounts that cannot
+/// receive funds. A slot of that kind and an action that edits the book take them.
+function refusesBookKind(action: Action, step: SlotStep, kind: string): boolean {
+  return (
+    !isRecipientKind(kind) && step.type.labelKind !== kind && !NAMES_BOOK_ENTRIES.has(action.id)
+  );
 }
 
 /// The owner's other wallets and the vaults of the followed multisigs, for a slot that takes one
@@ -170,11 +179,10 @@ function vaultChoice(name: string, address: string, owner: string): Choice {
 /// The acting address comes last and says so, because a command seldom sends to its own vault.
 function addressChoices(slot: SlotContext, step: SlotStep): Choice[] {
   const kind = step.type.labelKind;
-  const leavesOutMultisigs = refusesMultisigAccount(slot.action, step);
   const own = (address: string) => address === slot.acting.address;
   const book = slot.context.wallet.book
     .filter((entry) => kind === null || entry.kind === kind)
-    .filter((entry) => !(leavesOutMultisigs && entry.kind === SCOPE_LABEL_KIND))
+    .filter((entry) => !refusesBookKind(slot.action, step, entry.kind))
     .map((entry) => {
       const { address } = entry;
       const detail = own(address) ? `this vault · ${short(address)}` : short(address);
