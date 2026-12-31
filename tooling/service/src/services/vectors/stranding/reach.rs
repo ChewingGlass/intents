@@ -42,9 +42,9 @@ fn permits(rule: &str, provider: &Provider) -> bool {
 }
 
 /// Whether the book holds an entry that a send can use under an `in label book` value that names
-/// `kind`. `recipient` says whether the limited input is the payout's recipient. The bunker can
-/// also add a label.
-pub(super) type LabelsUsable<'a> = &'a dyn Fn(&[u8; 32], bool) -> bool;
+/// `kind`. `recipient` says whether the limited input is the payout's recipient, and `fixed` is the
+/// address that an `==` limit on the same input fixes. The bunker can also add a label.
+pub(super) type LabelsUsable<'a> = &'a dyn Fn(&[u8; 32], bool, Option<&[u8; 32]>) -> bool;
 
 /// Whether some intent of `payout` passes `limit`, which is not an `in label book` limit. A zero
 /// bound on the amount moves nothing.
@@ -58,21 +58,41 @@ fn passes(limit: &HeldLimit, payout: &Payout) -> bool {
     }
 }
 
-/// The `in label book` value that one input must hold.
-struct BookDemand {
+/// What the limits on one input ask of its value: the kind of its book entry, and the address that
+/// an `==` limit fixes.
+struct InputDemand {
     input: [u8; 32],
-    kind: [u8; 32],
+    kind: Option<[u8; 32]>,
+    fixed: Option<[u8; 32]>,
 }
 
-/// The demand of each input of `limits`. `None` when two limits on one input name different kinds:
-/// an entry has one kind, so no address holds both.
-fn book_demands<'l>(limits: impl Iterator<Item = &'l HeldLimit>) -> Option<Vec<BookDemand>> {
-    let mut demands: Vec<BookDemand> = Vec::new();
-    for limit in limits.filter(|limit| limit.op == Some(ScopeOp::InLabelBook)) {
-        match demands.iter_mut().find(|demand| demand.input == limit.input) {
-            None => demands.push(BookDemand { input: limit.input, kind: limit.book_kind }),
-            Some(demand) if demand.kind == limit.book_kind => {}
-            Some(_) => return None,
+/// Sets `held` to `value`. `false` when it holds another value, which no input value meets too.
+fn agree(held: &mut Option<[u8; 32]>, value: [u8; 32]) -> bool {
+    *held.get_or_insert(value) == value
+}
+
+/// The demand of each input of `limits`. `None` when two limits on one input ask for different
+/// kinds or fix different addresses: one value meets at most one of each.
+fn input_demands<'l>(limits: impl Iterator<Item = &'l HeldLimit>) -> Option<Vec<InputDemand>> {
+    let mut demands: Vec<InputDemand> = Vec::new();
+    for limit in limits {
+        let kind = (limit.op == Some(ScopeOp::InLabelBook)).then_some(limit.book_kind);
+        if kind.is_none() && limit.fixed.is_none() {
+            continue;
+        }
+
+        let at = match demands.iter().position(|demand| demand.input == limit.input) {
+            Some(at) => at,
+            None => {
+                demands.push(InputDemand { input: limit.input, kind: None, fixed: None });
+                demands.len().checked_sub(1)?
+            }
+        };
+        let demand = demands.get_mut(at)?;
+        let kind_agrees = kind.is_none_or(|kind| agree(&mut demand.kind, kind));
+        let fixed_agrees = limit.fixed.is_none_or(|fixed| agree(&mut demand.fixed, fixed));
+        if !kind_agrees || !fixed_agrees {
+            return None;
         }
     }
 
@@ -82,8 +102,11 @@ fn book_demands<'l>(limits: impl Iterator<Item = &'l HeldLimit>) -> Option<Vec<B
 /// Whether some intent of `payout` passes `limits`, which every one of them checks on the same
 /// address: an allow entry's limits and the limits of every restriction of the provider.
 fn limits_pass(limits: &[&HeldLimit], payout: &Payout, labels_usable: LabelsUsable<'_>) -> bool {
-    let Some(demands) = book_demands(limits.iter().copied()) else { return false };
-    let usable = |demand: &BookDemand| labels_usable(&demand.kind, demand.input == payout.recipient);
+    let Some(demands) = input_demands(limits.iter().copied()) else { return false };
+    let usable = |demand: &InputDemand| match demand.kind {
+        Some(kind) => labels_usable(&kind, demand.input == payout.recipient, demand.fixed.as_ref()),
+        None => true,
+    };
 
     limits.iter().all(|limit| passes(limit, payout)) && demands.iter().all(usable)
 }

@@ -3,7 +3,7 @@
 // so a limit on a send is a restriction. It holds whichever allow entry permits the send.
 
 import type { ReadLimit } from "@/devnet/scope-limits";
-import { bookDemands, bookKindOfText, bookLimitText } from "@/model/book-limit";
+import { bookKindOfText, bookLimitText, inputDemands } from "@/model/book-limit";
 import { limitsSentence, limitWords } from "@/model/limit-words";
 import { payoutOf } from "@/model/payouts";
 import type { Catalog, CatalogAction, CatalogProvider } from "@/model/publisher-catalog";
@@ -94,7 +94,7 @@ function providerReach(held: HeldScope, provider: CatalogProvider, recipient: st
   const restricted = restrictions.flatMap((entry) => entry.limits);
   const allows = held.allows
     .filter((entry) => permits(entry, provider))
-    .filter((entry) => bookDemands([...entry.limits, ...restricted]) !== null);
+    .filter((entry) => inputDemands([...entry.limits, ...restricted]) !== null);
 
   return narrowest([
     widest(allows.map(reachOfEntry)),

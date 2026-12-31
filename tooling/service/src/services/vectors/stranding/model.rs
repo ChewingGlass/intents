@@ -7,14 +7,17 @@ use sha2::{Digest, Sha256};
 
 use intents_client::json::from_base58;
 use intents_spec::registry::labels::BookLimit;
-use intents_spec::registry::scope::{Scope, ScopeEntry, ScopeLock, ScopeOp, SCOPE_ENTRY_LEN, SCOPE_HEADER_LEN};
+use intents_spec::registry::scope::{
+    Scope, ScopeEntry, ScopeLimit, ScopeLock, ScopeOp, SCOPE_ENTRY_LEN, SCOPE_HEADER_LEN,
+};
 use intents_spec::registry::scope_rule::EntryPrefix;
 use intents_spec::Address;
+use intents_spec::BaseType;
 
 use crate::requests::plan::IntentRequest;
 
 /// A limit of an entry: the SHA-256 of its input's name, its operator, whether its value is zero,
-/// and the kind that an `in label book` limit names.
+/// the kind that an `in label book` limit names, and the address that an `==` limit fixes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct HeldLimit {
     pub(super) input: [u8; 32],
@@ -23,6 +26,9 @@ pub(super) struct HeldLimit {
     pub(super) zero: bool,
     /// The value of an `in label book` limit (`BookLimit`), and zero for any other operator.
     pub(super) book_kind: [u8; 32],
+    /// The address of an `==` limit on an address. `None` for any other limit, and for a value that
+    /// the model cannot compare, such as an amount.
+    pub(super) fixed: Option<[u8; 32]>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -90,12 +96,22 @@ fn limit_of_text(text: &str) -> HeldLimit {
         let book_kind = book_kind_of_text(rest);
         let op = book_kind.map(|_| ScopeOp::InLabelBook);
 
-        return HeldLimit { input, op, zero: false, book_kind: book_kind.unwrap_or([0; 32]) };
+        return HeldLimit { input, op, zero: false, book_kind: book_kind.unwrap_or([0; 32]), fixed: None };
     }
 
     let (op, value) = rest.split_once(' ').unwrap_or((rest, ""));
+    let op = op_of(op);
+    let fixed = (op == Some(ScopeOp::Equal)).then(|| from_base58(value.trim()).map(|address| address.0)).flatten();
 
-    HeldLimit { input, op: op_of(op), zero: is_zero(value.trim()), book_kind: [0; 32] }
+    HeldLimit { input, op, zero: is_zero(value.trim()), book_kind: [0; 32], fixed }
+}
+
+/// The address that a stored `==` limit on an address fixes.
+fn fixed_address(limit: &ScopeLimit) -> Option<[u8; 32]> {
+    let address =
+        limit.value_type().is_ok_and(|kind| !kind.array && matches!(kind.base, BaseType::Address | BaseType::Mint));
+
+    (limit.op() == Ok(ScopeOp::Equal) && address).then_some(limit.value)
 }
 
 /// An entry's prefix, rule and limits, as a text such as `limit:<rule> where to in label book` states them.
@@ -120,6 +136,7 @@ impl ScopeModel {
                     Ok(ScopeOp::InLabelBook) => limit.value,
                     _ => [0; 32],
                 },
+                fixed: fixed_address(limit),
             });
             let start = position.checked_mul(SCOPE_ENTRY_LEN).and_then(|offset| offset.checked_add(SCOPE_HEADER_LEN));
             let stored = start.and_then(|start| data.get(start..start.checked_add(SCOPE_ENTRY_LEN)?));

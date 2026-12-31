@@ -25,24 +25,34 @@ export function bookKindOfText(text: string): string | undefined {
 }
 
 /// The limits that the demand of each input reads: an input's name, its operator and its value.
-interface BookLimitHolder {
+interface InputLimit {
   name: string;
   operator: number;
   value: string | null;
 }
 
-/// The kind that the label book limits on each input demand, by input name. `null` in place of the
-/// map when two limits on one input name different kinds: an entry has one kind, so no address
-/// holds both.
-export function bookDemands(limits: readonly BookLimitHolder[]): Map<string, string> | null {
-  const demands = new Map<string, string>();
+const EQUAL = 0;
+
+/// What the limits on one input ask of its value: the kind of its book entry, and the value that an
+/// `==` limit fixes. `null` where no limit asks.
+export interface InputDemand {
+  kind: string | null;
+  fixed: string | null;
+}
+
+/// The demand of each input that a label book limit or an `==` limit names, by input name. `null` in
+/// place of the map when two limits on one input ask for different kinds or fix different values:
+/// one value meets at most one of each.
+export function inputDemands(limits: readonly InputLimit[]): Map<string, InputDemand> | null {
+  const demands = new Map<string, InputDemand>();
   for (const { name, operator, value } of limits) {
-    if (operator !== IN_LABEL_BOOK) continue;
+    if ((operator !== IN_LABEL_BOOK && operator !== EQUAL) || value === null) continue;
 
-    const held = demands.get(name);
-    if (held !== undefined && held !== value) return null;
+    const held = demands.get(name) ?? { kind: null, fixed: null };
+    const key = operator === IN_LABEL_BOOK ? "kind" : "fixed";
+    if (held[key] !== null && held[key] !== value) return null;
 
-    demands.set(name, value ?? "");
+    demands.set(name, { ...held, [key]: value });
   }
 
   return demands;

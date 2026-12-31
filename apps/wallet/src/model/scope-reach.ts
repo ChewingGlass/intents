@@ -3,7 +3,7 @@
 // registry does not know.
 
 import type { ReadLimit } from "@/devnet/scope-limits";
-import { bookDemands } from "@/model/book-limit";
+import { inputDemands } from "@/model/book-limit";
 import { type Payout, payoutOf } from "@/model/payouts";
 import type { Catalog, CatalogAction, CatalogProvider } from "@/model/publisher-catalog";
 import { parseRule, rulePermits } from "@/model/scope-rule";
@@ -26,8 +26,8 @@ const permits = (entry: HeldEntry, provider: CatalogProvider): boolean => {
 
 /// Whether the book holds an entry that an `in label book` limit of `kind` admits, or the bunker can
 /// add one. `recipient` says whether the limited input is the payout's recipient, whose entry must
-/// be able to receive funds.
-export type LabelsUsable = (kind: string, recipient: boolean) => boolean;
+/// be able to receive funds, and `fixed` is the address that an `==` limit on the input fixes.
+export type LabelsUsable = (kind: string, recipient: boolean, fixed: string | null) => boolean;
 
 /// Whether some intent of `payout` passes `limit`, which is not a label book limit. A zero bound on
 /// the amount moves nothing.
@@ -47,16 +47,17 @@ function limitsReach(
   payout: Payout,
   labelsUsable: LabelsUsable
 ): Reach {
-  const demands = bookDemands(limits);
+  const demands = inputDemands(limits);
   if (demands === null || !limits.every((limit) => passes(limit, payout))) return "none";
 
-  const usable = [...demands].every(([name, kind]) =>
-    labelsUsable(kind, name === payout.recipient)
+  const labeled = [...demands].filter(([, demand]) => demand.kind !== null);
+  const usable = labeled.every(([name, { kind, fixed }]) =>
+    labelsUsable(kind ?? "", name === payout.recipient, fixed)
   );
   if (!usable) return "none";
   if (limits.length === 0) return "anyone";
 
-  return demands.size > 0 ? "labeled" : "limited";
+  return labeled.length > 0 ? "labeled" : "limited";
 }
 
 /// The registry checks every restriction of the provider and then one allow entry, all on the same

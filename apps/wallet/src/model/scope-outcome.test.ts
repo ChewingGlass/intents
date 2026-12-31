@@ -329,6 +329,24 @@ describe("a stranding change", () => {
     );
   });
 
+  it("combines an == limit with the other limits on its input", () => {
+    const fixedTo = { rule: SENDS.rule, limits: [{ name: "to", operator: 0, value: "Alice" }] };
+    const restricted = (limits: { name: string; operator: number; value: string }[]) =>
+      stateOf({ lock: "frozen", allows: [fixedTo], restrictions: [{ rule: SENDS.rule, limits }] });
+    const touch = {
+      interface: "solana.org/labels.add@^1",
+      implementation: "solana.org/intents.labels.add@^1",
+      inputs: { owner: OWN.vault, addresses: [LABELED], labels: ["Bob"], kinds: ["wallet"] },
+    };
+    const toBob = [{ name: "to", operator: 0, value: "Bob" }];
+    const toWallet = [{ name: "to", operator: 5, value: "wallet" }];
+
+    strands(classify(bunker(restricted(toBob), []), touch), /no action/);
+    strands(classify(bunker(restricted(toWallet), []), touch), /no labeled/);
+    const alice: BookEntry = { address: "Alice", kind: "wallet" };
+    expect(classify(bunker(restricted(toWallet), [alice]), touch)?.kind).not.toBe("stranding");
+  });
+
   it("blocks every send and freezes the scope", () => {
     const block = intent("scope.story.blockAction", { action: `${TRANSFER}@^1` });
     const sends = bunker(

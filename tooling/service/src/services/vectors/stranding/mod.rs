@@ -99,6 +99,19 @@ impl Recipients<'_> {
         self.book.iter().filter(|(address, held)| recipient(address, held)).count()
     }
 
+    /// Whether the book holds `address` with the kind that `kind` names, for an input that an `==`
+    /// limit fixes. A recipient must also be able to receive funds, as [`Self::count`] says.
+    fn holds_address(&self, address: &[u8; 32], kind: &[u8; 32], recipient: bool) -> bool {
+        let text = base58(&Address(*address));
+        let admits = |held: &str| match recipient {
+            true => text != self.system && text != self.scope && !PROGRAM_KINDS.contains(&held),
+            false => true,
+        };
+
+        BookLimit::parse(kind)
+            .is_ok_and(|BookLimit(named)| self.book.get(&text).is_some_and(|held| held == named && admits(held)))
+    }
+
     /// Whether the book holds an entry of the kind that `kind` names, for a limit on an input that
     /// is not the recipient, such as the multisig of a vote.
     fn holds(&self, kind: &[u8; 32]) -> bool {
@@ -162,11 +175,16 @@ fn stranding_of(
     }
 
     let adds_labels = runs_freely(after, actions, LABELS_ADD);
-    let labels_usable = |kind: &[u8; 32], recipient: bool| match recipient {
-        true => recipients.count(kind) > 0 || adds_labels,
-        false => recipients.holds(kind) || adds_labels,
+    let labels_usable = |kind: &[u8; 32], recipient: bool, fixed: Option<&[u8; 32]>| {
+        let held = match (fixed, recipient) {
+            (Some(address), _) => recipients.holds_address(address, kind, recipient),
+            (None, true) => recipients.count(kind) > 0,
+            (None, false) => recipients.holds(kind),
+        };
+
+        held || adds_labels
     };
-    match (pays_out(after, actions, &labels_usable), pays_out(after, actions, &|_, _| true)) {
+    match (pays_out(after, actions, &labels_usable), pays_out(after, actions, &|_, _, _| true)) {
         (true, _) => None,
         (false, true) => Some(Stranding::NoLabeledAddresses),
         (false, false) => Some(Stranding::NoPayout),

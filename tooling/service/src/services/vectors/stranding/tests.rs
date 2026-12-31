@@ -322,6 +322,27 @@ fn two_label_book_limits_of_different_kinds_on_one_input_pay_nobody() {
     assert_eq!(strands(&scope(&[TRANSFER]), &[same, freeze()], &held_both), None);
 }
 
+/// Two `==` limits on one input that fix different addresses pass no send, and an `==` limit with a
+/// label book limit on the same input passes only when the book labels that address with the kind.
+#[test]
+fn an_equal_limit_combines_with_the_other_limits_on_its_input() {
+    let alice = Address([8; 32]);
+    let to = |address: &Address| format!("{TRANSFER} where to == {}", base58(address));
+    let widen = intent("scope.widen", json!({ "entries": [to(&alice)] }));
+    let before = scope(&[]).apply(&[widen], &SCOPE).unwrap();
+
+    let bob = intent("scope.widen", json!({ "entries": [format!("limit:{}", to(&LABELED))] }));
+    assert_eq!(strands(&before, &[bob, freeze()], &empty()), Some(Stranding::NoPayout));
+
+    let wallet =
+        intent("scope.widen", json!({ "entries": [format!("limit:{TRANSFER} where to in label book as wallet")] }));
+    let text = [wallet, freeze()];
+    let others = book(&[(&LABELED, "wallet")]);
+    assert_eq!(strands(&before, &text, &others), Some(Stranding::NoLabeledAddresses));
+    assert_eq!(strands(&before, &text, &book(&[(&alice, "mint")])), Some(Stranding::NoLabeledAddresses));
+    assert_eq!(strands(&before, &text, &book(&[(&alice, "wallet")])), None);
+}
+
 /// The builder refuses a label book limit that names no kind, so the model reads it as a limit that
 /// no send passes.
 #[test]
