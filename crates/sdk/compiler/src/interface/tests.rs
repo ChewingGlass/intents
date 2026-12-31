@@ -274,8 +274,42 @@ fn an_output_can_be_optional() {
     let output = *interface.outputs().unwrap().first().unwrap();
     assert!(output.optional() && output.value_type().unwrap().base == intents_spec::BaseType::U64);
 
-    let address = edit(&newer, r#""type": "u64", "optional": true"#, r#""type": "address", "optional": true"#);
-    assert!(publishers().compile_interface(&address).is_err());
+    for absent in [r#""type": "bool""#, r#""type": "i64""#, r#""type": "string""#] {
+        let text = edit(&newer, r#""type": "u64", "optional""#, &format!(r#"{absent}, "optional""#));
+        assert!(publishers().compile_interface(&text).is_ok(), "{absent}");
+    }
+}
+
+/// The spec parser refuses an optional output of another type, so the compiler names the output.
+#[test]
+fn an_optional_output_is_a_number_a_bool_or_a_string() {
+    let outputs = r#""outputs": [{ "name": "expiresAt", "type": "u64", "optional": true }],"#;
+    let newer = edit(TOKEN_TRANSFER, r#""outputs": [],"#, outputs);
+
+    for refused in [r#""type": "address""#, r#""type": "mint""#, r#""type": "bytes""#, r#""type": { "array": "u64" }"#]
+    {
+        let text = edit(&newer, r#""type": "u64", "optional""#, &format!(r#"{refused}, "optional""#));
+        let report = publishers().compile_interface(&text).map(drop).unwrap_err();
+
+        assert_eq!(report.codes(), [Code::WrongType], "{refused}");
+        assert_eq!(report.diagnostics[0].pointer, "/outputs/0/optional", "{refused}");
+        assert!(report.diagnostics[0].message.starts_with("the output `expiresAt` cannot be optional"), "{refused}");
+    }
+}
+
+#[test]
+fn a_read_or_a_measured_output_is_not_optional() {
+    let read =
+        edit(QUOTE, r#"{ "name": "fee", "type": "u64" }"#, r#"{ "name": "fee", "type": "u64", "optional": true }"#);
+    let report = publishers().compile_interface(&read).map(drop).unwrap_err();
+    assert_eq!(report.codes(), [Code::InvalidValue]);
+    assert_eq!(report.diagnostics[0].pointer, "/outputs");
+
+    let measured = r#""measuredOutputs": [{ "name": "fee", "type": "u64", "optional": true }], "outputs": [],"#;
+    let text = edit(TOKEN_TRANSFER, r#""outputs": [],"#, measured);
+    let report = publishers().compile_interface(&text).map(drop).unwrap_err();
+    assert_eq!(report.codes(), [Code::InvalidValue]);
+    assert!(report.diagnostics[0].message.starts_with("the measured output `fee` cannot be optional"));
 }
 
 const SWAP_TREE: &str = include_str!("../../../../../definitions/solana.org/compiled/interfaces/token/swap.json");

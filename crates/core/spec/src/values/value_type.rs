@@ -98,6 +98,15 @@ impl ValueType {
         !self.array && (self.base.is_unsigned() || self.base.is_key())
     }
 
+    /// A type that an optional output can have: one number, bool or string, which a message prints
+    /// in an optional segment.
+    pub fn can_be_absent(self) -> bool {
+        let printable =
+            self.base.is_unsigned() || self.base.is_signed() || matches!(self.base, BaseType::Bool | BaseType::String);
+
+        printable && !self.array
+    }
+
     /// The bytes of one value of a scalar type that always has the same size: an integer, a bool,
     /// an address, or a mint. `None` for any other type.
     pub fn fixed_len(self) -> Option<usize> {

@@ -85,12 +85,7 @@ mod tests {
 
     impl Compiled {
         fn new(outputs: &str, bound: &str) -> Self {
-            let mut catalog = Catalog::default().with_publisher("solana.org", SpecAddress([8; 32]));
-            let interface = format!(
-                r#"{{ "spec": "intents@1", "kind": "interface", "id": "solana.org/test.outputs", "version": "1.0.0",
-                     "inputs": [{{ "name": "first", "type": "address" }}, {{ "name": "second", "type": "address" }}],
-                     "outputs": [{outputs}], "display": "Name {{inputs.first}} and {{inputs.second}}" }}"#
-            );
+            let mut catalog = catalog();
             let implementation = format!(
                 r#"{{ "spec": "intents@1", "kind": "implementation", "id": "solana.org/test.outputs.static",
                      "version": "1.0.0", "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
@@ -111,11 +106,20 @@ mod tests {
                 Address::new_from_array(SECOND.0),
             );
 
-            let interface = catalog.compile_interface(&interface).unwrap().bytes.clone();
+            let interface = catalog.compile_interface(&interface(outputs)).unwrap().bytes.clone();
             let implementation = catalog.compile_implementation(&implementation).unwrap().bytes.clone();
             let intent = catalog.compile_intent(&intent).unwrap().bytes;
 
             Self { interface, implementation, intent }
+        }
+
+        /// The documents with an interface of the same id and version that declares `outputs`. The
+        /// compiler refuses a static recipe that leaves an output unbound, so only a document that
+        /// another tool wrote can reach the registry with one.
+        fn under(self, outputs: &str) -> Self {
+            let interface = catalog().compile_interface(&interface(outputs)).unwrap().bytes.clone();
+
+            Self { interface, ..self }
         }
 
         /// Whether `stated` matches the outputs of the resolved recipe.
@@ -126,6 +130,18 @@ mod tests {
 
             outputs_match(&recipe, stated)
         }
+    }
+
+    fn catalog() -> Catalog {
+        Catalog::default().with_publisher("solana.org", SpecAddress([8; 32]))
+    }
+
+    fn interface(outputs: &str) -> String {
+        format!(
+            r#"{{ "spec": "intents@1", "kind": "interface", "id": "solana.org/test.outputs", "version": "1.0.0",
+                 "inputs": [{{ "name": "first", "type": "address" }}, {{ "name": "second", "type": "address" }}],
+                 "outputs": [{outputs}], "display": "Name {{inputs.first}} and {{inputs.second}}" }}"#
+        )
     }
 
     const TWO_OUTPUTS: &str = r#"{ "name": "one", "type": "address" }, { "name": "two", "type": "address" }"#;
@@ -170,7 +186,7 @@ mod tests {
     #[test]
     fn a_refused_address_fails_after_a_mismatch() {
         let optional = r#"{ "name": "one", "type": "address" }, { "name": "two", "type": "u64", "optional": true }"#;
-        let compiled = Compiled::new(optional, r#""one": "first""#);
+        let compiled = Compiled::new(r#"{ "name": "one", "type": "address" }"#, r#""one": "first""#).under(optional);
 
         let refused = |stated: &[u8]| compiled.matches(stated).err() == Some(RegistryError::RecipeRefused.into());
 

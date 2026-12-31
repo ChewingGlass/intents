@@ -241,12 +241,7 @@ impl<'a> Interface<'a> {
     /// An output can be absent: a number, a bool or a string that a message prints
     /// in an optional segment. No postcondition, binding, display or read takes such a value.
     fn check_optional_output(&self, value_type: ValueType) -> Result<(), SpecError> {
-        let printable = value_type.base.is_unsigned()
-            || value_type.base.is_signed()
-            || matches!(value_type.base, BaseType::Bool | BaseType::String);
-        let fits = printable && !value_type.array && !self.is_read();
-
-        match fits {
+        match value_type.can_be_absent() && !self.is_read() {
             true => Ok(()),
             false => Err(SpecError::BadCode),
         }

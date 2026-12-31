@@ -247,7 +247,15 @@ impl Build {
             .iter()
             .find(|measured| schema.outputs.iter().any(|output| output.name == measured.name));
         let unfixed = schema.measured_outputs.iter().find(|measured| measured.shape.value_type.fixed_len().is_none());
+        let optional = schema.measured_outputs.iter().find(|measured| measured.shape.optional);
         let findings = [
+            (
+                optional.is_some(),
+                format!(
+                    "the measured output `{}` cannot be optional. An output without a value is absent with a reason",
+                    optional.map_or("", |field| &field.name)
+                ),
+            ),
             (schema.read && !schema.measured_outputs.is_empty(), "a read interface lands nothing".to_owned()),
             (shared.is_some(), format!("`{}` is an output and a measured output", shared.map_or("", |field| &field.name))),
             (
@@ -300,8 +308,10 @@ impl Build {
 
             value_type.base == BaseType::StatedIntent && value_type.array
         });
+        let optional_output = schema.outputs.iter().any(|output| output.shape.optional);
         let findings = [
             (conditions > 0, "postConditions", "a read interface has no postconditions, because a read moves nothing"),
+            (optional_output, "outputs", "a read reports each output, so no output of a read is optional"),
             (drafts.iter().any(|draft| draft.signer), "inputs", "no one signs a read, so no input is a signer"),
             (schema.outputs.is_empty(), "outputs", "a read interface needs at least one output: what it reads"),
             (intent_output, "outputs", "a read's `intent` output is one intent, not a list"),
@@ -504,12 +514,27 @@ fn read_output<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<OutputDraft<'v>> 
     let value_type = object.required("type", sink).and_then(|value_type| read_value_type(&value_type, sink));
     let amount_unit = object.field("display").and_then(|display| read_display(&display, sink));
     let label_kind = object.field("labelKind").and_then(|kind| read_label_kind(&kind, sink));
-    let optional = object.field("optional").and_then(|optional| optional.bool(sink)).unwrap_or(false);
+    let optional_node = object.field("optional");
+    let optional = optional_node.as_ref().and_then(|optional| optional.bool(sink)).unwrap_or(false);
     let output_intent = object.field("from");
     object.finish(sink);
 
     let display = amount_unit.zip(name_node).map(|(unit, name)| AmountDisplay { name_pointer: name.pointer, unit });
     let field = Field { name: name?, shape: Shape { value_type: value_type?, optional } };
+
+    if let Some(node) = optional_node.filter(|_| optional && !field.shape.value_type.can_be_absent()) {
+        sink.push(
+            Diagnostic::new(
+                Code::WrongType,
+                &node.pointer,
+                format!(
+                    "the output `{}` cannot be optional. An optional output is a number, a bool or a string",
+                    field.name
+                ),
+            )
+            .help("remove `\"optional\": true`"),
+        );
+    }
 
     Some(OutputDraft { field, output_intent, display, label_kind })
 }

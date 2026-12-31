@@ -344,8 +344,8 @@ impl Build<'_, '_> {
         self.range(first, self.segments.len(), pointer, "segments")
     }
 
-    /// A static recipe has no other source for an output, so a plan of the implementation fails
-    /// when an output account is absent.
+    /// A static recipe has no other source for an output, so a plan and `execute` refuse the
+    /// implementation when an output account is absent. This holds for an optional output too.
     fn require_output_accounts(&mut self, pointer: &str) {
         let is_bound = |index: usize| self.output_accounts.iter().any(|bound| usize::from(bound.output) == index);
         let unbound = self
@@ -353,14 +353,23 @@ impl Build<'_, '_> {
             .outputs
             .iter()
             .enumerate()
-            .filter(|(index, output)| !output.shape.optional && !is_bound(*index))
-            .map(|(_, output)| {
-                Diagnostic::new(
+            .filter(|(index, _)| !is_bound(*index))
+            .map(|(_, output)| match is_one_address(output.shape) {
+                true => Diagnostic::new(
                     Code::MissingKey,
                     pointer,
                     format!("the static recipe does not bind the output `{}`", output.name),
                 )
-                .help("name the account that is the output, such as `\"outputs\": { \"liquidMint\": \"mint\" }`")
+                .help("name the account that is the output, such as `\"outputs\": { \"liquidMint\": \"mint\" }`"),
+                false => Diagnostic::new(
+                    Code::WrongType,
+                    pointer,
+                    format!(
+                        "a static recipe cannot give the output `{}`. A static recipe binds each output to an account, and this output is not one address",
+                        output.name
+                    ),
+                )
+                .help("use a program recipe, or remove the output from the interface"),
             })
             .collect::<Vec<_>>();
 
@@ -491,5 +500,49 @@ mod tests {
         assert_eq!(report.codes(), [Code::MissingKey]);
         assert_eq!(report.diagnostics[0].pointer, "/recipe");
         assert_eq!(report.diagnostics[0].message, "the static recipe does not bind the output `liquidMint`");
+    }
+
+    /// A static implementation of an interface that has an output of `output` type.
+    fn static_recipe_with_output(output: &str) -> Result<(), crate::diagnostic::Report> {
+        let mut catalog = publishers();
+        let interface = format!(
+            r#"{{ "spec": "intents@1", "kind": "interface", "id": "solana.org/test.outputs", "version": "1.0.0",
+                 "inputs": [{{ "name": "first", "type": "address" }}],
+                 "outputs": [{{ "name": "one", "type": "address" }}, {{ "name": "two", {output} }}],
+                 "display": "Name {{inputs.first}}" }}"#
+        );
+        let implementation = r#"{ "spec": "intents@1", "kind": "implementation", "id": "solana.org/test.outputs.static",
+            "version": "1.0.0", "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+            "implements": "solana.org/test.outputs@^1", "message": "name {inputs.first}",
+            "recipe": { "kind": "static", "accounts": [{ "name": "first", "address": "{inputs.first}" }],
+              "instructions": [{ "program": "11111111111111111111111111111111", "accounts": ["first"],
+                                 "data": [{ "value": "00", "encoding": "hex" }] }],
+              "outputs": { "one": "first" } } }"#;
+        catalog.compile_interface(&interface).unwrap();
+
+        catalog.compile_implementation(implementation).map(drop)
+    }
+
+    /// The planner and the registry's `execute` read every output of a static recipe from its
+    /// account. So an output that no account binds is refused, even when it is optional.
+    #[test]
+    fn a_static_recipe_refuses_an_output_that_no_account_can_bind() {
+        let not_addresses =
+            [r#""type": "u64", "optional": true"#, r#""type": "u64""#, r#""type": "bool", "optional": true"#];
+
+        for output in not_addresses {
+            let report = static_recipe_with_output(output).unwrap_err();
+
+            assert_eq!(report.codes(), [Code::WrongType], "{output}");
+            assert_eq!(report.diagnostics[0].pointer, "/recipe", "{output}");
+            assert!(
+                report.diagnostics[0].message.starts_with("a static recipe cannot give the output `two`"),
+                "{output}"
+            );
+        }
+
+        let report = static_recipe_with_output(r#""type": "address""#).unwrap_err();
+        assert_eq!(report.codes(), [Code::MissingKey]);
+        assert_eq!(report.diagnostics[0].message, "the static recipe does not bind the output `two`");
     }
 }
