@@ -12,7 +12,8 @@ use crate::PlanError;
 /// `book` must be the list of the empty name of one of `signers`, which the registry keeps at the
 /// address that it derives from the owner. A request names the book, so any other list fails, and
 /// no caller can print a label that a third party chose. `None` is no book, or a book that nobody
-/// created yet.
+/// created yet. A book whose labels `add_labels` would refuse fails: the renderer prints a book label
+/// as it is stored, and a path with no onchain text check must not print a line break from an RPC.
 pub(crate) fn own_book<'c, C: Chain>(
     chain: &'c C,
     book: Option<&Address>,
@@ -25,6 +26,7 @@ pub(crate) fn own_book<'c, C: Chain>(
     };
 
     let labels = Labels::parse(account.data).map_err(|_| PlanError::NotABook(*book))?;
+    labels.check().map_err(|_| PlanError::NotABook(*book))?;
 
     if labels.header.owner != owner {
         return Err(PlanError::NotTheSignersBook(*book));

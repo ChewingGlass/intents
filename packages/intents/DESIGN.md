@@ -1042,8 +1042,10 @@ rules make a book label name exactly one address:
 
 The renderer derives and reserves no other name. A name such as `Vault 0` or `my vault` is an
 ordinary entry that the owner writes and can change, so it reads as the owner wrote it. The registry
-and every reader print a stored book label as it is, with no second check. So the planner, a
-verifier and the registry print the same text from the same book.
+and every reader print a stored book label as it is. So the planner, a verifier and the registry
+print the same text from the same book. The planner and a verifier read a book from an RPC, so they
+refuse a book with a label or a kind that `add_labels` refuses (`Labels::check`). A book from a lying
+RPC then cannot put a line break or a control byte in a text that no onchain check reads.
 
 So an attacker can make a text name the attacker's address by a trusted label only with a
 `labels.add` that the signer signed. That text prints each address that the book does not hold in

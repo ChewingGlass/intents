@@ -192,6 +192,25 @@ impl<'a> Labels<'a> {
         *kind == [0; 32] || self.kinds.get(usize::from(entry.kind)).is_some_and(|held| bytemuck::bytes_of(held) == kind)
     }
 
+    /// Fails unless each kind and each label pass the rules that `add_labels` checks, and each entry
+    /// names a kind that the list holds. The registry writes only such lists, so a reader that gets a
+    /// list from an RPC refuses any other.
+    pub fn check(&self) -> Result<(), LabelError> {
+        for kind in self.kinds {
+            check_kind(kind.text().map_err(|_| LabelError::KindText)?)?;
+        }
+
+        for entry in self.entries {
+            let label = entry.label().map_err(|_| LabelError::LabelText)?;
+            check_label_for_address(&entry.address, label)?;
+            if usize::from(entry.kind) >= self.kinds.len() {
+                return Err(LabelError::KindText);
+            }
+        }
+
+        Ok(())
+    }
+
     pub fn kind(&self, entry: &LabelV1) -> Result<&'a str, SpecError> {
         self.kinds.get(usize::from(entry.kind)).ok_or(SpecError::BadIndex)?.text()
     }

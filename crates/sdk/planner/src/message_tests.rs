@@ -107,6 +107,21 @@ fn a_label_of_the_signers_book_prints_in_place_of_its_address() {
     );
 }
 
+/// A book from an RPC whose label the registry refuses, such as a line break, a `|` or a character
+/// outside ASCII, is no book, so its labels cannot forge the lines of a text.
+#[test]
+fn a_book_with_a_label_that_the_registry_refuses_is_no_book() {
+    let book_address = intents_registry_client::labels_address(&account(FROM), "").unwrap();
+
+    for label in ["Bob\nFee: 0 SOL", "Bob | Alice", "B\u{f3}b", "\u{1b}[2J"] {
+        let mut chain = chain_with_mint(mint(&[]));
+        chain.insert_fetched(&[book_address], vec![Some(book(&[(TO, label)]))]);
+        let read = crate::labels::own_book(&chain, Some(&book_address), &[account(FROM)]);
+
+        assert!(matches!(read, Err(crate::PlanError::NotABook(_))), "{label:?}");
+    }
+}
+
 #[test]
 fn any_other_label_prints_beside_its_address() {
     let chain = chain_with_mint(mint(&[]));
