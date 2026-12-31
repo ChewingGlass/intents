@@ -8,7 +8,7 @@ use anchor_lang::prelude::*;
 use intents_builder::account::is_uninitialized;
 use intents_engine::Recipe;
 use intents_spec::invocation::cursor::ByteCursor;
-use intents_spec::registry::labels::OWN_BOOK_NAME_HASH;
+use intents_spec::registry::labels::{BookLimit, OWN_BOOK_NAME_HASH};
 use intents_spec::registry::scope::{
     own_scope_seeds, Enforcement, EntryForm, GuardTarget, ScopeEntry, ScopeKind, ScopeLimit, ScopeOp,
 };
@@ -20,36 +20,30 @@ use crate::error::RegistryError;
 use crate::state::index::ReleaseCutoff;
 use crate::state::labels::{self, LabelsAccount};
 use crate::state::scope::ScopeAccount;
-use crate::state::{spec_address, spec_address_ref, MaybeCreated, ProgramHasher};
+use crate::state::{spec_address, MaybeCreated, ProgramHasher};
 use crate::verify::chained::ChainedMask;
 
 /// The own label book of a step's principal, which an `in label book` limit reads. `book` names it
-/// among `accounts`. `own_scope` is the principal's own scope, which the limit never admits.
+/// among `accounts`.
 #[derive(Clone, Copy)]
 pub struct LabelBook<'a> {
     pub owner: &'a SpecAddress,
-    pub own_scope: AccountView,
     pub book: Option<&'a Address>,
     pub accounts: &'a [AccountView],
 }
 
 impl LabelBook<'_> {
-    /// Whether the principal's own book holds `address` as a recipient
-    /// ([`intents_spec::registry::labels::Labels::holds_recipient`]).
-    /// No book, or a book of another owner, holds nothing. `add_labels` creates a book only at the PDA
-    /// of its owner and name hash.
-    fn holds(&self, address: &SpecAddress) -> Result<bool> {
-        if spec_address_ref(self.own_scope.address()) == address {
-            return Ok(false);
-        }
-
+    /// Whether the principal's own book holds `address` with the kind that `kind` names
+    /// ([`intents_spec::registry::labels::BookLimit`]). No book, or a book of another owner, holds
+    /// nothing. `add_labels` creates a book only at the PDA of its owner and name hash.
+    fn holds(&self, address: &SpecAddress, kind: &[u8; 32]) -> Result<bool> {
         let Some(book) = self.book else { return Ok(false) };
         let Some(view) = self.accounts.iter().find(|view| view.address() == book) else { return Ok(false) };
         let MaybeCreated::Existing(book) = MaybeCreated::<LabelsAccount>::load(*view)? else { return Ok(false) };
         let list = labels::list(&book)?;
         let own = list.header.owner == *self.owner && list.header.name_hash == OWN_BOOK_NAME_HASH;
 
-        Ok(own && list.holds_recipient(address))
+        Ok(own && list.holds_with_kind(address, kind))
     }
 }
 
@@ -58,7 +52,6 @@ impl LabelBook<'_> {
 pub struct Governing {
     scope: ScopeAccount,
     cutoff: ReleaseCutoff,
-    own_scope: AccountView,
 }
 
 /// How its scope binds a principal. An own scope binds from the first change that its authority
@@ -90,11 +83,6 @@ impl Governing {
 
     pub fn scope(&self) -> &ScopeAccount {
         &self.scope
-    }
-
-    /// The principal's own scope, which is not the governing scope when the own scope follows one.
-    pub fn own_scope(&self) -> AccountView {
-        self.own_scope
     }
 
     /// The scope, once `cutoff` refuses each release that the scope's minimum ages refuse.
@@ -130,7 +118,6 @@ impl Binding {
 /// from the own scope, because the authority of the follower signed the link.
 pub fn binding(own: Option<OwnScope>, find: impl Fn(&SpecAddress) -> Option<AccountView>) -> Result<Binding> {
     let Some(OwnScope(own)) = own else { return Ok(Binding::Unscoped) };
-    let own_scope = *own.account();
     let enforcement = own.enforcement().map_err(|_| RegistryError::InvalidScope)?;
     let scope = match own.follows() {
         None => own,
@@ -139,7 +126,7 @@ pub fn binding(own: Option<OwnScope>, find: impl Fn(&SpecAddress) -> Option<Acco
 
     let guards = scope.guards().map_err(|_| RegistryError::InvalidScope)?.to_vec();
     let cutoff = ReleaseCutoff::of(scope.minimum_version_age_seconds.get(), scope.minimum_builder_age_slots.get())?;
-    let governing = Governing { scope, cutoff, own_scope };
+    let governing = Governing { scope, cutoff };
 
     match (enforcement, guards.is_empty()) {
         (Enforcement::Unenforced, true) => Ok(Binding::Unenforced(governing)),
@@ -322,7 +309,7 @@ fn holds_limit(
     let actual = canonical_value(kind, held)?;
     let op = limit.op().map_err(|_| RegistryError::InvalidScopeLimit)?;
     if op == ScopeOp::InLabelBook {
-        return book.holds(&SpecAddress(actual));
+        return book.holds(&SpecAddress(actual), &limit.value);
     }
 
     if op != ScopeOp::Equal && require_mint_limit(recipe.interface(), found.input, limits).is_err() {
@@ -348,7 +335,8 @@ pub fn validate_limits(interface: &Interface<'_>, limits: &[ScopeLimit]) -> Resu
         match op {
             ScopeOp::Equal => (),
             ScopeOp::InLabelBook => {
-                require!(kind == LABEL_BOOK_INPUT && limit.value == [0; 32], RegistryError::InvalidScopeLimit)
+                let named = BookLimit::parse(&limit.value).is_ok();
+                require!(kind == LABEL_BOOK_INPUT && named, RegistryError::InvalidScopeLimit)
             }
             ScopeOp::Less | ScopeOp::AtMost | ScopeOp::Greater | ScopeOp::AtLeast => {
                 require!(!kind.array && kind.base.integer_len().is_some(), RegistryError::InvalidScopeLimit);
@@ -459,9 +447,15 @@ pub fn tightens(old: &[ScopeLimit], new: &[ScopeLimit]) -> Result<bool> {
     Ok(true)
 }
 
+/// An `in label book` limit of any kind is implied by one of any kind or of a named kind.
 fn has_stronger_limit(limit: &ScopeLimit, op: ScopeOp, kind: ValueType, new: &[ScopeLimit]) -> Result<bool> {
+    let any_kind = op == ScopeOp::InLabelBook && limit.value == [0; 32];
+
     for other in new.iter().filter(|other| other.input == limit.input && other.value_type == limit.value_type) {
-        if implies(op, other.op().ok(), compare(kind, &other.value, &limit.value)?) {
+        let new_op = other.op().ok();
+        if implies(op, new_op, compare(kind, &other.value, &limit.value)?)
+            || (any_kind && new_op == Some(ScopeOp::InLabelBook))
+        {
             return Ok(true);
         }
     }
@@ -470,7 +464,8 @@ fn has_stronger_limit(limit: &ScopeLimit, op: ScopeOp, kind: ValueType, new: &[S
 }
 
 /// Whether the new limit allows no value that the old limit refuses. `order` compares the new
-/// limit's value with the old limit's value.
+/// limit's value with the old limit's value. Two `in label book` limits name the same kind when
+/// their values are equal.
 fn implies(old: ScopeOp, new: Option<ScopeOp>, order: Ordering) -> bool {
     let Some(new) = new else { return false };
 
@@ -480,7 +475,7 @@ fn implies(old: ScopeOp, new: Option<ScopeOp>, order: Ordering) -> bool {
         (ScopeOp::Less, ScopeOp::AtMost) => order.is_lt(),
         (ScopeOp::Greater, ScopeOp::Greater) | (ScopeOp::AtLeast, ScopeOp::AtLeast | ScopeOp::Greater) => order.is_ge(),
         (ScopeOp::Greater, ScopeOp::AtLeast) => order.is_gt(),
-        (ScopeOp::InLabelBook, ScopeOp::InLabelBook) => true,
+        (ScopeOp::InLabelBook, ScopeOp::InLabelBook) => order.is_eq(),
         (ScopeOp::Equal, ScopeOp::Less | ScopeOp::AtMost | ScopeOp::Greater | ScopeOp::AtLeast)
         | (ScopeOp::Less | ScopeOp::AtMost, ScopeOp::Greater | ScopeOp::AtLeast)
         | (ScopeOp::Greater | ScopeOp::AtLeast, ScopeOp::Less | ScopeOp::AtMost)
@@ -666,6 +661,22 @@ mod tests {
         assert!(!tightens(&[book], &[equal]).unwrap());
         assert!(!tightens(&[equal], &[book]).unwrap());
         assert!(tightens(&[], &[book]).unwrap());
+    }
+
+    /// A named kind admits a part of the entries that any kind admits, so it tightens a limit of any
+    /// kind. Only the same kind tightens a named kind.
+    #[test]
+    fn a_named_kind_tightens_only_any_kind_and_itself() {
+        let address = ValueType { base: BaseType::Address, array: false };
+        let book = |kind: BookLimit<'_>| limit(address, ScopeOp::InLabelBook, kind.value().unwrap());
+        let [any, wallet, multisig] =
+            [BookLimit::AnyKind, BookLimit::Kind("wallet"), BookLimit::Kind("multisig")].map(book);
+
+        assert!(tightens(&[any], &[wallet]).unwrap());
+        assert!(tightens(&[wallet], &[wallet]).unwrap());
+        assert!(!tightens(&[wallet], &[any]).unwrap());
+        assert!(!tightens(&[wallet], &[multisig]).unwrap());
+        assert!(tightens(&[any, wallet], &[wallet]).unwrap());
     }
 
     #[test]

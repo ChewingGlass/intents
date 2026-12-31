@@ -13,7 +13,7 @@ mod tests;
 use std::collections::HashMap;
 
 use intents_client::json::base58;
-use intents_spec::registry::labels::NOT_RECIPIENT_KINDS;
+use intents_spec::registry::labels::BookLimit;
 use intents_spec::Address;
 
 use crate::requests::plan::{IntentRequest, PlanRequest};
@@ -45,27 +45,27 @@ impl Stranding {
     }
 }
 
-/// Whether `intent` changes the scope at `scope` or its guard, or removes a label of `system`.
+/// Whether `intent` changes the scope at `scope` or its guard, or changes the book of `system`. An
+/// add can give an entry another kind, which takes it out of the recipients of a limit on its old kind.
 fn changes_own(intent: &IntentRequest, scope: &Address, system: &Address) -> bool {
     let name = solana_org_name(&intent.interface).unwrap_or_default();
     let names_scope = input_address(&intent.inputs, "scope").as_ref() == Some(scope);
-    let removes_label = name == "labels.remove" && input_address(&intent.inputs, "owner").as_ref() == Some(system);
+    let edits_book = matches!(name, "labels.add" | "labels.remove")
+        && input_address(&intent.inputs, "owner").as_ref() == Some(system);
 
-    (names_scope && (name.starts_with("scope.") || name.starts_with("guard."))) || removes_label
+    (names_scope && (name.starts_with("scope.") || name.starts_with("guard."))) || edits_book
 }
 
-/// The labeled recipients of `system` that the text's label changes leave. The system wallet, its
-/// own scope at `scope` and each entry of a kind in [`NOT_RECIPIENT_KINDS`] hold no funds that can
-/// come back, so none counts. `book` maps each address of the book to the kind of its label.
-fn recipients_after(
-    book: HashMap<String, String>,
-    intents: &[IntentRequest],
-    system: &Address,
-    scope: &Address,
-) -> usize {
-    let not_recipients = [base58(system), base58(scope)];
+/// The kinds of accounts of programs. A limit of any kind admits them, but funds that a send moves
+/// there cannot come back, so they count as no recipient of such a limit.
+const PROGRAM_KINDS: [&str; 2] = ["multisig", "scope"];
+
+/// The book of `system` that the text's label changes leave, which maps each address to the kind of
+/// its label. An add of a held address replaces its kind.
+fn book_after(book: HashMap<String, String>, intents: &[IntentRequest], system: &Address) -> HashMap<String, String> {
     let changes = intents.iter().filter(|intent| input_address(&intent.inputs, "owner").as_ref() == Some(system));
-    let labeled = changes.fold(book, |mut held, intent| {
+
+    changes.fold(book, |mut held, intent| {
         let addresses = texts(&intent.inputs, "addresses");
         match solana_org_name(&intent.interface) {
             Some("labels.add") => held.extend(added_kinds(&addresses, &texts(&intent.inputs, "kinds"))),
@@ -74,13 +74,30 @@ fn recipients_after(
         }
 
         held
-    });
+    })
+}
 
-    let recipient = |address: &String, kind: &String| {
-        !not_recipients.contains(address) && !NOT_RECIPIENT_KINDS.contains(&kind.as_str())
-    };
+/// The bunker's book after a text, which an `in label book` limit reads.
+struct Recipients<'a> {
+    book: &'a HashMap<String, String>,
+    system: String,
+    scope: String,
+}
 
-    labeled.iter().filter(|(address, kind)| recipient(address, kind)).count()
+impl Recipients<'_> {
+    /// How many entries a send under the `in label book` value `kind` can pay ([`BookLimit`]). The
+    /// system wallet and its own scope hold no funds that can come back, so neither counts.
+    fn count(&self, kind: &[u8; 32]) -> usize {
+        let admits = |held: &str| match BookLimit::parse(kind) {
+            Ok(BookLimit::AnyKind) => !PROGRAM_KINDS.contains(&held),
+            Ok(BookLimit::Kind(named)) => held == named,
+            Err(_) => false,
+        };
+        let recipient =
+            |address: &String, held: &String| *address != self.system && *address != self.scope && admits(held);
+
+        self.book.iter().filter(|(address, held)| recipient(address, held)).count()
+    }
 }
 
 /// Each added address with the kind at its place, or `wallet`, the default of `labels.add`.
@@ -117,22 +134,30 @@ pub(super) async fn refuse_stranding(
 
     let book = labels::book(service, &system).await?;
     let held = book.entries().iter().map(|entry| (entry.address().to_owned(), entry.kind().to_owned())).collect();
-    match stranding_of(&after, &actions, recipients_after(held, &plan.intents, &system, &scope), &system) {
+    let book = book_after(held, &plan.intents, &system);
+    let recipients = Recipients { book: &book, system: base58(&system), scope: base58(&scope) };
+    match stranding_of(&after, &actions, &recipients, &system) {
         Some(stranding) => Err(stranding.refusal()),
         None => Ok(()),
     }
 }
 
-/// The stranding definition, for the own scope `after` that a text leaves and the `labeled` recipients
-/// that the bunker's book then holds: no action that the scope permits pays out of the vault, and the
+/// The stranding definition, for the own scope `after` that a text leaves and the `recipients` that
+/// the bunker's book then holds: no action that the scope permits pays out of the vault, and the
 /// bunker can no longer loosen its list.
-fn stranding_of(after: &ScopeModel, actions: &[Action], labeled: usize, system: &Address) -> Option<Stranding> {
+fn stranding_of(
+    after: &ScopeModel,
+    actions: &[Action],
+    recipients: &Recipients<'_>,
+    system: &Address,
+) -> Option<Stranding> {
     if after.follows.is_some() || after.authority != *system || can_loosen(after, actions) {
         return None;
     }
 
-    let labels_usable = labeled > 0 || runs_freely(after, actions, LABELS_ADD);
-    match (pays_out(after, actions, labels_usable), pays_out(after, actions, true)) {
+    let adds_labels = runs_freely(after, actions, LABELS_ADD);
+    let labels_usable = |kind: &[u8; 32]| recipients.count(kind) > 0 || adds_labels;
+    match (pays_out(after, actions, &labels_usable), pays_out(after, actions, &|_| true)) {
         (true, _) => None,
         (false, true) => Some(Stranding::NoLabeledAddresses),
         (false, false) => Some(Stranding::NoPayout),

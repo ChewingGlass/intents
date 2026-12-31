@@ -3,7 +3,7 @@
 // texts that remove it, or none when the page can write neither a limit's text nor the stored hash.
 
 import { allowedRows } from "@/model/allowed-rows";
-import { limitsSentence } from "@/model/limit-words";
+import { labeledWords, limitsSentence } from "@/model/limit-words";
 import type { Catalog } from "@/model/publisher-catalog";
 import { type HeldEntry, heldRestrictionText } from "@/model/send-limits";
 
@@ -17,8 +17,14 @@ export interface RestrictionRow {
 const IN_LABEL_BOOK = 5;
 const RECIPIENT = "to";
 
-const onlyLabeled = (restriction: HeldEntry) =>
-  restriction.limits.every((limit) => limit.name === RECIPIENT && limit.operator === IN_LABEL_BOOK);
+/// The kind of the label book limit that alone limits each send of `restriction`, or `undefined`
+/// when the restriction has other limits.
+function onlyLabeled(restriction: HeldEntry): string | null | undefined {
+  const [limit, ...others] = restriction.limits;
+  const labeled = limit?.name === RECIPIENT && limit.operator === IN_LABEL_BOOK;
+
+  return labeled && others.length === 0 ? limit.value : undefined;
+}
 
 const ruleTitle = (rule: string, catalog: Catalog) =>
   allowedRows([rule], catalog)[0]?.title ?? rule;
@@ -48,14 +54,15 @@ const shortTitle = (title: string) => title.split("…")[0]?.trim() || title;
 
 function limitRow(group: readonly HeldEntry[], catalog: Catalog): RestrictionRow {
   const [first] = group;
+  const labeled = first === undefined ? null : onlyLabeled(first);
   const titles = [
     ...new Set(group.map((restriction) => shortTitle(ruleTitle(restriction.rule, catalog)))),
   ];
 
   return {
     title:
-      first === undefined || onlyLabeled(first)
-        ? "Sends go only to labeled addresses"
+      first === undefined || labeled !== undefined
+        ? `Sends go only to ${labeledWords(labeled ?? null)}`
         : limitsSentence(first.limits),
     detail: `For ${new Intl.ListFormat("en", { type: "conjunction" }).format(titles)}.`,
     remove: removalOf(group),

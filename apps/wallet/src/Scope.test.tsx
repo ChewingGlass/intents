@@ -149,6 +149,47 @@ describe("the readable state of the scope page", () => {
     expect(barText()).toMatch(/^narrow scope remove "limit:interface:/);
   });
 
+  it("offers to limit a send of any label to wallet labels", async () => {
+    const rule = `interface:${TRANSFER}@^1`;
+    const raw = {
+      input: new Uint8Array(32),
+      value: new Uint8Array(32),
+      op: 5,
+      baseType: 12,
+      array: false,
+    };
+    state.governing = own({ restrictions: [{ rule, limits: [raw], entry: new Uint8Array(536) }] });
+    state.limits = new Map([[rule, [{ name: "to", operator: 5, value: null }]]]);
+    renderScopePage();
+    await settle();
+
+    const pay = section("Who it can pay");
+    expect(
+      pay.getByText("A send can go to any label, the bunker's own scope included.")
+    ).toBeTruthy();
+    fireEvent.click(pay.getByRole("button", { name: "Only allow sends to wallet labels" }));
+    expect(barText()).toBe("only allow sends to labeled addresses");
+  });
+
+  it("makes no offer for a scope whose sends go only to wallet labels", async () => {
+    const rule = `interface:${TRANSFER}@^1`;
+    const raw = {
+      input: new Uint8Array(32),
+      value: new Uint8Array(32),
+      op: 5,
+      baseType: 12,
+      array: false,
+    };
+    state.governing = own({ restrictions: [{ rule, limits: [raw], entry: new Uint8Array(536) }] });
+    state.limits = new Map([[rule, [{ name: "to", operator: 5, value: "wallet" }]]]);
+    renderScopePage();
+    await settle();
+
+    expect(
+      section("Who it can pay").queryByRole("button", { name: "Only allow sends to wallet labels" })
+    ).toBeNull();
+  });
+
   it("reads a custom scope with its limits in plain words", async () => {
     const rule = `interface:${TRANSFER}@^1`;
     state.governing = own({

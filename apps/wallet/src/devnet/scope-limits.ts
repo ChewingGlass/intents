@@ -8,9 +8,10 @@ import type { InterfaceDefinition } from "@intents/client/service";
 import { implementationDocument, interfaceDocuments, registryListing } from "@/devnet/documents";
 import { mintDecimals } from "@/devnet/holdings";
 import type { RawLimit } from "@/devnet/scope";
+import { bookKindOf, bookLimitText } from "@/model/book-limit";
 
 const OPERATORS = ["=", "<", "<=", ">", ">=", "in label book"] as const;
-/// `ScopeOp::InLabelBook`, whose value is zero.
+/// `ScopeOp::InLabelBook`, whose value names the kind of the entry, or is zero for any kind.
 export const IN_LABEL_BOOK = 5;
 const SOL_MINT = "11111111111111111111111111111111";
 const SOL_DECIMALS = 9;
@@ -117,7 +118,8 @@ function valueText(limit: RawLimit, input: InterfaceInput, decimals: number | nu
   return `the hash ${hex(limit.value).slice(0, 16)} of a ${typeof input.type === "string" ? input.type : "list"}`;
 }
 
-/// A limit with its input's name and its value as text. `value` is `null` for `in label book`.
+/// A limit with its input's name and its value as text. The value of `in label book` is the kind
+/// that it names, or `null` for any kind.
 export interface ReadLimit {
   name: string;
   /// The index of the operator in `OPERATORS`.
@@ -133,7 +135,8 @@ function readLimits(
   return limits.map((limit) => {
     const input = inputs.get(hex(limit.input));
     const name = input?.name ?? `input ${hex(limit.input).slice(0, 8)}`;
-    if (limit.op === IN_LABEL_BOOK) return { name, operator: limit.op, value: null };
+    if (limit.op === IN_LABEL_BOOK)
+      return { name, operator: limit.op, value: bookKindOf(limit.value) };
     if (input === undefined)
       return { name, operator: limit.op, value: hex(limit.value).slice(0, 16) };
 
@@ -143,14 +146,16 @@ function readLimits(
   });
 }
 
-/// Each limit as `name op value`, such as `amount <= 1.5`, or `recipient in label book`. A limit
-/// whose input the interface lacks reads as its input hash, so a limit is never hidden.
+/// Each limit as `name op value`, such as `amount <= 1.5`, or `recipient in label book as wallet`. A
+/// limit whose input the interface lacks reads as its input hash, so a limit is never hidden.
 export function describeLimits(
   limits: readonly RawLimit[],
   inputs: ReadonlyMap<string, InterfaceInput>
 ): string[] {
   return readLimits(limits, inputs).map(({ name, operator, value }) =>
-    [name, OPERATORS[operator] ?? "?", ...(value === null ? [] : [value])].join(" ")
+    operator === IN_LABEL_BOOK
+      ? `${name} ${bookLimitText(value)}`
+      : [name, OPERATORS[operator] ?? "?", ...(value === null ? [] : [value])].join(" ")
   );
 }
 

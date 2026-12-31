@@ -905,7 +905,7 @@
       "data": {
         "args.change": "AddScopeEntries",
         "args.change.entry.start": {
-          "value": "2b0000006c696d69743a696e746572666163653a7b307d207768657265207b317d20696e206c6162656c20626f6f6b",
+          "value": "350000006c696d69743a696e746572666163653a7b307d207768657265207b317d20696e206c6162656c20626f6f6b2061732077616c6c6574",
           "encoding": "hex"
         },
         "args.change.entry.first": "Nothing",
@@ -925,7 +925,7 @@
         }
       },
       "implements": "solana.org/scope.story.sendToLabeled@^1",
-      "message": "let {inputs.actions} in scope {inputs.scope} pay only an address that the bunker's label book holds, as {inputs.authority}: each item is an action and its recipient input, which must be in the label book; it keeps every other rule; pay at most {inputs.maxRent} SOL of rent",
+      "message": "let {inputs.actions} in scope {inputs.scope} pay only an address that the bunker's label book holds as a wallet, as {inputs.authority}: each item is an action and its recipient input, which must be a wallet label of the label book; it keeps every other rule; pay at most {inputs.maxRent} SOL of rent",
       "postConditions": [
         {
           "invokesOnly": [

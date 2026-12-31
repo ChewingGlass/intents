@@ -6,12 +6,14 @@ use core::num::NonZeroU64;
 use anchor_lang::solana_program::instruction::Instruction;
 use anchor_v2_testing::litesvm::types::TransactionMetadata;
 use intents_spec::builder::pin::BuilderPinV1;
-use intents_spec::registry::scope::Scope;
+use intents_spec::registry::labels::BookLimit;
+use intents_spec::registry::scope::{Scope, ScopeOp};
+use intents_spec::BaseType;
 use intents_vector_text::identity::VectorScope;
 use intents_vector_text::VectorTextError;
 use registry::state::index::VersionIndexV2;
 use registry::state::tail::tail_offset;
-use registry::{EntryName, NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeUpdate};
+use registry::{EntryName, NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeLimitArgs, ScopeUpdate};
 
 use crate::intents::{Published, VerifyAccounts};
 use crate::svm::{send, SOL};
@@ -400,6 +402,38 @@ fn a_scope_limit_binds_the_transfer_that_a_vote_stores() {
     member.vote(Vote::Approve, NEXT_INDEX).unwrap();
     member.vote(Vote::Execute, NEXT_INDEX).unwrap();
     assert_eq!(member.transferred(), SOL);
+}
+
+/// The scope admits the three votes and a transfer whose `to` the vault's book holds with the kind
+/// that the `in label book` value `kind` names.
+fn votes_and_a_transfer_to_a_label_of(kind: [u8; 32]) -> Scoping {
+    let votes = ["multisig.propose@^1", "multisig.approve@^2", "multisig.execute@^4"]
+        .map(|interface| entry(&format!("interface:solana.org/{interface}"), vec![]));
+    let to = ScopeLimitArgs {
+        input: solana_sha256_hasher::hash(b"to").to_bytes(),
+        value: kind,
+        operator: ScopeOp::InLabelBook.into(),
+        value_type: [BaseType::Address.into(), 0],
+    };
+
+    Scoping::Scope(votes.into_iter().chain([entry("interface:solana.org/token.transfer@^1", vec![to])]).collect())
+}
+
+/// The text check of a vote reads the kind of an `in label book` limit for the transfer that the
+/// vote stores, in the book of the voting vault.
+#[test]
+fn a_label_book_kind_binds_the_transfer_that_a_vote_stores() {
+    for (kind, admitted) in [(BookLimit::Kind("multisig"), false), (BookLimit::Kind("wallet"), true)] {
+        let mut member = Member::new(votes_and_a_transfer_to_a_label_of(kind.value().unwrap())).unwrap();
+        let (voter, to) = (member.squads.voter, member.squads.to);
+        super::labels::write_book(&mut member.squads, &voter, &[(to, "Bob")]).unwrap();
+
+        let proposed = member.propose(NEXT_INDEX);
+        assert_eq!(proposed.is_ok(), admitted, "{kind:?}");
+        if let Err(refused) = proposed {
+            assert!(refused.is(RegistryError::OutOfScope), "{refused}");
+        }
+    }
 }
 
 /// A guarded member votes through `execute`, which runs the guard's hooks. Its Squads execute is a

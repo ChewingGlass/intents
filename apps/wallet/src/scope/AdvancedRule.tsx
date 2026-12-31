@@ -98,7 +98,7 @@ function RuleField(props: {
         <Field.Label>Rules to add</Field.Label>
         <InfoHint label="About: Rules to add">
           {
-            'Separate rules with ";". Add limits after " where ", joined with " and ", such as "to in label book" or "amount <= 5 and mint == <mint>".'
+            'Separate rules with ";". Add limits after " where ", joined with " and ", such as "to in label book as wallet" or "amount <= 5 and mint == <mint>".'
           }
         </InfoHint>
       </span>
@@ -106,7 +106,7 @@ function RuleField(props: {
         id="advanced-rule"
         value={props.text}
         list={listId}
-        placeholder="interface:solana.org/token.transfer@^1 where to in label book"
+        placeholder="interface:solana.org/token.transfer@^1 where to in label book as wallet"
         onChange={(event) => props.onText(event.target.value)}
       />
       <datalist id={listId}>

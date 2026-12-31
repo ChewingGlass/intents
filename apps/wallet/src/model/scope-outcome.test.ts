@@ -3,7 +3,7 @@ import type { IntentRequest } from "@intents/command/fill/prepare";
 import { describe, expect, it } from "vitest";
 
 import { CATALOG, SWAP, TRANSFER } from "@/test/catalog";
-import { labeledRecipients } from "./recipients";
+import type { BookEntry } from "./recipients";
 import { classifyScopeText, type ScopeBefore } from "./scope-outcome";
 import type { ScopeState } from "./scope-state";
 import type { HeldScope } from "./send-limits";
@@ -28,9 +28,11 @@ const stateOf = (overrides: Partial<ScopeState> = {}): ScopeState => ({
 
 const bunker = (
   state = stateOf(),
-  labeled: string[] = [],
+  book: BookEntry[] = [],
   followed: ReadonlyMap<string, HeldScope> = new Map()
-): ScopeBefore => ({ own: OWN, state, labeled, followed });
+): ScopeBefore => ({ own: OWN, state, book, followed });
+
+const WALLET_LABEL: BookEntry = { address: LABELED, kind: "wallet" };
 
 const intent = (name: string, inputs: Record<string, unknown> = {}): IntentRequest => ({
   interface: `solana.org/${name}@^1`,
@@ -200,7 +202,7 @@ describe("a one-way change", () => {
   });
 
   it("limits sends to labeled addresses and freezes a bunker that has a label", () => {
-    const sends = bunker(stateOf({ allows: [SENDS] }), [LABELED]);
+    const sends = bunker(stateOf({ allows: [SENDS] }), [WALLET_LABEL]);
 
     expect(classify(sends, labeledOnly, freeze)).toMatchObject({
       kind: "oneWay",
@@ -231,7 +233,7 @@ describe("a stranding change", () => {
       { address: OWN.vault, kind: "wallet" },
       { address: OWN.scope, kind: "scope" },
     ];
-    const opened = bunker(stateOf({ allows: [SENDS] }), labeledRecipients(book, OWN));
+    const opened = bunker(stateOf({ allows: [SENDS] }), book);
     const labelScope = (kinds: string[]) => ({
       interface: "solana.org/labels.add@^1",
       implementation: "solana.org/intents.labels.add@^1",
@@ -255,7 +257,42 @@ describe("a stranding change", () => {
       inputs: { owner: OWN.vault, addresses: [LABELED] },
     };
 
-    strands(classify(bunker(frozen, [LABELED]), forget), /no labeled addresses/);
+    strands(classify(bunker(frozen, [WALLET_LABEL]), forget), /no labeled addresses/);
+  });
+
+  it("gives the last wallet label of a frozen bunker another kind, which leaves no recipient", () => {
+    const frozen = stateOf({
+      lock: "frozen",
+      allows: [SENDS],
+      restrictions: [{ rule: SENDS.rule, limits: [{ name: "to", operator: 5, value: "wallet" }] }],
+    });
+    const rekind = (kind: string) => ({
+      interface: "solana.org/labels.add@^1",
+      implementation: "solana.org/intents.labels.add@^1",
+      inputs: { owner: OWN.vault, addresses: [LABELED], labels: ["Bob"], kinds: [kind] },
+    });
+
+    strands(classify(bunker(frozen, [WALLET_LABEL]), rekind("mint")), /no labeled addresses/);
+    expect(classify(bunker(frozen, [WALLET_LABEL]), rekind("wallet"))?.kind).not.toBe("stranding");
+  });
+
+  it("counts only the entries of the kind that a frozen label book limit names", () => {
+    const limitedTo = (value: string | null) =>
+      stateOf({
+        lock: "frozen",
+        allows: [SENDS],
+        restrictions: [{ rule: SENDS.rule, limits: [{ name: "to", operator: 5, value }] }],
+      });
+    const multisig = [{ address: LABELED, kind: "multisig" }];
+    const touch = {
+      interface: "solana.org/labels.add@^1",
+      implementation: "solana.org/intents.labels.add@^1",
+      inputs: { owner: OWN.vault, addresses: [LABELED], labels: ["Team"], kinds: ["multisig"] },
+    };
+
+    strands(classify(bunker(limitedTo("wallet"), multisig), touch), /no labeled addresses/);
+    strands(classify(bunker(limitedTo(null), multisig), touch), /no labeled addresses/);
+    expect(classify(bunker(limitedTo("multisig"), multisig), touch)?.kind).not.toBe("stranding");
   });
 
   it("blocks every send and freezes the scope", () => {

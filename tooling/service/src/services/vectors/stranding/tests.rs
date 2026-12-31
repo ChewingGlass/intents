@@ -6,12 +6,13 @@ use serde_json::{json, Value};
 use intents_client::json::base58;
 use intents_compiler::{parse_version, Catalog, Id};
 use intents_registry_client::organization_address;
+use intents_spec::registry::labels::BookLimit;
 use intents_spec::registry::scope::ScopeLock;
 use intents_spec::Address;
 
 use super::catalog::{payout_of, Action, Payout, Provider};
 use super::model::{sha256, HeldEntry, ScopeModel, UnknownChange};
-use super::{recipients_after, stranding_of, Stranding};
+use super::{book_after, stranding_of, Recipients, Stranding};
 use crate::requests::plan::IntentRequest;
 
 const SCOPE: Address = Address([3; 32]);
@@ -85,13 +86,23 @@ fn freeze() -> IntentRequest {
     intent("scope.setLock", json!({ "lock": "frozen" }))
 }
 
-/// Whether the text strands the bunker, as the service decides it, with `labeled` addresses in its
-/// book.
-fn strands(before: &ScopeModel, text: &[IntentRequest], labeled: usize) -> Option<Stranding> {
+/// Whether the text strands the bunker, as the service decides it, whose book holds `held` before it.
+fn strands(before: &ScopeModel, text: &[IntentRequest], held: &HashMap<String, String>) -> Option<Stranding> {
+    let book = book_after(held.clone(), text, &SYSTEM);
+    let recipients = recipients(&book);
+
     match before.apply(text, &SCOPE) {
-        Ok(after) => stranding_of(&after, &actions(), labeled, &SYSTEM),
+        Ok(after) => stranding_of(&after, &actions(), &recipients, &SYSTEM),
         Err(UnknownChange(name)) => Some(Stranding::Unknown(name)),
     }
+}
+
+fn recipients(book: &HashMap<String, String>) -> Recipients<'_> {
+    Recipients { book, system: base58(&SYSTEM), scope: base58(&SCOPE) }
+}
+
+fn empty() -> HashMap<String, String> {
+    HashMap::new()
 }
 
 #[test]
@@ -108,15 +119,15 @@ fn a_payout_is_read_from_the_compiled_postconditions() {
 
 #[test]
 fn a_freeze_of_a_bunker_that_can_send_does_not_strand_it() {
-    assert_eq!(strands(&scope(&["org:solana.org"]), &[freeze()], 0), None);
-    assert_eq!(strands(&scope(&[TRANSFER]), &[freeze()], 0), None);
+    assert_eq!(strands(&scope(&["org:solana.org"]), &[freeze()], &empty()), None);
+    assert_eq!(strands(&scope(&[TRANSFER]), &[freeze()], &empty()), None);
 }
 
 #[test]
 fn a_deny_of_the_publisher_of_every_send_and_every_change_strands_the_bunker() {
     let deny = intent("scope.widen", json!({ "entries": ["deny:org:solana.org"] }));
 
-    assert_eq!(strands(&scope(&["org:solana.org"]), &[deny], 0), Some(Stranding::NoPayout));
+    assert_eq!(strands(&scope(&["org:solana.org"]), &[deny], &empty()), Some(Stranding::NoPayout));
 }
 
 #[test]
@@ -124,9 +135,9 @@ fn a_labels_limit_and_a_freeze_strand_a_bunker_with_no_labels_that_cannot_add_on
     let labeled = intent("scope.story.sendToLabeled", json!({ "actions": ["solana.org/token.transfer@^1 to"] }));
     let text = [labeled, freeze()];
 
-    assert_eq!(strands(&scope(&[TRANSFER]), &text, 0), Some(Stranding::NoLabeledAddresses));
-    assert_eq!(strands(&scope(&[TRANSFER]), &text, 1), None);
-    assert_eq!(strands(&scope(&[TRANSFER, "org:solana.org"]), &text, 0), None);
+    assert_eq!(strands(&scope(&[TRANSFER]), &text, &empty()), Some(Stranding::NoLabeledAddresses));
+    assert_eq!(strands(&scope(&[TRANSFER]), &text, &book(&[(&LABELED, "wallet")])), None);
+    assert_eq!(strands(&scope(&[TRANSFER, "org:solana.org"]), &text, &empty()), None);
 }
 
 #[test]
@@ -135,8 +146,8 @@ fn a_rule_that_the_delay_holds_back_does_not_count() {
     let widen = intent("scope.widen", json!({ "entries": [TRANSFER] }));
     let narrow = intent("scope.narrow", json!({ "remove": ["org:solana.org"] }));
 
-    assert_eq!(strands(&delayed, &[widen.clone(), narrow.clone()], 0), Some(Stranding::NoPayout));
-    assert_eq!(strands(&scope(&["org:solana.org"]), &[widen, narrow], 0), None);
+    assert_eq!(strands(&delayed, &[widen.clone(), narrow.clone()], &empty()), Some(Stranding::NoPayout));
+    assert_eq!(strands(&scope(&["org:solana.org"]), &[widen, narrow], &empty()), None);
 }
 
 #[test]
@@ -145,8 +156,8 @@ fn a_follow_or_a_handover_does_not_strand_the_bunker() {
     let follow = intent("scope.follow", json!({ "follows": base58(&Address([9; 32])) }));
     let handover = intent("scope.setAuthority", json!({ "newAuthority": base58(&Address([8; 32])) }));
 
-    assert_eq!(strands(&scope(&["org:solana.org"]), &[follow, deny.clone()], 0), None);
-    assert_eq!(strands(&scope(&["org:solana.org"]), &[deny, handover], 0), None);
+    assert_eq!(strands(&scope(&["org:solana.org"]), &[follow, deny.clone()], &empty()), None);
+    assert_eq!(strands(&scope(&["org:solana.org"]), &[deny, handover], &empty()), None);
 }
 
 #[test]
@@ -156,7 +167,7 @@ fn a_zero_bound_on_every_send_of_a_list_that_allows_less_only_strands_the_bunker
     let remove = intent("scope.narrow", json!({ "remove": ["org:solana.org"] }));
     let before = scope(&[TRANSFER, "org:solana.org"]);
 
-    assert_eq!(strands(&before, &[zero, remove, narrow_only], 0), Some(Stranding::NoPayout));
+    assert_eq!(strands(&before, &[zero, remove, narrow_only], &empty()), Some(Stranding::NoPayout));
 }
 
 #[test]
@@ -168,9 +179,9 @@ fn a_removed_restriction_counts_by_its_text_and_by_its_hash() {
     let by_text = intent("scope.narrow", json!({ "remove": [format!("deny:{TRANSFER}")] }));
     let held_deny = ScopeModel { restrictions: vec![entry(TRANSFER)], ..scope(&[TRANSFER]) };
 
-    assert_eq!(strands(&held_by_hash, &[by_hash, freeze()], 0), None);
-    assert_eq!(strands(&held_deny, &[by_text, freeze()], 0), None);
-    assert_eq!(strands(&held_deny, &[freeze()], 0), Some(Stranding::NoPayout));
+    assert_eq!(strands(&held_by_hash, &[by_hash, freeze()], &empty()), None);
+    assert_eq!(strands(&held_deny, &[by_text, freeze()], &empty()), None);
+    assert_eq!(strands(&held_deny, &[freeze()], &empty()), Some(Stranding::NoPayout));
 }
 
 #[test]
@@ -178,7 +189,7 @@ fn a_change_of_the_scope_that_the_service_does_not_know_is_refused() {
     let unknown = intent("scope.setSomethingNew", json!({}));
 
     assert_eq!(
-        strands(&scope(&["org:solana.org"]), &[unknown], 0),
+        strands(&scope(&["org:solana.org"]), &[unknown], &empty()),
         Some(Stranding::Unknown("solana.org/scope.setSomethingNew@^1".to_owned()))
     );
 }
@@ -195,31 +206,62 @@ fn label_change(name: &str, inputs: Value) -> IntentRequest {
     IntentRequest { interface: format!("solana.org/{name}@^1"), inputs, ..IntentRequest::default() }
 }
 
+fn kind(kind: BookLimit<'_>) -> [u8; 32] {
+    kind.value().unwrap()
+}
+
+/// How many recipients a limit on `limited` counts in the book that `text` leaves from `held`.
+fn counted(held: &HashMap<String, String>, text: &[IntentRequest], limited: BookLimit<'_>) -> usize {
+    recipients(&book_after(held.clone(), text, &SYSTEM)).count(&kind(limited))
+}
+
 #[test]
 fn a_removed_label_leaves_the_book_and_the_system_wallet_does_not_count() {
     let held = book(&[(&LABELED, "wallet"), (&SYSTEM, "wallet")]);
     let remove = label_change("labels.remove", json!({ "addresses": [base58(&LABELED)] }));
 
-    assert_eq!(recipients_after(held.clone(), &[], &SYSTEM, &SCOPE), 1);
-    assert_eq!(recipients_after(held, &[remove], &SYSTEM, &SCOPE), 0);
+    assert_eq!(counted(&held, &[], BookLimit::Kind("wallet")), 1);
+    assert_eq!(counted(&held, &[remove], BookLimit::Kind("wallet")), 0);
 }
 
-/// `bunker.open` labels the system wallet and its own scope. Neither is a recipient whose funds can
-/// come back, so a new book holds no recipient, and an entry of the kind `scope` never counts.
+/// `bunker.open` labels the system wallet and its own scope, and neither counts. A limit of a kind
+/// counts the entries of that kind. A limit of any kind counts every other entry but those of the
+/// kinds of program accounts.
 #[test]
-fn the_own_scope_and_an_entry_of_the_kind_scope_or_multisig_are_not_recipients() {
+fn a_limit_counts_the_entries_of_its_kind() {
     let opened = book(&[(&SYSTEM, "wallet"), (&SCOPE, "scope")]);
     let other_scope = Address([6; 32]);
     let add = |kinds: Value| {
         let addresses = [base58(&other_scope), base58(&LABELED)];
         label_change("labels.add", json!({ "addresses": addresses, "labels": ["a", "b"], "kinds": kinds }))
     };
+    let wallet = BookLimit::Kind("wallet");
 
-    assert_eq!(recipients_after(opened.clone(), &[], &SYSTEM, &SCOPE), 0);
-    assert_eq!(recipients_after(book(&[(&SCOPE, "wallet")]), &[], &SYSTEM, &SCOPE), 0);
-    assert_eq!(recipients_after(opened.clone(), &[add(json!(["scope", "wallet"]))], &SYSTEM, &SCOPE), 1);
-    assert_eq!(recipients_after(opened.clone(), &[add(json!(["scope"]))], &SYSTEM, &SCOPE), 1);
-    assert_eq!(recipients_after(opened, &[add(json!(["multisig", "multisig"]))], &SYSTEM, &SCOPE), 0);
+    assert_eq!(counted(&opened, &[], wallet), 0);
+    assert_eq!(counted(&opened, &[], BookLimit::AnyKind), 0);
+    assert_eq!(counted(&book(&[(&SCOPE, "wallet")]), &[], wallet), 0);
+    assert_eq!(counted(&opened, &[add(json!(["scope", "wallet"]))], wallet), 1);
+    assert_eq!(counted(&opened, &[add(json!(["scope"]))], wallet), 1);
+    assert_eq!(counted(&opened, &[add(json!(["multisig", "multisig"]))], wallet), 0);
+    assert_eq!(counted(&opened, &[add(json!(["multisig", "multisig"]))], BookLimit::Kind("multisig")), 2);
+    assert_eq!(counted(&opened, &[add(json!(["multisig", "mint"]))], BookLimit::AnyKind), 1);
+}
+
+/// An add that gives a held recipient another kind takes it out of the recipients of a limit on its
+/// old kind, so a text that re-kinds the last wallet label and freezes the scope strands the bunker.
+#[test]
+fn a_label_that_takes_another_kind_leaves_the_recipients_of_its_old_kind() {
+    let held = book(&[(&SYSTEM, "wallet"), (&SCOPE, "scope"), (&LABELED, "wallet")]);
+    let rekind =
+        label_change("labels.add", json!({ "addresses": [base58(&LABELED)], "labels": ["Bob"], "kinds": ["mint"] }));
+    let labeled = intent("scope.story.sendToLabeled", json!({ "actions": ["solana.org/token.transfer@^1 to"] }));
+    let text = [labeled, freeze()];
+
+    assert_eq!(counted(&held, std::slice::from_ref(&rekind), BookLimit::Kind("wallet")), 0);
+    assert_eq!(strands(&scope(&[TRANSFER]), &text, &held), None);
+    let rekinded = [text[0].clone(), rekind.clone(), text[1].clone()];
+    assert_eq!(strands(&scope(&[TRANSFER]), &rekinded, &held), Some(Stranding::NoLabeledAddresses));
+    assert!(super::changes_own(&rekind, &SCOPE, &SYSTEM));
 }
 
 /// A freshly opened bunker whose every send must go to a labeled address, and that can neither
@@ -228,9 +270,26 @@ fn the_own_scope_and_an_entry_of_the_kind_scope_or_multisig_are_not_recipients()
 fn a_labels_limit_on_a_freshly_opened_bunker_strands_it() {
     let labeled = intent("scope.story.sendToLabeled", json!({ "actions": ["solana.org/token.transfer@^1 to"] }));
     let text = [labeled, freeze()];
-    let recipients = recipients_after(book(&[(&SYSTEM, "wallet"), (&SCOPE, "scope")]), &text, &SYSTEM, &SCOPE);
+    let opened = book(&[(&SYSTEM, "wallet"), (&SCOPE, "scope")]);
 
-    assert_eq!(strands(&scope(&[TRANSFER]), &text, recipients), Some(Stranding::NoLabeledAddresses));
+    assert_eq!(strands(&scope(&[TRANSFER]), &text, &opened), Some(Stranding::NoLabeledAddresses));
+}
+
+/// A limit of another kind counts the entries of that kind, so a book of multisig labels does not
+/// let a wallet limit pay anyone.
+#[test]
+fn a_wallet_limit_does_not_count_a_multisig_label() {
+    let multisig = book(&[(&LABELED, "multisig")]);
+    let entries = [format!("limit:{TRANSFER} where to in label book as wallet")];
+    let text = [intent("scope.widen", json!({ "entries": entries })), freeze()];
+    let any = [format!("limit:{TRANSFER} where to in label book")];
+    let any_text = [intent("scope.widen", json!({ "entries": any })), freeze()];
+    let multisig_limit = [format!("limit:{TRANSFER} where to in label book as multisig")];
+    let multisig_text = [intent("scope.widen", json!({ "entries": multisig_limit })), freeze()];
+
+    assert_eq!(strands(&scope(&[TRANSFER]), &text, &multisig), Some(Stranding::NoLabeledAddresses));
+    assert_eq!(strands(&scope(&[TRANSFER]), &any_text, &multisig), Some(Stranding::NoLabeledAddresses));
+    assert_eq!(strands(&scope(&[TRANSFER]), &multisig_text, &multisig), None);
 }
 
 #[test]
@@ -239,8 +298,8 @@ fn a_story_that_keeps_only_a_publisher_without_payouts_strands_the_bunker() {
     let kept = intent("scope.story.onlyPublisher", json!({ "organizations": ["solana.org"] }));
     let before = scope(&["org:solana.org", "org:chewing.glass"]);
 
-    assert_eq!(strands(&before, &[only], 0), Some(Stranding::NoPayout));
-    assert_eq!(strands(&before, &[kept], 0), None);
+    assert_eq!(strands(&before, &[only], &empty()), Some(Stranding::NoPayout));
+    assert_eq!(strands(&before, &[kept], &empty()), None);
 }
 
 #[test]
@@ -248,10 +307,10 @@ fn the_freeze_and_lock_stories_tighten_the_lock() {
     let frozen = intent("scope.story.freeze", json!({}));
     let deny = intent("scope.widen", json!({ "entries": ["deny:org:solana.org"] }));
 
-    assert_eq!(strands(&scope(&["org:solana.org"]), std::slice::from_ref(&frozen), 0), None);
-    assert_eq!(strands(&scope(&["org:solana.org"]), &[deny, frozen], 0), Some(Stranding::NoPayout));
-    assert_eq!(strands(&scope(&["org:solana.org"]), &[intent("scope.story.allowLessOnly", json!({}))], 0), None);
-    assert_eq!(strands(&scope(&["org:solana.org"]), &[intent("scope.story.stopFollowing", json!({}))], 0), None);
+    assert_eq!(strands(&scope(&["org:solana.org"]), std::slice::from_ref(&frozen), &empty()), None);
+    assert_eq!(strands(&scope(&["org:solana.org"]), &[deny, frozen], &empty()), Some(Stranding::NoPayout));
+    assert_eq!(strands(&scope(&["org:solana.org"]), &[intent("scope.story.allowLessOnly", json!({}))], &empty()), None);
+    assert_eq!(strands(&scope(&["org:solana.org"]), &[intent("scope.story.stopFollowing", json!({}))], &empty()), None);
 }
 
 /// A first cap turns the guard on, which tightens the scope. It applies under `narrowOnly`, a frozen
@@ -263,7 +322,7 @@ fn a_guard_rule_that_turns_the_guard_on_is_a_known_tightening() {
     for lock in [ScopeLock::Editable, ScopeLock::NarrowOnly, ScopeLock::Frozen] {
         let before = ScopeModel { lock, ..scope(&["org:solana.org"]) };
 
-        assert_eq!(strands(&before, std::slice::from_ref(&cap), 0), None, "{lock:?}");
+        assert_eq!(strands(&before, std::slice::from_ref(&cap), &empty()), None, "{lock:?}");
     }
 }
 
@@ -277,6 +336,6 @@ fn every_published_guard_action_is_a_known_change() {
 
     assert!(names.iter().any(|name| *name == "guard.cancelSchedule"));
     for name in names {
-        assert_eq!(strands(&scope(&["org:solana.org"]), &[intent(name, json!({}))], 0), None, "{name}");
+        assert_eq!(strands(&scope(&["org:solana.org"]), &[intent(name, json!({}))], &empty()), None, "{name}");
     }
 }

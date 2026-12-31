@@ -212,7 +212,7 @@
         "approveNewVersions": false,
         "approvals": {
           "solana.org/intents.scope.story.sendToLabeled": [
-            "1.0.0"
+            "2.0.0"
           ]
         }
       },

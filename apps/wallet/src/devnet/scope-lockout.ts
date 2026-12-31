@@ -28,11 +28,17 @@ import {
 import type { Session } from "@/devnet/session";
 import { type DelayFindings, delayFindings } from "@/model/delay-check";
 import type { Catalog } from "@/model/publisher-catalog";
-import { labeledRecipients } from "@/model/recipients";
 import { changesFollowerEntries, type ScopeNotes, scopeNotes } from "@/model/scope-notes";
 import { classifyScopeText, type OneWayOutcome, type ScopeBefore } from "@/model/scope-outcome";
 import { entryEffectOf, ruleOfEntry } from "@/model/scope-rule";
-import { applyText, changesScope, ITEM_WORDS, itemWords, scopeStateOf } from "@/model/scope-state";
+import {
+  applyText,
+  changesScope,
+  editsBook,
+  ITEM_WORDS,
+  itemWords,
+  scopeStateOf,
+} from "@/model/scope-state";
 import type { HeldScope } from "@/model/send-limits";
 import { walletLabel } from "@/model/wallet-label";
 
@@ -135,7 +141,7 @@ async function scopeBefore(
   const before: ScopeBefore = {
     own: { scope: scope.address, vault },
     state: scopeStateOf(scope, held),
-    labeled: labeledRecipients(book, { scope: scope.address, vault }),
+    book,
     followed,
   };
 
@@ -155,10 +161,11 @@ async function addsFollowedGuard(
   return !guards.some(({ program }) => program === SCOPE_GUARD_PROGRAM);
 }
 
-/// Whether `intent` changes the bunker's own scope, its guard, or removes a label of its book.
+/// Whether `intent` changes the bunker's own scope, its guard, or its book. An add can give an entry
+/// another kind, which takes it out of the recipients of a limit on its old kind.
 const touchesOwn = (session: Session) => (intent: IntentRequest) =>
   (changesScope(intent) && intent.inputs.scope === session.wallet.scope.address) ||
-  (runs("labels.remove")(intent) && intent.inputs.owner === session.wallet.vault);
+  editsBook(intent, { scope: session.wallet.scope.address, vault: session.wallet.vault });
 
 /// What the check of a text found: the one-way change that the owner confirms, and the notes that
 /// the preview shows. Both are `null` for a text that does not change the bunker's own scope.
@@ -276,7 +283,7 @@ export const TOO_MANY_ADDED = "Add at most 19 entries in one change.";
 /// loosening adds on its first run too, so a delay does not hold them back here.
 export function entriesAfter(before: ScopeBefore, intents: readonly IntentRequest[]): number {
   const undelayed = { ...before.state, loosenDelayHours: 0 };
-  const { state } = applyText(undelayed, before.labeled, intents, before.own);
+  const { state } = applyText(undelayed, before.book, intents, before.own);
 
   return state.allows.length + state.restrictions.length;
 }
@@ -289,7 +296,7 @@ async function delaysOf(
   catalog: Catalog,
   session: Session
 ): Promise<DelayFindings> {
-  const after = applyText(before.state, before.labeled, intents, before.own).state;
+  const after = applyText(before.state, before.book, intents, before.own).state;
   const schedule = await readGuardSchedule(session.wallet.scope.address, session.wallet.vault);
   const existing =
     schedule === null || schedule.scope !== before.own.scope

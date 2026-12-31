@@ -4,6 +4,7 @@
 import { words } from "@intents/command/model/inputs";
 
 import type { ReadLimit } from "@/devnet/scope-limits";
+import { RECIPIENT_KIND } from "@/model/recipients";
 
 /// The words of each operator, in the order of the registry's `ScopeOp`.
 const OPERATOR_WORDS = ["is", "below", "at most", "above", "at least"] as const;
@@ -12,11 +13,16 @@ const RECIPIENT = "to";
 
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+/// The entries that a label book limit of `kind` admits, in words: labeled addresses for a wallet or
+/// any kind, and `<kind> labels` for another kind.
+export const labeledWords = (kind: string | null): string =>
+  kind === null || kind === RECIPIENT_KIND ? "labeled addresses" : `${kind} labels`;
+
 export function limitWords({ name, operator, value }: ReadLimit): string {
   if (operator === IN_LABEL_BOOK)
     return name === RECIPIENT
-      ? "Only to your labeled addresses"
-      : `Only when the ${words(name)} is one of your labeled addresses`;
+      ? `Only to your ${labeledWords(value)}`
+      : `Only when the ${words(name)} is one of your ${labeledWords(value)}`;
 
   const verb = OPERATOR_WORDS[operator] ?? "is limited to";
 

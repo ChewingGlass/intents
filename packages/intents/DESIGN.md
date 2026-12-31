@@ -2383,11 +2383,14 @@ account. A missing program data account fails with `BuilderDeployment`, and so d
 the upgradeable loader does not own. With a zero builder minimum, a step without a pin passes no
 extra account.
 
-**Known recipients.** A limit `<input> in label book` holds when the own label book of the step's
-principal holds the address of the input. That book is `["labels", principal, SHA-256 of ""]`. It
-takes an address input that is not an array, and its value is zero. Only another `in label book`
-limit on the same input tightens it. An `==` limit does not, because it can admit an address that
-the book does not hold.
+**Known recipients.** A limit `<input> in label book as <kind>` holds when the own label book of the
+step's principal holds the address of the input with that kind. The limit `<input> in label book`
+holds for an entry of any kind. That book is `["labels", principal, SHA-256 of ""]`. The limit takes an
+address input that is not an array. Its value is the 32 bytes of the `KindV1` of the kind, as
+`KindV1::new` writes them, or zero for any kind (`BookLimit`). The registry refuses any other value
+when it writes the scope, so each kind has one value. A limit of any kind is tightened by another
+`in label book` limit on the same input. A limit of a kind is tightened only by a limit of the same
+kind. An `==` limit tightens neither, because it can admit an address that the book does not hold.
 
 1. The call names the book in `book`. `check_render_v1` and `check_direct_v1` print its labels in
    the text, and `execute` reads the book for this limit only.
@@ -2395,14 +2398,13 @@ the book does not hold.
    owner, and the hash of the empty name. `add_labels` creates a labels account only at the PDA of
    those seeds, so the check derives no address.
 3. The limit does not hold when the call names no book, when the book is missing or has another owner,
-   or when the book does not hold the address. The entry then does not match. The step fails with
-   `OutOfScope` unless another entry matches.
-4. The limit does not hold for the principal's own scope, or for an entry of a kind in
-   `NOT_RECIPIENT_KINDS`: `multisig` and `scope`. These are accounts of programs, so funds that a
-   send moves there cannot come back. The registry compares the stored bytes of the kind. The
-   service's stranding check and the wallet count recipients with the same kinds, and a test pins
-   the command bar's list to the spec constant.
-5. Under a followed scope, each follower checks its own book and its own scope.
+   when the book does not hold the address, or when the entry has another kind. The check compares
+   the 32 bytes of the entry's kind with the value and decodes nothing. The entry then does not
+   match. The step fails with `OutOfScope` unless another entry matches.
+4. `scope.story.sendToLabeled` writes `as wallet`. `bunker.open` labels the system wallet `wallet`
+   and the own scope `scope`, so a send to the own scope fails. A limit of any kind, which scopes
+   written before the kind hold, still admits every entry, the own scope included.
+5. Under a followed scope, each follower checks its own book.
 
 **Errors.** `VersionTooNew` (6084) and `BuilderTooNew` (6085) follow `NotNewAccount`.
 
@@ -2413,9 +2415,9 @@ the label book to the scope check. The second minimum costs 12 CU of that for an
 CU for a Vector send. `publish` costs 102 CU more for its 8 more bytes and the Clock's unix time.
 Minimums of 20 seconds and 500 slots cost 169 CU for a static step, which reads the Clock once, and
 375 CU for a builder step, which also reads the program data. An `in label book` limit on a
-transfer costs about 1,170 CU: the registry hashes the input names, finds and loads the book, and
-searches its entries by binary search. A book of 4,096 entries costs about 210 CU more than a book of
-one. The entries of a scope start at a multiple of 8 bytes (4.10). When they started 4
+transfer costs about 1,180 CU: the registry hashes the input names, finds and loads the book,
+searches its entries by binary search, and compares the kind. A book of 4,096 entries costs about
+210 CU more than a book of one. The entries of a scope start at a multiple of 8 bytes (4.10). When they started 4
 bytes past one, a check that reads one scope cost about 430 CU more.
 
 **Threats.**

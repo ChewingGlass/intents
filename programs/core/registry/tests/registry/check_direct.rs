@@ -11,10 +11,11 @@
 use anchor_lang::{wincode, Address, BORSH_CONFIG};
 use anchor_v2_testing::{Keypair, Signer};
 use bytemuck::bytes_of;
-use intents_planner::{AccountMeta, IndexedInstructionsWriter, Instruction, Plan};
-use intents_program_testing::{definitions, prepare};
+use intents_planner::{AccountMeta, IndexedInstructionsWriter, Instruction, Plan, PlanRequest};
+use intents_program_testing::{definitions, prepare_request};
 use intents_render::{bundle_text, RelayLine, StepText};
 use intents_spec::registry::checks::check_direct_data;
+use intents_spec::registry::labels::BookLimit;
 use intents_spec::registry::scope::{ScopeGuardsV3, ScopeHeader, SCOPE_GUARDS_VERSION};
 use intents_spec::{AccountRole, MessageAge, MessageWindow, Now, StatedTimes, UnixSeconds};
 use registry::RegistryError;
@@ -23,6 +24,7 @@ use crate::check_render::TEXT_DIFFERS;
 use crate::client::system_program;
 use crate::execute::{change_own_scope, single_plan, BundleAccounts, TestStep, Transfer};
 use crate::intents::{guard_target, spec_address, system_transfer};
+use crate::known_recipients::{book_of, label_of_kind, limit_to_book};
 use crate::svm::{failure, funded, send_plan, Failure, SOL};
 use crate::vector::own_scope;
 
@@ -42,6 +44,8 @@ pub(crate) struct Direct {
     principal: Keypair,
     authority: Address,
     amount: u64,
+    /// The label book that the call names, whose labels the text prints.
+    book: Option<Address>,
 }
 
 /// One call of `check_direct_v1`: the step, the calls that the caller runs, and the relay fee that
@@ -67,7 +71,7 @@ impl Direct {
         own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
         let authority = setup.from.pubkey();
 
-        Self { principal: setup.from.insecure_clone(), authority, amount: AMOUNT, setup }
+        Self { principal: setup.from.insecure_clone(), authority, amount: AMOUNT, book: None, setup }
     }
 
     /// A principal other than `from`, as in Vector mode, where `from` is the Vector address.
@@ -108,8 +112,9 @@ impl Direct {
     pub(crate) fn planned(&self) -> Plan {
         let request = self.setup.intent("system.token.transfer", &system_program(), self.amount);
         let documents = self.setup.published.compile(&request, &self.setup.fee_payer.pubkey()).unwrap();
+        let request = PlanRequest { labels: self.book.as_ref().map(spec_address), ..documents.request() };
 
-        prepare(&self.setup.svm, &documents).unwrap()
+        prepare_request(&self.setup.svm, &request, Vec::new()).unwrap()
     }
 
     fn text(&self, relay_fee: Option<u64>) -> String {
@@ -144,6 +149,10 @@ impl Direct {
         let step = accounts.positioned(&self.setup.svm, &call.step)?;
         let scope = spec_address(&own_scope::address(&self.principal.pubkey()));
         accounts.position(scope, AccountRole::Readonly)?;
+        if let Some(book) = &self.book {
+            accounts.position(spec_address(book), AccountRole::Readonly)?;
+        }
+
         let first = accounts.0.iter().map(|meta| meta.address).collect();
         let writer =
             IndexedInstructionsWriter::new(first, call.calls.iter()).map_err(|error| failure(error.to_string()))?;
@@ -153,7 +162,7 @@ impl Direct {
             expires_at: now() + 60,
             issued_at: now(),
             relay_fee: call.relay_fee,
-            book: None,
+            book: self.book,
         };
         let direct =
             wincode::config::serialize(&direct, BORSH_CONFIG).map_err(|error| failure(format!("{error:?}")))?;
@@ -224,6 +233,25 @@ fn check_direct_refuses_a_step_that_a_restriction_denies() {
 
     let failed = direct.check(&call).unwrap_err();
     assert!(failed.is(RegistryError::OutOfScope), "{failed}");
+}
+
+/// The direct check reads the kind that an `in label book` limit names, as `execute` does.
+#[test]
+fn check_direct_reads_the_kind_of_a_label_book_limit() {
+    let mut direct = Direct::new(direct_transfer());
+    let from = direct.setup.from.insecure_clone();
+    let to = direct.setup.to.pubkey();
+    limit_to_book(&mut direct.setup, &from, BookLimit::Kind("wallet"));
+    direct.book = Some(book_of(&from.pubkey()));
+
+    label_of_kind(&mut direct.setup, &from, &to, "Bob", "mint");
+    let call = direct.call(None);
+    let refused = direct.check(&call).unwrap_err();
+    assert!(refused.is(RegistryError::OutOfScope), "{refused}");
+
+    label_of_kind(&mut direct.setup, &from, &to, "Bob", "wallet");
+    let call = direct.call(None);
+    direct.check(&call).unwrap();
 }
 
 #[test]

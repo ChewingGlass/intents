@@ -14,15 +14,22 @@ const AT_MOST = 2;
 const IN_LABEL_BOOK = 5;
 const ZERO = /^0+(\.0*)?$/;
 
+/// A book that holds a recipient of every kind.
+export const ANY_LABEL: LabelsUsable = () => true;
+
 const permits = (entry: HeldEntry, provider: CatalogProvider): boolean => {
   const rule = parseRule(entry.rule);
 
   return rule !== null && rulePermits(rule, provider.candidate);
 };
 
+/// Whether a send under an `in label book` limit of `kind` can reach anyone: the book holds such a
+/// recipient, or the bunker can add one. `kind` is `null` for any kind.
+export type LabelsUsable = (kind: string | null) => boolean;
+
 /// Whether some intent of `payout` passes `limit`. A zero bound on the amount moves nothing.
-function passes(limit: ReadLimit, payout: Payout, labelsUsable: boolean): boolean {
-  if (limit.operator === IN_LABEL_BOOK) return labelsUsable;
+function passes(limit: ReadLimit, payout: Payout, labelsUsable: LabelsUsable): boolean {
+  if (limit.operator === IN_LABEL_BOOK) return labelsUsable(limit.value);
   if (limit.operator < EQUAL || limit.operator > IN_LABEL_BOOK) return false;
 
   const boundsToZero = limit.operator <= AT_MOST && ZERO.test(limit.value ?? "");
@@ -36,7 +43,7 @@ const narrowest = (reaches: readonly Reach[]): Reach =>
   reaches.reduce<Reach>((worst, reach) => (RANK[reach] < RANK[worst] ? reach : worst), "anyone");
 
 /// Who an entry with limits lets the bunker pay, or `none` when no intent passes its limits.
-function entryReach(entry: HeldEntry, payout: Payout, labelsUsable: boolean): Reach {
+function entryReach(entry: HeldEntry, payout: Payout, labelsUsable: LabelsUsable): Reach {
   if (!entry.limits.every((limit) => passes(limit, payout, labelsUsable))) return "none";
 
   return entry.limits.some((limit) => limit.operator === IN_LABEL_BOOK) ? "labeled" : "limited";
@@ -46,7 +53,7 @@ function providerReach(
   held: HeldScope,
   provider: CatalogProvider,
   payout: Payout,
-  labelsUsable: boolean
+  labelsUsable: LabelsUsable
 ): Reach {
   const allowed = held.allows
     .filter((entry) => permits(entry, provider))
@@ -61,9 +68,7 @@ function providerReach(
 }
 
 /// Who the bunker can pay out of its vault under `held`, by the widest action that pays out.
-/// `labelsUsable` says whether a send to labeled addresses can reach anyone: the book has a label,
-/// or the bunker can add one.
-export function payoutReach(held: HeldScope, catalog: Catalog, labelsUsable: boolean): Reach {
+export function payoutReach(held: HeldScope, catalog: Catalog, labelsUsable: LabelsUsable): Reach {
   return widest(
     catalog.actions.flatMap((action) => {
       const payout = payoutOf(action.definition);
@@ -82,7 +87,9 @@ export function unlimitedPayouts(held: HeldScope, catalog: Catalog): CatalogActi
 
     return (
       payout !== null &&
-      action.providers.some((provider) => providerReach(held, provider, payout, true) === "anyone")
+      action.providers.some(
+        (provider) => providerReach(held, provider, payout, ANY_LABEL) === "anyone"
+      )
     );
   });
 }

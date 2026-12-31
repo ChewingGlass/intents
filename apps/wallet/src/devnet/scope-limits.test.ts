@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { base58 } from "@intents/client/encoding";
 import { describe, expect, it } from "vitest";
-
+import { bookKindOfText, bookLimitText } from "@/model/book-limit";
 import type { RawLimit } from "./scope";
 import { describeLimits, inputsByHash, withDecimals } from "./scope-limits";
 
@@ -65,6 +65,27 @@ describe("the limits of a scope entry", () => {
     ];
 
     expect(describeLimits(limits, await inputsByHash(TRANSFER))).toEqual(["to in label book"]);
+  });
+
+  it("reads the kind that a known recipients limit names", async () => {
+    const kind = new Uint8Array(32);
+    kind.set(new TextEncoder().encode("wallet"));
+    kind[31] = 6;
+    const limits: RawLimit[] = [
+      { input: await hashOf("to"), value: kind, op: 5, baseType: 12, array: false },
+    ];
+
+    expect(describeLimits(limits, await inputsByHash(TRANSFER))).toEqual([
+      "to in label book as wallet",
+    ]);
+  });
+
+  it("parses the texts of a label book limit", () => {
+    expect(bookKindOfText("in label book")).toBeNull();
+    expect(bookKindOfText("in label book as wallet")).toBe("wallet");
+    expect(bookKindOfText("in label book as Wallet")).toBeUndefined();
+    expect(bookKindOfText("in label book as")).toBeUndefined();
+    expect(bookLimitText("multisig")).toBe("in label book as multisig");
   });
 
   it("writes base units with the mint's decimals", () => {

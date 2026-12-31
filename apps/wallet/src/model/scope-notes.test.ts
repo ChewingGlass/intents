@@ -24,7 +24,7 @@ const stateOf = (overrides: Partial<ScopeState> = {}): ScopeState => ({
 const bunker = (state = stateOf()): ScopeBefore => ({
   own: OWN,
   state,
-  labeled: [],
+  book: [],
   followed: new Map(),
 });
 

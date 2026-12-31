@@ -988,12 +988,12 @@
     }
   },
   "solana.org/intents.scope.story.sendToLabeled": {
-    "version": "1.0.0",
-    "sha256": "81b8e775800295fd2b032b0675fb9ad6a582e43e3c803953866d4e04b8f60fd1",
+    "version": "2.0.0",
+    "sha256": "13be5751e4050d6b09177c8bb7e4b5118ece7614dba3c2b4b9276952d3546813",
     "implements": "solana.org/scope.story.sendToLabeled@^1",
-    "facets": "4480b320a26f17886ab670aa7cab1dbd151db90f428960d140628fc81e109b6c",
+    "facets": "6189846293a4c9cc9d57047f090d6ac8d795bd1630a917207c84bd4fff7bca90",
     "layout": {
-      "recipe": "5e1dda914e4a585a",
+      "recipe": "8ab962743854d03c",
       "postConditions": [
         "0d272e0d8acc4dcc"
       ]

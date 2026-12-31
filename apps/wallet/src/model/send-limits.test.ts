@@ -92,7 +92,7 @@ describe("the change that limits each send", () => {
     const held = { allows: [{ rule: `interface:${TRANSFER}@^1`, limits: [] }], restrictions: [] };
 
     expect(limitSends({ held, catalog: CATALOG, limitsFor: labelsLimit })).toEqual({
-      add: [`limit:interface:${TRANSFER}@^1 where to in label book`],
+      add: [`limit:interface:${TRANSFER}@^1 where to in label book as wallet`],
       blocked: [],
       problem: null,
     });
@@ -114,6 +114,12 @@ describe("the change that limits each send", () => {
     expect(heldRestrictionText({ rule: `interface:${TRANSFER}@^1`, limits: IN_LABEL_BOOK })).toBe(
       `limit:interface:${TRANSFER}@^1 where to in label book`
     );
+    expect(
+      heldRestrictionText({
+        rule: `interface:${TRANSFER}@^1`,
+        limits: [{ name: "to", operator: 5, value: "wallet" }],
+      })
+    ).toBe(`limit:interface:${TRANSFER}@^1 where to in label book as wallet`);
     expect(
       heldRestrictionText({
         rule: `interface:${TRANSFER}@^1`,

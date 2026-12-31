@@ -7,7 +7,8 @@
 //! A limit value is an integer, a decimal amount, `true` or `false`, a Base58 address, a string,
 //! or the hex of bytes. A string cannot hold `;`, ` and ` or a control character, so the printed
 //! entries split one way. An array input has no limit here. `<input> in label book` limits an
-//! address to the principal's own book. The registry instruction checks every entry again.
+//! address to the principal's own book, and `<input> in label book as <kind>` to its entries of
+//! that kind. The registry instruction checks every entry again.
 
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -17,6 +18,7 @@ use anchor_lang::prelude::*;
 use intents_builder::token::Mint;
 use intents_builder::Build;
 use intents_render::{base58, decimal_digits, hex_bytes};
+use intents_spec::registry::labels::BookLimit;
 use intents_spec::registry::scope::{ScopeOp, MAX_LIMITS};
 use intents_spec::registry::scope_rule::{EntryPrefix, ScopeRule};
 use intents_spec::values::mint::{mint_decimals, NATIVE_MINT};
@@ -146,7 +148,7 @@ fn parse_limit(text: &str) -> core::result::Result<LimitText<'_>, Refusal> {
         "<=" => ScopeOp::AtMost,
         ">" => ScopeOp::Greater,
         ">=" => ScopeOp::AtLeast,
-        "in" if value == "label book" => ScopeOp::InLabelBook,
+        "in" if value == "label book" || value.starts_with("label book as ") => ScopeOp::InLabelBook,
         _ => return Err(Refusal::BadScopeLimit),
     };
     let printable = !value.is_empty() && !value.contains(';') && !value.chars().any(char::is_control);
@@ -444,7 +446,7 @@ fn encode_limit(
     };
 
     let value = match limit.op {
-        ScopeOp::InLabelBook => [0; 32],
+        ScopeOp::InLabelBook => book_limit(limit.value)?,
         ScopeOp::Equal | ScopeOp::Less | ScopeOp::AtMost | ScopeOp::Greater | ScopeOp::AtLeast => {
             encode_value(typed.kind, limit.value, places)?
         }
@@ -484,6 +486,16 @@ fn encode_value(kind: ValueType, text: &str, places: u8) -> core::result::Result
         }
         BaseType::Intent | BaseType::StatedIntent => Err(Refusal::BadScopeLimit),
     }
+}
+
+/// The value of `label book` or `label book as <kind>`, whose kind `check_kind` accepts.
+fn book_limit(text: &str) -> core::result::Result<[u8; 32], Refusal> {
+    let kind = match text.strip_prefix("label book as ") {
+        Some(kind) => BookLimit::Kind(kind),
+        None => BookLimit::AnyKind,
+    };
+
+    kind.value().map_err(|_| Refusal::BadScopeLimit)
 }
 
 fn padded(bytes: &[u8]) -> core::result::Result<[u8; 32], Refusal> {
@@ -570,6 +582,28 @@ mod tests {
 
         for refused in ["to in book", "to in label book ", "to in", "to label book"] {
             assert!(parse_limit(refused).is_err(), "{refused}");
+        }
+    }
+
+    /// `as <kind>` names the kind of the entry, in the form that `check_kind` accepts.
+    #[test]
+    fn a_label_book_limit_names_one_kind() {
+        let value = |text: &str| parse_limit(text).ok().map(|limit| book_limit(limit.value));
+
+        assert_eq!(value("to in label book"), Some(Ok([0; 32])));
+        assert_eq!(
+            value("to in label book as wallet"),
+            Some(BookLimit::Kind("wallet").value().map_err(|_| Refusal::BadScopeLimit))
+        );
+
+        for refused in [
+            "to in label book as",
+            "to in label book as Wallet",
+            "to in label book as wallet ",
+            "to in label book as  wallet",
+            "to in label book as a b",
+        ] {
+            assert!(value(refused).is_none_or(|value| value.is_err()), "{refused}");
         }
     }
 

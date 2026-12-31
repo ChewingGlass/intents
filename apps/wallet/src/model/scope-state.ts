@@ -9,7 +9,8 @@ import type { IntentRequest } from "@intents/command/fill/prepare";
 import type { ScopeLock, ScopeView } from "@/devnet/scope";
 import { SCOPE_LOCKS } from "@/devnet/scope";
 import type { ReadLimit } from "@/devnet/scope-limits";
-import { isRecipient } from "@/model/recipients";
+import { bookKindOfText, bookLimitText } from "@/model/book-limit";
+import { type BookEntry, RECIPIENT_KIND } from "@/model/recipients";
 import { entryEffectOf, limitsOfEntry, ruleOfEntry } from "@/model/scope-rule";
 import type { HeldEntry, HeldScope } from "@/model/send-limits";
 
@@ -48,8 +49,8 @@ export type Tightening =
 
 export interface AppliedText {
   state: ScopeState;
-  /// The addresses of the bunker's book other than its own vault.
-  labeled: readonly string[];
+  /// The bunker's book after the text.
+  book: readonly BookEntry[];
   tightenings: readonly Tightening[];
   /// The scope that the text makes the bunker follow, or the authority that it gives control to,
   /// also when the change waits for the delay.
@@ -78,11 +79,17 @@ const IN_LABEL_BOOK = 5;
 /// An operator that the registry does not know, which no value passes.
 export const UNKNOWN_OPERATOR = -1;
 
-/// A limit as a text states it, such as `amount <= 5` or `to in label book`.
+/// A limit as a text states it, such as `amount <= 5` or `to in label book as wallet`.
 export function limitOfText(text: string): ReadLimit {
   const [name = "", operator = "", ...value] = text.trim().split(" ");
-  if (`${operator} ${value.join(" ")}` === "in label book")
-    return { name, operator: IN_LABEL_BOOK, value: null };
+  const rest = `${operator} ${value.join(" ")}`;
+  if (rest.startsWith("in label book")) {
+    const kind = bookKindOfText(rest);
+
+    return kind === undefined
+      ? { name, operator: UNKNOWN_OPERATOR, value: rest }
+      : { name, operator: IN_LABEL_BOOK, value: kind };
+  }
 
   const code = OPERATOR_TEXTS.indexOf(operator);
 
@@ -99,10 +106,17 @@ const texts = (value: unknown): string[] =>
 
 const text = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
+/// The same inputs and operators, and the same kind of a label book limit. A text states any other
+/// value in the units that people read, so that value is not compared.
 const sameLimits = (held: readonly ReadLimit[], stated: readonly ReadLimit[]): boolean =>
   held.length === stated.length &&
   stated.every((limit) =>
-    held.some((one) => one.name === limit.name && one.operator === limit.operator)
+    held.some(
+      (one) =>
+        one.name === limit.name &&
+        one.operator === limit.operator &&
+        (one.operator !== IN_LABEL_BOOK || one.value === limit.value)
+    )
   );
 
 /// Whether the removed `text` names the held restriction: by its deny, by the `entry <hash>` of its
@@ -170,7 +184,8 @@ export const SEND_TO_LABELED = ["scope.story.sendToLabeled", "scope.story.sendTo
 
 const labeledEntries = (inputs: IntentRequest["inputs"]) =>
   itemWords(inputs).map(
-    ([action, recipient]) => `limit:interface:${action} where ${recipient ?? ""} in label book`
+    ([action, recipient]) =>
+      `limit:interface:${action} where ${recipient ?? ""} ${bookLimitText(RECIPIENT_KIND)}`
   );
 
 /// The entries that each published story adds, from its implementation's recipe.
@@ -340,24 +355,28 @@ function waitsForDelay(effect: Effect, state: ScopeState): boolean {
   return effect === "handsOver" || (effect === "loosens" && state.lock === "editable");
 }
 
-/// The recipients that the book holds after `intent`. An added label counts as a recipient only when
-/// its kind can receive funds, and a missing kind is `wallet`, the default of `labels.add`.
-function bookAfter(labeled: readonly string[], intent: IntentRequest, own: OwnScope): string[] {
-  const name = nameOf(intent);
+/// Whether `intent` changes the book of `own`'s vault. An add can give an entry another kind, which
+/// takes it out of the recipients of a limit on its old kind.
+export const editsBook = (intent: IntentRequest, own: OwnScope): boolean =>
+  intent.inputs.owner === own.vault &&
+  (nameOf(intent) === "labels.add" || nameOf(intent) === "labels.remove");
+
+/// The book after `intent`. An add of a held address replaces its kind, and a missing kind is
+/// `wallet`, the default of `labels.add`.
+function bookAfter(book: readonly BookEntry[], intent: IntentRequest, own: OwnScope): BookEntry[] {
   const addresses = texts(intent.inputs.addresses);
   const kinds = texts(intent.inputs.kinds);
-  const added = addresses.filter((address, at) => isRecipient(address, kinds[at] ?? "wallet", own));
-  if (intent.inputs.owner !== own.vault) return [...labeled];
-  if (name === "labels.add") return [...new Set([...labeled, ...added])];
-  if (name === "labels.remove") return labeled.filter((address) => !addresses.includes(address));
+  const kept = book.filter(({ address }) => !addresses.includes(address));
+  if (!editsBook(intent, own)) return [...book];
+  if (nameOf(intent) === "labels.remove") return kept;
 
-  return [...labeled];
+  return [...kept, ...addresses.map((address, at) => ({ address, kind: kinds[at] ?? "wallet" }))];
 }
 
 /// The own scope and book that `intents` leave. An intent on another scope changes nothing here.
 export function applyText(
   before: ScopeState,
-  labeled: readonly string[],
+  book: readonly BookEntry[],
   intents: readonly IntentRequest[],
   own: OwnScope
 ): AppliedText {
@@ -401,11 +420,14 @@ export function applyText(
       .filter(({ name }) => name === key)
       .map(({ intent }) => text(intent.inputs[input]))
       .at(-1) ?? null;
-  const book = intents.reduce<string[]>((sum, intent) => bookAfter(sum, intent, own), [...labeled]);
+  const bookLeft = intents.reduce<BookEntry[]>(
+    (sum, intent) => bookAfter(sum, intent, own),
+    [...book]
+  );
 
   return {
     state: applied.state,
-    labeled: book,
+    book: bookLeft,
     tightenings: [
       ...applied.tightenings,
       ...(guardEdits.length > 0 ? [{ kind: "guardChanged" as const }] : []),
@@ -414,11 +436,7 @@ export function applyText(
     authority: stated("scope.setAuthority", "newAuthority"),
     unknown,
     waits: applied.waits,
-    changes:
-      ofOwn.length > 0 ||
-      intents.some(
-        (intent) => intent.inputs.owner === own.vault && nameOf(intent) === "labels.remove"
-      ),
+    changes: ofOwn.length > 0 || intents.some((intent) => editsBook(intent, own)),
   };
 }
 

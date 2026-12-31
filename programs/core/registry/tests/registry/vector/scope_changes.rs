@@ -3,6 +3,7 @@
 //! created.
 
 use anchor_lang::InstructionData;
+use intents_spec::registry::labels::BookLimit;
 use intents_spec::registry::scope::{
     GuardTarget, Scope, ScopeGuardsV3, ScopeHeader, ScopeLock, ScopeOp, MAX_GUARDS, SCOPE_SEED,
 };
@@ -217,6 +218,24 @@ fn widen_adds_a_limit_to_the_label_book() {
     let limits: Vec<_> = stored.entries.iter().flat_map(|entry| entry.limits().unwrap().to_vec()).collect();
     assert_eq!(limits.iter().map(|limit| limit.op()).collect::<Vec<_>>(), [Ok(ScopeOp::InLabelBook)]);
     assert_eq!(changes.stored(&scope).unwrap().limit_values, vec![[0; 32]]);
+}
+
+/// `as <kind>` stores the bytes of the kind as the limit's value.
+#[test]
+fn widen_adds_a_limit_to_one_kind_of_the_label_book() {
+    let mut changes = ScopeChanges::new(scope_definitions!("widen")).unwrap();
+    let scope = changes.payer_scope(vec![rule_entry("org:solana.foundation")]).unwrap();
+    let vault = changes.vault();
+    let known = "interface:solana.org/token.transfer@^1 where to in label book as wallet";
+    changes.run("widen", &format!(r#"{{"authority":"{vault}","scope":"{scope}","entries":["{known}"]}}"#)).unwrap();
+
+    let wallet = BookLimit::Kind("wallet").value().unwrap();
+    assert_eq!(changes.stored(&scope).unwrap().limit_values, vec![wallet]);
+
+    let upper = known.replace("as wallet", "as Wallet");
+    let refused =
+        changes.run("widen", &format!(r#"{{"authority":"{vault}","scope":"{scope}","entries":["{upper}"]}}"#));
+    assert!(refused.is_err(), "{refused:?}");
 }
 
 #[test]

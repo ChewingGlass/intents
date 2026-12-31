@@ -3,9 +3,11 @@
 // so a limit on a send is a restriction. It holds whichever allow entry permits the send.
 
 import type { ReadLimit } from "@/devnet/scope-limits";
+import { bookLimitText } from "@/model/book-limit";
 import { limitsSentence, limitWords } from "@/model/limit-words";
 import { payoutOf } from "@/model/payouts";
 import type { Catalog, CatalogAction, CatalogProvider } from "@/model/publisher-catalog";
+import { RECIPIENT_KIND } from "@/model/recipients";
 import { parseRule, restrictionText, rulePermits } from "@/model/scope-rule";
 
 /// An entry of the scope with its limits read from its interface. `hash` is the Base58 SHA-256 of
@@ -124,7 +126,7 @@ export function sendLimits(held: HeldScope, catalog: Catalog): string[] {
 /// A limit as the registry's builder reads it, or `null` for a value that the page cannot write
 /// back, such as the hash of a string.
 function builderText(limit: ReadLimit): string | null {
-  if (limit.operator === IN_LABEL_BOOK) return `${limit.name} in label book`;
+  if (limit.operator === IN_LABEL_BOOK) return `${limit.name} ${bookLimitText(limit.value)}`;
 
   const operator = OPERATOR_TEXTS[limit.operator];
   if (operator === undefined || limit.value === null || limit.value.includes(" ")) return null;
@@ -230,8 +232,18 @@ function contradiction(held: HeldScope, rule: string, limits: readonly string[])
 export function labelsLimit(action: CatalogAction): string[] | null {
   const payout = payoutOf(action.definition);
 
-  return payout === null ? null : [`${payout.recipient} in label book`];
+  return payout === null ? null : [`${payout.recipient} ${bookLimitText(RECIPIENT_KIND)}`];
 }
+
+/// The kinds that the label book limits of `held` name, once each, with `null` for any kind.
+export const bookLimitKinds = (held: HeldScope): (string | null)[] => [
+  ...new Set(
+    [...held.allows, ...held.restrictions]
+      .flatMap((entry) => entry.limits)
+      .filter(toLabeled)
+      .map((limit) => limit.value)
+  ),
+];
 
 /// The limits that let each send move only `mint`, at most `amount` of it.
 export const amountLimit =

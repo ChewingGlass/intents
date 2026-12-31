@@ -24,9 +24,6 @@ pub const OWN_BOOK_NAME_HASH: [u8; 32] = [
 /// The first 8 bytes of the SHA-256 of `account:LabelsV2`, as Anchor writes it. A list of
 /// `LabelsV1` kept its entries unsorted, so it does not load.
 pub const LABELS_DISCRIMINATOR: [u8; 8] = [66, 216, 161, 228, 157, 235, 55, 252];
-/// The label kinds of accounts that cannot send funds back, so no `in label book` limit admits them.
-/// A multisig and a scope are accounts of programs.
-pub const NOT_RECIPIENT_KINDS: [&str; 2] = ["multisig", "scope"];
 pub const MAX_LABEL_LEN: usize = 30;
 pub const MAX_KIND_LEN: usize = 31;
 /// The most entries of a list. An add checks every label for one that it takes, which costs about
@@ -87,10 +84,35 @@ impl KindV1 {
     pub fn text(&self) -> Result<&str, SpecError> {
         core::str::from_utf8(length_prefixed(&self.text, self.len)?).map_err(|_| SpecError::BadCode)
     }
+}
 
-    /// Whether the kind is `text`. It compares the stored bytes and decodes nothing.
-    pub fn is(&self, text: &str) -> bool {
-        usize::from(self.len) == text.len() && self.text.get(..text.len()) == Some(text.as_bytes())
+/// The kind that an `in label book` limit admits. The limit's value is zero for any kind, or the 32
+/// bytes of the [`KindV1`] of that kind, so the check compares the bytes and decodes nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BookLimit<'a> {
+    AnyKind,
+    Kind(&'a str),
+}
+
+impl<'a> BookLimit<'a> {
+    /// Fails unless `value` is zero or the bytes that [`KindV1::new`] writes, so each kind has one value.
+    pub fn parse(value: &'a [u8; 32]) -> Result<Self, LabelError> {
+        if *value == [0; 32] {
+            return Ok(Self::AnyKind);
+        }
+
+        let kind: &KindV1 = bytemuck::from_bytes(value);
+        let text = kind.text().map_err(|_| LabelError::KindText)?;
+        check_kind(text)?;
+
+        Ok(Self::Kind(text))
+    }
+
+    pub fn value(&self) -> Result<[u8; 32], LabelError> {
+        match self {
+            Self::AnyKind => Ok([0; 32]),
+            Self::Kind(text) => Ok(bytemuck::cast(KindV1::new(text)?)),
+        }
     }
 }
 
@@ -162,13 +184,12 @@ impl<'a> Labels<'a> {
         self.entries.get(at)?.label().ok()
     }
 
-    /// Whether the list holds `address` with a kind that can receive funds: none of
-    /// [`NOT_RECIPIENT_KINDS`]. An entry whose kind the list does not hold names no recipient.
-    pub fn holds_recipient(&self, address: &Address) -> bool {
-        let entry = self.find(address).ok().and_then(|at| self.entries.get(at));
-        let kind = entry.and_then(|entry| self.kinds.get(usize::from(entry.kind)));
+    /// Whether the list holds `address` with the kind that the `in label book` value `kind` names
+    /// ([`BookLimit`]). A zero value admits any kind.
+    pub fn holds_with_kind(&self, address: &Address, kind: &[u8; 32]) -> bool {
+        let Some(entry) = self.find(address).ok().and_then(|at| self.entries.get(at)) else { return false };
 
-        kind.is_some_and(|kind| !NOT_RECIPIENT_KINDS.iter().any(|other| kind.is(other)))
+        *kind == [0; 32] || self.kinds.get(usize::from(entry.kind)).is_some_and(|held| bytemuck::bytes_of(held) == kind)
     }
 
     pub fn kind(&self, entry: &LabelV1) -> Result<&'a str, SpecError> {
@@ -319,27 +340,43 @@ mod tests {
     }
 
     #[test]
-    fn a_recipient_is_an_entry_of_a_kind_that_can_receive_funds() {
-        let kinds = ["wallet", "multisig", "scope"].map(|kind| KindV1::new(kind).unwrap());
+    fn a_book_limit_admits_an_entry_of_its_kind() {
+        let kinds = ["wallet", "multisig"].map(|kind| KindV1::new(kind).unwrap());
         let entry = |byte, kind, label| LabelV1::new(Address([byte; 32]), Index::new(kind), label).unwrap();
-        let entries = [entry(1, 0, "Bob"), entry(2, 1, "Team"), entry(3, 2, "Bunker 0 scope"), entry(4, 3, "Lost")];
-        let data = account(&kinds, &entries);
+        let data = account(&kinds, &[entry(1, 0, "Bob"), entry(2, 1, "Team"), entry(3, 2, "Lost")]);
         let labels = Labels::parse(&data).unwrap();
+        let [wallet, multisig] = ["wallet", "multisig"].map(|kind| BookLimit::Kind(kind).value().unwrap());
+        let any = BookLimit::AnyKind.value().unwrap();
 
-        assert!(labels.holds_recipient(&Address([1; 32])));
-        for address in [2, 3, 4, 5].map(|byte| Address([byte; 32])) {
-            assert!(!labels.holds_recipient(&address), "{address:?}");
+        assert!(labels.holds_with_kind(&Address([1; 32]), &wallet));
+        assert!(!labels.holds_with_kind(&Address([1; 32]), &multisig));
+        assert!(labels.holds_with_kind(&Address([2; 32]), &multisig));
+        assert!(!labels.holds_with_kind(&Address([3; 32]), &wallet));
+        for byte in [1, 2, 3] {
+            assert!(labels.holds_with_kind(&Address([byte; 32]), &any), "{byte}");
         }
+
+        assert!(!labels.holds_with_kind(&Address([4; 32]), &any));
     }
 
+    /// Each kind has one value, so two values never admit the same entries.
     #[test]
-    fn a_kind_is_its_stored_bytes() {
-        let kind = KindV1::new("scope").unwrap();
+    fn a_book_limit_value_is_canonical() {
+        let wallet = BookLimit::Kind("wallet").value().unwrap();
+        assert_eq!(BookLimit::parse(&wallet), Ok(BookLimit::Kind("wallet")));
+        assert_eq!(BookLimit::parse(&[0; 32]), Ok(BookLimit::AnyKind));
 
-        assert!(kind.is("scope"));
-        assert!(!kind.is("scopes"));
-        assert!(!kind.is("scop"));
-        assert!(!kind.is("Scope"));
+        let mut padded = wallet;
+        padded[20] = 1;
+        let mut long = wallet;
+        long[31] = 32;
+        let mut upper = wallet;
+        upper[0] = b'W';
+        for refused in [padded, long, upper, [1; 32]] {
+            assert!(BookLimit::parse(&refused).is_err(), "{refused:?}");
+        }
+
+        assert!(BookLimit::Kind("Wallet").value().is_err());
     }
 
     #[test]

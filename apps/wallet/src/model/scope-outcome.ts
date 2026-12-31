@@ -7,7 +7,15 @@ import type { IntentRequest } from "@intents/command/fill/prepare";
 
 import { SCOPE_LOCKS } from "@/devnet/scope";
 import type { Catalog } from "@/model/publisher-catalog";
-import { addsLabels, type ListChange, listChange, payoutReach } from "@/model/scope-reach";
+import { type BookEntry, recipientsOf } from "@/model/recipients";
+import {
+  ANY_LABEL,
+  addsLabels,
+  type LabelsUsable,
+  type ListChange,
+  listChange,
+  payoutReach,
+} from "@/model/scope-reach";
 import { applyText, type OwnScope, type ScopeState, type Tightening } from "@/model/scope-state";
 import type { HeldScope, Reach } from "@/model/send-limits";
 
@@ -16,7 +24,7 @@ import type { HeldScope, Reach } from "@/model/send-limits";
 export interface ScopeBefore {
   own: OwnScope;
   state: ScopeState;
-  labeled: readonly string[];
+  book: readonly BookEntry[];
   followed: ReadonlyMap<string, HeldScope>;
 }
 
@@ -79,23 +87,30 @@ const CHANGE_WORDS: Record<ListChange, string> = {
 
 const CHANGE_RANK: Record<ListChange, number> = { none: 0, lessOnly: 1, any: 2 };
 
+/// Whether a send under a label book limit can reach anyone under `governing`: the book holds a
+/// recipient of the limit's kind, or the bunker can add a label.
+const labelsUsable =
+  (book: readonly BookEntry[], before: ScopeBefore, governing: HeldScope, catalog: Catalog) =>
+  (kind: string | null): boolean =>
+    recipientsOf(book, kind, before.own).length > 0 || addsLabels(governing, catalog);
+
 /// The stranding definition: no action that the bunker's own scope permits can pay out of its vault,
 /// and the bunker can no longer loosen its scope. A followed scope or another controller decides the
 /// future instead, so neither strands.
 function strandingReason(
   before: ScopeBefore,
   after: ScopeState,
-  labeled: readonly string[],
+  book: readonly BookEntry[],
   catalog: Catalog
 ): string | null {
   const { vault } = before.own;
   if (after.follows !== null || after.authority !== vault) return null;
   if (listChange(after, after, catalog, vault) === "any") return null;
 
-  const usable = labeled.length > 0 || addsLabels(after, catalog);
-  if (payoutReach(after, catalog, usable) !== "none") return null;
+  if (payoutReach(after, catalog, labelsUsable(book, before, after, catalog)) !== "none")
+    return null;
 
-  return payoutReach(after, catalog, true) === "none"
+  return payoutReach(after, catalog, ANY_LABEL) === "none"
     ? "After this change no action that this bunker's scope allows could move its funds out, and the scope could never change to allow one. The funds would stay in the vault for ever."
     : "After this change every send must go to a labeled address, this bunker has no labeled addresses, and it could never label one or change its scope. The funds would stay in the vault for ever.";
 }
@@ -108,14 +123,15 @@ const governingOf = (state: ScopeState, before: ScopeBefore): HeldScope | null =
 function stillLines(
   before: ScopeBefore,
   after: ScopeState,
-  labeled: readonly string[],
+  book: readonly BookEntry[],
   catalog: Catalog
 ): StillLine[] {
   const governing = governingOf(after, before);
   const { vault } = before.own;
-  const usable = governing !== null && (labeled.length > 0 || addsLabels(governing, catalog));
+  const usable: LabelsUsable | null =
+    governing === null ? null : labelsUsable(book, before, governing, catalog);
   const send =
-    governing === null
+    governing === null || usable === null
       ? "as the followed scope allows"
       : REACH_WORDS[payoutReach(governing, catalog, usable)];
   const change =
@@ -141,7 +157,7 @@ export function classifyScopeText(
   intents: readonly IntentRequest[],
   catalog: Catalog
 ): ScopeOutcome | null {
-  const applied = applyText(before.state, before.labeled, intents, before.own);
+  const applied = applyText(before.state, before.book, intents, before.own);
   if (!applied.changes) return null;
 
   const [unknown] = applied.unknown;
@@ -152,7 +168,7 @@ export function classifyScopeText(
     };
 
   const after = applied.state;
-  const stranded = strandingReason(before, after, applied.labeled, catalog);
+  const stranded = strandingReason(before, after, applied.book, catalog);
   if (stranded !== null) return { kind: "stranding", reason: stranded };
 
   const { vault } = before.own;
@@ -185,7 +201,7 @@ export function classifyScopeText(
       : []),
     ...(changeAfter === "any" ? [] : applied.tightenings.map(tighteningLost)),
   ];
-  const still = stillLines(before, after, applied.labeled, catalog);
+  const still = stillLines(before, after, applied.book, catalog);
 
   return lost.length === 0
     ? { kind: "reversible", still }

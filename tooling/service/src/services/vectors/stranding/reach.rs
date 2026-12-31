@@ -41,10 +41,14 @@ fn permits(rule: &str, provider: &Provider) -> bool {
     }
 }
 
+/// Whether a send to the book's entries of the kind that an `in label book` value names can reach
+/// anyone: the book holds such a recipient, or the bunker can add one.
+pub(super) type LabelsUsable<'a> = &'a dyn Fn(&[u8; 32]) -> bool;
+
 /// Whether some intent of `payout` passes `limit`. A zero bound on the amount moves nothing.
-fn passes(limit: &HeldLimit, payout: &Payout, labels_usable: bool) -> bool {
+fn passes(limit: &HeldLimit, payout: &Payout, labels_usable: LabelsUsable<'_>) -> bool {
     match limit.op {
-        Some(ScopeOp::InLabelBook) => labels_usable,
+        Some(ScopeOp::InLabelBook) => labels_usable(&limit.book_kind),
         Some(ScopeOp::Equal | ScopeOp::Less | ScopeOp::AtMost) => {
             !(limit.zero && payout.amount.is_some_and(|amount| amount == limit.input))
         }
@@ -53,14 +57,13 @@ fn passes(limit: &HeldLimit, payout: &Payout, labels_usable: bool) -> bool {
     }
 }
 
-fn entry_passes(entry: &HeldEntry, payout: &Payout, labels_usable: bool) -> bool {
+fn entry_passes(entry: &HeldEntry, payout: &Payout, labels_usable: LabelsUsable<'_>) -> bool {
     entry.limits.iter().all(|limit| passes(limit, payout, labels_usable))
 }
 
 /// Whether some intent of an action that pays out runs under `scope`: an allow entry whose limits
 /// pass permits a provider, and no restriction of that provider refuses every such intent.
-/// `labels_usable` says whether a send to labeled addresses can reach anyone.
-pub(super) fn pays_out(scope: &ScopeModel, actions: &[Action], labels_usable: bool) -> bool {
+pub(super) fn pays_out(scope: &ScopeModel, actions: &[Action], labels_usable: LabelsUsable<'_>) -> bool {
     let runs = |provider: &Provider, payout: &Payout| {
         let allowed = scope
             .allows

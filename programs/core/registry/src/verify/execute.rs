@@ -84,29 +84,9 @@ struct Bundle<'a> {
 /// `Guarded`.
 struct Principal {
     signer: Signer,
-    enforced_scope: Option<EnforcedScope>,
+    enforced_scope: Option<AccountView>,
     hooks: Option<GuardHooks>,
     relay_fee: Option<NonZeroU64>,
-}
-
-/// The scope that `execute` applies to the declared principal, and the principal's own scope.
-#[derive(Clone, Copy)]
-struct EnforcedScope {
-    governing: AccountView,
-    own_scope: AccountView,
-}
-
-/// A scope that binds a step's principal, and the principal's own scope, which an `in label book`
-/// limit never admits.
-struct AppliedScope {
-    scope: ScopeAccount,
-    own_scope: AccountView,
-}
-
-impl AppliedScope {
-    fn load(enforced: EnforcedScope) -> Result<Self> {
-        Ok(Self { scope: ScopeAccount::load(enforced.governing)?, own_scope: enforced.own_scope })
-    }
 }
 
 /// What the scopes of a step's principals read.
@@ -147,9 +127,7 @@ impl<'a> Bundle<'a> {
         };
 
         let cutoff = binding.enforced().map_or(ReleaseCutoff::NONE, Governing::cutoff);
-        let enforced_scope = binding
-            .enforced()
-            .map(|governing| EnforcedScope { governing: governing.view(), own_scope: governing.own_scope() });
+        let enforced_scope = binding.enforced().map(Governing::view);
 
         let book = args.book.as_ref();
 
@@ -181,31 +159,25 @@ impl<'a> Bundle<'a> {
         self.principal.as_ref().filter(|principal| spec_address(principal.signer.address()) == *address)
     }
 
+    /// The step's versions passed the declared principal's minimum version age, so another
+    /// principal's scope must not ask for a longer one.
     fn check_scope(&self, scoped: &ScopedStep<'_, '_>, input: &SpecAddress, lookup: &Lookup<'_>) -> Result<()> {
-        let Some(applied) = self.applied_scope(input, lookup)? else { return Ok(()) };
-        let book =
-            LabelBook { owner: input, own_scope: applied.own_scope, book: self.book, accounts: lookup.remaining };
+        let enforced = match self.declared(input) {
+            Some(principal) => principal.enforced_scope.map(ScopeAccount::load).transpose()?,
+            None => {
+                let find = |address: &SpecAddress| lookup.view(address);
 
-        scope::check(&applied.scope, scoped.resolved.recipe(), scoped.chained, &book)
-    }
-
-    /// The scope that binds `input`, when one does. The step's versions passed the declared
-    /// principal's minimum version age, so another principal's scope must not ask for a longer one.
-    fn applied_scope(&self, input: &SpecAddress, lookup: &Lookup<'_>) -> Result<Option<AppliedScope>> {
-        if let Some(principal) = self.declared(input) {
-            return principal.enforced_scope.map(AppliedScope::load).transpose();
-        }
-
-        let find = |address: &SpecAddress| lookup.view(address);
-        match scope::binding(OwnScope::at_its_address(input, find)?, find)? {
-            Binding::Unscoped | Binding::Unenforced(_) => Ok(None),
-            Binding::Enforced(governing) => {
-                let own_scope = governing.own_scope();
-
-                Ok(Some(AppliedScope { scope: governing.within(self.cutoff)?, own_scope }))
+                match scope::binding(OwnScope::at_its_address(input, find)?, find)? {
+                    Binding::Unscoped | Binding::Unenforced(_) => None,
+                    Binding::Enforced(governing) => Some(governing.within(self.cutoff)?),
+                    Binding::Guarded(..) => return Err(RegistryError::ScopeGuardUnavailable.into()),
+                }
             }
-            Binding::Guarded(..) => Err(RegistryError::ScopeGuardUnavailable.into()),
-        }
+        };
+
+        let Some(scope) = enforced else { return Ok(()) };
+        let book = LabelBook { owner: input, book: self.book, accounts: lookup.remaining };
+        scope::check(&scope, scoped.resolved.recipe(), scoped.chained, &book)
     }
 
     fn pay_relay_fee(&self, fee_payer: &AccountView) -> Result<()> {

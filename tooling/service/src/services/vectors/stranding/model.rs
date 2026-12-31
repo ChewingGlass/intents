@@ -6,19 +6,23 @@ use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
 use intents_client::json::from_base58;
+use intents_spec::registry::labels::BookLimit;
 use intents_spec::registry::scope::{Scope, ScopeEntry, ScopeLock, ScopeOp, SCOPE_ENTRY_LEN, SCOPE_HEADER_LEN};
 use intents_spec::registry::scope_rule::EntryPrefix;
 use intents_spec::Address;
 
 use crate::requests::plan::IntentRequest;
 
-/// A limit of an entry: the SHA-256 of its input's name, its operator, and whether its value is zero.
+/// A limit of an entry: the SHA-256 of its input's name, its operator, whether its value is zero,
+/// and the kind that an `in label book` limit names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct HeldLimit {
     pub(super) input: [u8; 32],
     /// `None` for an operator that the registry does not know, which no value passes.
     pub(super) op: Option<ScopeOp>,
     pub(super) zero: bool,
+    /// The value of an `in label book` limit (`BookLimit`), and zero for any other operator.
+    pub(super) book_kind: [u8; 32],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,20 +72,33 @@ fn op_of(text: &str) -> Option<ScopeOp> {
         "<=" => Some(ScopeOp::AtMost),
         ">" => Some(ScopeOp::Greater),
         ">=" => Some(ScopeOp::AtLeast),
-        "in label book" => Some(ScopeOp::InLabelBook),
         _ => None,
     }
 }
 
-/// A limit as a text states it, such as `amount <= 5` or `to in label book`.
+/// The value of `in label book` or `in label book as <kind>`, as the registry's builder writes it.
+/// `None` for a kind that the registry refuses.
+fn book_kind_of_text(rest: &str) -> Option<[u8; 32]> {
+    match rest.strip_prefix("in label book as ") {
+        Some(kind) => BookLimit::Kind(kind).value().ok(),
+        None => (rest == "in label book").then_some([0; 32]),
+    }
+}
+
+/// A limit as a text states it, such as `amount <= 5` or `to in label book as wallet`.
 fn limit_of_text(text: &str) -> HeldLimit {
     let (name, rest) = text.trim().split_once(' ').unwrap_or((text, ""));
-    let (op, value) = match rest {
-        "in label book" => ("in label book", "0"),
-        _ => rest.split_once(' ').unwrap_or((rest, "")),
-    };
+    let input = sha256(name.as_bytes());
+    if rest.starts_with("in label book") {
+        let book_kind = book_kind_of_text(rest);
+        let op = book_kind.map(|_| ScopeOp::InLabelBook);
 
-    HeldLimit { input: sha256(name.as_bytes()), op: op_of(op), zero: is_zero(value.trim()) }
+        return HeldLimit { input, op, zero: false, book_kind: book_kind.unwrap_or([0; 32]) };
+    }
+
+    let (op, value) = rest.split_once(' ').unwrap_or((rest, ""));
+
+    HeldLimit { input, op: op_of(op), zero: is_zero(value.trim()), book_kind: [0; 32] }
 }
 
 /// An entry's prefix, rule and limits, as a text such as `limit:<rule> where to in label book` states them.
@@ -102,6 +119,10 @@ impl ScopeModel {
                 input: limit.input,
                 op: limit.op().ok(),
                 zero: limit.value == [0; 32],
+                book_kind: match limit.op() {
+                    Ok(ScopeOp::InLabelBook) => limit.value,
+                    _ => [0; 32],
+                },
             });
             let start = position.checked_mul(SCOPE_ENTRY_LEN).and_then(|offset| offset.checked_add(SCOPE_HEADER_LEN));
             let stored = start.and_then(|start| data.get(start..start.checked_add(SCOPE_ENTRY_LEN)?));
@@ -178,7 +199,7 @@ impl ScopeModel {
             // The retired id still runs until its publisher removes its versions.
             "scope.story.sendToLabeled" | "scope.story.sendToContacts" => self
                 .widened(&items(inputs, |[action, recipient, _]| {
-                    format!("limit:interface:{action} where {recipient} in label book")
+                    format!("limit:interface:{action} where {recipient} in label book as wallet")
                 })),
             "scope.story.limitSend" => {
                 let amount = inputs.get("amount").map(Value::to_string).unwrap_or_default();
@@ -328,11 +349,14 @@ impl<'t> Removal<'t> {
     }
 }
 
-/// The same inputs and operators. A text states a value in the units that people read, so the
-/// stored value is not compared.
+/// The same inputs, operators and label kinds. A text states any other value in the units that
+/// people read, so that value is not compared.
 fn same_limits(held: &[HeldLimit], stated: &[HeldLimit]) -> bool {
-    held.len() == stated.len()
-        && stated.iter().all(|limit| held.iter().any(|one| one.input == limit.input && one.op == limit.op))
+    let same = |one: &HeldLimit, limit: &HeldLimit| {
+        one.input == limit.input && one.op == limit.op && one.book_kind == limit.book_kind
+    };
+
+    held.len() == stated.len() && stated.iter().all(|limit| held.iter().any(|one| same(one, limit)))
 }
 
 /// The name of a `solana.org` interface without its version, such as `scope.widen`.

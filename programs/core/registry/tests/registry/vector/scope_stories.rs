@@ -3,6 +3,7 @@
 //! the signed text, and that the lock and the loosening delay hold as for a widen.
 #![allow(clippy::unwrap_used, reason = "the helpers panic like the tests that call them")]
 
+use intents_spec::registry::labels::BookLimit;
 use intents_spec::registry::scope::{EntryEffect, EntryForm, Scope, ScopeLock, ScopeOp};
 use intents_spec::wire::{Checked, PodU16};
 
@@ -76,13 +77,15 @@ fn send_to_labeled_adds_a_label_book_limit_on_the_recipient() {
     let text = changes.run_named("scope.story.sendToLabeled", &inputs).unwrap();
 
     assert!(text.contains(r#"let "solana.org/token.transfer@^1 to" in scope"#), "{text}");
-    assert!(text.contains("pay only an address that the bunker's label book holds"), "{text}");
+    assert!(text.contains("pay only an address that the bunker's label book holds as a wallet"), "{text}");
     let data = changes.setup.svm.get_account(&scope).unwrap().data;
     let stored = Scope::parse(&data).unwrap();
     let limits: Vec<_> = stored.entries.iter().flat_map(|entry| entry.limits().unwrap().to_vec()).collect();
     assert_eq!(limits.iter().map(|limit| limit.op()).collect::<Vec<_>>(), [Ok(ScopeOp::InLabelBook)]);
     let to = solana_sha256_hasher::hash(b"to").to_bytes();
     assert_eq!(limits.iter().map(|limit| limit.input).collect::<Vec<_>>(), [to]);
+    let wallet = BookLimit::Kind("wallet").value().unwrap();
+    assert_eq!(limits.iter().map(|limit| limit.value).collect::<Vec<_>>(), [wallet]);
     let effects: Vec<_> = stored.entries.iter().map(|entry| entry.effect().unwrap()).collect();
     assert_eq!(effects, [EntryEffect::Allow, EntryEffect::Restrict]);
 }
