@@ -36,8 +36,8 @@ const RECIPE_NOTE: Record<Recipe, string> = {
 const ACCOUNTS = [
   ["InterfaceV1", "The interface document, for each version"],
   ["ImplementationV1", "The implementation document and its recipe, for each version"],
-  ["VersionIndexV2", "The head, the versions, and the approved implementations"],
-  ["LabelsV2", "An owner's address book, which the owner's messages print"],
+  ["VersionIndexV1", "The head, the versions, and the approved implementations"],
+  ["LabelsV1", "An owner's address book, which the owner's messages print"],
 ] as const;
 
 function InterfaceCard() {

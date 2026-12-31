@@ -14,7 +14,7 @@ use intents_planner::AccountMeta;
 use intents_program_testing::{definitions, Documents};
 use intents_spec::registry::guard::schedule::ScheduleHeadV1;
 use intents_spec::registry::guard::{GuardCounter, GuardCounterDoc};
-use intents_spec::registry::guard_hook::{BeforeClaim, GuardStepV3, EXECUTOR_SEED, GUARD_BEFORE_V3};
+use intents_spec::registry::guard_hook::{BeforeClaim, GuardStepV1, EXECUTOR_SEED, GUARD_BEFORE_V1};
 use intents_spec::wire::PodU32;
 use intents_spec::{AccountRole, Implementation, Interface};
 use registry::RegistryError;
@@ -138,7 +138,7 @@ impl Guarded {
     /// The fixed part of the counter, after its Anchor header and the tail's length.
     fn counter(&self) -> GuardCounterDoc {
         let account = self.setup.svm.get_account(&self.counter).unwrap();
-        let start = intents_builder::stored::tail_offset::<scope_guard::state::CounterV2>();
+        let start = intents_builder::stored::tail_offset::<scope_guard::state::CounterV1>();
 
         *GuardCounter::parse(&account.data[start..]).unwrap().fixed_part()
     }
@@ -161,7 +161,7 @@ impl Guarded {
         let mut account = setup.svm.get_account(&self.counter).unwrap();
         account.data.extend_from_slice(bytemuck::bytes_of(&head));
         account.data.extend_from_slice(&action);
-        let start = intents_builder::stored::tail_offset::<scope_guard::state::CounterV2>();
+        let start = intents_builder::stored::tail_offset::<scope_guard::state::CounterV1>();
         let tail_len = u32::try_from(account.data.len() - start).unwrap().to_le_bytes();
         account.data[start - 4..start].copy_from_slice(&tail_len);
         account.lamports = setup.svm.minimum_balance_for_rent_exemption(account.data.len());
@@ -248,7 +248,7 @@ fn the_before_hook_claims_the_bundle_that_execute_runs() {
 
     let hooks: Vec<Vec<u8>> =
         sent.inner_instructions.iter().flatten().map(|inner| inner.instruction.data.clone()).collect();
-    let before = hooks.iter().find(|data| data.starts_with(&GUARD_BEFORE_V3)).unwrap();
+    let before = hooks.iter().find(|data| data.starts_with(&GUARD_BEFORE_V1)).unwrap();
     let claim = BeforeClaim::parse(before).unwrap();
     let head = claim.head();
     assert_eq!((head.step_count, head.tail_count, head.relay_fee.get()), (1, 0, RELAY_FEE),);
@@ -274,7 +274,7 @@ fn the_before_hook_claims_the_bundle_that_execute_runs() {
         interface: spec_address(&interface_version),
         implementation: spec_address(&implementation_version),
     };
-    assert_eq!(*step.documents, GuardStepV3 { versions, interface, implementation });
+    assert_eq!(*step.documents, GuardStepV1 { versions, interface, implementation });
     let args_len = u16::try_from(step.args.len()).unwrap().to_le_bytes();
     let step_args = [&args_len[..], step.args].concat();
     assert_eq!(head.bundle_hash, anchor_lang::solana_program::hash::hash(&step_args).to_bytes());

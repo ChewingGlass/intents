@@ -2,7 +2,7 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "solana.org/squads.v4.proposals",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "annotations": {
     "window": "squads-builder reads the proposals of the last 20 transactions. firstIndex is the first of them, so an open proposal before it is not listed.",
@@ -32,7 +32,7 @@
     ],
     "data": [
       {
-        "value": "bb4814105c29826d",
+        "value": "9d8833988176d3bd",
         "encoding": "hex"
       },
       {

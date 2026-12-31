@@ -10,7 +10,7 @@ use super::VersionArgs;
 use crate::document::{Document, Unfitted, View};
 use crate::error::RegistryError;
 use crate::state::buffer::BufferAccount;
-use crate::state::index::{self, unix_time, Index, IndexAccount, InterfaceIndex, VersionEntryV1, VersionIndexV2};
+use crate::state::index::{self, unix_time, Index, IndexAccount, InterfaceIndex, VersionEntryV1, VersionIndexV1};
 use crate::state::organization::OrganizationV1;
 use crate::state::tail::create_with_tail;
 use crate::state::version::{version_id, CircuitV1, ImplementationV1, InterfaceV1, InterfaceVersion};
@@ -273,9 +273,9 @@ impl Publish {
         let organization = *self.organization.address();
         let name_hash = target.args.name_hash;
         let seeds: [&[u8]; 5] = [INDEX_SEED, &[kind.code()], organization.as_ref(), &name_hash, &[target.index_bump]];
-        let new = VersionIndexV2::new(kind, organization, name_hash, Address::default());
+        let new = VersionIndexV1::new(kind, organization, name_hash, Address::default());
 
-        create_with_tail(&self.index, &self.payer, VersionIndexV2 { interface, ..new }, 0, &seeds)
+        create_with_tail(&self.index, &self.payer, VersionIndexV1 { interface, ..new }, 0, &seeds)
     }
 
     /// Implementations bind an interface's inputs and outputs by position across its major, so the

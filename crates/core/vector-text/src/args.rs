@@ -12,7 +12,7 @@ use solana_program_error::ProgramError;
 /// it and returns it.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, CheckedBitPattern, NoUninit)]
-pub enum VerifyRequestV4 {
+pub enum VerifyRequestV1 {
     /// A `Passthrough` of one registry `execute`, which `check_render` renders.
     Execute { envelope_len: PodU16 } = 1,
     /// A `Passthrough` of a direct op, which `check_direct` compares and renders.
@@ -23,9 +23,9 @@ pub enum VerifyRequestV4 {
     RelayedCancel { envelope_len: PodU16 } = 4,
 }
 
-const _: () = assert!(core::mem::size_of::<VerifyRequestV4>() == 3);
+const _: () = assert!(core::mem::size_of::<VerifyRequestV1>() == 3);
 
-const HEAD_LEN: usize = size_of::<VerifyRequestV4>();
+const HEAD_LEN: usize = size_of::<VerifyRequestV1>();
 
 /// The `u16` envelope length in the whole data of `Verify`, after Vector's tag, and where the
 /// envelope starts. A client writes the envelope there after the owner signs.
@@ -34,7 +34,7 @@ pub const ENVELOPE_LENGTH: core::ops::Range<usize> = 2..4;
 #[cfg(not(target_os = "solana"))]
 pub const ENVELOPE_START: usize = 4;
 
-impl VerifyRequestV4 {
+impl VerifyRequestV1 {
     fn envelope_len(self) -> usize {
         let (Self::Execute { envelope_len }
         | Self::Direct { envelope_len }
@@ -47,7 +47,7 @@ impl VerifyRequestV4 {
 
 /// The data of `Verify` before the signature is split from the slices.
 pub struct VerifyData<'a> {
-    head: VerifyRequestV4,
+    head: VerifyRequestV1,
     envelope: &'a [u8],
     after_envelope: &'a [u8],
 }
@@ -80,7 +80,7 @@ impl<'a> VerifyData<'a> {
     pub fn read(data: &'a [u8]) -> Result<Self, ProgramError> {
         let bad = ProgramError::InvalidInstructionData;
         let (head, rest) = data.split_first_chunk::<HEAD_LEN>().ok_or(bad.clone())?;
-        let head = *bytemuck::checked::try_from_bytes::<VerifyRequestV4>(head).map_err(|_| bad.clone())?;
+        let head = *bytemuck::checked::try_from_bytes::<VerifyRequestV1>(head).map_err(|_| bad.clone())?;
         let (envelope, after_envelope) = rest.split_at_checked(head.envelope_len()).ok_or(bad)?;
 
         Ok(Self { head, envelope, after_envelope })
@@ -94,14 +94,14 @@ impl<'a> VerifyData<'a> {
         let (direct, signature) = self.after_envelope.split_at_checked(body_len).ok_or(bad.clone())?;
 
         let request = match (self.head, direct) {
-            (VerifyRequestV4::Direct { .. }, direct) => Request::Intent(IntentCheck::Direct(direct)),
-            (VerifyRequestV4::Execute { .. }, []) => Request::Intent(IntentCheck::Render),
-            (VerifyRequestV4::Cancel { .. }, []) => Request::Cancel { relayed: false },
-            (VerifyRequestV4::RelayedCancel { .. }, []) => Request::Cancel { relayed: true },
+            (VerifyRequestV1::Direct { .. }, direct) => Request::Intent(IntentCheck::Direct(direct)),
+            (VerifyRequestV1::Execute { .. }, []) => Request::Intent(IntentCheck::Render),
+            (VerifyRequestV1::Cancel { .. }, []) => Request::Cancel { relayed: false },
+            (VerifyRequestV1::RelayedCancel { .. }, []) => Request::Cancel { relayed: true },
             (
-                VerifyRequestV4::Execute { .. }
-                | VerifyRequestV4::Cancel { .. }
-                | VerifyRequestV4::RelayedCancel { .. },
+                VerifyRequestV1::Execute { .. }
+                | VerifyRequestV1::Cancel { .. }
+                | VerifyRequestV1::RelayedCancel { .. },
                 _,
             ) => return Err(bad),
         };
@@ -118,7 +118,7 @@ mod tests {
 
     const SIGNATURE: [u8; 4] = [9; 4];
 
-    fn data(head: VerifyRequestV4, slices: &[&[u8]]) -> Vec<u8> {
+    fn data(head: VerifyRequestV1, slices: &[&[u8]]) -> Vec<u8> {
         [&[bytemuck::bytes_of(&head)], slices, &[&SIGNATURE[..]]].concat().concat()
     }
 
@@ -126,7 +126,7 @@ mod tests {
         VerifyData::read(data)?.args(SIGNATURE.len())
     }
 
-    fn decode(head: &[u8]) -> Result<VerifyRequestV4, bytemuck::checked::CheckedCastError> {
+    fn decode(head: &[u8]) -> Result<VerifyRequestV1, bytemuck::checked::CheckedCastError> {
         bytemuck::checked::try_from_bytes(head).copied()
     }
 
@@ -134,7 +134,7 @@ mod tests {
     #[test]
     fn the_request_head_follows_the_vector_tag_and_the_envelope_follows_the_head() {
         let data = [0, 1, 3, 0, 7, 7, 7, 5, 5];
-        let head = VerifyRequestV4::Execute { envelope_len: PodU16::new(3) };
+        let head = VerifyRequestV1::Execute { envelope_len: PodU16::new(3) };
 
         assert_eq!(data.first(), Some(&0));
         assert_eq!(data.get(1..4).map(decode), Some(Ok(head)));
@@ -147,10 +147,10 @@ mod tests {
     fn each_request_variant_keeps_its_bytes() {
         let envelope_len = PodU16::new(0x0102);
         let requests = [
-            VerifyRequestV4::Execute { envelope_len },
-            VerifyRequestV4::Direct { envelope_len },
-            VerifyRequestV4::Cancel { envelope_len },
-            VerifyRequestV4::RelayedCancel { envelope_len },
+            VerifyRequestV1::Execute { envelope_len },
+            VerifyRequestV1::Direct { envelope_len },
+            VerifyRequestV1::Cancel { envelope_len },
+            VerifyRequestV1::RelayedCancel { envelope_len },
         ];
         let bytes = [[1, 2, 1], [2, 2, 1], [3, 2, 1], [4, 2, 1]];
 
@@ -170,7 +170,7 @@ mod tests {
     #[test]
     fn each_request_reads_its_envelope_direct_arguments_and_signature() -> Result<(), ProgramError> {
         let len = PodU16::new;
-        let direct = data(VerifyRequestV4::Direct { envelope_len: len(1) }, &[&[7], &[1, 2, 3]]);
+        let direct = data(VerifyRequestV1::Direct { envelope_len: len(1) }, &[&[7], &[1, 2, 3]]);
         let VerifyArgs { envelope, request: Request::Intent(check), signature } = args(&direct)? else {
             panic!("a direct request is an intent");
         };
@@ -178,10 +178,10 @@ mod tests {
         assert_eq!((envelope, signature), (&[7][..], &SIGNATURE[..]));
         assert!(matches!(check, IntentCheck::Direct([1, 2, 3])));
 
-        let relayed = data(VerifyRequestV4::RelayedCancel { envelope_len: len(0) }, &[]);
+        let relayed = data(VerifyRequestV1::RelayedCancel { envelope_len: len(0) }, &[]);
         assert!(matches!(args(&relayed)?.request, Request::Cancel { relayed: true }));
 
-        let cancel = data(VerifyRequestV4::Cancel { envelope_len: len(1) }, &[&[7]]);
+        let cancel = data(VerifyRequestV1::Cancel { envelope_len: len(1) }, &[&[7]]);
         assert!(matches!(args(&cancel)?.request, Request::Cancel { relayed: false }));
 
         Ok(())
@@ -191,12 +191,12 @@ mod tests {
     fn only_a_direct_request_has_bytes_between_the_envelope_and_the_signature() {
         let envelope_len = PodU16::new(0);
         let others = [
-            VerifyRequestV4::Execute { envelope_len },
-            VerifyRequestV4::Cancel { envelope_len },
-            VerifyRequestV4::RelayedCancel { envelope_len },
+            VerifyRequestV1::Execute { envelope_len },
+            VerifyRequestV1::Cancel { envelope_len },
+            VerifyRequestV1::RelayedCancel { envelope_len },
         ];
 
-        assert!(args(&data(VerifyRequestV4::Direct { envelope_len }, &[b"ab"])).is_ok());
+        assert!(args(&data(VerifyRequestV1::Direct { envelope_len }, &[b"ab"])).is_ok());
         for head in others {
             assert!(args(&data(head, &[])).is_ok());
             assert_eq!(args(&data(head, &[b"a"])).err(), Some(ProgramError::InvalidInstructionData));

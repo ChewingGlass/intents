@@ -42,7 +42,7 @@ fn guard_changes(definitions: (&'static str, &'static str)) -> (ScopeChanges, Ad
 fn stored_config(changes: &ScopeChanges, scope: &Address) -> Vec<u8> {
     let account = changes.setup.svm.get_account(&config_address(scope)).unwrap();
 
-    account.data.into_iter().skip(intents_builder::stored::tail_offset::<scope_guard::state::ConfigV2>()).collect()
+    account.data.into_iter().skip(intents_builder::stored::tail_offset::<scope_guard::state::ConfigV1>()).collect()
 }
 
 fn limit_inputs(vault: &Address, scope: &Address, lamports: u64) -> String {

@@ -99,7 +99,7 @@ fn lists_open_proposals_with_votes_changes_and_execution_readiness() {
     let reject = squads::reject(&squad.multisig, 2, &proposer).unwrap();
     send(&mut squad.svm, &member, &[reject], &[&member]).unwrap();
 
-    let outputs = read_multisig(&squad, "proposals", "^4", "^3", &member).unwrap();
+    let outputs = read_multisig(&squad, "proposals", "^4", "^4", &member).unwrap();
     let mut read = Outputs(&outputs);
     let transactions: Vec<[u8; 32]> =
         [1, 2].map(|index| squads::transaction_address(&squad.multisig, index).unwrap().0).to_vec();
@@ -120,7 +120,7 @@ fn lists_open_proposals_with_votes_changes_and_execution_readiness() {
 
     let multisig = solana(&squad.multisig);
     write(&mut squad, &multisig, TIME_LOCK_OFFSET, &60u32.to_le_bytes()).unwrap();
-    let locked = read_multisig(&squad, "proposals", "^4", "^3", &member).unwrap();
+    let locked = read_multisig(&squad, "proposals", "^4", "^4", &member).unwrap();
     assert_eq!(locked.last_chunk::<2>(), Some(&[0, 0]));
 }
 
@@ -138,7 +138,7 @@ fn lists_who_voted_to_cancel_an_approved_proposal() {
     let cancel = cancel_vote(&squad.multisig, 1, &second).unwrap();
     send(&mut squad.svm, &second, &[cancel], &[&second]).unwrap();
 
-    let outputs = read_multisig(&squad, "proposals", "^4", "^3", &first).unwrap();
+    let outputs = read_multisig(&squad, "proposals", "^4", "^4", &first).unwrap();
     let cancellations = [
         &0u32.to_le_bytes()[..],
         &1u32.to_le_bytes(),
@@ -169,7 +169,7 @@ struct Row {
 fn listed(squad: &Squad, member: &Keypair) -> Result<Listed, String> {
     const SHORT: &str = "the outputs end too soon";
 
-    let outputs = read_multisig(squad, "proposals", "^4", "^3", member)?;
+    let outputs = read_multisig(squad, "proposals", "^4", "^4", member)?;
     let mut read = Outputs(&outputs);
     let first_index = read.take().map(u64::from_le_bytes).ok_or(SHORT)?;
     let indexes = read.list::<8>().ok_or(SHORT)?;
@@ -307,7 +307,7 @@ fn refuses_the_intent_of_a_transaction_with_no_stored_execute() {
 
     let intent = format!(
         r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/multisig.storedIntent@^3",
-             "implementation": "solana.org/squads.v4.storedIntent@^3",
+             "implementation": "solana.org/squads.v4.storedIntent@^4",
              "inputs": {{ "multisig": "{}", "transactionIndex": "1" }} }}"#,
         solana(&squad.multisig),
     );

@@ -424,10 +424,10 @@
     }
   },
   "solana.org/intents.guard.cancelByVersion": {
-    "version": "1.0.0",
-    "sha256": "51c9f33f4d66ce115f3c5d8f26f827a2a0dcc3ee9451ca7f06612b518f2c967b",
+    "version": "1.1.0",
+    "sha256": "a953df5be4f7591b3143834f2e1ab57c64696bb08849e4cba1502033fad10a92",
     "implements": "solana.org/guard.cancelByVersion@^1",
-    "facets": "2e9e800bd0b001ae90579e1caf16e799562899183c5516f8b40eb97336ef4af7",
+    "facets": "668c6651ea6156b35330551ea2a76ee183beb29c108981a990cb705d99bd6033",
     "layout": {
       "recipe": "452ad1b328739a06",
       "postConditions": [
@@ -436,10 +436,10 @@
     }
   },
   "solana.org/intents.guard.cancelSchedule": {
-    "version": "2.0.0",
-    "sha256": "561843a20a400bba59e1dbda283859445d300bd03ad31f958a591dece75f28d2",
+    "version": "2.1.0",
+    "sha256": "bd10450f261ef91a6986da152346e927b1f80a972dfaf4f8a1346dadd1b985e6",
     "implements": "solana.org/guard.cancelSchedule@^1",
-    "facets": "465272db59572868bfa7988bc0338e642dadf1cd0fb84a63ef8e2ba912e795a1",
+    "facets": "bc52f6588c8ddc7ae3036564d3d69efaa156d2b2d1d6371135133c7df5e2df91",
     "layout": {
       "recipe": "9a6d5982949932e5",
       "postConditions": [
@@ -508,10 +508,10 @@
     }
   },
   "solana.org/intents.guard.schedule": {
-    "version": "3.0.0",
-    "sha256": "8fad86adc9548043ed084b530f3abd4a3a1832e96421101b9adc6ac7c898d5e1",
+    "version": "3.1.0",
+    "sha256": "ecfb76480509b57902ea9c50d9a391e0e03f86fbc34a009d49c8fd3805742779",
     "implements": "solana.org/guard.schedule@^2",
-    "facets": "d2f2df35ca45fd26832ccf0ae186d10427ba1ff914f59044c5836df18ff1b388",
+    "facets": "8b8f2ef38a69ebfb9fd2af21d0ad4f7f07247b0797500ef3266593ebf9decf4a",
     "layout": {
       "recipe": "473a8fc024f6bb2e",
       "postConditions": [
@@ -3755,8 +3755,8 @@
     }
   },
   "solana.org/squads.v4.approve": {
-    "version": "2.1.0",
-    "sha256": "f7c6f5b24bd2f0cbb28040fd2fa02837475d863a055b5fd32ef07f916fc88f9c",
+    "version": "2.1.1",
+    "sha256": "0c6fe0e69332c73dc33b76f5cc043f911cd8e5d002081b2a6799b79134174cd3",
     "implements": "solana.org/multisig.approve@^2.1",
     "facets": "b5a426b9c8f142f375c74e5270b8aa37632762a6b2ee245d4045e03223a1726a",
     "layout": {
@@ -3859,8 +3859,8 @@
     }
   },
   "solana.org/squads.v4.execute": {
-    "version": "4.0.0",
-    "sha256": "0c7d4262f899d2ffa82aba7ca11a808489591b63fe4ef0ae1309dea5b5e6c71b",
+    "version": "4.0.1",
+    "sha256": "205ee29afc0afbfa6f2df969d597658e01fd2ffe3d3c313505b015f2128c49fa",
     "implements": "solana.org/multisig.execute@^4",
     "facets": "25d8492d03e5604adec7edbaec4e4510b29d1a8daca6fce13a29dd9a7982aab1",
     "layout": {
@@ -3895,12 +3895,12 @@
     }
   },
   "solana.org/squads.v4.proposals": {
-    "version": "3.0.0",
-    "sha256": "ecb7f9773a4cfc88f749e235123d4ead442012452fead46392adfee7ec0f762f",
+    "version": "4.0.0",
+    "sha256": "78fa531c4d3ac2d4c1920af89a4bc981f2293bef8a8421a4faed49b11f446952",
     "implements": "solana.org/multisig.proposals@^4",
     "facets": "b77fda5cfa4c8585e2052b75936cbc1a7406d71a8025ba8c1419f9ac6893ad06",
     "layout": {
-      "recipe": "c69dec4df268194d",
+      "recipe": "d6a276a9e6445186",
       "postConditions": []
     }
   },
@@ -3997,12 +3997,12 @@
     }
   },
   "solana.org/squads.v4.storedIntent": {
-    "version": "3.0.0",
-    "sha256": "dc83a21a2ae94720c1bf18485471b8cb863930456c0d2ac05edefc0419dca1cb",
+    "version": "4.0.0",
+    "sha256": "6968f436a4465fb40434719ea2a409281f0f84d7f1589dab717ad9d449ee5e51",
     "implements": "solana.org/multisig.storedIntent@^3",
     "facets": "6e358d29559ff9efa3a4352ba35fcadab0b10d148ff12f9dc07935a855fc6c37",
     "layout": {
-      "recipe": "5e7b975085316c40",
+      "recipe": "46e76e3e06583439",
       "postConditions": []
     }
   },

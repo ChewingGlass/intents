@@ -1055,16 +1055,3 @@ proptest::proptest! {
         }
     }
 }
-
-/// An index of the earlier `VersionIndexV1` kept its approved list unsorted, so it does not load.
-#[test]
-fn an_index_of_the_earlier_layout_does_not_load() {
-    let Implemented { mut svm, organization, interface_index, implementation_index } = implemented().unwrap();
-    let approval = organization.approval(&interface_index, &implementation_index);
-    let mut account = svm.get_account(&interface_index).unwrap();
-    account.data[..8].copy_from_slice(&[177, 63, 132, 129, 187, 8, 159, 245]);
-    svm.set_account(interface_index, account).unwrap();
-
-    let refused = organization.approve(&mut svm, &approval, &version(1, 0, 0)).unwrap_err();
-    assert!(refused.is(anchor_lang::prelude::ProgramError::InvalidAccountData), "{refused}");
-}

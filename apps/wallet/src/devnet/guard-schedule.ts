@@ -18,8 +18,8 @@ import type { NamedDelay } from "@/model/delay-check";
 import type { CooldownStamp, GuardSchedule, ScheduleEntry } from "@/model/guard-schedule";
 import type { Catalog } from "@/model/publisher-catalog";
 
-/// The Anchor discriminator of `CounterV2`.
-const COUNTER_TAG = Uint8Array.of(0xf0, 0x6a, 0x80, 0xf8, 0xcd, 0xf5, 0xb1, 0xce);
+/// The Anchor discriminator of `CounterV1`.
+const COUNTER_TAG = Uint8Array.of(0x63, 0x2f, 0x09, 0x1b, 0x11, 0x04, 0xd2, 0x90);
 const TAIL_LENGTH_OFFSET = 16;
 const DOCUMENT_OFFSET = 20;
 const DOCUMENT_MAGIC = Uint8Array.of(0x49, 0x4e, 0x54, 0x4e);

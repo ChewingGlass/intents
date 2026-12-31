@@ -593,29 +593,29 @@
   ],
   "accounts": [
     {
-      "name": "ConfigV2",
+      "name": "ConfigV1",
       "discriminator": [
-        2,
-        19,
-        141,
+        84,
+        236,
         11,
-        71,
-        106,
-        211,
-        166
+        221,
+        3,
+        23,
+        47,
+        8
       ]
     },
     {
-      "name": "CounterV2",
+      "name": "CounterV1",
       "discriminator": [
-        240,
-        106,
-        128,
-        248,
-        205,
-        245,
-        177,
-        206
+        99,
+        47,
+        9,
+        27,
+        17,
+        4,
+        210,
+        144
       ]
     }
   ],
@@ -787,7 +787,7 @@
       }
     },
     {
-      "name": "ConfigV2",
+      "name": "ConfigV1",
       "docs": [
         "The Anchor header of a config. The tail holds a `GuardConfigDoc`."
       ],
@@ -843,7 +843,7 @@
       }
     },
     {
-      "name": "CounterV2",
+      "name": "CounterV1",
       "docs": [
         "The Anchor header of a counter. The tail holds a `GuardCounterDoc`, then the scheduled actions."
       ],

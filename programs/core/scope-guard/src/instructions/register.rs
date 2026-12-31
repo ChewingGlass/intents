@@ -12,7 +12,7 @@ use intents_spec::wire::{Builder, Checked, PodU64};
 
 use crate::error::GuardError;
 use crate::state::{
-    address, config_scope, Config, Counter, CounterV2, RegistryScope, MAX_MINTS, MAX_TIMINGS, MAX_TRACKED,
+    address, config_scope, Config, Counter, CounterV1, RegistryScope, MAX_MINTS, MAX_TIMINGS, MAX_TRACKED,
 };
 
 /// Anyone creates the counter of a wallet under a scope that has a config. The counter holds a slot
@@ -38,7 +38,7 @@ pub fn register(ctx: &mut Context<Register>) -> Result<()> {
     let (scope_key, wallet_key) = (scope.address().to_bytes(), wallet.address().to_bytes());
     let seeds: [&[u8]; 4] = [GUARD_COUNTER_SEED, &scope_key, &wallet_key, &[ctx.bumps.counter]];
     let mut created =
-        create_with_tail(view, payer, CounterV2 { reserved: [0; 8] }, GUARD_COUNTER_LEN, &seeds, &crate::ID)?;
+        create_with_tail(view, payer, CounterV1 { reserved: [0; 8] }, GUARD_COUNTER_LEN, &seeds, &crate::ID)?;
 
     let document = Builder::<GuardCounterDoc> {
         version: GUARD_CONFIG_VERSION,

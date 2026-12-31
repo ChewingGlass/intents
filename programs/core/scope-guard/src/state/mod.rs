@@ -33,18 +33,18 @@ pub use intents_spec::limits::GUARD_MIN_SOL_CAP_LAMPORTS as MIN_SOL_CAP_LAMPORTS
 
 /// The Anchor header of a config. The tail holds a `GuardConfigDoc`.
 #[account]
-pub struct ConfigV2 {
+pub struct ConfigV1 {
     pub reserved: [u8; 8],
 }
 
 /// The Anchor header of a counter. The tail holds a `GuardCounterDoc`, then the scheduled actions.
 #[account]
-pub struct CounterV2 {
+pub struct CounterV1 {
     pub reserved: [u8; 8],
 }
 
-pub type Config = TailAccount<ConfigV2>;
-pub type Counter = TailAccount<CounterV2>;
+pub type Config = TailAccount<ConfigV1>;
+pub type Counter = TailAccount<CounterV1>;
 
 /// The rules that a config holds.
 pub fn config_rules(config: &Config) -> Result<GuardConfig<'_>> {
@@ -194,7 +194,7 @@ mod tests {
         assert!(GuardConfig::parse(&document).is_ok());
 
         let tail_len = u32::try_from(document.len()).unwrap().to_le_bytes();
-        let bytes = [ConfigV2::DISCRIMINATOR, &[0; 8], &tail_len, &document].concat();
+        let bytes = [ConfigV1::DISCRIMINATOR, &[0; 8], &tail_len, &document].concat();
         let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
         let path =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/accounts/scope-guard-config.hex");
@@ -241,7 +241,7 @@ mod tests {
         }
 
         let tail_len = u32::try_from(document.len()).unwrap().to_le_bytes();
-        let bytes = [CounterV2::DISCRIMINATOR, &[0; 8], &tail_len, &document].concat();
+        let bytes = [CounterV1::DISCRIMINATOR, &[0; 8], &tail_len, &document].concat();
         let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
         let path =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/accounts/scope-guard-counter.hex");

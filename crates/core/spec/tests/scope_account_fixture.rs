@@ -5,7 +5,7 @@
 
 use bytemuck::{bytes_of, Zeroable};
 use intents_spec::registry::scope::{
-    Enforcement, EntryEffect, GuardTarget, Scope, ScopeEntry, ScopeGuardsV3, ScopeHeader, ScopeKind, ScopeLimit,
+    Enforcement, EntryEffect, GuardTarget, Scope, ScopeEntry, ScopeGuardsV1, ScopeHeader, ScopeKind, ScopeLimit,
     ScopeLock, ScopeOp, SCOPE_DISCRIMINATOR, SCOPE_GUARDS_VERSION, SCOPE_VERSION,
 };
 use intents_spec::wire::{Checked, PodU16, PodU32, PodU64, Reserved};
@@ -44,7 +44,7 @@ fn entry(rule: &str, limit: Option<ScopeLimit>) -> ScopeEntry {
 /// guards, a minimum version age of one day, a minimum builder age of 216,000 slots and three entries. The
 /// second entry has one limit. The third entry is a restriction with the same limit.
 fn account() -> Vec<u8> {
-    let mut guards = ScopeGuardsV3 { version: SCOPE_GUARDS_VERSION, count: 2, ..ScopeGuardsV3::zeroed() };
+    let mut guards = ScopeGuardsV1 { version: SCOPE_GUARDS_VERSION, count: 2, ..ScopeGuardsV1::zeroed() };
     guards.guards = [guard_target(3, 4), guard_target(5, 6), GuardTarget::zeroed(), GuardTarget::zeroed()];
     let header = ScopeHeader {
         version: SCOPE_VERSION,

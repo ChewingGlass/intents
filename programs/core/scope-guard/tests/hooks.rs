@@ -8,10 +8,10 @@ use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Message, Signer, VersionedMessage, VersionedTransaction};
 use bytemuck::{bytes_of, Zeroable};
 use intents_spec::registry::guard_hook::{
-    GuardClaimHeadV3, GuardStepV3, EXECUTOR_SEED, GUARD_AFTER_V3, GUARD_BEFORE_V3, GUARD_CLAIM_VERSION,
+    GuardClaimHeadV1, GuardStepV1, EXECUTOR_SEED, GUARD_AFTER_V1, GUARD_BEFORE_V1, GUARD_CLAIM_VERSION,
 };
 use intents_spec::registry::scope::{
-    GuardTarget, ScopeGuardsV3, ScopeHeader, ScopeLock, SCOPE_DISCRIMINATOR, SCOPE_VERSION,
+    GuardTarget, ScopeGuardsV1, ScopeHeader, ScopeLock, SCOPE_DISCRIMINATOR, SCOPE_VERSION,
 };
 use intents_spec::wire::{DocumentIdV1, PodU16, PodU32, PodU64, Reserved};
 use intents_spec::Address as SpecAddress;
@@ -70,7 +70,7 @@ impl Harness {
         let header = ScopeHeader {
             version: SCOPE_VERSION,
             authority: SpecAddress(authority.pubkey().to_bytes()),
-            guards: ScopeGuardsV3::NONE,
+            guards: ScopeGuardsV1::NONE,
             ..ScopeHeader::zeroed()
         };
         let data = [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header), &[0; 4]].concat();
@@ -196,10 +196,10 @@ impl Harness {
         counter_address(&self.scope, &self.principal.pubkey())
     }
 
-    fn head(&self, step_count: usize, tracked: &[Address], relay_fee: u64) -> Result<GuardClaimHeadV3, String> {
+    fn head(&self, step_count: usize, tracked: &[Address], relay_fee: u64) -> Result<GuardClaimHeadV1, String> {
         let keys: Vec<u8> = tracked.iter().flat_map(|address| address.to_bytes()).collect();
 
-        Ok(GuardClaimHeadV3 {
+        Ok(GuardClaimHeadV1 {
             version: GUARD_CLAIM_VERSION,
             step_count: u8::try_from(step_count).map_err(debug)?,
             tracked_count: u8::try_from(tracked.len()).map_err(debug)?,
@@ -207,7 +207,7 @@ impl Harness {
             principal: spec(&self.principal.pubkey()),
             scope: spec(&self.scope),
             tracked_hash: anchor_lang::sha256(&keys),
-            ..GuardClaimHeadV3::zeroed()
+            ..GuardClaimHeadV1::zeroed()
         })
     }
 
@@ -225,8 +225,8 @@ impl Harness {
         Instruction { program_id: scope_guard::ID, accounts, data }
     }
 
-    fn before(&self, head: &GuardClaimHeadV3, steps: &[Step], tracked: &[Address]) -> Instruction {
-        let mut data = [GUARD_BEFORE_V3.as_slice(), bytes_of(head)].concat();
+    fn before(&self, head: &GuardClaimHeadV1, steps: &[Step], tracked: &[Address]) -> Instruction {
+        let mut data = [GUARD_BEFORE_V1.as_slice(), bytes_of(head)].concat();
         steps.iter().for_each(|step| data.extend_from_slice(bytes_of(&step.documents)));
         for step in steps {
             data.extend_from_slice(&u16::try_from(step.args.len()).unwrap_or(u16::MAX).to_le_bytes());
@@ -236,8 +236,8 @@ impl Harness {
         self.hook(data, tracked)
     }
 
-    fn after(&self, head: &GuardClaimHeadV3, tracked: &[Address]) -> Instruction {
-        self.hook([GUARD_AFTER_V3.as_slice(), bytes_of(head)].concat(), tracked)
+    fn after(&self, head: &GuardClaimHeadV1, tracked: &[Address]) -> Instruction {
+        self.hook([GUARD_AFTER_V1.as_slice(), bytes_of(head)].concat(), tracked)
     }
 
     /// One `execute` call of `steps` around `transfer`, with the recipient as the tracked account.
@@ -409,7 +409,7 @@ fn stated(seed: u8) -> Vec<u8> {
 
 /// A step of a before claim, with its `StepArgs` in borsh.
 struct Step {
-    documents: GuardStepV3,
+    documents: GuardStepV1,
     args: Vec<u8>,
 }
 
@@ -426,7 +426,7 @@ fn step(interface: u8, seed: u8) -> Step {
     let named = action(interface);
     let name_hash = anchor_lang::sha256(named.name.as_bytes());
     let id = DocumentIdV1 { publisher: organization(&named.organization), name_hash, ..Default::default() };
-    let documents = GuardStepV3 { versions: versions(seed), interface: id, implementation: id };
+    let documents = GuardStepV1 { versions: versions(seed), interface: id, implementation: id };
 
     Step { documents, args: step_args(&intent()) }
 }
@@ -500,8 +500,8 @@ fn a_claim_of_another_scope_or_principal_fails() {
     let head = harness.head(1, &[], 0).unwrap();
 
     for claimed in [
-        (GuardClaimHeadV3 { principal: SpecAddress([9; 32]), ..head }, GuardError::WrongWallet),
-        (GuardClaimHeadV3 { scope: SpecAddress([9; 32]), ..head }, GuardError::WrongScope),
+        (GuardClaimHeadV1 { principal: SpecAddress([9; 32]), ..head }, GuardError::WrongWallet),
+        (GuardClaimHeadV1 { scope: SpecAddress([9; 32]), ..head }, GuardError::WrongScope),
     ] {
         let (claimed, refusal) = claimed;
         let before = harness.before(&claimed, &[step(1, 1)], &[]);
@@ -560,7 +560,7 @@ fn the_tracked_accounts_must_match_the_claimed_hash_and_counts() {
 
     let swapped = harness.before(&head, &[step(1, 1)], &[Address::new_unique()]);
     assert!(refused_by(&harness.send(&[swapped]), GuardError::WrongTrackedAccounts));
-    let tailed = harness.before(&GuardClaimHeadV3 { tail_count: 1, ..head }, &[step(1, 1)], &tracked);
+    let tailed = harness.before(&GuardClaimHeadV1 { tail_count: 1, ..head }, &[step(1, 1)], &tracked);
     assert!(refused_by(&harness.send(&[tailed]), GuardError::WrongTrackedAccounts));
 }
 
@@ -1028,7 +1028,7 @@ impl Harness {
             executor_bump: 254,
             reserved: Reserved::ZERO,
         };
-        let mut guards = ScopeGuardsV3::NONE;
+        let mut guards = ScopeGuardsV1::NONE;
         guards.count = 1;
         guards.guards[0] = target;
 
@@ -1355,26 +1355,6 @@ fn a_debt_carries_across_a_longer_window() {
     assert!(refused_by(&harness.send_sol(HALF_SOL + 1, 0), GuardError::SpendLimit));
     harness.send_sol(HALF_SOL, 0).unwrap();
 }
-
-/// A config or a counter in the layout before the documents fails to load.
-#[test]
-fn a_config_or_counter_in_the_old_layout_is_refused() {
-    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
-    let old_config = [OLD_CONFIG_DISCRIMINATOR.as_slice(), &[0; 744]].concat();
-    harness.svm.set_account(config_address(&harness.scope), account(scope_guard::ID, SOL, old_config)).unwrap();
-
-    assert!(refused_with(&harness.send_sol(1, 0), "InvalidAccountData"));
-
-    let mut harness = Harness::new(&[cap(Address::default(), SOL)], &[]).unwrap();
-    let old_counter = [OLD_COUNTER_DISCRIMINATOR.as_slice(), &[0; 8152]].concat();
-    harness.svm.set_account(harness.counter(), account(scope_guard::ID, SOL, old_counter)).unwrap();
-    assert!(refused_with(&harness.send_sol(1, 0), "InvalidAccountData"));
-}
-
-/// The Anchor discriminator of `ConfigV1`, the config before the documents.
-const OLD_CONFIG_DISCRIMINATOR: [u8; 8] = [0x54, 0xec, 0x0b, 0xdd, 0x03, 0x17, 0x2f, 0x08];
-/// The Anchor discriminator of `CounterV1`.
-const OLD_COUNTER_DISCRIMINATOR: [u8; 8] = [0x63, 0x2f, 0x09, 0x1b, 0x11, 0x04, 0xd2, 0x90];
 
 /// A SOL cap pays every call's fees, so it is an amount of at least 0.01 SOL.
 #[test]

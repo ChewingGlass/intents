@@ -67,7 +67,7 @@ impl OwnGuard {
 
     fn sol_cap(&self) -> u64 {
         let account = self.guarded.setup.svm.get_account(&config_address(&self.guarded.scope.key)).unwrap();
-        let offset = intents_builder::stored::tail_offset::<scope_guard::state::ConfigV2>();
+        let offset = intents_builder::stored::tail_offset::<scope_guard::state::ConfigV1>();
         let bytes: Vec<u8> = account.data.into_iter().skip(offset).collect();
         let config = GuardConfig::parse_stored(&bytes).unwrap();
 

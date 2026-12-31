@@ -16,7 +16,7 @@ use intents_program_testing::{definitions, prepare_request};
 use intents_render::{bundle_text, RelayLine, StepText};
 use intents_spec::registry::checks::check_direct_data;
 use intents_spec::registry::labels::BookLimit;
-use intents_spec::registry::scope::{ScopeGuardsV3, ScopeHeader, SCOPE_GUARDS_VERSION};
+use intents_spec::registry::scope::{ScopeGuardsV1, ScopeHeader, SCOPE_GUARDS_VERSION};
 use intents_spec::{AccountRole, MessageAge, MessageWindow, Now, StatedTimes, UnixSeconds};
 use registry::RegistryError;
 
@@ -188,10 +188,10 @@ impl Direct {
     fn list_a_guard(&mut self) {
         let address = own_scope::address(&self.principal.pubkey());
         let mut account = self.setup.svm.get_account(&address).unwrap();
-        let mut guards = ScopeGuardsV3 { version: SCOPE_GUARDS_VERSION, count: 1, ..ScopeGuardsV3::NONE };
+        let mut guards = ScopeGuardsV1 { version: SCOPE_GUARDS_VERSION, count: 1, ..ScopeGuardsV1::NONE };
         guards.guards[0] = guard_target(&Address::new_from_array([7; 32]), &Address::new_from_array([8; 32]));
         let at = 8 + core::mem::offset_of!(ScopeHeader, guards);
-        account.data[at..at + core::mem::size_of::<ScopeGuardsV3>()].copy_from_slice(bytes_of(&guards));
+        account.data[at..at + core::mem::size_of::<ScopeGuardsV1>()].copy_from_slice(bytes_of(&guards));
         self.setup.svm.set_account(address, account).unwrap();
     }
 }

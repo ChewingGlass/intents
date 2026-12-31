@@ -1,4 +1,4 @@
-//! `read_proposals_v2`: the open proposals among a multisig's last `PROPOSAL_WINDOW` transactions,
+//! `read_proposals_v1`: the open proposals among a multisig's last `PROPOSAL_WINDOW` transactions,
 //! with their votes and whether each time lock has passed, for the `multisig.proposals` read
 //! interface. It builds no instructions. Round 1 reads the multisig and asks for the proposal and
 //! the transaction at each index of the window, and round 2 reads them.
@@ -37,7 +37,7 @@ const BATCH: &str = "a batch, whose transactions this list does not show";
 const UNREAD_TRANSACTION: &str = "a transaction of a kind that this list cannot read";
 
 #[derive(Accounts)]
-pub struct ReadProposalsV2 {
+pub struct ReadProposalsV1 {
     pub multisig: Loaded<Multisig>,
 }
 
@@ -46,7 +46,7 @@ pub struct ReadProposalsV2Args<'a> {
     pub bumps: &'a [u8],
 }
 
-pub(crate) fn handler(ctx: &mut Context<ReadProposalsV2>, args: ReadProposalsV2Args<'_>) -> Result<()> {
+pub(crate) fn handler(ctx: &mut Context<ReadProposalsV1>, args: ReadProposalsV2Args<'_>) -> Result<()> {
     let mut build = Build::from_context(ctx, args.bumps)?;
     let clock = Clock::get()?;
 

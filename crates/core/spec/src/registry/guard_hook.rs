@@ -7,8 +7,8 @@
 //! the guard's counter (writable), the principal, `tracked_count` tracked accounts, and
 //! `tail_count` tail accounts. All accounts but the counter are read-only.
 //!
-//! The before data is `GUARD_BEFORE_V3`, the head, `step_count` steps, then the `StepArgs` bytes of
-//! each step after a `u16` length. The after data is `GUARD_AFTER_V3`, then the head.
+//! The before data is `GUARD_BEFORE_V1`, the head, `step_count` steps, then the `StepArgs` bytes of
+//! each step after a `u16` length. The after data is `GUARD_AFTER_V1`, then the head.
 
 use crate::Entry;
 use bytemuck::{Pod, Zeroable};
@@ -18,8 +18,8 @@ use crate::invocation::execute_args::{ReadEntry, StepView};
 use crate::wire::{DocumentIdV1, PodU16, PodU64, Reserved};
 use crate::{Address, IntentVersions, SpecError, Versioned};
 
-pub const GUARD_BEFORE_V3: [u8; 8] = [195, 25, 250, 57, 17, 132, 80, 233];
-pub const GUARD_AFTER_V3: [u8; 8] = [84, 131, 56, 229, 162, 138, 230, 217];
+pub const GUARD_BEFORE_V1: [u8; 8] = [189, 89, 97, 249, 70, 129, 234, 80];
+pub const GUARD_AFTER_V1: [u8; 8] = [82, 224, 97, 75, 34, 75, 15, 55];
 pub const GUARD_CLAIM_VERSION: u8 = 3;
 /// The executor PDA of a guard is `[EXECUTOR_SEED, guard_program]`, so a guard cannot replay its
 /// executor signature into the hooks of another guard program.
@@ -45,7 +45,7 @@ pub const GUARD_CANCEL_BY_VERSION: [u8; 8] = [0xfa, 0xd3, 0x14, 0xea, 0xd2, 0xe6
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable, Entry)]
-pub struct GuardClaimHeadV3 {
+pub struct GuardClaimHeadV1 {
     pub version: u8,
     pub step_count: u8,
     pub tracked_count: u8,
@@ -62,7 +62,7 @@ pub struct GuardClaimHeadV3 {
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable, Entry)]
-pub struct GuardStepV3 {
+pub struct GuardStepV1 {
     /// The version accounts of the step's interface and implementation.
     pub versions: IntentVersions,
     pub interface: DocumentIdV1,
@@ -72,20 +72,20 @@ pub struct GuardStepV3 {
 const _: () = {
     use core::mem::size_of;
 
-    assert!(size_of::<GuardClaimHeadV3>() == 144);
+    assert!(size_of::<GuardClaimHeadV1>() == 144);
 
-    assert!(size_of::<GuardStepV3>() == 204);
+    assert!(size_of::<GuardStepV1>() == 204);
 };
 
 fn parse_head<'a>(
     cursor: &mut ByteCursor<'a, SpecError>,
     discriminator: [u8; 8],
-) -> Result<&'a GuardClaimHeadV3, SpecError> {
+) -> Result<&'a GuardClaimHeadV1, SpecError> {
     if cursor.take(8)? != discriminator {
         return Err(SpecError::WrongKind);
     }
 
-    let head: &GuardClaimHeadV3 = cursor.fixed()?;
+    let head: &GuardClaimHeadV1 = cursor.fixed()?;
     if head.version != GUARD_CLAIM_VERSION {
         return Err(SpecError::UnsupportedVersion);
     }
@@ -100,15 +100,15 @@ fn parse_head<'a>(
 /// The data of a before hook.
 #[derive(Clone, Copy, Debug)]
 pub struct BeforeClaim<'a> {
-    head: &'a GuardClaimHeadV3,
-    steps: &'a [GuardStepV3],
+    head: &'a GuardClaimHeadV1,
+    steps: &'a [GuardStepV1],
     step_args: &'a [u8],
 }
 
 impl<'a> BeforeClaim<'a> {
     pub fn parse(data: &'a [u8]) -> Result<Self, SpecError> {
         let mut cursor = ByteCursor::new(data, SpecError::Truncated);
-        let head = parse_head(&mut cursor, GUARD_BEFORE_V3)?;
+        let head = parse_head(&mut cursor, GUARD_BEFORE_V1)?;
         let steps = cursor.entries(usize::from(head.step_count))?;
         let step_args = cursor.rest();
         let mut args = StepArgs { cursor: ByteCursor::new(step_args, SpecError::Truncated) };
@@ -121,7 +121,7 @@ impl<'a> BeforeClaim<'a> {
         Ok(Self { head, steps, step_args })
     }
 
-    pub fn head(&self) -> &'a GuardClaimHeadV3 {
+    pub fn head(&self) -> &'a GuardClaimHeadV1 {
         self.head
     }
 
@@ -136,7 +136,7 @@ impl<'a> BeforeClaim<'a> {
 /// A step of a before claim.
 #[derive(Clone, Copy, Debug)]
 pub struct ClaimedStep<'a> {
-    pub documents: &'a GuardStepV3,
+    pub documents: &'a GuardStepV1,
     /// The step's `StepArgs` in borsh, as `execute` received them.
     pub args: &'a [u8],
 }
@@ -176,19 +176,19 @@ impl<'a> Iterator for StepArgs<'a> {
 /// The data of an after hook.
 #[derive(Clone, Copy, Debug)]
 pub struct AfterClaim<'a> {
-    head: &'a GuardClaimHeadV3,
+    head: &'a GuardClaimHeadV1,
 }
 
 impl<'a> AfterClaim<'a> {
     pub fn parse(data: &'a [u8]) -> Result<Self, SpecError> {
         let mut cursor = ByteCursor::new(data, SpecError::Truncated);
-        let head = parse_head(&mut cursor, GUARD_AFTER_V3)?;
+        let head = parse_head(&mut cursor, GUARD_AFTER_V1)?;
         cursor.finish()?;
 
         Ok(Self { head })
     }
 
-    pub fn head(&self) -> &'a GuardClaimHeadV3 {
+    pub fn head(&self) -> &'a GuardClaimHeadV1 {
         self.head
     }
 }
@@ -203,8 +203,8 @@ mod tests {
     use crate::invocation::execute_args::{AccountCount, ChainedInputV1};
     use crate::wire::Index;
 
-    fn head(step_count: u8, relay_fee: u64) -> GuardClaimHeadV3 {
-        GuardClaimHeadV3 {
+    fn head(step_count: u8, relay_fee: u64) -> GuardClaimHeadV1 {
+        GuardClaimHeadV1 {
             version: GUARD_CLAIM_VERSION,
             step_count,
             tracked_count: 2,
@@ -214,20 +214,20 @@ mod tests {
             scope: Address([2; 32]),
             bundle_hash: [3; 32],
             tracked_hash: [4; 32],
-            ..GuardClaimHeadV3::zeroed()
+            ..GuardClaimHeadV1::zeroed()
         }
     }
 
-    fn step(seed: u8) -> GuardStepV3 {
+    fn step(seed: u8) -> GuardStepV1 {
         let id = |byte| DocumentIdV1 { publisher: Address([byte; 32]), name_hash: [byte; 32], ..Default::default() };
 
         let versions = IntentVersions { interface: Address([seed; 32]), implementation: Address([seed ^ 0x80; 32]) };
 
-        GuardStepV3 { versions, interface: id(seed), implementation: id(seed.wrapping_add(1)) }
+        GuardStepV1 { versions, interface: id(seed), implementation: id(seed.wrapping_add(1)) }
     }
 
-    fn before_bytes(head: &GuardClaimHeadV3, steps: &[GuardStepV3], args: &[Vec<u8>]) -> Vec<u8> {
-        let mut bytes = [GUARD_BEFORE_V3.as_slice(), bytes_of(head)].concat();
+    fn before_bytes(head: &GuardClaimHeadV1, steps: &[GuardStepV1], args: &[Vec<u8>]) -> Vec<u8> {
+        let mut bytes = [GUARD_BEFORE_V1.as_slice(), bytes_of(head)].concat();
         steps.iter().for_each(|step| bytes.extend_from_slice(bytes_of(step)));
         for arg in args {
             bytes.extend_from_slice(&u16::try_from(arg.len()).unwrap().to_le_bytes());
@@ -240,7 +240,7 @@ mod tests {
     #[test]
     fn discriminators_match_their_names() {
         for (name, discriminator) in
-            [("global:guard_before_v3", GUARD_BEFORE_V3), ("global:guard_after_v3", GUARD_AFTER_V3)]
+            [("global:guard_before_v1", GUARD_BEFORE_V1), ("global:guard_after_v1", GUARD_AFTER_V1)]
         {
             assert_eq!(Sha256::digest(name).get(..8), Some(discriminator.as_slice()));
         }
@@ -325,7 +325,7 @@ mod tests {
         let mut version = valid.clone();
         version[8] = 1;
         assert_eq!(BeforeClaim::parse(&version).err(), Some(SpecError::UnsupportedVersion));
-        let after = [GUARD_AFTER_V3.as_slice(), &valid[8..]].concat();
+        let after = [GUARD_AFTER_V1.as_slice(), &valid[8..]].concat();
         assert_eq!(BeforeClaim::parse(&after).err(), Some(SpecError::WrongKind));
         let extra = [valid.as_slice(), &[0]].concat();
         assert_eq!(BeforeClaim::parse(&extra).err(), Some(SpecError::LengthMismatch));
@@ -333,7 +333,7 @@ mod tests {
 
     #[test]
     fn an_after_claim_is_its_head_alone() {
-        let bytes = [GUARD_AFTER_V3.as_slice(), bytes_of(&head(2, 7))].concat();
+        let bytes = [GUARD_AFTER_V1.as_slice(), bytes_of(&head(2, 7))].concat();
 
         assert_eq!(AfterClaim::parse(&bytes).map(|claim| *claim.head()), Ok(head(2, 7)));
         assert_eq!(AfterClaim::parse(&[bytes.as_slice(), &[0]].concat()).err(), Some(SpecError::LengthMismatch));
@@ -343,13 +343,13 @@ mod tests {
         #[test]
         fn before_parsing_never_panics(bytes in proptest::collection::vec(any::<u8>(), 0..1024)) {
             let _ = BeforeClaim::parse(&bytes);
-            let _ = BeforeClaim::parse(&[GUARD_BEFORE_V3.as_slice(), &bytes].concat());
+            let _ = BeforeClaim::parse(&[GUARD_BEFORE_V1.as_slice(), &bytes].concat());
         }
 
         #[test]
         fn after_parsing_never_panics(bytes in proptest::collection::vec(any::<u8>(), 0..1024)) {
             let _ = AfterClaim::parse(&bytes);
-            let _ = AfterClaim::parse(&[GUARD_AFTER_V3.as_slice(), &bytes].concat());
+            let _ = AfterClaim::parse(&[GUARD_AFTER_V1.as_slice(), &bytes].concat());
         }
 
         #[test]
@@ -357,7 +357,7 @@ mod tests {
             pairs in proptest::collection::vec((any::<u8>(), proptest::collection::vec(any::<u8>(), 0..40)), 0..5),
             relay_fee in any::<u64>(),
         ) {
-            let steps: Vec<GuardStepV3> = pairs.iter().map(|(seed, _)| step(*seed)).collect();
+            let steps: Vec<GuardStepV1> = pairs.iter().map(|(seed, _)| step(*seed)).collect();
             let args: Vec<Vec<u8>> = pairs.into_iter().map(|(_, args)| args).collect();
             let head = head(u8::try_from(steps.len()).unwrap(), relay_fee);
             let bytes = before_bytes(&head, &steps, &args);

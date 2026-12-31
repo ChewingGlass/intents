@@ -2,13 +2,13 @@
   "spec": "intents@1",
   "kind": "implementation",
   "id": "solana.org/squads.v4.execute",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "solana.org/multisig.execute@^4",
   "restrictions": "notStated",
   "runs": "direct",
   "reads": {
-    "stored": "solana.org/squads.v4.storedIntent@^3"
+    "stored": "solana.org/squads.v4.storedIntent@^4"
   },
   "applies": [
     {

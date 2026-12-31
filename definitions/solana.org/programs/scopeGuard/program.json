@@ -44,7 +44,7 @@
       "accountKinds": [
         {
           "name": "scope breaker",
-          "accountType": "scopeGuard.CounterV2",
+          "accountType": "scopeGuard.CounterV1",
           "authorities": [
             {
               "offset": "63"
@@ -82,7 +82,7 @@
       "accountKinds": [
         {
           "name": "scope breaker",
-          "accountType": "scopeGuard.CounterV2",
+          "accountType": "scopeGuard.CounterV1",
           "authorities": [
             {
               "offset": "63"
@@ -121,7 +121,7 @@
       "accountKinds": [
         {
           "name": "scope breaker",
-          "accountType": "scopeGuard.CounterV2",
+          "accountType": "scopeGuard.CounterV1",
           "authorities": [
             {
               "offset": "63"

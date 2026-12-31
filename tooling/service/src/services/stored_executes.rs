@@ -307,7 +307,7 @@ mod tests {
         let source = vote.source(&intent, output).unwrap();
 
         assert_eq!(source.request.interface, "solana.org/multisig.storedIntent@^3");
-        assert_eq!(source.request.implementation, "solana.org/squads.v4.storedIntent@^3");
+        assert_eq!(source.request.implementation, "solana.org/squads.v4.storedIntent@^4");
         assert_eq!(Value::Object(source.request.inputs), json!({ "multisig": "s", "transactionIndex": "7" }));
         assert_eq!(source.output, "execute");
     }

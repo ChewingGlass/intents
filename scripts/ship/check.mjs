@@ -18,7 +18,6 @@ const REFRESH_TEST = {
     "node",
     "--test",
     "scripts/refresh-idls.test.mjs",
-    "scripts/ship/deploy.test.mjs",
     "devnet/stack.test.mjs",
   ],
 };

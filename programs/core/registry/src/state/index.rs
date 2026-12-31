@@ -1,4 +1,4 @@
-//! `VersionIndexV2`: the authorities, the head, and the versions of one interface or
+//! `VersionIndexV1`: the authorities, the head, and the versions of one interface or
 //! implementation. The versions follow the fixed part in version order. An interface index adds
 //! its approved implementation addresses, sorted. An implementation index can add builder pins.
 //!
@@ -22,7 +22,7 @@ use crate::state::version::version_id;
 use crate::state::wire::{PodBool, PodU32, PodU64, SemverV1};
 
 #[account]
-pub struct VersionIndexV2 {
+pub struct VersionIndexV1 {
     /// `DocumentKind::Interface`, `DocumentKind::Implementation`, or `DocumentKind::Circuit`. It is a
     /// seed.
     pub kind: u8,
@@ -47,7 +47,7 @@ pub struct VersionIndexV2 {
     pub paused: PodBool,
 }
 
-impl VersionIndexV2 {
+impl VersionIndexV1 {
     pub fn head(&self) -> Option<&SemverV1> {
         self.has_head.get().then_some(&self.head)
     }
@@ -163,23 +163,23 @@ pub fn unix_time(clock: &Clock) -> Result<u64> {
 }
 
 /// The tail holds the versions, then an interface's approvals or an implementation's builder pins.
-pub type IndexAccount = TailAccount<VersionIndexV2>;
+pub type IndexAccount = TailAccount<VersionIndexV1>;
 pub type InterfaceIndex = TailAccount<IndexOfKind<{ DocumentKind::Interface.code() }>>;
 pub type ImplementationIndex = TailAccount<IndexOfKind<{ DocumentKind::Implementation.code() }>>;
 
 /// The header of an index account that loads only when its stored kind is `KIND`.
 #[repr(transparent)]
 #[derive(Clone, Copy, Pod, Zeroable)]
-pub struct IndexOfKind<const KIND: u8>(VersionIndexV2);
+pub struct IndexOfKind<const KIND: u8>(VersionIndexV1);
 
 impl<const KIND: u8> SlabSchema for IndexOfKind<KIND> {
-    const DATA_OFFSET: usize = VersionIndexV2::DATA_OFFSET;
-    const MIN_DATA_LEN: usize = VersionIndexV2::MIN_DATA_LEN;
+    const DATA_OFFSET: usize = VersionIndexV1::DATA_OFFSET;
+    const MIN_DATA_LEN: usize = VersionIndexV1::MIN_DATA_LEN;
 
     fn validate(view: &AccountView, data: &[u8]) -> Result<()> {
-        VersionIndexV2::validate(view, data)?;
+        VersionIndexV1::validate(view, data)?;
         let kind =
-            data.get(Self::DATA_OFFSET..).and_then(|header| header.get(core::mem::offset_of!(VersionIndexV2, kind)));
+            data.get(Self::DATA_OFFSET..).and_then(|header| header.get(core::mem::offset_of!(VersionIndexV1, kind)));
         require!(kind == Some(&KIND), RegistryError::WrongIndexKind);
 
         Ok(())
@@ -189,32 +189,32 @@ impl<const KIND: u8> SlabSchema for IndexOfKind<KIND> {
 impl<const KIND: u8> anchor_lang::IdlAccountType for IndexOfKind<KIND> {}
 
 impl<const KIND: u8> Deref for IndexOfKind<KIND> {
-    type Target = VersionIndexV2;
+    type Target = VersionIndexV1;
 
-    fn deref(&self) -> &VersionIndexV2 {
+    fn deref(&self) -> &VersionIndexV1 {
         &self.0
     }
 }
 
 impl<const KIND: u8> DerefMut for IndexOfKind<KIND> {
-    fn deref_mut(&mut self) -> &mut VersionIndexV2 {
+    fn deref_mut(&mut self) -> &mut VersionIndexV1 {
         &mut self.0
     }
 }
 
 /// The header of an index account, of one kind or of any kind.
 pub trait IndexHeader: SlabSchema + Pod {
-    fn index(&self) -> &VersionIndexV2;
+    fn index(&self) -> &VersionIndexV1;
 }
 
-impl IndexHeader for VersionIndexV2 {
-    fn index(&self) -> &VersionIndexV2 {
+impl IndexHeader for VersionIndexV1 {
+    fn index(&self) -> &VersionIndexV1 {
         self
     }
 }
 
 impl<const KIND: u8> IndexHeader for IndexOfKind<KIND> {
-    fn index(&self) -> &VersionIndexV2 {
+    fn index(&self) -> &VersionIndexV1 {
         &self.0
     }
 }
@@ -224,7 +224,7 @@ pub const ENTRY_LEN: usize = core::mem::size_of::<VersionEntryV1>();
 /// A version index read in place.
 #[derive(Clone, Copy)]
 pub struct Index<'a> {
-    pub header: &'a VersionIndexV2,
+    pub header: &'a VersionIndexV1,
     pub versions: &'a [VersionEntryV1],
     pub approved: &'a [Address],
     pins: &'a [BuilderPinV1],
@@ -236,7 +236,7 @@ impl<'a> Index<'a> {
     }
 
     /// Only an implementation holds pins after its versions. Any other kind holds approvals there.
-    pub fn new(header: &'a VersionIndexV2, tail: &'a [u8]) -> Result<Self> {
+    pub fn new(header: &'a VersionIndexV1, tail: &'a [u8]) -> Result<Self> {
         let (versions, rest) = tail.split_at_checked(header.versions_len()?).ok_or(RegistryError::WrongAccount)?;
         let (approved, pins): (&[u8], &[u8]) = match header.kind == u8::from(DocumentKind::Implementation) {
             true => (&[], rest),
@@ -438,7 +438,7 @@ mod tests {
     use crate::state::tail::tail_offset;
     use crate::state::{semver, spec_address};
 
-    const HEADER_LEN: usize = core::mem::size_of::<VersionIndexV2>();
+    const HEADER_LEN: usize = core::mem::size_of::<VersionIndexV1>();
 
     fn parse(bytes: &[u8]) -> Result<Index<'_>> {
         let (header, tail) = bytes.split_at(HEADER_LEN);
@@ -448,10 +448,10 @@ mod tests {
 
     #[test]
     fn layouts_are_pinned() {
-        assert_eq!(core::mem::size_of::<VersionIndexV2>(), 215);
+        assert_eq!(core::mem::size_of::<VersionIndexV1>(), 215);
         assert_eq!(ENTRY_LEN, 25);
         assert_eq!(core::mem::offset_of!(VersionEntryV1, released_at), 17);
-        assert_eq!(tail_offset::<VersionIndexV2>(), 227);
+        assert_eq!(tail_offset::<VersionIndexV1>(), 227);
     }
 
     fn entry(minor: u16, approved: bool) -> VersionEntryV1 {
@@ -467,7 +467,7 @@ mod tests {
 
     fn index_bytes(versions: &[VersionEntryV1], approved: &[Address]) -> Vec<u8> {
         let version_count = PodU32::from(u32::try_from(versions.len()).unwrap());
-        let header = VersionIndexV2 { version_count, ..VersionIndexV2::zeroed() };
+        let header = VersionIndexV1 { version_count, ..VersionIndexV1::zeroed() };
 
         [bytes_of(&header), bytemuck::cast_slice(versions), bytemuck::cast_slice(approved)].concat()
     }
@@ -499,7 +499,7 @@ mod tests {
 
     fn interface_bytes(policy: bool, approved: &[Address]) -> Vec<u8> {
         let mut bytes = index_bytes(&[], approved);
-        let header: &mut VersionIndexV2 = bytemuck::from_bytes_mut(&mut bytes[..HEADER_LEN]);
+        let header: &mut VersionIndexV1 = bytemuck::from_bytes_mut(&mut bytes[..HEADER_LEN]);
         header.approve_new_versions = PodBool::from(policy);
 
         bytes
@@ -543,7 +543,7 @@ mod tests {
         let version = tiered(1, false, false, 1);
         let pin = BuilderPin { program: spec_address(&listed), deployment_slot: 17 };
         let mut bytes = index_bytes(&[unpinned, version], &[]);
-        let header: &mut VersionIndexV2 = bytemuck::from_bytes_mut(&mut bytes[..HEADER_LEN]);
+        let header: &mut VersionIndexV1 = bytemuck::from_bytes_mut(&mut bytes[..HEADER_LEN]);
         header.kind = DocumentKind::Implementation.into();
         let record = BuilderPinV1::new(bytemuck::cast(version.version), pin);
         bytes.extend_from_slice(bytes_of(&record));
@@ -590,7 +590,7 @@ mod tests {
                 .map(|&(major, minor, patch, at, removed)| released(semver(major, minor, patch), at, removed))
                 .collect();
             let mut bytes = index_bytes(&versions, &[]);
-            let header: &mut VersionIndexV2 = bytemuck::from_bytes_mut(&mut bytes[..HEADER_LEN]);
+            let header: &mut VersionIndexV1 = bytemuck::from_bytes_mut(&mut bytes[..HEADER_LEN]);
             header.has_head = PodBool::from(self.head.is_some());
             header.head = self.head.map_or_else(SemverV1::default, |(major, minor, patch)| semver(major, minor, patch));
             let index = parse(&bytes)?;
@@ -652,7 +652,7 @@ mod tests {
 
     fn headed(versions: &[VersionEntryV1], head: SemverV1) -> Vec<u8> {
         let mut bytes = index_bytes(versions, &[]);
-        let header: &mut VersionIndexV2 = bytemuck::from_bytes_mut(&mut bytes[..HEADER_LEN]);
+        let header: &mut VersionIndexV1 = bytemuck::from_bytes_mut(&mut bytes[..HEADER_LEN]);
         header.has_head = PodBool::from(true);
         header.head = head;
 
@@ -697,7 +697,7 @@ mod tests {
                 .map(|(&(major, minor, patch), &(at, removed))| released(semver(major, minor, patch), at, removed))
                 .collect();
             let mut bytes = headed(&versions, semver(head.0, head.1, head.2));
-            let header: &mut VersionIndexV2 = bytemuck::from_bytes_mut(&mut bytes[..HEADER_LEN]);
+            let header: &mut VersionIndexV1 = bytemuck::from_bytes_mut(&mut bytes[..HEADER_LEN]);
             header.has_head = PodBool::from(has_head);
             let index = parse(&bytes).unwrap();
             let lowest = semver(lowest.0, lowest.1, lowest.2);

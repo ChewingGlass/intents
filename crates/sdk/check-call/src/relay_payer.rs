@@ -6,7 +6,7 @@ use intents_engine::payers::{SYSTEM_PROGRAM, TRANSFER};
 use intents_planner::{Budget, Instruction, Transaction};
 use intents_spec::invocation::execute_args::ExecuteArgsView;
 use intents_spec::{Address, EXECUTE, REGISTRY_PROGRAM};
-use intents_vector_text::args::VerifyRequestV4;
+use intents_vector_text::args::VerifyRequestV1;
 use intents_vector_text::passthrough::{Passthrough, SigningMode};
 use intents_vector_text::vector::ADVANCE;
 
@@ -82,12 +82,12 @@ pub fn vector_fee(transaction: &Transaction, programs: VectorPrograms, payer: &A
         .map_err(|_| "invalid Vector system wallet")?;
     let relayed = Relayed { wallet, payer };
     let calls = relayed.system_calls(passthrough, vector)?;
-    let head = verify.data.get(1..4).and_then(|head| bytemuck::checked::try_from_bytes::<VerifyRequestV4>(head).ok());
+    let head = verify.data.get(1..4).and_then(|head| bytemuck::checked::try_from_bytes::<VerifyRequestV1>(head).ok());
 
     match head.ok_or("wrong Vector Verify head")? {
-        VerifyRequestV4::Execute { .. } | VerifyRequestV4::RelayedCancel { .. } => relayed.execute_fee(&calls),
-        VerifyRequestV4::Direct { .. } => relayed.direct_fee(&calls),
-        VerifyRequestV4::Cancel { .. } => Err("an unpaid cancel pays no relay fee"),
+        VerifyRequestV1::Execute { .. } | VerifyRequestV1::RelayedCancel { .. } => relayed.execute_fee(&calls),
+        VerifyRequestV1::Direct { .. } => relayed.direct_fee(&calls),
+        VerifyRequestV1::Cancel { .. } => Err("an unpaid cancel pays no relay fee"),
     }
 }
 

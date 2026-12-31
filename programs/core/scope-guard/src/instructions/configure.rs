@@ -12,7 +12,7 @@ use intents_spec::Address as SpecAddress;
 use super::rules::RuleSet;
 use crate::clock::Now;
 use crate::error::GuardError;
-use crate::state::{address, config_rules, Config, ConfigV2, RegistryScope};
+use crate::state::{address, config_rules, Config, ConfigV1, RegistryScope};
 
 /// The scope authority creates or changes the guard's config of the scope: the whole rule set, or
 /// one rule at a time against the stored rules. Each change goes through [`write_rules`].
@@ -79,7 +79,7 @@ pub fn write_rules(ctx: &mut Context<Configure>, next: RuleSet) -> Result<()> {
         MaybeCreated::Missing(view) => {
             let scope_key = scope.address().to_bytes();
             let seeds: [&[u8]; 3] = [GUARD_CONFIG_SEED, &scope_key, &[ctx.bumps.config]];
-            let header = ConfigV2 { reserved: [0; 8] };
+            let header = ConfigV1 { reserved: [0; 8] };
             let mut created = create_with_tail(view, authority, header, bytes.len(), &seeds, &crate::ID)?;
             created.as_mut_slice().copy_from_slice(&bytes);
         }

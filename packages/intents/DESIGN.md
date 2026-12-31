@@ -1015,11 +1015,10 @@ relabel a worthless mint `USDC`. So the two uses stay apart:
    the organizations that the person chose. The service then prints their labels in each display,
    after the signer's own, so a title reads `Send 1 USDC to Coinbase`.
 
-A book and a list are the registry's `LabelsV2` account, at `"labels"`, the owner, and the SHA-256 of
+A book and a list are the registry's `LabelsV1` account, at `"labels"`, the owner, and the SHA-256 of
 the name. A user's book has the empty name. A book holds each address once and each label once, in
 any case, so `BNKR` and `bnkr` are one label. The entries are sorted by address, so a reader finds an
-address by binary search. A list of the earlier `LabelsV1` kept them unsorted, so it has another
-discriminator and does not load. A list holds at most `MAX_LABELS` (4,096) entries, and an add past them
+address by binary search. A list holds at most `MAX_LABELS` (4,096) entries, and an add past them
 fails with `LabelBookFull`. An add checks every label for one that it takes: at 4,096 entries an
 add costs about 145,000 CU, and a remove about 5,000 CU. The wallet refuses such an add before the
 owner signs it. A label is at most 30 printable ASCII characters
@@ -2168,11 +2167,6 @@ A write refuses only a timing that it adds or changes, and a stored timing with 
 narrowing, so any lock but `frozen` lets a write remove it.
 | No cap on the wrapped SOL mint | The guard counts wrapped SOL as SOL, so the cap would limit nothing |
 
-**Upgrade.** This config and counter replace `ConfigV1` and `CounterV1`. Nothing migrates or closes
-the old accounts, and the guard cannot load them. A bunker whose scope names an old config could not
-run `scope.removeGuard`, because that text runs through the guard's hooks. Deploy this guard only to
-a cluster that holds no old guard account. The ship deploy refuses while one exists.
-
 **Schedules.** A delayed step runs once for each schedule of its action.
 
 1. `guard.schedule` 2 states the action as an `intent` input, as a multisig proposal does. The
@@ -2752,10 +2746,10 @@ refuses until the config exists.
 | :-- | :-- | :-- |
 | `RegistryConfigV1` | `"config"` | The admin, and whether only the admin creates organizations |
 | `OrganizationV1` | `"org"`, SHA-256 of the name | Authority and name |
-| `VersionIndexV2` | `"index"`, kind, organization, name hash | Authorities, head, versions, and approved implementations |
+| `VersionIndexV1` | `"index"`, kind, organization, name hash | Authorities, head, versions, and approved implementations |
 | `InterfaceV1`, `ImplementationV1` | Kind seed, organization, name hash, version | Publish slot and the document |
 | `BufferV1` | `"buffer"`, writer, a `u32` | A document while it uploads |
-| `LabelsV2` | `"labels"`, owner, SHA-256 of the name | The kinds `KindV1 { text: [u8; 31], len }`, then the entries `LabelV1 { address, label: [u8; 30], kind: u8, label_len }` (4.5) |
+| `LabelsV1` | `"labels"`, owner, SHA-256 of the name | The kinds `KindV1 { text: [u8; 31], len }`, then the entries `LabelV1 { address, label: [u8; 30], kind: u8, label_len }` (4.5) |
 
 A stored text that a program validates, such as an organization name, a scope rule, a label or a
 kind, starts at a data offset that is a multiple of 8. `core::str::from_utf8` reads 16 bytes in one
@@ -2768,7 +2762,7 @@ comes before its length. A field marked `#[text]` in a `#[derive(Entry)]` struct
 #[repr(C)] pub struct VersionEntryV1 { pub version: SemverV1, pub publish_slot: PodU64, pub approved: PodBool, pub removed: PodBool, pub tier: u8, pub released_at: PodU64 }
 
 #[repr(C)]
-pub struct VersionIndexV2 {
+pub struct VersionIndexV1 {
     pub kind: u8,
     pub organization: Address,
     pub name_hash: [u8; 32],
@@ -2788,8 +2782,7 @@ pub struct VersionIndexV2 {
 1. An index ends with two unbounded lists: its sorted version entries, then the addresses of an
    interface's approved implementations, sorted, or an implementation's builder pins. The `u32` byte
    length of the lists stands before them. Discovery needs no `getProgramAccounts`. Each step finds
-   its implementation in the approved list by binary search. An index of the earlier
-   `VersionIndexV1` kept that list unsorted, so it has another discriminator and does not load.
+   its implementation in the approved list by binary search.
 2. An authority of `Address::default()` means the organization's authority.
 3. A version of an implementation is approved when the interface's list holds the implementation
    and the version's `approved` is set. Only the interface's approve authority changes either. An
@@ -2852,7 +2845,7 @@ pub struct VersionIndexV2 {
 fast, such as a malicious builder. It is separate from each interface's approve authority.
 
 1. Each version index ends its fixed part with a `paused` flag. A published version account never
-   changes, so the flag cannot sit on a version. The flag added one byte to `VersionIndexV2`.
+   changes, so the flag cannot sit on a version.
 2. The upgrade authority calls `initialize_config` once and sets both pause roles.
    The pause admin multisig replaces the pause authority. The upgrade authority replaces the pause admin.
    Both changes preserve every definition pause. A pause has no expiry.

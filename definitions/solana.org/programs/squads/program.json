@@ -377,7 +377,7 @@
       },
       "implements": "solana.org/multisig.approve@^2.1",
       "reads": {
-        "stored": "solana.org/squads.v4.storedIntent@^3"
+        "stored": "solana.org/squads.v4.storedIntent@^4"
       },
       "applies": [
         {
@@ -1162,7 +1162,7 @@
       },
       "implements": "solana.org/multisig.execute@^4",
       "reads": {
-        "stored": "solana.org/squads.v4.storedIntent@^3"
+        "stored": "solana.org/squads.v4.storedIntent@^4"
       },
       "applies": [
         {
@@ -1429,7 +1429,7 @@
       ]
     },
     "v4.proposals": {
-      "builder": "squadsBuilder.read_proposals_v2",
+      "builder": "squadsBuilder.read_proposals_v1",
       "inputs": {
         "multisig": "accounts.multisig"
       },
@@ -2264,7 +2264,7 @@
       "message": "multisig {inputs.multisig} approves with {outputs.threshold} members, runs from vault {outputs.vault}, and stores its next tx at {outputs.nextTransactionIndex}; config authority {outputs.configAuthority} changes it with no vote (an address of all 1s is none)"
     },
     "v4.storedIntent": {
-      "builder": "squadsBuilder.read_stored_intent_v3",
+      "builder": "squadsBuilder.read_stored_intent_v1",
       "inputs": {
         "multisig": "accounts.multisig",
         "transactionIndex": "data.args.transaction_index"

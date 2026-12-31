@@ -7,7 +7,7 @@ use intents_engine::payers::{SYSTEM_PROGRAM, TRANSFER};
 use intents_planner::{AccountMeta, Instruction};
 use intents_spec::wire::PodU16;
 use intents_spec::{AccountRole, Address};
-use intents_vector_text::args::VerifyRequestV4;
+use intents_vector_text::args::VerifyRequestV1;
 use intents_vector_text::passthrough::MAX_INNER_ACCOUNTS;
 use intents_vector_text::vector::{ADVANCE, PASSTHROUGH};
 
@@ -29,10 +29,10 @@ impl VerifyRequest<'_> {
     pub(crate) fn data(&self) -> Result<Vec<u8>, CallError> {
         let envelope_len = PodU16::new(0);
         let (head, direct) = match *self {
-            Self::Execute => (VerifyRequestV4::Execute { envelope_len }, &[][..]),
-            Self::Direct { direct } => (VerifyRequestV4::Direct { envelope_len }, direct),
-            Self::Cancel => (VerifyRequestV4::Cancel { envelope_len }, &[][..]),
-            Self::RelayedCancel => (VerifyRequestV4::RelayedCancel { envelope_len }, &[][..]),
+            Self::Execute => (VerifyRequestV1::Execute { envelope_len }, &[][..]),
+            Self::Direct { direct } => (VerifyRequestV1::Direct { envelope_len }, direct),
+            Self::Cancel => (VerifyRequestV1::Cancel { envelope_len }, &[][..]),
+            Self::RelayedCancel => (VerifyRequestV1::RelayedCancel { envelope_len }, &[][..]),
         };
 
         Ok([&[0][..], bytemuck::bytes_of(&head), direct].concat())

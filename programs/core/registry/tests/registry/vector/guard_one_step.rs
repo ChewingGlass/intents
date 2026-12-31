@@ -13,7 +13,7 @@ use intents_planner::Plan;
 use intents_spec::invocation::execute_args::StepView;
 use intents_spec::registry::guard::GuardConfig;
 use intents_spec::registry::scope::{
-    Enforcement, GuardTarget, Scope, ScopeGuardsV3, ScopeHeader, ScopeLock, MAX_GUARDS, SCOPE_SEED,
+    Enforcement, GuardTarget, Scope, ScopeGuardsV1, ScopeHeader, ScopeLock, MAX_GUARDS, SCOPE_SEED,
 };
 use intents_spec::wire::{DocumentKind, PodU16};
 use registry::{CreateScopeArgs, RegistryError};
@@ -406,7 +406,7 @@ fn the_scope_guard(scope: &Address) -> GuardTarget {
 
 fn sol_cap(changes: &OneStep, scope: &Address) -> u64 {
     let account = changes.setup.svm.get_account(&config_address(scope)).unwrap();
-    let bytes = &account.data[intents_builder::stored::tail_offset::<scope_guard::state::ConfigV2>()..];
+    let bytes = &account.data[intents_builder::stored::tail_offset::<scope_guard::state::ConfigV1>()..];
     let config = GuardConfig::parse_stored(bytes).unwrap();
 
     config.mints().unwrap().iter().find(|rule| rule.mint.0 == [0; 32]).unwrap().limit.get()
@@ -462,7 +462,7 @@ fn a_scope_that_names_the_guard_with_another_config_refuses_the_step() {
     let mut one = OneStep::new();
     let scope = one.indexed_scope(0, one.vault());
     let other = crate::intents::guard_target(&scope_guard::ID, &Address::new_unique());
-    one.edit_header(&scope, |header| header.guards = ScopeGuardsV3::NONE.with_added(other).unwrap());
+    one.edit_header(&scope, |header| header.guards = ScopeGuardsV1::NONE.with_added(other).unwrap());
 
     let refused = one.cap_sol(&scope, SOL).unwrap_err();
     assert!(refused.is(RegistryError::GuardConfigDiffers), "{refused}");
@@ -592,7 +592,7 @@ fn a_scope_with_four_other_guards_refuses_the_step() {
     let others: Vec<GuardTarget> =
         (0..MAX_GUARDS).map(|_| crate::intents::guard_target(&Address::new_unique(), &Address::new_unique())).collect();
     one.edit_header(&scope, |header| {
-        header.guards = others.iter().try_fold(ScopeGuardsV3::NONE, |guards, guard| guards.with_added(*guard)).unwrap();
+        header.guards = others.iter().try_fold(ScopeGuardsV1::NONE, |guards, guard| guards.with_added(*guard)).unwrap();
     });
 
     let refused = one.cap_sol(&scope, SOL).unwrap_err();
@@ -1440,7 +1440,7 @@ fn a_guard_removed_and_added_again_does_not_bring_back_a_cancelled_schedule() {
     one.run("cancelSchedule", &cancel_send(&one, TENTH_SOL)).unwrap();
 
     let guards = one.header(&scope).guards;
-    one.edit_header(&scope, |header| header.guards = intents_spec::registry::scope::ScopeGuardsV3::NONE);
+    one.edit_header(&scope, |header| header.guards = intents_spec::registry::scope::ScopeGuardsV1::NONE);
     one.wait(60);
     one.edit_header(&scope, |header| header.guards = guards);
 

@@ -12,8 +12,7 @@ use crate::wire::document::{CheckedPart, DocumentView};
 use crate::wire::{Checked, DocumentHeaderV1, PodU32, PodU64, Reserved};
 use crate::{document, Address, Entry, SpecError, Table};
 
-/// The value of `ConfigV1.version` before the config became a document. A document's header holds
-/// the spec version instead, and this byte names the guard's own version.
+/// The guard's own version, which the config holds. A document's header holds the spec version.
 pub const GUARD_CONFIG_VERSION: u8 = 3;
 
 /// The most that a mint may lose in a window that decays linearly. `Percent` counts basis points of

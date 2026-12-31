@@ -11,7 +11,7 @@ use anchor_lang::{wincode, BORSH_CONFIG};
 use bytemuck::{bytes_of, cast_slice, Zeroable};
 use intents_builder::ProgramHasher;
 use intents_spec::registry::guard_hook::{
-    executor_seeds, GuardClaimHeadV3, GuardStepV3, EXECUTOR_SEED, GUARD_AFTER_V3, GUARD_BEFORE_V3, GUARD_CLAIM_VERSION,
+    executor_seeds, GuardClaimHeadV1, GuardStepV1, EXECUTOR_SEED, GUARD_AFTER_V1, GUARD_BEFORE_V1, GUARD_CLAIM_VERSION,
 };
 use intents_spec::registry::scope::GuardTarget;
 use intents_spec::wire::{PodU64, Reserved};
@@ -74,12 +74,12 @@ struct HookedGuard {
 /// The hook data that every guard shares. The head's `tail_count` is zero here. `before` is the
 /// whole before data, and each hook writes its guard's `tail_count` into it.
 struct Claim {
-    head: GuardClaimHeadV3,
+    head: GuardClaimHeadV1,
     before: Vec<u8>,
 }
 
 /// Where the head sits in the hook data, after the discriminator.
-const HEAD: core::ops::Range<usize> = GUARD_BEFORE_V3.len()..GUARD_BEFORE_V3.len() + size_of::<GuardClaimHeadV3>();
+const HEAD: core::ops::Range<usize> = GUARD_BEFORE_V1.len()..GUARD_BEFORE_V1.len() + size_of::<GuardClaimHeadV1>();
 
 impl GuardHooks {
     /// One entry of `args.guards` for each guard of the scope, in scope order. The step documents
@@ -215,7 +215,7 @@ impl Claim {
             step_args_start.and_then(|start| before.get(start..)).ok_or(RegistryError::WrongStepAccounts)?;
 
         let count = |len: usize| u8::try_from(len).map_err(|_| RegistryError::WrongGuardAccounts);
-        let head = GuardClaimHeadV3 {
+        let head = GuardClaimHeadV1 {
             version: GUARD_CLAIM_VERSION,
             step_count: count(inputs.steps.len())?,
             tracked_count: count(inputs.tracked.len())?,
@@ -234,17 +234,17 @@ impl Claim {
 
     fn before(&mut self, tail_count: u8) -> Result<&[u8]> {
         let head = self.before.get_mut(HEAD).and_then(|head| bytemuck::try_from_bytes_mut(head).ok());
-        let head: &mut GuardClaimHeadV3 = head.ok_or(RegistryError::WrongGuardAccounts)?;
+        let head: &mut GuardClaimHeadV1 = head.ok_or(RegistryError::WrongGuardAccounts)?;
         head.tail_count = tail_count;
 
         Ok(&self.before)
     }
 
     fn after(&self, tail_count: u8) -> Result<[u8; HEAD.end]> {
-        let head = GuardClaimHeadV3 { tail_count, ..self.head };
+        let head = GuardClaimHeadV1 { tail_count, ..self.head };
         let mut data = [0; HEAD.end];
         let (discriminator, rest) = data.split_first_chunk_mut().ok_or(RegistryError::WrongGuardAccounts)?;
-        *discriminator = GUARD_AFTER_V3;
+        *discriminator = GUARD_AFTER_V1;
         rest.copy_from_slice(bytes_of(&head));
 
         Ok(data)
@@ -253,7 +253,7 @@ impl Claim {
 
 /// What a claim holds, read from the bundle.
 struct ClaimInputs<'c> {
-    steps: &'c [GuardStepV3],
+    steps: &'c [GuardStepV1],
     step_args: &'c [StepArgs<'c>],
     /// The address of each tracked account.
     tracked: &'c [&'c [u8]],
@@ -268,7 +268,7 @@ fn tail_count(guard: &HookedGuard) -> Result<u8> {
 
 /// The before data with a zero head: the discriminator, the head, the steps, then the borsh
 /// `StepArgs` of each step after its `u16` length.
-fn before_data(steps: &[GuardStepV3], step_args: &[StepArgs<'_>]) -> Result<Vec<u8>> {
+fn before_data(steps: &[GuardStepV1], step_args: &[StepArgs<'_>]) -> Result<Vec<u8>> {
     let encoded_len = |step: &StepArgs<'_>| {
         let len = wincode::config::serialized_size(step, BORSH_CONFIG).ok().and_then(|len| u16::try_from(len).ok());
 
@@ -281,8 +281,8 @@ fn before_data(steps: &[GuardStepV3], step_args: &[StepArgs<'_>]) -> Result<Vec<
     })?;
 
     let mut data = Vec::with_capacity(len);
-    data.extend_from_slice(&GUARD_BEFORE_V3);
-    data.extend_from_slice(bytes_of(&GuardClaimHeadV3::zeroed()));
+    data.extend_from_slice(&GUARD_BEFORE_V1);
+    data.extend_from_slice(bytes_of(&GuardClaimHeadV1::zeroed()));
     data.extend_from_slice(cast_slice(steps));
     step_args.iter().try_for_each(|step| -> Result<()> {
         data.extend_from_slice(&encoded_len(step)?.to_le_bytes());
@@ -295,7 +295,7 @@ fn before_data(steps: &[GuardStepV3], step_args: &[StepArgs<'_>]) -> Result<Vec<
 }
 
 /// The version accounts of the step's two documents, and the ids that they hold.
-fn step_claim(step: &StepArgs<'_>, lookup: &Lookup<'_>) -> Result<GuardStepV3> {
+fn step_claim(step: &StepArgs<'_>, lookup: &Lookup<'_>) -> Result<GuardStepV1> {
     let document_positions = step.accounts.first_chunk::<4>().ok_or(RegistryError::WrongStepAccounts)?;
     let [Some(interface_index), Some(implementation_index), Some(interface), Some(implementation)] =
         document_positions.map(|position| lookup.remaining.get(usize::from(position)))
@@ -309,7 +309,7 @@ fn step_claim(step: &StepArgs<'_>, lookup: &Lookup<'_>) -> Result<GuardStepV3> {
     let loaded = StepVersions::load([interface_index, implementation_index, interface, implementation])?;
     let [interface, implementation] = loaded.ids()?;
 
-    Ok(GuardStepV3 { versions, interface, implementation })
+    Ok(GuardStepV1 { versions, interface, implementation })
 }
 
 #[cfg(test)]
@@ -350,7 +350,7 @@ mod tests {
             })
             .collect();
         let addresses: Vec<u8> = inputs.tracked.concat();
-        let head = GuardClaimHeadV3 {
+        let head = GuardClaimHeadV1 {
             version: GUARD_CLAIM_VERSION,
             step_count: u8::try_from(inputs.steps.len()).unwrap(),
             tracked_count: u8::try_from(inputs.tracked.len()).unwrap(),
@@ -364,8 +364,8 @@ mod tests {
         };
 
         [
-            [&GUARD_BEFORE_V3[..], bytes_of(&head), cast_slice(inputs.steps), &step_args].concat(),
-            [&GUARD_AFTER_V3[..], bytes_of(&head)].concat(),
+            [&GUARD_BEFORE_V1[..], bytes_of(&head), cast_slice(inputs.steps), &step_args].concat(),
+            [&GUARD_AFTER_V1[..], bytes_of(&head)].concat(),
         ]
     }
 
@@ -374,7 +374,7 @@ mod tests {
         let bytes = step_bytes();
         let step_args: Vec<StepArgs<'_>> =
             bytes.iter().map(|bytes| wincode::config::deserialize_exact(bytes, BORSH_CONFIG).unwrap()).collect();
-        let steps = [1u8, 2].map(|fill| bytemuck::cast::<[u8; 204], GuardStepV3>([fill; 204]));
+        let steps = [1u8, 2].map(|fill| bytemuck::cast::<[u8; 204], GuardStepV1>([fill; 204]));
         let addresses = [[3u8; 32], [4; 32], [5; 32]];
         let tracked: Vec<&[u8]> = addresses.iter().map(|address| &address[..]).collect();
         let inputs = ClaimInputs {

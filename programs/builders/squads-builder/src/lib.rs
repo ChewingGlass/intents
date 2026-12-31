@@ -94,8 +94,8 @@ pub mod squads_builder {
         instructions::read_multisig_v1::handler(ctx, args)
     }
 
-    pub fn read_proposals_v2(ctx: &mut Context<ReadProposalsV2>, args: ReadProposalsV2Args<'_>) -> Result<()> {
-        instructions::read_proposals_v2::handler(ctx, args)
+    pub fn read_proposals_v1(ctx: &mut Context<ReadProposalsV1>, args: ReadProposalsV2Args<'_>) -> Result<()> {
+        instructions::read_proposals_v1::handler(ctx, args)
     }
 
     pub fn read_batch_v1(ctx: &mut Context<ReadBatchV1>, args: ReadBatchV1Args<'_>) -> Result<()> {
@@ -106,10 +106,10 @@ pub mod squads_builder {
         instructions::read_batch_part_v1::handler(ctx, args)
     }
 
-    pub fn read_stored_intent_v3(
-        ctx: &mut Context<ReadStoredIntentV3>,
+    pub fn read_stored_intent_v1(
+        ctx: &mut Context<ReadStoredIntentV1>,
         args: ReadStoredIntentV3Args<'_>,
     ) -> Result<()> {
-        instructions::read_stored_intent_v3::handler(ctx, args)
+        instructions::read_stored_intent_v1::handler(ctx, args)
     }
 }

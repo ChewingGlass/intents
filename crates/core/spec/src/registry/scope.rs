@@ -129,7 +129,7 @@ fn bytes_of_slots(slots: &[GuardTarget]) -> &[u8] {
 /// and each after hook in the same order after the last step.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Pod, Zeroable, Entry)]
-pub struct ScopeGuardsV3 {
+pub struct ScopeGuardsV1 {
     pub version: u8,
     pub count: u8,
     pub reserved: Reserved<6>,
@@ -140,10 +140,10 @@ const _: () = {
     assert!(core::mem::size_of::<GuardTarget>() == 98);
     assert!(core::mem::offset_of!(GuardTarget, executor) == 64);
     assert!(core::mem::offset_of!(GuardTarget, executor_bump) == 96);
-    assert!(core::mem::size_of::<ScopeGuardsV3>() == 400);
+    assert!(core::mem::size_of::<ScopeGuardsV1>() == 400);
 };
 
-impl ScopeGuardsV3 {
+impl ScopeGuardsV1 {
     /// A list with no guard.
     pub const NONE: Self =
         Self { version: SCOPE_GUARDS_VERSION, count: 0, reserved: Reserved::ZERO, guards: EMPTY_SLOTS };
@@ -213,7 +213,7 @@ pub struct ScopeHeader {
     pub kind: Checked<ScopeKind, 1>,
     /// A nonzero address makes the registry enforce that scope instead of this one.
     pub follows: Address,
-    pub guards: ScopeGuardsV3,
+    pub guards: ScopeGuardsV1,
     /// The seconds that a version waits after its release before a step uses it. Zero is no wait.
     pub minimum_version_age_seconds: PodU64,
     /// The slots that a builder deploy waits before a step calls the builder, because the program
@@ -231,7 +231,7 @@ impl ScopeHeader {
         self.enforcement()?;
         self.kind()?;
 
-        ScopeGuardsV3::parse(bytemuck::bytes_of(&self.guards)).map(drop)
+        ScopeGuardsV1::parse(bytemuck::bytes_of(&self.guards)).map(drop)
     }
 
     pub fn lock(&self) -> Result<ScopeLock, SpecError> {
@@ -530,31 +530,31 @@ mod tests {
     #[test]
     fn scope_guards_bytes_are_pinned_and_a_gap_or_a_fifth_guard_is_refused() {
         let target = guard_target(1, 2);
-        let mut guards = ScopeGuardsV3 { version: SCOPE_GUARDS_VERSION, count: 1, ..ScopeGuardsV3::zeroed() };
+        let mut guards = ScopeGuardsV1 { version: SCOPE_GUARDS_VERSION, count: 1, ..ScopeGuardsV1::zeroed() };
         guards.guards[0] = target;
         let bytes = bytes_of(&guards).to_vec();
         assert_eq!(bytes.get(..9), Some(&[3, 1, 0, 0, 0, 0, 0, 0, 1][..]));
         assert_eq!(bytes.get(40..41), Some(&[2][..]));
         assert_eq!(bytes.get(72..73), Some(&[0xee][..]));
         assert_eq!(bytes.get(104..106), Some(&[254, 0][..]));
-        assert!(ScopeGuardsV3::parse(&bytes).is_ok());
+        assert!(ScopeGuardsV1::parse(&bytes).is_ok());
 
         let mut no_executor = guards;
         no_executor.guards[0].executor = Address::default();
-        assert_eq!(ScopeGuardsV3::parse(bytes_of(&no_executor)).err(), Some(SpecError::NotCanonical));
+        assert_eq!(ScopeGuardsV1::parse(bytes_of(&no_executor)).err(), Some(SpecError::NotCanonical));
         let mut target_reserved = bytes.clone();
         target_reserved[105] = 1;
-        assert_eq!(ScopeGuardsV3::parse(&target_reserved).err(), Some(SpecError::NotCanonical));
+        assert_eq!(ScopeGuardsV1::parse(&target_reserved).err(), Some(SpecError::NotCanonical));
 
-        let gap = ScopeGuardsV3 { count: 0, ..guards };
-        assert_eq!(ScopeGuardsV3::parse(bytes_of(&gap)).err(), Some(SpecError::NotCanonical));
-        let fifth = ScopeGuardsV3 { count: 5, ..guards };
-        assert_eq!(ScopeGuardsV3::parse(bytes_of(&fifth)).err(), Some(SpecError::BadIndex));
+        let gap = ScopeGuardsV1 { count: 0, ..guards };
+        assert_eq!(ScopeGuardsV1::parse(bytes_of(&gap)).err(), Some(SpecError::NotCanonical));
+        let fifth = ScopeGuardsV1 { count: 5, ..guards };
+        assert_eq!(ScopeGuardsV1::parse(bytes_of(&fifth)).err(), Some(SpecError::BadIndex));
         let mut reserved = bytes.clone();
         reserved[2] = 1;
-        assert_eq!(ScopeGuardsV3::parse(&reserved).err(), Some(SpecError::NotCanonical));
+        assert_eq!(ScopeGuardsV1::parse(&reserved).err(), Some(SpecError::NotCanonical));
 
-        let four = (1..=4).try_fold(ScopeGuardsV3::NONE, |list, program| list.with_added(guard_target(program, 9)));
+        let four = (1..=4).try_fold(ScopeGuardsV1::NONE, |list, program| list.with_added(guard_target(program, 9)));
         assert_eq!(four.map(|list| list.count), Ok(4));
         let fifth = four.and_then(|list| list.with_added(GuardTarget { program: Address([5; 32]), ..target }));
         assert_eq!(fifth.err(), Some(SpecError::BadIndex));
@@ -599,7 +599,7 @@ mod tests {
         fn adding_then_removing_a_guard_keeps_the_others_in_order(programs in proptest::collection::btree_set(1u8.., 1..=MAX_GUARDS), at in any::<prop::sample::Index>()) {
             let targets: Vec<GuardTarget> =
                 programs.iter().map(|program| guard_target(*program, 1)).collect();
-            let list = targets.iter().try_fold(ScopeGuardsV3::NONE, |list, guard| list.with_added(*guard)).unwrap();
+            let list = targets.iter().try_fold(ScopeGuardsV1::NONE, |list, guard| list.with_added(*guard)).unwrap();
             let removed = at.get(&targets).program;
             let expected: Vec<GuardTarget> = targets.iter().filter(|guard| guard.program != removed).copied().collect();
 
@@ -612,21 +612,21 @@ mod tests {
 
         #[test]
         fn scope_guards_parsing_never_panics(bytes in proptest::collection::vec(any::<u8>(), 0..300)) {
-            let _ = ScopeGuardsV3::parse(&bytes);
+            let _ = ScopeGuardsV1::parse(&bytes);
         }
 
         #[test]
         fn scope_guards_round_trip(targets in proptest::collection::vec((1u8.., 1u8..), 0..=MAX_GUARDS)) {
-            let mut guards = ScopeGuardsV3 {
+            let mut guards = ScopeGuardsV1 {
                 version: SCOPE_GUARDS_VERSION,
                 count: u8::try_from(targets.len()).unwrap(),
-                ..ScopeGuardsV3::zeroed()
+                ..ScopeGuardsV1::zeroed()
             };
             for (slot, (program, config)) in guards.guards.iter_mut().zip(&targets) {
                 *slot = guard_target(*program, *config);
             }
 
-            let parsed = ScopeGuardsV3::parse(bytes_of(&guards)).unwrap();
+            let parsed = ScopeGuardsV1::parse(bytes_of(&guards)).unwrap();
             prop_assert_eq!(parsed, &guards);
             prop_assert_eq!(parsed.guards().map(<[GuardTarget]>::len), Ok(targets.len()));
         }
@@ -650,7 +650,7 @@ mod tests {
                 maximum_age: PodU32::new(age),
                 enforcement: Checked::new(enforcement),
                 follows: Address(authority),
-                guards: ScopeGuardsV3::NONE,
+                guards: ScopeGuardsV1::NONE,
                 minimum_version_age_seconds: PodU64::new(minimum),
                 minimum_builder_age_slots: PodU64::new(builder_minimum),
                 ..ScopeHeader::zeroed()
@@ -665,7 +665,7 @@ mod tests {
 
     #[test]
     fn refuses_an_enforcement_that_names_no_state() {
-        let header = ScopeHeader { version: SCOPE_VERSION, guards: ScopeGuardsV3::NONE, ..ScopeHeader::zeroed() };
+        let header = ScopeHeader { version: SCOPE_VERSION, guards: ScopeGuardsV1::NONE, ..ScopeHeader::zeroed() };
         let mut bytes = [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header), &[0; 4]].concat();
         assert!(Scope::parse(&bytes).is_ok());
         bytes[8 + 74] = 2;
@@ -675,7 +675,7 @@ mod tests {
 
     #[test]
     fn a_scope_header_refuses_an_unknown_kind_and_a_bad_guard_list() {
-        let header = ScopeHeader { version: SCOPE_VERSION, guards: ScopeGuardsV3::NONE, ..ScopeHeader::zeroed() };
+        let header = ScopeHeader { version: SCOPE_VERSION, guards: ScopeGuardsV1::NONE, ..ScopeHeader::zeroed() };
         let bytes = [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header), &[0; 4]].concat();
         let mut own = bytes.clone();
         own[8 + 75] = 1;
@@ -700,7 +700,7 @@ mod tests {
     }
 
     fn scope_of(entry: &ScopeEntry) -> Vec<u8> {
-        let header = ScopeHeader { version: SCOPE_VERSION, guards: ScopeGuardsV3::NONE, ..ScopeHeader::zeroed() };
+        let header = ScopeHeader { version: SCOPE_VERSION, guards: ScopeGuardsV1::NONE, ..ScopeHeader::zeroed() };
 
         [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header), &1u32.to_le_bytes(), bytes_of(entry)].concat()
     }
@@ -792,7 +792,7 @@ mod tests {
 
     #[test]
     fn a_scope_refuses_a_count_that_differs_from_its_entries() {
-        let header = ScopeHeader { version: SCOPE_VERSION, guards: ScopeGuardsV3::NONE, ..ScopeHeader::zeroed() };
+        let header = ScopeHeader { version: SCOPE_VERSION, guards: ScopeGuardsV1::NONE, ..ScopeHeader::zeroed() };
         let start = [SCOPE_DISCRIMINATOR.as_slice(), bytes_of(&header)].concat();
         let entry = bytes_of(&organization_entry()).to_vec();
         let one = [&start[..], &1u32.to_le_bytes(), &entry].concat();

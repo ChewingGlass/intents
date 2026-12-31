@@ -10,13 +10,13 @@ use intents_planner::{AccountMeta, DirectSigners, Instruction, LandedCall, Trans
 use intents_spec::invocation::direct_args::DirectArgsView;
 use intents_spec::invocation::execute_args::ExecuteArgsView;
 use intents_spec::{Address, EXECUTE, REGISTRY_PROGRAM};
-use intents_vector_text::args::VerifyRequestV4;
+use intents_vector_text::args::VerifyRequestV1;
 
 use crate::request_documents::error;
 
 const INSTRUCTIONS_SYSVAR: Address = Address(intents_vector_text::transaction::INSTRUCTIONS_SYSVAR.to_bytes());
 const SYSTEM_TRANSFER: [u8; 4] = [2, 0, 0, 0];
-/// The `VerifyRequestV4` head, after the tag of `Verify`.
+/// The `VerifyRequestV1` head, after the tag of `Verify`.
 const VERIFY_HEAD: core::ops::Range<usize> = 1..4;
 
 /// What the review knows before it reads the transaction: the wallet from the chain.
@@ -44,7 +44,7 @@ pub(crate) struct VectorOperation<'t> {
 
 /// The parts of `Verify` after its fixed accounts.
 struct VerifyCall<'t> {
-    request: VerifyRequestV4,
+    request: VerifyRequestV1,
     direct: &'t [u8],
     tail: Vec<Address>,
 }
@@ -74,11 +74,11 @@ impl VectorLayout<'_> {
         let inner = self.passthrough_calls(passthrough)?;
 
         match verified.request {
-            VerifyRequestV4::Execute { .. } if inner.system_mode => self.execute(&inner.calls, transaction),
-            VerifyRequestV4::Direct { .. } => self.direct(&verified, &inner, transaction),
-            VerifyRequestV4::Execute { .. }
-            | VerifyRequestV4::Cancel { .. }
-            | VerifyRequestV4::RelayedCancel { .. } => {
+            VerifyRequestV1::Execute { .. } if inner.system_mode => self.execute(&inner.calls, transaction),
+            VerifyRequestV1::Direct { .. } => self.direct(&verified, &inner, transaction),
+            VerifyRequestV1::Execute { .. }
+            | VerifyRequestV1::Cancel { .. }
+            | VerifyRequestV1::RelayedCancel { .. } => {
                 Err("the Verify is neither an intent of execute nor a direct op".to_owned())
             }
         }
@@ -187,15 +187,15 @@ impl VectorLayout<'_> {
 
         let head = verify.data.get(VERIFY_HEAD).and_then(|head| bytemuck::checked::try_from_bytes(head).ok());
         let head = head.filter(|_| verify.data.first() == Some(&0));
-        let request: VerifyRequestV4 = *head.ok_or("the Verify has no request head")?;
+        let request: VerifyRequestV1 = *head.ok_or("the Verify has no request head")?;
         let direct = verify.data.get(VERIFY_HEAD.end..).unwrap_or_default();
         match request {
-            VerifyRequestV4::Execute { envelope_len } if envelope_len.get() == 0 && direct.is_empty() => {}
-            VerifyRequestV4::Direct { envelope_len } if envelope_len.get() == 0 => {}
-            VerifyRequestV4::Execute { .. }
-            | VerifyRequestV4::Direct { .. }
-            | VerifyRequestV4::Cancel { .. }
-            | VerifyRequestV4::RelayedCancel { .. } => {
+            VerifyRequestV1::Execute { envelope_len } if envelope_len.get() == 0 && direct.is_empty() => {}
+            VerifyRequestV1::Direct { envelope_len } if envelope_len.get() == 0 => {}
+            VerifyRequestV1::Execute { .. }
+            | VerifyRequestV1::Direct { .. }
+            | VerifyRequestV1::Cancel { .. }
+            | VerifyRequestV1::RelayedCancel { .. } => {
                 return Err("the Verify is not an unsigned text verification".to_owned())
             }
         }

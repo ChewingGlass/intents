@@ -11,7 +11,7 @@ import type { VectorPrograms } from "#/vector-create-review";
 
 const INSTRUCTIONS_SYSVAR = "Sysvar1nstructions1111111111111111111111111";
 const SYSTEM_PROGRAM = "11111111111111111111111111111111";
-/// Vector's `Verify` tag and the `Cancel` head of `VerifyRequestV4`, with an empty envelope.
+/// Vector's `Verify` tag and the `Cancel` head of `VerifyRequestV1`, with an empty envelope.
 const UNPAID_VERIFY_DATA = Uint8Array.from([0, 3, 0, 0]);
 /// Vector's `Verify` tag and the `RelayedCancel` head, with an empty envelope. The registry renders
 /// the relay line, so `Verify` holds no text.

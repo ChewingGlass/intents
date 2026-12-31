@@ -5,7 +5,7 @@
 use anchor_lang::InstructionData;
 use intents_spec::registry::labels::BookLimit;
 use intents_spec::registry::scope::{
-    GuardTarget, Scope, ScopeGuardsV3, ScopeHeader, ScopeLock, ScopeOp, MAX_GUARDS, SCOPE_SEED,
+    GuardTarget, Scope, ScopeGuardsV1, ScopeHeader, ScopeLock, ScopeOp, MAX_GUARDS, SCOPE_SEED,
 };
 use registry::instruction as ix;
 use registry::{CreateScopeArgs, ScopeEntryArgs};
@@ -331,7 +331,7 @@ fn remove_guard_keeps_the_other_guards_in_order() {
     changes
         .edit_header(&scope, |header| {
             header.guards =
-                targets.iter().try_fold(ScopeGuardsV3::NONE, |guards, target| guards.with_added(*target)).unwrap();
+                targets.iter().try_fold(ScopeGuardsV1::NONE, |guards, target| guards.with_added(*target)).unwrap();
         })
         .unwrap();
     let program = Address::new_from_array(targets[0].program.0);

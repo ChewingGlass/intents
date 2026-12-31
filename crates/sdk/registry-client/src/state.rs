@@ -16,14 +16,14 @@ const DISCRIMINATOR_LEN: usize = 8;
 /// The Anchor discriminator of each account: the first 8 bytes of `sha256("account:<name>")`.
 pub const CONFIG_DISCRIMINATOR: [u8; 8] = [54, 17, 171, 183, 128, 65, 162, 34];
 pub const ORGANIZATION_DISCRIMINATOR: [u8; 8] = [179, 162, 27, 240, 122, 53, 153, 129];
-pub const INDEX_DISCRIMINATOR: [u8; 8] = [174, 226, 223, 166, 200, 177, 160, 193];
+pub const INDEX_DISCRIMINATOR: [u8; 8] = [177, 63, 132, 129, 187, 8, 159, 245];
 pub const INTERFACE_DISCRIMINATOR: [u8; 8] = [57, 128, 27, 73, 123, 154, 34, 182];
 pub const IMPLEMENTATION_DISCRIMINATOR: [u8; 8] = [65, 167, 68, 231, 67, 72, 161, 41];
 pub const CIRCUIT_DISCRIMINATOR: [u8; 8] = [252, 216, 191, 73, 36, 199, 146, 222];
 
 const MAX_ORGANIZATION_NAME: usize = 64;
 /// The `u32` byte length of the lists stands before them.
-const INDEX_LISTS_OFFSET: usize = DISCRIMINATOR_LEN + size_of::<VersionIndexV2>() + size_of::<PodU32>();
+const INDEX_LISTS_OFFSET: usize = DISCRIMINATOR_LEN + size_of::<VersionIndexV1>() + size_of::<PodU32>();
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -45,7 +45,7 @@ struct OrganizationV1 {
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
-struct VersionIndexV2 {
+struct VersionIndexV1 {
     kind: u8,
     organization: Address,
     name_hash: [u8; 32],
@@ -140,10 +140,10 @@ const _: () = {
     assert!(core::mem::offset_of!(RegistryConfigV1, pause_admin) == 65);
     assert!(size_of::<OrganizationV1>() == 129);
     assert!(core::mem::offset_of!(OrganizationV1, name_len) == 128);
-    assert!(size_of::<VersionIndexV2>() == 215);
-    assert!(core::mem::offset_of!(VersionIndexV2, head) == 163);
-    assert!(core::mem::offset_of!(VersionIndexV2, version_count) == 169);
-    assert!(core::mem::offset_of!(VersionIndexV2, paused) == 214);
+    assert!(size_of::<VersionIndexV1>() == 215);
+    assert!(core::mem::offset_of!(VersionIndexV1, head) == 163);
+    assert!(core::mem::offset_of!(VersionIndexV1, version_count) == 169);
+    assert!(core::mem::offset_of!(VersionIndexV1, paused) == 214);
     assert!(size_of::<VersionEntryV1>() == 25);
     assert!(core::mem::offset_of!(VersionEntryV1, tier) == 16);
     assert!(core::mem::offset_of!(VersionEntryV1, released_at) == 17);
@@ -151,7 +151,7 @@ const _: () = {
 
 /// An index: the fixed part, the entries in version order, the approvals, and any builder pins.
 pub struct IndexView<'a> {
-    fixed: &'a VersionIndexV2,
+    fixed: &'a VersionIndexV1,
     versions: &'a [VersionEntryV1],
     approved: &'a [Address],
     pins: &'a [BuilderPinV1],
@@ -194,7 +194,7 @@ impl From<&VersionEntryV1> for VersionEntry {
 impl<'a> IndexView<'a> {
     /// Only an implementation holds pins after its versions. Any other kind holds approvals there.
     pub fn parse(data: &'a [u8]) -> Result<Self, RegistryError> {
-        let fixed: &VersionIndexV2 = fixed(data, &INDEX_DISCRIMINATOR)?;
+        let fixed: &VersionIndexV1 = fixed(data, &INDEX_DISCRIMINATOR)?;
         let lists = data.get(INDEX_LISTS_OFFSET..).ok_or(RegistryError::WrongAccount)?;
         let versions_len = usize::try_from(fixed.version_count.get())
             .ok()
@@ -307,7 +307,7 @@ mod tests {
         let pins = [
             ("RegistryConfigV1", CONFIG_DISCRIMINATOR),
             ("OrganizationV1", ORGANIZATION_DISCRIMINATOR),
-            ("VersionIndexV2", INDEX_DISCRIMINATOR),
+            ("VersionIndexV1", INDEX_DISCRIMINATOR),
             ("InterfaceV1", INTERFACE_DISCRIMINATOR),
             ("ImplementationV1", IMPLEMENTATION_DISCRIMINATOR),
             ("CircuitV1", CIRCUIT_DISCRIMINATOR),

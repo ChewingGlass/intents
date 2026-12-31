@@ -1,6 +1,6 @@
 // The open batches of a Squads multisig. `multisig.proposals` lists a batch without its size and its
 // progress, so the page reads each one by its accounts. The rules for an open proposal are the rules
-// of `read_proposals_v2`, and the `multisig.batch` read says how far the member's review is.
+// of `read_proposals_v1`, and the `multisig.batch` read says how far the member's review is.
 
 import { base58, fromBase58, fromBase64 } from "@intents/client/encoding";
 import type { Offered } from "@intents/command/model/offered";
@@ -17,7 +17,7 @@ import { programAddress } from "@/devnet/verifier";
 // biome-ignore lint/security/noSecrets: This is a public program address.
 export const SQUADS_V4 = "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf";
 
-/// `PROPOSAL_WINDOW` of `read_proposals_v2`.
+/// `PROPOSAL_WINDOW` of `read_proposals_v1`.
 const PROPOSAL_WINDOW = 20n;
 
 /// The fields of the multisig account that decide which proposals are open.

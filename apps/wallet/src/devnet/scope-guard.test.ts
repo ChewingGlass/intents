@@ -15,7 +15,7 @@ function guardConfig(unlisted = 0): Uint8Array {
   const documentLength = MINTS_AT + 2 * MINT_LENGTH + 48;
   const bytes = new Uint8Array(DOCUMENT_OFFSET + documentLength);
   const view = new DataView(bytes.buffer);
-  bytes.set([0x02, 0x13, 0x8d, 0x0b, 0x47, 0x6a, 0xd3, 0xa6]);
+  bytes.set([0x54, 0xec, 0x0b, 0xdd, 0x03, 0x17, 0x2f, 0x08]);
   view.setUint32(16, documentLength, true);
 
   const document = new DataView(bytes.buffer, DOCUMENT_OFFSET);

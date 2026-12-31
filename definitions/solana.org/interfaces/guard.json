@@ -7,7 +7,7 @@
         "approveNewVersions": false,
         "approvals": {
           "solana.org/intents.guard.schedule": [
-            "3.0.0"
+            "3.1.0"
           ]
         }
       },
@@ -58,7 +58,7 @@
         "approveNewVersions": false,
         "approvals": {
           "solana.org/intents.guard.cancelSchedule": [
-            "2.0.0"
+            "2.1.0"
           ]
         }
       },
@@ -113,7 +113,7 @@
         "approveNewVersions": false,
         "approvals": {
           "solana.org/intents.guard.cancelByVersion": [
-            "1.0.0"
+            "1.1.0"
           ]
         }
       },

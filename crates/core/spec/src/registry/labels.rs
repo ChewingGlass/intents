@@ -21,9 +21,8 @@ pub const OWN_BOOK_NAME_HASH: [u8; 32] = [
     227, 176, 196, 66, 152, 252, 28, 20, 154, 251, 244, 200, 153, 111, 185, 36, 39, 174, 65, 228, 100, 155, 147, 76,
     164, 149, 153, 27, 120, 82, 184, 85,
 ];
-/// The first 8 bytes of the SHA-256 of `account:LabelsV2`, as Anchor writes it. A list of
-/// `LabelsV1` kept its entries unsorted, so it does not load.
-pub const LABELS_DISCRIMINATOR: [u8; 8] = [66, 216, 161, 228, 157, 235, 55, 252];
+/// The first 8 bytes of the SHA-256 of `account:LabelsV1`, as Anchor writes it.
+pub const LABELS_DISCRIMINATOR: [u8; 8] = [87, 209, 80, 56, 189, 153, 126, 248];
 pub const MAX_LABEL_LEN: usize = 30;
 pub const MAX_KIND_LEN: usize = 31;
 /// The most entries of a list. An add checks every label for one that it takes, which costs about
@@ -294,7 +293,7 @@ pub fn check_kind(kind: &str) -> Result<(), LabelError> {
 mod tests {
     #[test]
     fn the_discriminator_is_the_one_of_labels_v2() {
-        let digest = <sha2::Sha256 as sha2::Digest>::digest(b"account:LabelsV2");
+        let digest = <sha2::Sha256 as sha2::Digest>::digest(b"account:LabelsV1");
 
         assert_eq!(digest.get(..8), Some(&super::LABELS_DISCRIMINATOR[..]));
     }

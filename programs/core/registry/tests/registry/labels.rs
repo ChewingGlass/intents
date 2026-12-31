@@ -288,24 +288,6 @@ proptest::proptest! {
     }
 }
 
-/// A list of the earlier `LabelsV1` kept its entries unsorted, so it does not load.
-#[test]
-fn a_list_of_the_earlier_layout_does_not_load() {
-    let mut svm = svm().unwrap();
-    let user = funded(&mut svm, SOL).unwrap();
-    add(&mut svm, &user, &user.pubkey(), "", &[entry(&Address::new_unique(), "USDC", "mint")]).unwrap();
-
-    let book = Address::new_from_array(registry_client::labels_address(&spec_address(&user.pubkey()), "").unwrap().0);
-    let mut account = svm.get_account(&book).unwrap();
-    account.data[..8].copy_from_slice(&[87, 209, 80, 56, 189, 153, 126, 248]);
-    svm.set_account(book, account).unwrap();
-
-    let refused =
-        add(&mut svm, &user, &user.pubkey(), "", &[entry(&Address::new_unique(), "BONK", "mint")]).unwrap_err();
-    assert!(refused.is(anchor_lang::prelude::ProgramError::InvalidAccountData), "{refused}");
-    assert!(Labels::parse(&svm.get_account(&book).unwrap().data).is_err());
-}
-
 /// A new kind moves every entry, and the entries stay sorted and found. Addresses that differ only
 /// in their last byte sort by it.
 #[test]

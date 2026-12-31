@@ -1739,16 +1739,16 @@
       ]
     },
     {
-      "name": "VersionIndexV2",
+      "name": "VersionIndexV1",
       "discriminator": [
-        174,
-        226,
-        223,
-        166,
-        200,
         177,
-        160,
-        193
+        63,
+        132,
+        129,
+        187,
+        8,
+        159,
+        245
       ]
     }
   ],
@@ -4563,7 +4563,7 @@
       }
     },
     {
-      "name": "VersionIndexV2",
+      "name": "VersionIndexV1",
       "serialization": "bytemuck",
       "repr": {
         "kind": "c"

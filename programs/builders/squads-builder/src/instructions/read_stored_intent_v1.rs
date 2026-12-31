@@ -1,4 +1,4 @@
-//! `read_stored_intent_v3`: the intent of the `registry.execute` that a vault transaction stores, and
+//! `read_stored_intent_v1`: the intent of the `registry.execute` that a vault transaction stores, and
 //! the instruction data of that `execute`, for the `multisig.storedIntent` read. Each starts with the
 //! addresses of the step's two version accounts, because the data does not name its documents. A
 //! vote states the data as its nested call, and the vote's builder hashes the stored data again. A
@@ -15,7 +15,7 @@ use crate::vault_execute::StoredForm;
 
 #[derive(Accounts)]
 #[instruction(_transaction_index: u64)]
-pub struct ReadStoredIntentV3 {
+pub struct ReadStoredIntentV1 {
     pub multisig: Loaded<Multisig>,
     #[account(
         seeds = [SEED_PREFIX, multisig.address().as_ref(), SEED_TRANSACTION, &_transaction_index.to_le_bytes()],
@@ -31,7 +31,7 @@ pub struct ReadStoredIntentV3Args<'a> {
     pub bumps: &'a [u8],
 }
 
-pub(crate) fn handler(ctx: &mut Context<ReadStoredIntentV3>, args: ReadStoredIntentV3Args<'_>) -> Result<()> {
+pub(crate) fn handler(ctx: &mut Context<ReadStoredIntentV1>, args: ReadStoredIntentV3Args<'_>) -> Result<()> {
     let mut build = Build::from_context(ctx, args.bumps)?;
 
     finish(read_stored_intent(&mut build, &ctx.accounts), build)
@@ -45,7 +45,7 @@ outputs! {
     }
 }
 
-fn read_stored_intent(build: &mut Build<'_>, accounts: &ReadStoredIntentV3) -> core::result::Result<(), Stop> {
+fn read_stored_intent(build: &mut Build<'_>, accounts: &ReadStoredIntentV1) -> core::result::Result<(), Stop> {
     let data = accounts.transaction.data()?;
     let stored = VaultTransaction::read(fields(&data))?;
 

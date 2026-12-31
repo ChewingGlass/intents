@@ -1862,16 +1862,16 @@
       ]
     },
     {
-      "name": "read_proposals_v2",
+      "name": "read_proposals_v1",
       "discriminator": [
-        187,
-        72,
-        20,
-        16,
-        92,
-        41,
-        130,
-        109
+        157,
+        136,
+        51,
+        152,
+        129,
+        118,
+        211,
+        189
       ],
       "accounts": [
         {
@@ -1890,16 +1890,16 @@
       ]
     },
     {
-      "name": "read_stored_intent_v3",
+      "name": "read_stored_intent_v1",
       "discriminator": [
-        146,
-        37,
-        239,
-        53,
-        169,
-        36,
-        103,
-        237
+        72,
+        124,
+        230,
+        138,
+        203,
+        106,
+        117,
+        249
       ],
       "accounts": [
         {

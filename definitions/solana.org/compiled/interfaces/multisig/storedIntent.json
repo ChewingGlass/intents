@@ -6,17 +6,33 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "solana.org/squads.v4.storedIntent": ["3.0.0"]
+      "solana.org/squads.v4.storedIntent": [
+        "4.0.0"
+      ]
     }
   },
   "read": true,
   "inputs": [
-    { "name": "multisig", "type": "address", "labelKind": "multisig" },
-    { "name": "transactionIndex", "type": "u64", "labelKind": "proposal" }
+    {
+      "name": "multisig",
+      "type": "address",
+      "labelKind": "multisig"
+    },
+    {
+      "name": "transactionIndex",
+      "type": "u64",
+      "labelKind": "proposal"
+    }
   ],
   "outputs": [
-    { "name": "intent", "type": "intent" },
-    { "name": "execute", "type": "bytes" }
+    {
+      "name": "intent",
+      "type": "intent"
+    },
+    {
+      "name": "execute",
+      "type": "bytes"
+    }
   ],
   "display": "Intent of transaction {inputs.transactionIndex} of {inputs.multisig}",
   "postConditions": []

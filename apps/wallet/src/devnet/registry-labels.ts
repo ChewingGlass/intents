@@ -8,8 +8,8 @@ import { accountInfo } from "@/devnet/rpc";
 import { programAddress } from "@/devnet/verifier";
 
 export const REGISTRY = DEVNET_VECTOR_PROGRAMS.registry;
-/// `LABELS_DISCRIMINATOR` of the spec crate: a book of `LabelsV2`, whose entries are sorted.
-const LABELS_V2 = [66, 216, 161, 228, 157, 235, 55, 252];
+/// `LABELS_DISCRIMINATOR` of the spec crate: a book of `LabelsV1`.
+const LABELS_DISCRIMINATOR = [87, 209, 80, 56, 189, 153, 126, 248];
 const HEADER_BYTES = 112;
 const KIND_BYTES = 32;
 const ENTRY_BYTES = 64;
@@ -24,7 +24,7 @@ export function parseLabels(bytes: Uint8Array, owner: string, nameHash: Uint8Arr
   if (
     bytes.length < HEADER_BYTES ||
     kinds === undefined ||
-    !LABELS_V2.every((byte, index) => byte === bytes[index]) ||
+    !LABELS_DISCRIMINATOR.every((byte, index) => byte === bytes[index]) ||
     base58(bytes.subarray(8, 40)) !== owner ||
     base58(bytes.subarray(40, 72)) !== owner ||
     !nameHash.every((byte, index) => byte === bytes[72 + index]) ||

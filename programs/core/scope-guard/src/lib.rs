@@ -7,7 +7,7 @@
 use anchor_lang::prelude::*;
 use anchor_lang::AccountCursor;
 use intents_spec::chain::cluster::Cluster;
-use intents_spec::registry::guard_hook::{AfterClaim, BeforeClaim, GUARD_AFTER_V3, GUARD_BEFORE_V3};
+use intents_spec::registry::guard_hook::{AfterClaim, BeforeClaim, GUARD_AFTER_V1, GUARD_BEFORE_V1};
 
 mod breaker;
 mod clock;
@@ -117,10 +117,10 @@ pub fn route_hook(program_id: &Address, cursor: &mut AccountCursor, data: &[u8],
     require!(program_id == &ID, ProgramError::IncorrectProgramId);
 
     match data.first_chunk() {
-        Some(&GUARD_BEFORE_V3) => run_handler::<GuardBefore, _>(program_id, cursor, data, accounts, |ctx, ()| {
+        Some(&GUARD_BEFORE_V1) => run_handler::<GuardBefore, _>(program_id, cursor, data, accounts, |ctx, ()| {
             guard_before(ctx, &BeforeClaim::parse(data).map_err(|_| ProgramError::InvalidInstructionData)?)
         }),
-        Some(&GUARD_AFTER_V3) => run_handler::<GuardAfter, _>(program_id, cursor, data, accounts, |ctx, ()| {
+        Some(&GUARD_AFTER_V1) => run_handler::<GuardAfter, _>(program_id, cursor, data, accounts, |ctx, ()| {
             guard_after(ctx, &AfterClaim::parse(data).map_err(|_| ProgramError::InvalidInstructionData)?)
         }),
         _ => Err(ProgramError::InvalidInstructionData),

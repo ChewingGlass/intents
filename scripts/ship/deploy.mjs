@@ -21,14 +21,6 @@ const AUTHORITY = [13, 45];
 const EXECUTABLE = 45;
 const DEPLOY_FLAGS = ["--max-sign-attempts", "100", "--with-compute-unit-price", "20000"];
 
-/// The Anchor discriminators of the scope guard's accounts before they held spec documents. The
-/// current guard cannot load them, so a bunker whose scope names such a config cannot run
-/// `scope.removeGuard`, which runs through the guard's hooks.
-const RETIRED_GUARD_ACCOUNTS = {
-  ConfigV1: [0x54, 0xec, 0x0b, 0xdd, 0x03, 0x17, 0x2f, 0x08],
-  CounterV1: [0x63, 0x2f, 0x09, 0x1b, 0x11, 0x04, 0xd2, 0x90],
-};
-
 async function account(door, address) {
   const result = await door.call("getAccountInfo", [
     address,
@@ -137,38 +129,6 @@ async function writeIdls(ship, door) {
 }
 
 /// The number of the guard's accounts on devnet in each retired layout.
-async function retiredGuardAccounts(door, program) {
-  const counts = await Promise.all(
-    Object.entries(RETIRED_GUARD_ACCOUNTS).map(async ([name, discriminator]) => {
-      const filter = { memcmp: { offset: 0, bytes: base58(Uint8Array.from(discriminator)) } };
-      const found = await door.call("getProgramAccounts", [
-        program,
-        { encoding: "base64", dataSlice: { offset: 0, length: 0 }, filters: [filter] },
-      ]);
-
-      return { name, count: found.length };
-    })
-  );
-
-  return counts.filter(({ count }) => count > 0);
-}
-
-/// Refuses to deploy a scope guard that cannot load the guard accounts that devnet still holds.
-export async function checkGuardAccounts(door, stale) {
-  const guard = stale.find(({ program }) => program.library === "scope_guard");
-  if (!guard) return;
-
-  const retired = await retiredGuardAccounts(door, guard.program.address);
-  if (retired.length === 0) return;
-
-  const held = retired.map(({ name, count }) => `${count} ${name}`).join(" and ");
-  throw new Error(
-    `devnet holds ${held} accounts of the scope guard in a layout that the new guard cannot load. ` +
-      "A bunker whose scope names such a config could not remove its guard. Wipe devnet's guard " +
-      "accounts first, as devnet/README.md says under Programs, then deploy again."
-  );
-}
-
 export async function deploy(ship, door) {
   const states = await comparison(ship, door);
 
@@ -193,8 +153,6 @@ export async function deploy(ship, door) {
         : `differs: devnet ${deployed.hash.slice(0, 16)}, build ${build.executableHash.slice(0, 16)}`;
     console.log(`  ${program.library.padEnd(20)} ${state}`);
   }
-
-  await checkGuardAccounts(door, stale);
 
   const unbuilt = stale.filter(({ build }) => !build);
   if (unbuilt.length > 0 && !ship.dryRun) {

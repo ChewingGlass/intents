@@ -376,7 +376,7 @@ impl Guarded {
     fn force_sol_cap(&mut self, lamports: u64) -> Result<(), Failure> {
         let config = config_address(&self.scope.key);
         let mut account = self.setup.svm.get_account(&config).ok_or_else(|| failure("no config".into()))?;
-        let document = intents_builder::stored::tail_offset::<scope_guard::state::ConfigV2>();
+        let document = intents_builder::stored::tail_offset::<scope_guard::state::ConfigV1>();
         let bytes = account.data.get_mut(document..).ok_or_else(|| failure("short config".into()))?;
         let mut stored = intents_spec::wire::DocumentMut::<intents_spec::registry::guard::GuardConfigDoc>::read(bytes)
             .map_err(|error| failure(format!("{error:?}")))?;

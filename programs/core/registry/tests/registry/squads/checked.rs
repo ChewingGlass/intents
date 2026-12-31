@@ -74,7 +74,7 @@ pub(super) fn stored_read(setup: &Setup, index: u64) -> Result<Option<StoredRead
     };
     let intent = format!(
         r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/multisig.storedIntent@^3",
-             "implementation": "solana.org/squads.v4.storedIntent@^3",
+             "implementation": "solana.org/squads.v4.storedIntent@^4",
              "inputs": {{ "multisig": "{}", "transactionIndex": "{index}" }} }}"#,
         setup.multisig,
     );

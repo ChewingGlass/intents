@@ -1,4 +1,4 @@
-// What a scope guard's config enforces, read from the guard program's `ConfigV2` account. The
+// What a scope guard's config enforces, read from the guard program's `ConfigV1` account. The
 // account holds an Anchor header, the tail's length, and a `GuardConfigDoc`
 // (crates/core/spec/src/registry/guard/config_layout.txt).
 
@@ -14,8 +14,8 @@ import { withDecimals } from "@/devnet/scope-limits";
 import { periodText } from "@/model/period";
 import { SOL_MINT } from "@/tokens";
 
-/// The Anchor discriminator of `ConfigV2`.
-const CONFIG_TAG = Uint8Array.of(0x02, 0x13, 0x8d, 0x0b, 0x47, 0x6a, 0xd3, 0xa6);
+/// The Anchor discriminator of `ConfigV1`.
+const CONFIG_TAG = Uint8Array.of(0x54, 0xec, 0x0b, 0xdd, 0x03, 0x17, 0x2f, 0x08);
 const TAIL_LENGTH_OFFSET = 16;
 const DOCUMENT_OFFSET = 20;
 const DOCUMENT_MAGIC = Uint8Array.of(0x49, 0x4e, 0x54, 0x4e);
