@@ -10,7 +10,7 @@ import {
   sendLimits,
 } from "./send-limits";
 
-const IN_LABEL_BOOK = [{ name: "to", operator: 5, value: null }];
+const IN_LABEL_BOOK = [{ name: "to", operator: 5, value: "wallet" }];
 
 const reachOf = (allows: HeldEntry[], restrictions: HeldEntry[] = []) =>
   payReach({ allows, restrictions }, CATALOG).map(({ action, reach }) => [action.id, reach]);
@@ -109,17 +109,33 @@ describe("the change that limits each send", () => {
     );
   });
 
+  it("refuses a labeled addresses limit that a limit to another kind contradicts", () => {
+    const multisig = [{ name: "to", operator: 5, value: "multisig" }];
+    const held = {
+      allows: [{ rule: `interface:${TRANSFER}@^1`, limits: multisig }],
+      restrictions: [],
+    };
+
+    expect(limitSends({ held, catalog: CATALOG, limitsFor: labelsLimit }).problem).toContain(
+      "No send could pass both"
+    );
+    expect(payReach(held, CATALOG).find(({ action }) => action.id === TRANSFER)?.reach).toBe(
+      "labeled"
+    );
+    const both = {
+      ...held,
+      restrictions: [{ rule: `interface:${TRANSFER}@^1`, limits: IN_LABEL_BOOK }],
+    };
+    expect(payReach(both, CATALOG).find(({ action }) => action.id === TRANSFER)?.reach).toBe(
+      "none"
+    );
+  });
+
   it("writes a held restriction back as the text that adds it", () => {
     expect(heldRestrictionText({ rule: "org:ore.com", limits: [] })).toBe("deny:org:ore.com");
     expect(heldRestrictionText({ rule: `interface:${TRANSFER}@^1`, limits: IN_LABEL_BOOK })).toBe(
-      `limit:interface:${TRANSFER}@^1 where to in label book`
+      `limit:interface:${TRANSFER}@^1 where to in label book as wallet`
     );
-    expect(
-      heldRestrictionText({
-        rule: `interface:${TRANSFER}@^1`,
-        limits: [{ name: "to", operator: 5, value: "wallet" }],
-      })
-    ).toBe(`limit:interface:${TRANSFER}@^1 where to in label book as wallet`);
     expect(
       heldRestrictionText({
         rule: `interface:${TRANSFER}@^1`,

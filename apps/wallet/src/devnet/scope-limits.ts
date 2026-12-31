@@ -11,7 +11,7 @@ import type { RawLimit } from "@/devnet/scope";
 import { bookKindOf, bookLimitText } from "@/model/book-limit";
 
 const OPERATORS = ["=", "<", "<=", ">", ">=", "in label book"] as const;
-/// `ScopeOp::InLabelBook`, whose value names the kind of the entry, or is zero for any kind.
+/// `ScopeOp::InLabelBook`, whose value names the kind of the entry.
 export const IN_LABEL_BOOK = 5;
 const SOL_MINT = "11111111111111111111111111111111";
 const SOL_DECIMALS = 9;
@@ -119,7 +119,7 @@ function valueText(limit: RawLimit, input: InterfaceInput, decimals: number | nu
 }
 
 /// A limit with its input's name and its value as text. The value of `in label book` is the kind
-/// that it names, or `null` for any kind.
+/// that it names.
 export interface ReadLimit {
   name: string;
   /// The index of the operator in `OPERATORS`.
@@ -154,7 +154,7 @@ export function describeLimits(
 ): string[] {
   return readLimits(limits, inputs).map(({ name, operator, value }) =>
     operator === IN_LABEL_BOOK
-      ? `${name} ${bookLimitText(value)}`
+      ? `${name} ${bookLimitText(value ?? "")}`
       : [name, OPERATORS[operator] ?? "?", ...(value === null ? [] : [value])].join(" ")
   );
 }

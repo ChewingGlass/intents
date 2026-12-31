@@ -11,15 +11,11 @@ export type BookEntry = Pick<LabeledAddress, "address" | "kind">;
 /// The kind that `scope.story.sendToLabeled` names, which a send to labeled addresses uses.
 export const RECIPIENT_KIND = "wallet";
 
-/// The addresses that a send under a limit of `kind` can pay: each entry of that kind, or, for a
-/// limit of any kind (`null`), each entry of a kind that can receive funds. The vault and its own
-/// scope hold no funds that can come back, so neither counts.
-export function recipientsOf(
-  book: readonly BookEntry[],
-  kind: string | null,
-  own: OwnScope
-): string[] {
-  const admits = (held: string) => (kind === null ? isRecipientKind(held) : held === kind);
+/// The addresses that a send under a limit of `kind` can pay: each entry of `kind`. Only an entry of
+/// a kind that can receive funds counts, and neither the vault nor its own scope, because funds that
+/// a send moves there cannot come back.
+export function recipientsOf(book: readonly BookEntry[], kind: string, own: OwnScope): string[] {
+  const admits = (held: string) => isRecipientKind(held) && held === kind;
 
   return book
     .filter(({ address }) => address !== own.vault && address !== own.scope)
@@ -30,6 +26,6 @@ export function recipientsOf(
 /// How many addresses a send under a limit of one of `kinds` can pay.
 export const recipientCount = (
   book: readonly BookEntry[],
-  kinds: readonly (string | null)[],
+  kinds: readonly string[],
   own: OwnScope
 ): number => new Set(kinds.flatMap((kind) => recipientsOf(book, kind, own))).size;

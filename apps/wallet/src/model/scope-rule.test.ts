@@ -53,29 +53,29 @@ describe("a scope rule", () => {
   });
 
   it("splits an entry into its rule and its limits", () => {
-    const entry = entryText("interface:a.b/c@^1", ["to in label book", "amount <= 5"]);
+    const entry = entryText("interface:a.b/c@^1", ["to in label book as wallet", "amount <= 5"]);
 
-    expect(entry).toBe("interface:a.b/c@^1 where to in label book and amount <= 5");
+    expect(entry).toBe("interface:a.b/c@^1 where to in label book as wallet and amount <= 5");
     expect(ruleOfEntry(entry)).toBe("interface:a.b/c@^1");
-    expect(limitsOfEntry(entry)).toEqual(["to in label book", "amount <= 5"]);
+    expect(limitsOfEntry(entry)).toEqual(["to in label book as wallet", "amount <= 5"]);
   });
 });
 
 describe("a restriction", () => {
   it("prints and reads back in its one form", () => {
-    const limit = restrictionText("interface:a.b/c@^1", ["to in label book"]);
+    const limit = restrictionText("interface:a.b/c@^1", ["to in label book as wallet"]);
     const deny = restrictionText("org:ore.com", []);
 
-    expect(limit).toBe("limit:interface:a.b/c@^1 where to in label book");
+    expect(limit).toBe("limit:interface:a.b/c@^1 where to in label book as wallet");
     expect(deny).toBe("deny:org:ore.com");
     expect(entryEffectOf(limit)).toEqual({
       effect: "limit",
-      body: "interface:a.b/c@^1 where to in label book",
+      body: "interface:a.b/c@^1 where to in label book as wallet",
     });
     expect(entryEffectOf(deny)).toEqual({ effect: "deny", body: "org:ore.com" });
     expect(entryEffectOf("org:ore.com").effect).toBe("allow");
     expect(ruleOfEntry(limit)).toBe("interface:a.b/c@^1");
-    expect(limitsOfEntry(limit)).toEqual(["to in label book"]);
+    expect(limitsOfEntry(limit)).toEqual(["to in label book as wallet"]);
   });
 
   it("permits nothing, and a deny refuses what an allow rule permits", () => {

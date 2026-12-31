@@ -3,7 +3,7 @@
 // so a limit on a send is a restriction. It holds whichever allow entry permits the send.
 
 import type { ReadLimit } from "@/devnet/scope-limits";
-import { bookLimitText } from "@/model/book-limit";
+import { bookDemands, bookKindOfText, bookLimitText } from "@/model/book-limit";
 import { limitsSentence, limitWords } from "@/model/limit-words";
 import { payoutOf } from "@/model/payouts";
 import type { Catalog, CatalogAction, CatalogProvider } from "@/model/publisher-catalog";
@@ -87,13 +87,20 @@ const narrowest = (reaches: readonly Reach[]): Reach =>
   reaches.reduce<Reach>((worst, reach) => (RANK[reach] < RANK[worst] ? reach : worst), "anyone");
 
 /// Who the bunker can pay with `provider`: the widest allow entry, cut by every restriction of it.
-const providerReach = (held: HeldScope, provider: CatalogProvider, recipient: string): Reach =>
-  narrowest([
-    widest(held.allows.filter((entry) => permits(entry, provider)).map(reachOfEntry)),
-    ...held.restrictions
-      .filter((entry) => permits(entry, provider))
-      .map((entry) => reachOfRestriction(entry, recipient)),
+/// The registry checks the limits of the allow entry and of every restriction on the same address,
+/// so an allow entry whose label book limits ask for two kinds on one input lets no send pass.
+function providerReach(held: HeldScope, provider: CatalogProvider, recipient: string): Reach {
+  const restrictions = held.restrictions.filter((entry) => permits(entry, provider));
+  const restricted = restrictions.flatMap((entry) => entry.limits);
+  const allows = held.allows
+    .filter((entry) => permits(entry, provider))
+    .filter((entry) => bookDemands([...entry.limits, ...restricted]) !== null);
+
+  return narrowest([
+    widest(allows.map(reachOfEntry)),
+    ...restrictions.map((entry) => reachOfRestriction(entry, recipient)),
   ]);
+}
 
 /// Each action that pays someone, with who this bunker can pay with it.
 export function payReach(held: HeldScope, catalog: Catalog): ReachRow[] {
@@ -126,7 +133,8 @@ export function sendLimits(held: HeldScope, catalog: Catalog): string[] {
 /// A limit as the registry's builder reads it, or `null` for a value that the page cannot write
 /// back, such as the hash of a string.
 function builderText(limit: ReadLimit): string | null {
-  if (limit.operator === IN_LABEL_BOOK) return `${limit.name} ${bookLimitText(limit.value)}`;
+  if (limit.operator === IN_LABEL_BOOK)
+    return limit.value === null ? null : `${limit.name} ${bookLimitText(limit.value)}`;
 
   const operator = OPERATOR_TEXTS[limit.operator];
   if (operator === undefined || limit.value === null || limit.value.includes(" ")) return null;
@@ -206,25 +214,37 @@ export function limitSends(planning: Planning): SendChange {
   };
 }
 
-/// A held limit of a restriction of `rule` that an `==` limit among `limits` contradicts: a limit
-/// on the same input that states another value. Both cannot hold, so no step of the rule passes.
+/// A held limit of an entry of `rule` that a limit among `limits` contradicts: an `==` limit of a
+/// restriction on the same input that states another value, or a label book limit of an entry on
+/// the same input that names another kind. Both cannot hold on one address, so no step passes.
 function contradiction(held: HeldScope, rule: string, limits: readonly string[]): ReadLimit | null {
   const fixed = limits.flatMap((text) => {
     const [name = "", operator, ...value] = text.split(" ");
 
     return operator === "==" ? [{ name, value: value.join(" ") }] : [];
   });
-  const heldLimits = held.restrictions
-    .filter((restriction) => restriction.rule === rule)
-    .flatMap((restriction) => restriction.limits);
+  const kinds = limits.flatMap((text) => {
+    const [name = "", ...rest] = text.split(" ");
+    const kind = bookKindOfText(rest.join(" "));
+
+    return kind === undefined ? [] : [{ name, kind }];
+  });
+  const ofRule = (entries: readonly HeldEntry[]) =>
+    entries.filter((entry) => entry.rule === rule).flatMap((entry) => entry.limits);
+  const otherValue = (limit: ReadLimit) =>
+    fixed.some(
+      ({ name, value }) => limit.name === name && limit.operator === EQUAL && limit.value !== value
+    );
+  const otherKind = (limit: ReadLimit) =>
+    kinds.some(
+      ({ name, kind }) =>
+        limit.name === name && limit.operator === IN_LABEL_BOOK && limit.value !== kind
+    );
 
   return (
-    heldLimits.find((limit) =>
-      fixed.some(
-        ({ name, value }) =>
-          limit.name === name && limit.operator === EQUAL && limit.value !== value
-      )
-    ) ?? null
+    ofRule(held.restrictions).find((limit) => otherValue(limit) || otherKind(limit)) ??
+    ofRule(held.allows).find(otherKind) ??
+    null
   );
 }
 
@@ -235,13 +255,13 @@ export function labelsLimit(action: CatalogAction): string[] | null {
   return payout === null ? null : [`${payout.recipient} ${bookLimitText(RECIPIENT_KIND)}`];
 }
 
-/// The kinds that the label book limits of `held` name, once each, with `null` for any kind.
-export const bookLimitKinds = (held: HeldScope): (string | null)[] => [
+/// The kinds that the label book limits of `held` name, once each.
+export const bookLimitKinds = (held: HeldScope): string[] => [
   ...new Set(
     [...held.allows, ...held.restrictions]
       .flatMap((entry) => entry.limits)
       .filter(toLabeled)
-      .map((limit) => limit.value)
+      .flatMap((limit) => (limit.value === null ? [] : [limit.value]))
   ),
 ];
 

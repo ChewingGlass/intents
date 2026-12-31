@@ -241,7 +241,7 @@ fn check_direct_reads_the_kind_of_a_label_book_limit() {
     let mut direct = Direct::new(direct_transfer());
     let from = direct.setup.from.insecure_clone();
     let to = direct.setup.to.pubkey();
-    limit_to_book(&mut direct.setup, &from, BookLimit::Kind("wallet"));
+    limit_to_book(&mut direct.setup, &from, BookLimit("wallet"));
     direct.book = Some(book_of(&from.pubkey()));
 
     label_of_kind(&mut direct.setup, &from, &to, "Bob", "mint");

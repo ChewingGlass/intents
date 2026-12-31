@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CATALOG, TRANSFER, TRANSFER_ALL } from "@/test/catalog";
 import { restrictionRows } from "./restriction-rows";
 
-const IN_LABEL_BOOK = [{ name: "to", operator: 5, value: null }];
+const IN_LABEL_BOOK = [{ name: "to", operator: 5, value: "wallet" }];
 
 describe("the rows of a scope's restrictions", () => {
   it("joins the labeled addresses limit of every send into one row, and removes each of them", () => {
@@ -20,8 +20,8 @@ describe("the rows of a scope's restrictions", () => {
         title: "Sends go only to labeled addresses",
         detail: "For Send and Send all.",
         remove: [
-          `limit:interface:${TRANSFER}@^1 where to in label book`,
-          `limit:interface:${TRANSFER_ALL}@^1 where to in label book`,
+          `limit:interface:${TRANSFER}@^1 where to in label book as wallet`,
+          `limit:interface:${TRANSFER_ALL}@^1 where to in label book as wallet`,
         ],
       },
     ]);

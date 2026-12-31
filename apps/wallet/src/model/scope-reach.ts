@@ -3,6 +3,7 @@
 // registry does not know.
 
 import type { ReadLimit } from "@/devnet/scope-limits";
+import { bookDemands } from "@/model/book-limit";
 import { type Payout, payoutOf } from "@/model/payouts";
 import type { Catalog, CatalogAction, CatalogProvider } from "@/model/publisher-catalog";
 import { parseRule, rulePermits } from "@/model/scope-rule";
@@ -23,13 +24,15 @@ const permits = (entry: HeldEntry, provider: CatalogProvider): boolean => {
   return rule !== null && rulePermits(rule, provider.candidate);
 };
 
-/// Whether a send under an `in label book` limit of `kind` can reach anyone: the book holds such a
-/// recipient, or the bunker can add one. `kind` is `null` for any kind.
-export type LabelsUsable = (kind: string | null) => boolean;
+/// Whether the book holds an entry that an `in label book` limit of `kind` admits, or the bunker can
+/// add one. `recipient` says whether the limited input is the payout's recipient, whose entry must
+/// be able to receive funds.
+export type LabelsUsable = (kind: string, recipient: boolean) => boolean;
 
-/// Whether some intent of `payout` passes `limit`. A zero bound on the amount moves nothing.
-function passes(limit: ReadLimit, payout: Payout, labelsUsable: LabelsUsable): boolean {
-  if (limit.operator === IN_LABEL_BOOK) return labelsUsable(limit.value);
+/// Whether some intent of `payout` passes `limit`, which is not a label book limit. A zero bound on
+/// the amount moves nothing.
+function passes(limit: ReadLimit, payout: Payout): boolean {
+  if (limit.operator === IN_LABEL_BOOK) return true;
   if (limit.operator < EQUAL || limit.operator > IN_LABEL_BOOK) return false;
 
   const boundsToZero = limit.operator <= AT_MOST && ZERO.test(limit.value ?? "");
@@ -37,34 +40,43 @@ function passes(limit: ReadLimit, payout: Payout, labelsUsable: LabelsUsable): b
   return !(limit.name === payout.amount && boundsToZero);
 }
 
-const RANK: Record<Reach, number> = { none: 0, labeled: 1, limited: 2, anyone: 3 };
+/// Who the limits of an allow entry and of every restriction let the bunker pay, all checked on the
+/// same intent, or `none` when no intent passes them.
+function limitsReach(
+  limits: readonly ReadLimit[],
+  payout: Payout,
+  labelsUsable: LabelsUsable
+): Reach {
+  const demands = bookDemands(limits);
+  if (demands === null || !limits.every((limit) => passes(limit, payout))) return "none";
 
-const narrowest = (reaches: readonly Reach[]): Reach =>
-  reaches.reduce<Reach>((worst, reach) => (RANK[reach] < RANK[worst] ? reach : worst), "anyone");
+  const usable = [...demands].every(([name, kind]) =>
+    labelsUsable(kind, name === payout.recipient)
+  );
+  if (!usable) return "none";
+  if (limits.length === 0) return "anyone";
 
-/// Who an entry with limits lets the bunker pay, or `none` when no intent passes its limits.
-function entryReach(entry: HeldEntry, payout: Payout, labelsUsable: LabelsUsable): Reach {
-  if (!entry.limits.every((limit) => passes(limit, payout, labelsUsable))) return "none";
-
-  return entry.limits.some((limit) => limit.operator === IN_LABEL_BOOK) ? "labeled" : "limited";
+  return demands.size > 0 ? "labeled" : "limited";
 }
 
+/// The registry checks every restriction of the provider and then one allow entry, all on the same
+/// intent, so the limits of the allow entry and of every restriction hold together.
 function providerReach(
   held: HeldScope,
   provider: CatalogProvider,
   payout: Payout,
   labelsUsable: LabelsUsable
 ): Reach {
-  const allowed = held.allows
-    .filter((entry) => permits(entry, provider))
-    .map((entry) =>
-      entry.limits.length === 0 ? "anyone" : entryReach(entry, payout, labelsUsable)
-    );
-  const restricted = held.restrictions
-    .filter((entry) => permits(entry, provider))
-    .map((entry) => (entry.limits.length === 0 ? "none" : entryReach(entry, payout, labelsUsable)));
+  const restrictions = held.restrictions.filter((entry) => permits(entry, provider));
+  if (restrictions.some((entry) => entry.limits.length === 0)) return "none";
 
-  return narrowest([widest(allowed), ...restricted]);
+  const restricted = restrictions.flatMap((entry) => entry.limits);
+
+  return widest(
+    held.allows
+      .filter((entry) => permits(entry, provider))
+      .map((entry) => limitsReach([...entry.limits, ...restricted], payout, labelsUsable))
+  );
 }
 
 /// Who the bunker can pay out of its vault under `held`, by the widest action that pays out.

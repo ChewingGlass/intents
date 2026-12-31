@@ -84,7 +84,7 @@ fn send_to_labeled_adds_a_label_book_limit_on_the_recipient() {
     assert_eq!(limits.iter().map(|limit| limit.op()).collect::<Vec<_>>(), [Ok(ScopeOp::InLabelBook)]);
     let to = solana_sha256_hasher::hash(b"to").to_bytes();
     assert_eq!(limits.iter().map(|limit| limit.input).collect::<Vec<_>>(), [to]);
-    let wallet = BookLimit::Kind("wallet").value().unwrap();
+    let wallet = BookLimit("wallet").value().unwrap();
     assert_eq!(limits.iter().map(|limit| limit.value).collect::<Vec<_>>(), [wallet]);
     let effects: Vec<_> = stored.entries.iter().map(|entry| entry.effect().unwrap()).collect();
     assert_eq!(effects, [EntryEffect::Allow, EntryEffect::Restrict]);

@@ -249,7 +249,7 @@ describe("a stranding change", () => {
     const frozen = stateOf({
       lock: "frozen",
       allows: [SENDS],
-      restrictions: [{ rule: SENDS.rule, limits: [{ name: "to", operator: 5, value: null }] }],
+      restrictions: [{ rule: SENDS.rule, limits: [{ name: "to", operator: 5, value: "wallet" }] }],
     });
     const forget = {
       interface: "solana.org/labels.remove@^1",
@@ -276,8 +276,8 @@ describe("a stranding change", () => {
     expect(classify(bunker(frozen, [WALLET_LABEL]), rekind("wallet"))?.kind).not.toBe("stranding");
   });
 
-  it("counts only the entries of the kind that a frozen label book limit names", () => {
-    const limitedTo = (value: string | null) =>
+  it("counts the entries of the kind that a frozen label book limit names, and never a multisig", () => {
+    const limitedTo = (value: string) =>
       stateOf({
         lock: "frozen",
         allows: [SENDS],
@@ -291,8 +291,42 @@ describe("a stranding change", () => {
     };
 
     strands(classify(bunker(limitedTo("wallet"), multisig), touch), /no labeled addresses/);
-    strands(classify(bunker(limitedTo(null), multisig), touch), /no labeled addresses/);
-    expect(classify(bunker(limitedTo("multisig"), multisig), touch)?.kind).not.toBe("stranding");
+    strands(classify(bunker(limitedTo("multisig"), multisig), touch), /no labeled addresses/);
+  });
+
+  it("finds no send when two label book limits on the recipient name different kinds", () => {
+    const toKind = (kind: string) => ({ name: "to", operator: 5, value: kind });
+    const book: BookEntry[] = [WALLET_LABEL, { address: "Team", kind: "multisig" }];
+    const allowsMultisig = stateOf({
+      allows: [
+        { rule: SENDS.rule, limits: [toKind("multisig")] },
+        { rule: "interface:solana.org/labels.add@^1", limits: [] },
+      ],
+    });
+    strands(classify(bunker(allowsMultisig, book), labeledOnly, freeze), /no action|no labeled/);
+
+    const restricted = (kinds: string[][]) =>
+      stateOf({
+        lock: "frozen",
+        allows: [SENDS],
+        restrictions: kinds.map((limits) => ({ rule: SENDS.rule, limits: limits.map(toKind) })),
+      });
+    const touch = {
+      interface: "solana.org/labels.add@^1",
+      implementation: "solana.org/intents.labels.add@^1",
+      inputs: { owner: OWN.vault, addresses: [LABELED], labels: ["Bob"], kinds: ["wallet"] },
+    };
+    strands(
+      classify(bunker(restricted([["wallet"], ["mint"]]), book), touch),
+      /no action|no labeled/
+    );
+    strands(
+      classify(bunker(restricted([["wallet", "mint"]]), book), touch),
+      /no action|no labeled/
+    );
+    expect(classify(bunker(restricted([["wallet"], ["wallet"]]), book), touch)?.kind).not.toBe(
+      "stranding"
+    );
   });
 
   it("blocks every send and freezes the scope", () => {

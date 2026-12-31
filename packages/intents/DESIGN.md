@@ -2386,13 +2386,13 @@ the upgradeable loader does not own. With a zero builder minimum, a step without
 extra account.
 
 **Known recipients.** A limit `<input> in label book as <kind>` holds when the own label book of the
-step's principal holds the address of the input with that kind. The limit `<input> in label book`
-holds for an entry of any kind. That book is `["labels", principal, SHA-256 of ""]`. The limit takes an
-address input that is not an array. Its value is the 32 bytes of the `KindV1` of the kind, as
-`KindV1::new` writes them, or zero for any kind (`BookLimit`). The registry refuses any other value
-when it writes the scope, so each kind has one value. A limit of any kind is tightened by another
-`in label book` limit on the same input. A limit of a kind is tightened only by a limit of the same
-kind. An `==` limit tightens neither, because it can admit an address that the book does not hold.
+step's principal holds the address of the input with that kind. That book is
+`["labels", principal, SHA-256 of ""]`. The limit takes an address input that is not an array. Its
+value is the 32 bytes of the `KindV1` of the kind, as `KindV1::new` writes them (`BookLimit`). The
+registry refuses any other value when it writes the scope, zero included, so each kind has one
+value. The builder refuses `<input> in label book` with no kind (`noLabelKind`). Only a limit of the
+same kind tightens a limit. An `==` limit does not, because it can admit an address that the book
+does not hold.
 
 1. The call names the book in `book`. `check_render_v1` and `check_direct_v1` print its labels in
    the text, and `execute` reads the book for this limit only.
@@ -2403,10 +2403,11 @@ kind. An `==` limit tightens neither, because it can admit an address that the b
    when the book does not hold the address, or when the entry has another kind. The check compares
    the 32 bytes of the entry's kind with the value and decodes nothing. The entry then does not
    match. The step fails with `OutOfScope` unless another entry matches.
-4. `scope.story.sendToLabeled` writes `as wallet`. `bunker.open` labels the system wallet `wallet`
-   and the own scope `scope`, so a send to the own scope fails. A limit of any kind, which scopes
-   written before the kind hold, still admits every entry, the own scope included.
-5. Under a followed scope, each follower checks its own book.
+4. Every restriction of a key and one allow entry hold on the same address, and an entry has one
+   kind. So two limits of different kinds on one input admit no address.
+5. `scope.story.sendToLabeled` writes `as wallet`. `bunker.open` labels the system wallet `wallet`
+   and the own scope `scope`, so a send to the own scope fails.
+6. Under a followed scope, each follower checks its own book.
 
 **Errors.** `VersionTooNew` (6084) and `BuilderTooNew` (6085) follow `NotNewAccount`.
 

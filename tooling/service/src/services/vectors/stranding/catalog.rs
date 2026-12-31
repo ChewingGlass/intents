@@ -24,6 +24,8 @@ pub(super) struct Provider {
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Payout {
     pub(super) amount: Option<[u8; 32]>,
+    /// The SHA-256 of the name of the input that names the recipient.
+    pub(super) recipient: [u8; 32],
 }
 
 #[derive(Clone, Debug)]
@@ -82,14 +84,16 @@ pub(super) fn payout_of(document: &[u8]) -> Option<Payout> {
 
         pays.then_some((sender, max))
     })?;
-    let names_recipient = inputs
+    let recipient = inputs
         .iter()
         .enumerate()
-        .any(|(position, input)| position != sender && !input.signer() && base_of(input) == Some(BaseType::Address));
+        .find(|(position, input)| *position != sender && !input.signer() && base_of(input) == Some(BaseType::Address))
+        .and_then(|(_, input)| interface.text(input.name).ok())
+        .map(sha256)?;
     let amount =
         bound.and_then(|max| input_at(inputs, max)).and_then(|(_, input)| interface.text(input.name).ok()).map(sha256);
 
-    (!interface.is_read() && names_recipient).then_some(Payout { amount })
+    (!interface.is_read()).then_some(Payout { amount, recipient })
 }
 
 /// The provider of an implementation index, when its interface approves it and it is not paused or

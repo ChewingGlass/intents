@@ -87,12 +87,14 @@ const CHANGE_WORDS: Record<ListChange, string> = {
 
 const CHANGE_RANK: Record<ListChange, number> = { none: 0, lessOnly: 1, any: 2 };
 
-/// Whether a send under a label book limit can reach anyone under `governing`: the book holds a
-/// recipient of the limit's kind, or the bunker can add a label.
+/// Whether a label book limit of `kind` can hold under `governing`: the book holds an entry of the
+/// kind, a recipient one when the limit is on the payout's recipient, or the bunker can add a label.
 const labelsUsable =
   (book: readonly BookEntry[], before: ScopeBefore, governing: HeldScope, catalog: Catalog) =>
-  (kind: string | null): boolean =>
-    recipientsOf(book, kind, before.own).length > 0 || addsLabels(governing, catalog);
+  (kind: string, recipient: boolean): boolean =>
+    (recipient
+      ? recipientsOf(book, kind, before.own).length > 0
+      : book.some((entry) => entry.kind === kind)) || addsLabels(governing, catalog);
 
 /// The stranding definition: no action that the bunker's own scope permits can pay out of its vault,
 /// and the bunker can no longer loosen its scope. A followed scope or another controller decides the

@@ -18,13 +18,13 @@ const BOOK = [
 describe("recipientsOf", () => {
   it("counts the entries of the kind that the limit names, but never the vault or its scope", () => {
     expect(recipientsOf(BOOK, "wallet", OWN)).toEqual(["Bob"]);
-    expect(recipientsOf(BOOK, "multisig", OWN)).toEqual(["Multisig"]);
-    expect(recipientsOf(BOOK, "scope", OWN)).toEqual(["Other scope"]);
+    expect(recipientsOf(BOOK, "mint", OWN)).toEqual(["USDC"]);
   });
 
-  it("counts every entry that can receive funds under a limit of any kind", () => {
-    expect(recipientsOf(BOOK, null, OWN)).toEqual(["USDC", "Bob"]);
-    expect(recipientCount(BOOK, [null, "wallet"], OWN)).toBe(2);
+  it("counts no entry of a kind of program account, and counts each address once", () => {
+    expect(recipientsOf(BOOK, "multisig", OWN)).toEqual([]);
+    expect(recipientsOf(BOOK, "scope", OWN)).toEqual([]);
+    expect(recipientCount(BOOK, ["mint", "wallet", "wallet"], OWN)).toBe(2);
   });
 
   it("gives a fresh bunker no labeled recipient", () => {

@@ -48,7 +48,7 @@ fn action(interface: &str, implementation: &str, payout: Option<Payout>) -> Acti
 
 /// A send that pays out, the scope's own changes, and the action that adds a label.
 fn actions() -> Vec<Action> {
-    let sends = Some(Payout { amount: Some(sha256(b"amount")) });
+    let sends = Some(Payout { amount: Some(sha256(b"amount")), recipient: sha256(b"to") });
     let change = |name: &str| action(&format!("solana.org/{name}"), &format!("solana.org/intents.{name}"), None);
 
     vec![
@@ -220,13 +220,13 @@ fn a_removed_label_leaves_the_book_and_the_system_wallet_does_not_count() {
     let held = book(&[(&LABELED, "wallet"), (&SYSTEM, "wallet")]);
     let remove = label_change("labels.remove", json!({ "addresses": [base58(&LABELED)] }));
 
-    assert_eq!(counted(&held, &[], BookLimit::Kind("wallet")), 1);
-    assert_eq!(counted(&held, &[remove], BookLimit::Kind("wallet")), 0);
+    assert_eq!(counted(&held, &[], BookLimit("wallet")), 1);
+    assert_eq!(counted(&held, &[remove], BookLimit("wallet")), 0);
 }
 
-/// `bunker.open` labels the system wallet and its own scope, and neither counts. A limit of a kind
-/// counts the entries of that kind. A limit of any kind counts every other entry but those of the
-/// kinds of program accounts.
+/// `bunker.open` labels the system wallet and its own scope, and neither counts. A limit counts the
+/// entries of its kind. No limit counts an entry of a kind of program account, because funds that a
+/// send moves there cannot come back.
 #[test]
 fn a_limit_counts_the_entries_of_its_kind() {
     let opened = book(&[(&SYSTEM, "wallet"), (&SCOPE, "scope")]);
@@ -235,16 +235,15 @@ fn a_limit_counts_the_entries_of_its_kind() {
         let addresses = [base58(&other_scope), base58(&LABELED)];
         label_change("labels.add", json!({ "addresses": addresses, "labels": ["a", "b"], "kinds": kinds }))
     };
-    let wallet = BookLimit::Kind("wallet");
+    let wallet = BookLimit("wallet");
 
     assert_eq!(counted(&opened, &[], wallet), 0);
-    assert_eq!(counted(&opened, &[], BookLimit::AnyKind), 0);
     assert_eq!(counted(&book(&[(&SCOPE, "wallet")]), &[], wallet), 0);
     assert_eq!(counted(&opened, &[add(json!(["scope", "wallet"]))], wallet), 1);
     assert_eq!(counted(&opened, &[add(json!(["scope"]))], wallet), 1);
     assert_eq!(counted(&opened, &[add(json!(["multisig", "multisig"]))], wallet), 0);
-    assert_eq!(counted(&opened, &[add(json!(["multisig", "multisig"]))], BookLimit::Kind("multisig")), 2);
-    assert_eq!(counted(&opened, &[add(json!(["multisig", "mint"]))], BookLimit::AnyKind), 1);
+    assert_eq!(counted(&opened, &[add(json!(["multisig", "multisig"]))], BookLimit("multisig")), 0);
+    assert_eq!(counted(&opened, &[add(json!(["multisig", "mint"]))], BookLimit("mint")), 1);
 }
 
 /// An add that gives a held recipient another kind takes it out of the recipients of a limit on its
@@ -257,7 +256,7 @@ fn a_label_that_takes_another_kind_leaves_the_recipients_of_its_old_kind() {
     let labeled = intent("scope.story.sendToLabeled", json!({ "actions": ["solana.org/token.transfer@^1 to"] }));
     let text = [labeled, freeze()];
 
-    assert_eq!(counted(&held, std::slice::from_ref(&rekind), BookLimit::Kind("wallet")), 0);
+    assert_eq!(counted(&held, std::slice::from_ref(&rekind), BookLimit("wallet")), 0);
     assert_eq!(strands(&scope(&[TRANSFER]), &text, &held), None);
     let rekinded = [text[0].clone(), rekind.clone(), text[1].clone()];
     assert_eq!(strands(&scope(&[TRANSFER]), &rekinded, &held), Some(Stranding::NoLabeledAddresses));
@@ -282,14 +281,69 @@ fn a_wallet_limit_does_not_count_a_multisig_label() {
     let multisig = book(&[(&LABELED, "multisig")]);
     let entries = [format!("limit:{TRANSFER} where to in label book as wallet")];
     let text = [intent("scope.widen", json!({ "entries": entries })), freeze()];
-    let any = [format!("limit:{TRANSFER} where to in label book")];
-    let any_text = [intent("scope.widen", json!({ "entries": any })), freeze()];
     let multisig_limit = [format!("limit:{TRANSFER} where to in label book as multisig")];
     let multisig_text = [intent("scope.widen", json!({ "entries": multisig_limit })), freeze()];
 
     assert_eq!(strands(&scope(&[TRANSFER]), &text, &multisig), Some(Stranding::NoLabeledAddresses));
-    assert_eq!(strands(&scope(&[TRANSFER]), &any_text, &multisig), Some(Stranding::NoLabeledAddresses));
-    assert_eq!(strands(&scope(&[TRANSFER]), &multisig_text, &multisig), None);
+    assert_eq!(strands(&scope(&[TRANSFER]), &multisig_text, &multisig), Some(Stranding::NoLabeledAddresses));
+}
+
+/// A scope of a send limited to multisig labels that can add a label, and a book of a wallet and a
+/// multisig.
+fn multisig_sends() -> (ScopeModel, HashMap<String, String>) {
+    let limited = format!("{TRANSFER} where to in label book as multisig");
+    let widen = intent("scope.widen", json!({ "entries": [limited] }));
+    let before = scope(&["interface:solana.org/labels.add@^1"]).apply(&[widen], &SCOPE).unwrap();
+    let held = book(&[(&LABELED, "wallet"), (&Address([7; 32]), "multisig")]);
+
+    (before, held)
+}
+
+/// An entry has one kind, so two label book limits of different kinds on one input never hold
+/// together, whether they come from an allow entry and a restriction, from two restrictions, or from
+/// one entry.
+#[test]
+fn two_label_book_limits_of_different_kinds_on_one_input_pay_nobody() {
+    let (before, held) = multisig_sends();
+    let labeled = intent("scope.story.sendToLabeled", json!({ "actions": ["solana.org/token.transfer@^1 to"] }));
+    assert!(strands(&before, &[labeled, freeze()], &held).is_some());
+
+    let restrict = |kind: &str| format!("limit:{TRANSFER} where to in label book as {kind}");
+    let two = intent("scope.widen", json!({ "entries": [restrict("wallet"), restrict("mint")] }));
+    let held_both = book(&[(&LABELED, "wallet"), (&Address([7; 32]), "mint")]);
+    assert!(strands(&scope(&[TRANSFER]), &[two, freeze()], &held_both).is_some());
+
+    let one = format!("limit:{TRANSFER} where to in label book as wallet and to in label book as mint");
+    let one = intent("scope.widen", json!({ "entries": [one] }));
+    assert!(strands(&scope(&[TRANSFER]), &[one, freeze()], &held_both).is_some());
+
+    let same = format!("limit:{TRANSFER} where to in label book as wallet and to in label book as wallet");
+    let same = intent("scope.widen", json!({ "entries": [same] }));
+    assert_eq!(strands(&scope(&[TRANSFER]), &[same, freeze()], &held_both), None);
+}
+
+/// The builder refuses a label book limit that names no kind, so the model reads it as a limit that
+/// no send passes.
+#[test]
+fn a_label_book_limit_without_a_kind_passes_no_send() {
+    let bare = format!("limit:{TRANSFER} where to in label book");
+    let text = [intent("scope.widen", json!({ "entries": [bare] })), freeze()];
+
+    assert_eq!(strands(&scope(&[TRANSFER]), &text, &book(&[(&LABELED, "wallet")])), Some(Stranding::NoPayout));
+}
+
+/// A limit to a kind of program account on an input that is not the recipient, such as the
+/// multisig of a vote, holds for such an entry, so it strands nothing.
+#[test]
+fn a_multisig_limit_on_another_input_holds_for_a_multisig_label() {
+    let memo = format!("limit:{TRANSFER} where memo in label book as multisig");
+    let text = [intent("scope.widen", json!({ "entries": [memo] })), freeze()];
+
+    assert_eq!(strands(&scope(&[TRANSFER]), &text, &book(&[(&LABELED, "multisig")])), None);
+    assert_eq!(
+        strands(&scope(&[TRANSFER]), &text, &book(&[(&LABELED, "wallet")])),
+        Some(Stranding::NoLabeledAddresses)
+    );
 }
 
 #[test]

@@ -23,13 +23,13 @@ const labelsAdd = (kind: string): IntentRequest => ({
 });
 
 describe("a label book limit in a text", () => {
-  it("reads the kind that it names, and any kind without one", () => {
+  it("reads the kind that it names, and refuses a limit without one", () => {
     expect(limitOfText("to in label book as wallet")).toEqual({
       name: "to",
       operator: 5,
       value: "wallet",
     });
-    expect(limitOfText("to in label book")).toEqual({ name: "to", operator: 5, value: null });
+    expect(limitOfText("to in label book").operator).toBe(-1);
     expect(limitOfText("to in label book as Wallet").operator).toBe(-1);
   });
 

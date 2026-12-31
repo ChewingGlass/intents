@@ -41,39 +41,70 @@ fn permits(rule: &str, provider: &Provider) -> bool {
     }
 }
 
-/// Whether a send to the book's entries of the kind that an `in label book` value names can reach
-/// anyone: the book holds such a recipient, or the bunker can add one.
-pub(super) type LabelsUsable<'a> = &'a dyn Fn(&[u8; 32]) -> bool;
+/// Whether the book holds an entry that a send can use under an `in label book` value that names
+/// `kind`. `recipient` says whether the limited input is the payout's recipient. The bunker can
+/// also add a label.
+pub(super) type LabelsUsable<'a> = &'a dyn Fn(&[u8; 32], bool) -> bool;
 
-/// Whether some intent of `payout` passes `limit`. A zero bound on the amount moves nothing.
-fn passes(limit: &HeldLimit, payout: &Payout, labels_usable: LabelsUsable<'_>) -> bool {
+/// Whether some intent of `payout` passes `limit`, which is not an `in label book` limit. A zero
+/// bound on the amount moves nothing.
+fn passes(limit: &HeldLimit, payout: &Payout) -> bool {
     match limit.op {
-        Some(ScopeOp::InLabelBook) => labels_usable(&limit.book_kind),
         Some(ScopeOp::Equal | ScopeOp::Less | ScopeOp::AtMost) => {
             !(limit.zero && payout.amount.is_some_and(|amount| amount == limit.input))
         }
-        Some(ScopeOp::Greater | ScopeOp::AtLeast) => true,
+        Some(ScopeOp::Greater | ScopeOp::AtLeast | ScopeOp::InLabelBook) => true,
         None => false,
     }
 }
 
-fn entry_passes(entry: &HeldEntry, payout: &Payout, labels_usable: LabelsUsable<'_>) -> bool {
-    entry.limits.iter().all(|limit| passes(limit, payout, labels_usable))
+/// The `in label book` value that one input must hold.
+struct BookDemand {
+    input: [u8; 32],
+    kind: [u8; 32],
 }
 
-/// Whether some intent of an action that pays out runs under `scope`: an allow entry whose limits
-/// pass permits a provider, and no restriction of that provider refuses every such intent.
+/// The demand of each input of `limits`. `None` when two limits on one input name different kinds:
+/// an entry has one kind, so no address holds both.
+fn book_demands<'l>(limits: impl Iterator<Item = &'l HeldLimit>) -> Option<Vec<BookDemand>> {
+    let mut demands: Vec<BookDemand> = Vec::new();
+    for limit in limits.filter(|limit| limit.op == Some(ScopeOp::InLabelBook)) {
+        match demands.iter_mut().find(|demand| demand.input == limit.input) {
+            None => demands.push(BookDemand { input: limit.input, kind: limit.book_kind }),
+            Some(demand) if demand.kind == limit.book_kind => {}
+            Some(_) => return None,
+        }
+    }
+
+    Some(demands)
+}
+
+/// Whether some intent of `payout` passes `limits`, which every one of them checks on the same
+/// address: an allow entry's limits and the limits of every restriction of the provider.
+fn limits_pass(limits: &[&HeldLimit], payout: &Payout, labels_usable: LabelsUsable<'_>) -> bool {
+    let Some(demands) = book_demands(limits.iter().copied()) else { return false };
+    let usable = |demand: &BookDemand| labels_usable(&demand.kind, demand.input == payout.recipient);
+
+    limits.iter().all(|limit| passes(limit, payout)) && demands.iter().all(usable)
+}
+
+/// Whether some intent of an action that pays out runs under `scope`. The registry checks every
+/// restriction of the provider and then one allow entry, all on the same intent, so the limits of
+/// an allow entry and of every restriction hold together.
 pub(super) fn pays_out(scope: &ScopeModel, actions: &[Action], labels_usable: LabelsUsable<'_>) -> bool {
     let runs = |provider: &Provider, payout: &Payout| {
-        let allowed = scope
-            .allows
-            .iter()
-            .any(|entry| permits(&entry.rule, provider) && entry_passes(entry, payout, labels_usable));
-        let refused = scope.restrictions.iter().any(|entry| {
-            permits(&entry.rule, provider) && (entry.limits.is_empty() || !entry_passes(entry, payout, labels_usable))
-        });
+        let restrictions: Vec<&HeldEntry> =
+            scope.restrictions.iter().filter(|entry| permits(&entry.rule, provider)).collect();
+        if restrictions.iter().any(|entry| entry.limits.is_empty()) {
+            return false;
+        }
 
-        allowed && !refused
+        let restricted = restrictions.iter().flat_map(|entry| entry.limits.iter());
+        scope.allows.iter().filter(|entry| permits(&entry.rule, provider)).any(|allow| {
+            let limits: Vec<&HeldLimit> = allow.limits.iter().chain(restricted.clone()).collect();
+
+            limits_pass(&limits, payout, labels_usable)
+        })
     };
 
     actions.iter().any(|action| {

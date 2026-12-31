@@ -6,9 +6,9 @@
 //!
 //! A limit value is an integer, a decimal amount, `true` or `false`, a Base58 address, a string,
 //! or the hex of bytes. A string cannot hold `;`, ` and ` or a control character, so the printed
-//! entries split one way. An array input has no limit here. `<input> in label book` limits an
-//! address to the principal's own book, and `<input> in label book as <kind>` to its entries of
-//! that kind. The registry instruction checks every entry again.
+//! entries split one way. An array input has no limit here. `<input> in label book as <kind>` limits
+//! an address to the entries of that kind in the principal's own book. The registry instruction
+//! checks every entry again.
 
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -148,7 +148,8 @@ fn parse_limit(text: &str) -> core::result::Result<LimitText<'_>, Refusal> {
         "<=" => ScopeOp::AtMost,
         ">" => ScopeOp::Greater,
         ">=" => ScopeOp::AtLeast,
-        "in" if value == "label book" || value.starts_with("label book as ") => ScopeOp::InLabelBook,
+        "in" if value == "label book" => return Err(Refusal::NoLabelKind),
+        "in" if value.starts_with("label book as ") => ScopeOp::InLabelBook,
         _ => return Err(Refusal::BadScopeLimit),
     };
     let printable = !value.is_empty() && !value.contains(';') && !value.chars().any(char::is_control);
@@ -488,14 +489,11 @@ fn encode_value(kind: ValueType, text: &str, places: u8) -> core::result::Result
     }
 }
 
-/// The value of `label book` or `label book as <kind>`, whose kind `check_kind` accepts.
+/// The value of `label book as <kind>`, whose kind `check_kind` accepts.
 fn book_limit(text: &str) -> core::result::Result<[u8; 32], Refusal> {
-    let kind = match text.strip_prefix("label book as ") {
-        Some(kind) => BookLimit::Kind(kind),
-        None => BookLimit::AnyKind,
-    };
+    let kind = text.strip_prefix("label book as ").ok_or(Refusal::NoLabelKind)?;
 
-    kind.value().map_err(|_| Refusal::BadScopeLimit)
+    BookLimit(kind).value().map_err(|_| Refusal::BadScopeLimit)
 }
 
 fn padded(bytes: &[u8]) -> core::result::Result<[u8; 32], Refusal> {
@@ -575,28 +573,24 @@ mod tests {
         assert_eq!(parsed("0.0000001", 6), None);
     }
 
-    #[test]
-    fn a_label_book_limit_has_one_text() {
-        let parsed = parse_limit("to in label book").ok();
-        assert!(parsed.is_some_and(|limit| limit.input == "to" && limit.op == ScopeOp::InLabelBook));
-
-        for refused in ["to in book", "to in label book ", "to in", "to label book"] {
-            assert!(parse_limit(refused).is_err(), "{refused}");
-        }
-    }
-
-    /// `as <kind>` names the kind of the entry, in the form that `check_kind` accepts.
+    /// `as <kind>` names the kind of the entry, in the form that `check_kind` accepts. A limit without
+    /// a kind is refused with a sentence that asks for one.
     #[test]
     fn a_label_book_limit_names_one_kind() {
-        let value = |text: &str| parse_limit(text).ok().map(|limit| book_limit(limit.value));
-
-        assert_eq!(value("to in label book"), Some(Ok([0; 32])));
+        let parsed = parse_limit("to in label book as wallet").ok();
+        assert!(parsed.as_ref().is_some_and(|limit| limit.input == "to" && limit.op == ScopeOp::InLabelBook));
         assert_eq!(
-            value("to in label book as wallet"),
-            Some(BookLimit::Kind("wallet").value().map_err(|_| Refusal::BadScopeLimit))
+            parsed.map(|limit| book_limit(limit.value)),
+            Some(BookLimit("wallet").value().map_err(|_| Refusal::BadScopeLimit))
         );
+        assert_eq!(parse_limit("to in label book").err(), Some(Refusal::NoLabelKind));
 
+        let value = |text: &str| parse_limit(text).ok().map(|limit| book_limit(limit.value));
         for refused in [
+            "to in book",
+            "to in label book ",
+            "to in",
+            "to label book",
             "to in label book as",
             "to in label book as Wallet",
             "to in label book as wallet ",
@@ -613,14 +607,14 @@ mod tests {
         let parsed = |text: &str| parse_entry(text).map(|entry| (entry.prefix, entry.limits.len())).ok();
 
         assert_eq!(parsed(rule), Some((EntryPrefix::Allow, 0)));
-        assert_eq!(parsed(&format!("limit:{rule} where to in label book")), Some((EntryPrefix::Limit, 1)));
+        assert_eq!(parsed(&format!("limit:{rule} where to in label book as wallet")), Some((EntryPrefix::Limit, 1)));
         assert_eq!(parsed(&format!("deny:{rule}")), Some((EntryPrefix::Deny, 0)));
         assert_eq!(parsed("deny:org:ore.com"), Some((EntryPrefix::Deny, 0)));
 
         for refused in [
             format!("limit:{rule}"),
-            format!("deny:{rule} where to in label book"),
-            "limit:org:ore.com where to in label book".into(),
+            format!("deny:{rule} where to in label book as wallet"),
+            "limit:org:ore.com where to in label book as wallet".into(),
             format!("limit:deny:{rule}"),
             format!("Deny:{rule}"),
             format!(" deny:{rule}"),

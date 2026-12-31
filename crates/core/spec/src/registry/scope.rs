@@ -91,7 +91,7 @@ wire_code! {
         Greater = 3,
         AtLeast = 4,
         /// The input is an address in the principal's own label book. The value names the kind of
-        /// its entry, or is zero for any kind (`labels::BookLimit`).
+        /// its entry (`labels::BookLimit`).
         InLabelBook = 5,
     }
 }

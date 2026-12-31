@@ -26,11 +26,12 @@ import {
   type ScopeView,
 } from "@/devnet/scope";
 import type { Session } from "@/devnet/session";
+import { NO_LABEL_KIND } from "@/model/book-limit";
 import { type DelayFindings, delayFindings } from "@/model/delay-check";
 import type { Catalog } from "@/model/publisher-catalog";
 import { changesFollowerEntries, type ScopeNotes, scopeNotes } from "@/model/scope-notes";
 import { classifyScopeText, type OneWayOutcome, type ScopeBefore } from "@/model/scope-outcome";
-import { entryEffectOf, ruleOfEntry } from "@/model/scope-rule";
+import { entryEffectOf, limitsOfEntry, ruleOfEntry } from "@/model/scope-rule";
 import {
   applyText,
   changesScope,
@@ -161,6 +162,10 @@ async function addsFollowedGuard(
   return !guards.some(({ program }) => program === SCOPE_GUARD_PROGRAM);
 }
 
+/// Whether `entry` holds a label book limit that names no kind, which the registry's builder refuses.
+const namesNoLabelKind = (entry: string): boolean =>
+  limitsOfEntry(entry).some((limit) => limit.trim().endsWith(" in label book"));
+
 /// Whether `intent` changes the bunker's own scope, its guard, or its book. An add can give an entry
 /// another kind, which takes it out of the recipients of a limit on its old kind.
 const touchesOwn = (session: Session) => (intent: IntentRequest) =>
@@ -235,6 +240,9 @@ export async function checkScopeText(
     readCatalog(),
     oneEntryRent().catch(() => null),
   ]);
+  const written = [...added, ...removals.replace];
+  if (written.some(namesNoLabelKind)) fail({ kind: "wallet", reason: NO_LABEL_KIND });
+
   const unnamed = unnamedInput(ofOwn);
   if (unnamed !== null)
     fail({

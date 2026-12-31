@@ -86,33 +86,23 @@ impl KindV1 {
     }
 }
 
-/// The kind that an `in label book` limit admits. The limit's value is zero for any kind, or the 32
-/// bytes of the [`KindV1`] of that kind, so the check compares the bytes and decodes nothing.
+/// The kind that an `in label book` limit admits. The limit's value is the 32 bytes of the
+/// [`KindV1`] of that kind, so the check compares the bytes and decodes nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BookLimit<'a> {
-    AnyKind,
-    Kind(&'a str),
-}
+pub struct BookLimit<'a>(pub &'a str);
 
 impl<'a> BookLimit<'a> {
-    /// Fails unless `value` is zero or the bytes that [`KindV1::new`] writes, so each kind has one value.
+    /// Fails unless `value` holds the bytes that [`KindV1::new`] writes, so each kind has one value.
     pub fn parse(value: &'a [u8; 32]) -> Result<Self, LabelError> {
-        if *value == [0; 32] {
-            return Ok(Self::AnyKind);
-        }
-
         let kind: &KindV1 = bytemuck::from_bytes(value);
         let text = kind.text().map_err(|_| LabelError::KindText)?;
         check_kind(text)?;
 
-        Ok(Self::Kind(text))
+        Ok(Self(text))
     }
 
     pub fn value(&self) -> Result<[u8; 32], LabelError> {
-        match self {
-            Self::AnyKind => Ok([0; 32]),
-            Self::Kind(text) => Ok(bytemuck::cast(KindV1::new(text)?)),
-        }
+        Ok(bytemuck::cast(KindV1::new(self.0)?))
     }
 }
 
@@ -185,11 +175,11 @@ impl<'a> Labels<'a> {
     }
 
     /// Whether the list holds `address` with the kind that the `in label book` value `kind` names
-    /// ([`BookLimit`]). A zero value admits any kind.
+    /// ([`BookLimit`]).
     pub fn holds_with_kind(&self, address: &Address, kind: &[u8; 32]) -> bool {
         let Some(entry) = self.find(address).ok().and_then(|at| self.entries.get(at)) else { return false };
 
-        *kind == [0; 32] || self.kinds.get(usize::from(entry.kind)).is_some_and(|held| bytemuck::bytes_of(held) == kind)
+        self.kinds.get(usize::from(entry.kind)).is_some_and(|held| bytemuck::bytes_of(held) == kind)
     }
 
     /// Fails unless each kind and each label pass the rules that `add_labels` checks, and each entry
@@ -364,26 +354,25 @@ mod tests {
         let entry = |byte, kind, label| LabelV1::new(Address([byte; 32]), Index::new(kind), label).unwrap();
         let data = account(&kinds, &[entry(1, 0, "Bob"), entry(2, 1, "Team"), entry(3, 2, "Lost")]);
         let labels = Labels::parse(&data).unwrap();
-        let [wallet, multisig] = ["wallet", "multisig"].map(|kind| BookLimit::Kind(kind).value().unwrap());
-        let any = BookLimit::AnyKind.value().unwrap();
+        let [wallet, multisig] = ["wallet", "multisig"].map(|kind| BookLimit(kind).value().unwrap());
 
         assert!(labels.holds_with_kind(&Address([1; 32]), &wallet));
         assert!(!labels.holds_with_kind(&Address([1; 32]), &multisig));
         assert!(labels.holds_with_kind(&Address([2; 32]), &multisig));
         assert!(!labels.holds_with_kind(&Address([3; 32]), &wallet));
-        for byte in [1, 2, 3] {
-            assert!(labels.holds_with_kind(&Address([byte; 32]), &any), "{byte}");
-        }
-
-        assert!(!labels.holds_with_kind(&Address([4; 32]), &any));
+        assert!(!labels.holds_with_kind(&Address([4; 32]), &wallet));
     }
 
-    /// Each kind has one value, so two values never admit the same entries.
+    /// Each kind has one value, so two values never admit the same entries. A limit always names a
+    /// kind, so a zero value is no limit.
     #[test]
     fn a_book_limit_value_is_canonical() {
-        let wallet = BookLimit::Kind("wallet").value().unwrap();
-        assert_eq!(BookLimit::parse(&wallet), Ok(BookLimit::Kind("wallet")));
-        assert_eq!(BookLimit::parse(&[0; 32]), Ok(BookLimit::AnyKind));
+        let wallet = BookLimit("wallet").value().unwrap();
+        assert_eq!(BookLimit::parse(&wallet), Ok(BookLimit("wallet")));
+
+        let longest = "a".repeat(MAX_KIND_LEN);
+        let value = BookLimit(&longest).value().unwrap();
+        assert_eq!(BookLimit::parse(&value), Ok(BookLimit(&longest)));
 
         let mut padded = wallet;
         padded[20] = 1;
@@ -391,11 +380,12 @@ mod tests {
         long[31] = 32;
         let mut upper = wallet;
         upper[0] = b'W';
-        for refused in [padded, long, upper, [1; 32]] {
+        for refused in [padded, long, upper, [0; 32], [1; 32]] {
             assert!(BookLimit::parse(&refused).is_err(), "{refused:?}");
         }
 
-        assert!(BookLimit::Kind("Wallet").value().is_err());
+        assert!(BookLimit("Wallet").value().is_err());
+        assert!(BookLimit(&"a".repeat(MAX_KIND_LEN + 1)).value().is_err());
     }
 
     #[test]

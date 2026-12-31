@@ -101,7 +101,7 @@ export const ruleOfEntry = (entry: string): string => {
   return body.split(LIMITS_START)[0] ?? body;
 };
 
-/// The limits of an entry as their texts, such as `to in label book`.
+/// The limits of an entry as their texts, such as `to in label book as wallet`.
 export function limitsOfEntry(entry: string): string[] {
   const [, limits] = entryEffectOf(entry).body.split(LIMITS_START, 2);
 

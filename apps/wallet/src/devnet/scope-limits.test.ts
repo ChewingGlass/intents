@@ -59,14 +59,6 @@ describe("the limits of a scope entry", () => {
     );
   });
 
-  it("reads a known recipients limit without a value", async () => {
-    const limits: RawLimit[] = [
-      { input: await hashOf("to"), value: new Uint8Array(32), op: 5, baseType: 12, array: false },
-    ];
-
-    expect(describeLimits(limits, await inputsByHash(TRANSFER))).toEqual(["to in label book"]);
-  });
-
   it("reads the kind that a known recipients limit names", async () => {
     const kind = new Uint8Array(32);
     kind.set(new TextEncoder().encode("wallet"));
@@ -81,7 +73,7 @@ describe("the limits of a scope entry", () => {
   });
 
   it("parses the texts of a label book limit", () => {
-    expect(bookKindOfText("in label book")).toBeNull();
+    expect(bookKindOfText("in label book")).toBeUndefined();
     expect(bookKindOfText("in label book as wallet")).toBe("wallet");
     expect(bookKindOfText("in label book as Wallet")).toBeUndefined();
     expect(bookKindOfText("in label book as")).toBeUndefined();

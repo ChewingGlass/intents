@@ -5,6 +5,7 @@
 import { allowedRows } from "@/model/allowed-rows";
 import { labeledWords, limitsSentence } from "@/model/limit-words";
 import type { Catalog } from "@/model/publisher-catalog";
+import { RECIPIENT_KIND } from "@/model/recipients";
 import { type HeldEntry, heldRestrictionText } from "@/model/send-limits";
 
 export interface RestrictionRow {
@@ -19,11 +20,11 @@ const RECIPIENT = "to";
 
 /// The kind of the label book limit that alone limits each send of `restriction`, or `undefined`
 /// when the restriction has other limits.
-function onlyLabeled(restriction: HeldEntry): string | null | undefined {
+function onlyLabeled(restriction: HeldEntry): string | undefined {
   const [limit, ...others] = restriction.limits;
   const labeled = limit?.name === RECIPIENT && limit.operator === IN_LABEL_BOOK;
 
-  return labeled && others.length === 0 ? limit.value : undefined;
+  return labeled && others.length === 0 ? (limit.value ?? undefined) : undefined;
 }
 
 const ruleTitle = (rule: string, catalog: Catalog) =>
@@ -62,7 +63,7 @@ function limitRow(group: readonly HeldEntry[], catalog: Catalog): RestrictionRow
   return {
     title:
       first === undefined || labeled !== undefined
-        ? `Sends go only to ${labeledWords(labeled ?? null)}`
+        ? `Sends go only to ${labeledWords(labeled ?? RECIPIENT_KIND)}`
         : limitsSentence(first.limits),
     detail: `For ${new Intl.ListFormat("en", { type: "conjunction" }).format(titles)}.`,
     remove: removalOf(group),

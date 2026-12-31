@@ -46,28 +46,6 @@ function LabelWait(props: { editable: boolean }) {
   );
 }
 
-/// A scope written before a limit named a kind lets a send pay any label, the bunker's own scope
-/// included. The labeled addresses story adds a restriction to wallet labels, which tightens at once.
-function AnyKindOffer() {
-  const page = useScopePage();
-
-  return (
-    <div className="flex flex-col gap-2xs">
-      <p className="type-body-sm text-subtle">
-        A send can go to any label, the bunker's own scope included.
-      </p>
-      <Button
-        size="sm"
-        variant="secondary"
-        className="self-start"
-        onClick={() => page.start(LABELED_ONLY)}
-      >
-        Only allow sends to wallet labels
-      </Button>
-    </div>
-  );
-}
-
 export function PaySections() {
   const page = useScopePage();
   if (page.catalog === undefined || page.held === undefined) return null;
@@ -97,7 +75,6 @@ export function PaySections() {
             Only allow sends to labeled addresses
           </Button>
         )}
-        {editable && kinds.includes(null) && <AnyKindOffer />}
         {toLabeled && <LabelWait editable={page.readOnly === null} />}
       </Section>
       <Section

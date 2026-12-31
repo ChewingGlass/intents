@@ -8,6 +8,7 @@
     reason = "the fixtures panic like the tests that call them"
 )]
 
+use intents_spec::registry::labels::BookLimit;
 use intents_spec::registry::scope::{EntryEffect, Scope, ScopeEntry, ScopeLock, ScopeOp};
 use intents_spec::BaseType;
 use registry::{
@@ -25,9 +26,13 @@ pub(crate) fn restriction(entry: ScopeEntryArgs) -> ScopeEntryArgs {
 }
 
 pub(crate) fn to_in_label_book() -> ScopeLimitArgs {
+    to_in_label_book_as("wallet")
+}
+
+fn to_in_label_book_as(kind: &str) -> ScopeLimitArgs {
     ScopeLimitArgs {
         input: solana_sha256_hasher::hash(b"to").to_bytes(),
-        value: [0; 32],
+        value: BookLimit(kind).value().unwrap(),
         operator: ScopeOp::InLabelBook.into(),
         value_type: [BaseType::Address.into(), 0],
     }
@@ -134,6 +139,24 @@ fn an_allow_entry_and_a_restriction_of_one_rule_change_apart() {
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0].effect(), Ok(EntryEffect::Restrict));
     assert_eq!(kept[0].rule(), Ok(TRANSFER));
+}
+
+/// A limit of another kind admits other entries, so a replacement of an allow entry's `as wallet`
+/// by another kind loosens, and a narrow-only scope refuses it.
+#[test]
+fn a_narrow_only_scope_refuses_a_replacement_by_another_kind() {
+    let mut delayed = Delayed::new().unwrap();
+    let allow = |kind: &str| entry(TRANSFER, vec![to_in_label_book_as(kind)]);
+    delayed.change(ScopeUpdate::Widen(vec![allow("wallet")])).unwrap();
+    delayed.advance(DELAY_SECONDS);
+    delayed.change(ScopeUpdate::Widen(vec![allow("wallet")])).unwrap();
+    delayed.change(ScopeUpdate::SetLock(ScopeLock::NarrowOnly.code())).unwrap();
+    let held = entries(&delayed);
+    let named = held.iter().find(|entry| entry.allows() && entry.rule() == Ok(TRANSFER)).map(EntryName::of).unwrap();
+
+    let replace = vec![ScopeReplacement { entry: named, new_entry: allow("multisig") }];
+    let refused = delayed.change(ScopeUpdate::Narrow(NarrowScopeArgs { remove: Vec::new(), replace })).unwrap_err();
+    assert!(refused.is(RegistryError::ScopeLocked), "{refused}");
 }
 
 /// A restriction that names no input of its interface is refused when it is added.

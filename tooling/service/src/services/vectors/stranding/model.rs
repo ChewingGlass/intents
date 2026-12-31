@@ -76,13 +76,10 @@ fn op_of(text: &str) -> Option<ScopeOp> {
     }
 }
 
-/// The value of `in label book` or `in label book as <kind>`, as the registry's builder writes it.
-/// `None` for a kind that the registry refuses.
+/// The value of `in label book as <kind>`, as the registry's builder writes it. `None` for a text
+/// that the builder refuses.
 fn book_kind_of_text(rest: &str) -> Option<[u8; 32]> {
-    match rest.strip_prefix("in label book as ") {
-        Some(kind) => BookLimit::Kind(kind).value().ok(),
-        None => (rest == "in label book").then_some([0; 32]),
-    }
+    BookLimit(rest.strip_prefix("in label book as ")?).value().ok()
 }
 
 /// A limit as a text states it, such as `amount <= 5` or `to in label book as wallet`.
@@ -196,11 +193,9 @@ impl ScopeModel {
             "scope.story.allowProvider" => story(format!("impl:{}", text("provider"))),
             "scope.story.blockAction" => story(format!("deny:interface:{}", text("action"))),
             "scope.story.blockProvider" => story(format!("deny:impl:{}", text("provider"))),
-            // The retired id still runs until its publisher removes its versions.
-            "scope.story.sendToLabeled" | "scope.story.sendToContacts" => self
-                .widened(&items(inputs, |[action, recipient, _]| {
-                    format!("limit:interface:{action} where {recipient} in label book as wallet")
-                })),
+            "scope.story.sendToLabeled" => self.widened(&items(inputs, |[action, recipient, _]| {
+                format!("limit:interface:{action} where {recipient} in label book as wallet")
+            })),
             "scope.story.limitSend" => {
                 let amount = inputs.get("amount").map(Value::to_string).unwrap_or_default();
                 let (amount, mint) = (amount.trim_matches('"'), text("mint"));

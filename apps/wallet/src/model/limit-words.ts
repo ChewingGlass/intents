@@ -13,10 +13,10 @@ const RECIPIENT = "to";
 
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/// The entries that a label book limit of `kind` admits, in words: labeled addresses for a wallet or
-/// any kind, and `<kind> labels` for another kind.
+/// The entries that a label book limit of `kind` admits, in words: labeled addresses for a wallet,
+/// and `<kind> labels` for another kind.
 export const labeledWords = (kind: string | null): string =>
-  kind === null || kind === RECIPIENT_KIND ? "labeled addresses" : `${kind} labels`;
+  kind === RECIPIENT_KIND ? "labeled addresses" : `${kind ?? ""} labels`;
 
 export function limitWords({ name, operator, value }: ReadLimit): string {
   if (operator === IN_LABEL_BOOK)

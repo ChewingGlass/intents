@@ -447,15 +447,9 @@ pub fn tightens(old: &[ScopeLimit], new: &[ScopeLimit]) -> Result<bool> {
     Ok(true)
 }
 
-/// An `in label book` limit of any kind is implied by one of any kind or of a named kind.
 fn has_stronger_limit(limit: &ScopeLimit, op: ScopeOp, kind: ValueType, new: &[ScopeLimit]) -> Result<bool> {
-    let any_kind = op == ScopeOp::InLabelBook && limit.value == [0; 32];
-
     for other in new.iter().filter(|other| other.input == limit.input && other.value_type == limit.value_type) {
-        let new_op = other.op().ok();
-        if implies(op, new_op, compare(kind, &other.value, &limit.value)?)
-            || (any_kind && new_op == Some(ScopeOp::InLabelBook))
-        {
+        if implies(op, other.op().ok(), compare(kind, &other.value, &limit.value)?) {
             return Ok(true);
         }
     }
@@ -649,34 +643,20 @@ mod tests {
         assert!(tightens(&[limit(kind, ScopeOp::AtLeast, five)], &[limit(kind, ScopeOp::Greater, five)]).unwrap());
     }
 
-    /// An `==` limit can admit an address that the book does not hold, so only another `in label
-    /// book` limit tightens one.
+    /// An `==` limit can admit an address that the book does not hold, so only an `in label book`
+    /// limit of the same kind tightens one.
     #[test]
-    fn only_an_in_label_book_limit_tightens_another() {
+    fn only_an_in_label_book_limit_of_the_same_kind_tightens_another() {
         let address = ValueType { base: BaseType::Address, array: false };
-        let book = limit(address, ScopeOp::InLabelBook, [0; 32]);
+        let book = |kind: &str| limit(address, ScopeOp::InLabelBook, BookLimit(kind).value().unwrap());
+        let [wallet, multisig] = [book("wallet"), book("multisig")];
         let equal = limit(address, ScopeOp::Equal, [3; 32]);
 
-        assert!(tightens(&[book], &[book]).unwrap());
-        assert!(!tightens(&[book], &[equal]).unwrap());
-        assert!(!tightens(&[equal], &[book]).unwrap());
-        assert!(tightens(&[], &[book]).unwrap());
-    }
-
-    /// A named kind admits a part of the entries that any kind admits, so it tightens a limit of any
-    /// kind. Only the same kind tightens a named kind.
-    #[test]
-    fn a_named_kind_tightens_only_any_kind_and_itself() {
-        let address = ValueType { base: BaseType::Address, array: false };
-        let book = |kind: BookLimit<'_>| limit(address, ScopeOp::InLabelBook, kind.value().unwrap());
-        let [any, wallet, multisig] =
-            [BookLimit::AnyKind, BookLimit::Kind("wallet"), BookLimit::Kind("multisig")].map(book);
-
-        assert!(tightens(&[any], &[wallet]).unwrap());
         assert!(tightens(&[wallet], &[wallet]).unwrap());
-        assert!(!tightens(&[wallet], &[any]).unwrap());
         assert!(!tightens(&[wallet], &[multisig]).unwrap());
-        assert!(tightens(&[any, wallet], &[wallet]).unwrap());
+        assert!(!tightens(&[wallet], &[equal]).unwrap());
+        assert!(!tightens(&[equal], &[wallet]).unwrap());
+        assert!(tightens(&[], &[wallet]).unwrap());
     }
 
     #[test]

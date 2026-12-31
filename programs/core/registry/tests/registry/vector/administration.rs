@@ -216,7 +216,7 @@ fn limit_to_the_book(setup: &mut Setup, labels: &[(Address, &str)]) {
     restriction.limit_count = 1;
     restriction.limits[0] = ScopeLimit {
         input: solana_sha256_hasher::hash(b"to").to_bytes(),
-        value: [0; 32],
+        value: intents_spec::registry::labels::BookLimit("wallet").value().unwrap(),
         op: Checked::new(ScopeOp::InLabelBook),
         value_type: Checked::from_bytes([intents_spec::BaseType::Address.into(), 0]),
         reserved: Reserved::ZERO,

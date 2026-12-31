@@ -1,6 +1,5 @@
 //! A scope limit `<input> in label book as <kind>`: the input's address must be in the own label book
-//! of the step's principal, with that kind. A limit without a kind admits any kind. The step names
-//! the book in its arguments.
+//! of the step's principal, with that kind. The step names the book in its arguments.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
@@ -68,7 +67,7 @@ pub(crate) fn limit_to_book(setup: &mut Transfer, owner: &Keypair, kind: BookLim
 /// The limit that `scope.story.sendToLabeled` writes: `to in label book as wallet`.
 fn limit_to_known_recipients(setup: &mut Transfer) {
     let from = setup.from.insecure_clone();
-    limit_to_book(setup, &from, BookLimit::Kind("wallet"));
+    limit_to_book(setup, &from, BookLimit("wallet"));
 }
 
 fn sha256(bytes: &[u8]) -> [u8; 32] {
@@ -177,7 +176,7 @@ fn a_named_kind_admits_only_entries_of_that_kind() {
         assert!(refused.is(RegistryError::OutOfScope), "{kind}: {refused}");
     }
 
-    limit_to_book(&mut setup, &from, BookLimit::Kind("multisig"));
+    limit_to_book(&mut setup, &from, BookLimit("multisig"));
     label_of_kind(&mut setup, &from, &to, "Bob", "multisig");
     transfer(&mut setup, Some(book)).unwrap();
 
@@ -186,18 +185,26 @@ fn a_named_kind_admits_only_entries_of_that_kind() {
     assert!(refused.is(RegistryError::OutOfScope), "{refused}");
 }
 
-/// A zero value, which scopes written before named kinds hold, admits an entry of any kind.
+/// Every restriction of a key holds on the same address, and an entry has one kind. So an `as scope`
+/// and an `as wallet` restriction of one key refuse a send to an entry of either kind.
 #[test]
-fn a_zero_value_admits_an_entry_of_any_kind() {
+fn two_restrictions_of_different_kinds_refuse_every_entry() {
     let mut setup = limited_transfer();
     let from = setup.from.insecure_clone();
     let book = book_of(&from.pubkey());
     let to = setup.to.pubkey();
-    limit_to_book(&mut setup, &from, BookLimit::AnyKind);
+    let restriction = |kind: &str| ScopeEntryArgs {
+        effect: 1,
+        ..known_recipient("to", kind_value(BookLimit(kind)), BaseType::Address)
+    };
+    let widen = ScopeUpdate::Widen(vec![restriction("scope"), restriction("wallet")]);
+    let interface = setup.published.accounts.interface_version;
+    change_own_scope(&mut setup.svm, &from, widen, &[interface]).unwrap();
 
-    for kind in ["wallet", "scope", "mint"] {
+    for kind in ["scope", "wallet"] {
         label_of_kind(&mut setup, &from, &to, "Bob", kind);
-        transfer(&mut setup, Some(book)).unwrap();
+        let refused = transfer(&mut setup, Some(book)).unwrap_err();
+        assert!(refused.is(RegistryError::OutOfScope), "{kind}: {refused}");
     }
 }
 
@@ -209,7 +216,7 @@ fn a_follower_checks_the_named_kind_in_its_own_book() {
     let leader = funded(&mut setup.svm, SOL).unwrap();
     own_scope::set_defaults(&mut setup.svm, &["org:solana.org"]).unwrap();
     own_scope::create(&mut setup.svm, &setup.fee_payer, &leader.pubkey()).unwrap();
-    limit_to_book(&mut setup, &leader, BookLimit::Kind("wallet"));
+    limit_to_book(&mut setup, &leader, BookLimit("wallet"));
     let followed = own_scope::address(&leader.pubkey());
 
     own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
@@ -296,8 +303,8 @@ fn the_planner_passes_the_book_that_the_limit_reads() {
     send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &from]).unwrap();
 }
 
-/// The limit names an address input that is not an array. Its value is zero or the bytes that
-/// `KindV1::new` writes for a kind, so the registry refuses any other value when it writes the scope.
+/// The limit names an address input that is not an array. Its value is the bytes that `KindV1::new`
+/// writes for a kind, so the registry refuses any other value, zero included, when it writes the scope.
 #[test]
 fn an_in_label_book_limit_takes_an_address_and_a_canonical_kind() {
     let mut setup = Transfer::new(definitions::SYSTEM_TRANSFER).unwrap();
@@ -305,12 +312,12 @@ fn an_in_label_book_limit_takes_an_address_and_a_canonical_kind() {
     own_scope::create(&mut setup.svm, &setup.fee_payer, &setup.from.pubkey()).unwrap();
     let interface = setup.published.accounts.interface_version;
 
-    let wallet = kind_value(BookLimit::Kind("wallet"));
+    let wallet = kind_value(BookLimit("wallet"));
     let mut padded = wallet;
     padded[20] = 1;
     let mut upper = wallet;
     upper[0] = b'W';
-    let refused_values = [[1; 32], padded, upper];
+    let refused_values = [[0; 32], [1; 32], padded, upper];
     let refused = refused_values
         .iter()
         .map(|value| known_recipient("to", *value, BaseType::Address))
@@ -385,16 +392,10 @@ fn measure_an_in_label_book_limit() {
     label(&mut setup, &from, &to, "Bob");
     let without = units(&mut setup, book);
 
-    limit_to_book(&mut setup, &from, BookLimit::AnyKind);
-    let any_kind = units(&mut setup, book);
     limit_to_known_recipients(&mut setup);
     let wallet = units(&mut setup, book);
 
-    println!(
-        "MEASURE in label book limit: {} CU more as wallet, {} CU more of any kind, {without} CU without it",
-        wallet - without,
-        any_kind - without
-    );
+    println!("MEASURE in label book limit: {} CU more as wallet, {without} CU without it", wallet - without);
 }
 
 pub(crate) fn units(setup: &mut Transfer, book: Address) -> u64 {

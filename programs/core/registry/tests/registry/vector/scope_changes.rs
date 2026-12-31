@@ -202,13 +202,14 @@ fn widen_adds_an_amount_limit_in_its_mints_decimals_and_refuses_another_spelling
     assert_eq!(stored.limit_values, vec![amount(1_500_000_000), [0; 32]]);
 }
 
-/// The registry stores an `in label book` limit with a zero value.
+/// `as <kind>` stores the bytes of the kind as the limit's value. A limit without a kind, or with a
+/// kind that `check_kind` refuses, does not build.
 #[test]
-fn widen_adds_a_limit_to_the_label_book() {
+fn widen_adds_a_limit_to_one_kind_of_the_label_book() {
     let mut changes = ScopeChanges::new(scope_definitions!("widen")).unwrap();
     let scope = changes.payer_scope(vec![rule_entry("org:solana.foundation")]).unwrap();
     let vault = changes.vault();
-    let known = "interface:solana.org/token.transfer@^1 where to in label book";
+    let known = "interface:solana.org/token.transfer@^1 where to in label book as wallet";
     let text =
         changes.run("widen", &format!(r#"{{"authority":"{vault}","scope":"{scope}","entries":["{known}"]}}"#)).unwrap();
 
@@ -217,20 +218,12 @@ fn widen_adds_a_limit_to_the_label_book() {
     let stored = Scope::parse(&data).unwrap();
     let limits: Vec<_> = stored.entries.iter().flat_map(|entry| entry.limits().unwrap().to_vec()).collect();
     assert_eq!(limits.iter().map(|limit| limit.op()).collect::<Vec<_>>(), [Ok(ScopeOp::InLabelBook)]);
-    assert_eq!(changes.stored(&scope).unwrap().limit_values, vec![[0; 32]]);
-}
-
-/// `as <kind>` stores the bytes of the kind as the limit's value.
-#[test]
-fn widen_adds_a_limit_to_one_kind_of_the_label_book() {
-    let mut changes = ScopeChanges::new(scope_definitions!("widen")).unwrap();
-    let scope = changes.payer_scope(vec![rule_entry("org:solana.foundation")]).unwrap();
-    let vault = changes.vault();
-    let known = "interface:solana.org/token.transfer@^1 where to in label book as wallet";
-    changes.run("widen", &format!(r#"{{"authority":"{vault}","scope":"{scope}","entries":["{known}"]}}"#)).unwrap();
-
-    let wallet = BookLimit::Kind("wallet").value().unwrap();
+    let wallet = BookLimit("wallet").value().unwrap();
     assert_eq!(changes.stored(&scope).unwrap().limit_values, vec![wallet]);
+
+    let bare = known.replace(" as wallet", "");
+    let refused = changes.run("widen", &format!(r#"{{"authority":"{vault}","scope":"{scope}","entries":["{bare}"]}}"#));
+    assert!(refused.unwrap_err().to_string().contains("noLabelKind"));
 
     let upper = known.replace("as wallet", "as Wallet");
     let refused =
@@ -467,7 +460,7 @@ fn cancel_change_clears_the_pending_change() {
     assert_eq!(data.get(16..48), Some(&[0; 32][..]));
 }
 
-const CONTACTS_ONLY: &str = "limit:interface:solana.org/token.transfer@^1 where to in label book";
+const CONTACTS_ONLY: &str = "limit:interface:solana.org/token.transfer@^1 where to in label book as wallet";
 const SWAP_DENIED: &str = "deny:interface:solana.org/token.swap@^1";
 
 /// A narrow names a restriction by the text that added it. A removed restriction loosens the scope,
@@ -520,8 +513,10 @@ fn the_contacts_restriction_of_every_send_fits_one_widen() {
     let scope = changes.payer_scope(vec![rule_entry("org:solana.org")]).unwrap();
     let vault = changes.vault();
     let sends = ["mint", "netPayment", "payment", "paymentAll", "transfer", "transferAll"];
-    let entries: Vec<String> =
-        sends.iter().map(|name| format!("limit:interface:solana.org/token.{name}@^1 where to in label book")).collect();
+    let entries: Vec<String> = sends
+        .iter()
+        .map(|name| format!("limit:interface:solana.org/token.{name}@^1 where to in label book as wallet"))
+        .collect();
     let inputs = serde_json::json!({ "authority": vault.to_string(), "scope": scope.to_string(), "entries": entries });
     let text = changes.run("widen", &inputs.to_string()).unwrap();
 
@@ -532,7 +527,9 @@ fn the_contacts_restriction_of_every_send_fits_one_widen() {
 
     let more: Vec<String> = sends
         .iter()
-        .map(|name| format!("limit:interface:solana.org/token.{name}@^1 where to in label book and to == {vault}"))
+        .map(|name| {
+            format!("limit:interface:solana.org/token.{name}@^1 where to in label book as wallet and to == {vault}")
+        })
         .collect();
     let inputs = serde_json::json!({ "authority": vault.to_string(), "scope": scope.to_string(), "entries": more });
     let refused = changes.run("widen", &inputs.to_string()).unwrap_err();

@@ -40,7 +40,7 @@ export function testWallet(overrides: Partial<WalletState> = {}): WalletState {
     collectibles: [],
     multisigs: [],
     validators: [{ kind: "validator", name: "Validator vgcD…nWjG", vote: VOTE, commission: 0 }],
-    book: [{ name: "bob", address: BOB, kind: "person" }],
+    book: [{ name: "bob", address: BOB, kind: "wallet" }],
     offered: null,
     ...overrides,
   };

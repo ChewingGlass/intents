@@ -423,7 +423,7 @@ fn votes_and_a_transfer_to_a_label_of(kind: [u8; 32]) -> Scoping {
 /// vote stores, in the book of the voting vault.
 #[test]
 fn a_label_book_kind_binds_the_transfer_that_a_vote_stores() {
-    for (kind, admitted) in [(BookLimit::Kind("multisig"), false), (BookLimit::Kind("wallet"), true)] {
+    for (kind, admitted) in [(BookLimit("multisig"), false), (BookLimit("wallet"), true)] {
         let mut member = Member::new(votes_and_a_transfer_to_a_label_of(kind.value().unwrap())).unwrap();
         let (voter, to) = (member.squads.voter, member.squads.to);
         super::labels::write_book(&mut member.squads, &voter, &[(to, "Bob")]).unwrap();

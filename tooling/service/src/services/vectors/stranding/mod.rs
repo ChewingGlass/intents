@@ -56,8 +56,8 @@ fn changes_own(intent: &IntentRequest, scope: &Address, system: &Address) -> boo
     (names_scope && (name.starts_with("scope.") || name.starts_with("guard."))) || edits_book
 }
 
-/// The kinds of accounts of programs. A limit of any kind admits them, but funds that a send moves
-/// there cannot come back, so they count as no recipient of such a limit.
+/// The kinds of accounts of programs. Funds that a send moves there cannot come back, so no entry of
+/// these kinds counts as a recipient.
 const PROGRAM_KINDS: [&str; 2] = ["multisig", "scope"];
 
 /// The book of `system` that the text's label changes leave, which maps each address to the kind of
@@ -86,17 +86,23 @@ struct Recipients<'a> {
 
 impl Recipients<'_> {
     /// How many entries a send under the `in label book` value `kind` can pay ([`BookLimit`]). The
-    /// system wallet and its own scope hold no funds that can come back, so neither counts.
+    /// system wallet, its own scope and an account of a program hold no funds that can come back,
+    /// so none counts, also under a limit that names a kind of program account.
     fn count(&self, kind: &[u8; 32]) -> usize {
         let admits = |held: &str| match BookLimit::parse(kind) {
-            Ok(BookLimit::AnyKind) => !PROGRAM_KINDS.contains(&held),
-            Ok(BookLimit::Kind(named)) => held == named,
+            Ok(BookLimit(named)) => held == named && !PROGRAM_KINDS.contains(&named),
             Err(_) => false,
         };
         let recipient =
             |address: &String, held: &String| *address != self.system && *address != self.scope && admits(held);
 
         self.book.iter().filter(|(address, held)| recipient(address, held)).count()
+    }
+
+    /// Whether the book holds an entry of the kind that `kind` names, for a limit on an input that
+    /// is not the recipient, such as the multisig of a vote.
+    fn holds(&self, kind: &[u8; 32]) -> bool {
+        BookLimit::parse(kind).is_ok_and(|BookLimit(named)| self.book.values().any(|held| held == named))
     }
 }
 
@@ -156,8 +162,11 @@ fn stranding_of(
     }
 
     let adds_labels = runs_freely(after, actions, LABELS_ADD);
-    let labels_usable = |kind: &[u8; 32]| recipients.count(kind) > 0 || adds_labels;
-    match (pays_out(after, actions, &labels_usable), pays_out(after, actions, &|_| true)) {
+    let labels_usable = |kind: &[u8; 32], recipient: bool| match recipient {
+        true => recipients.count(kind) > 0 || adds_labels,
+        false => recipients.holds(kind) || adds_labels,
+    };
+    match (pays_out(after, actions, &labels_usable), pays_out(after, actions, &|_, _| true)) {
         (true, _) => None,
         (false, true) => Some(Stranding::NoLabeledAddresses),
         (false, false) => Some(Stranding::NoPayout),

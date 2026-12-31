@@ -178,9 +178,8 @@ const lockOf = (value: unknown): ScopeLock | null =>
 export const itemWords = (inputs: IntentRequest["inputs"]): string[][] =>
   texts(inputs.actions).map((item) => item.split(" "));
 
-/// The labeled addresses story, then its retired id, which still runs until its publisher removes
-/// its versions.
-export const SEND_TO_LABELED = ["scope.story.sendToLabeled", "scope.story.sendToContacts"];
+/// The labeled addresses story.
+export const SEND_TO_LABELED = ["scope.story.sendToLabeled"];
 
 const labeledEntries = (inputs: IntentRequest["inputs"]) =>
   itemWords(inputs).map(
