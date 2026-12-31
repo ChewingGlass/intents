@@ -647,6 +647,54 @@ fn a_name_from_a_string_input_prints_in_quotes_once() {
     assert_eq!(lamports(&setup.svm, &setup.recipient), 2 * SOL);
 }
 
+/// `token.transfer` whose memo changes no value, and `system.token.transfer.memo` with a message
+/// that does not print the memo and a name of the recipient whose label is `label`.
+#[allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "the fixture panics like the test that calls it")]
+fn named_transfer(label: &str) -> Setup {
+    let memo =
+        include_str!("../../../../../definitions/solana.org/compiled/implementations/system/token/transfer/memo.json");
+    let mut interface: serde_json::Value = serde_json::from_str(definitions::TOKEN_TRANSFER).unwrap();
+    let inputs = interface["inputs"].as_array_mut().unwrap();
+    let memo_input = inputs.iter_mut().find(|input| input["name"] == "memo").unwrap();
+    memo_input["affects"] = false.into();
+    let mut implementation: serde_json::Value = serde_json::from_str(memo).unwrap();
+    implementation["message"] = "transfer {inputs.amount} SOL from {inputs.from} to {inputs.to}".into();
+    implementation["names"] = serde_json::json!([{ "address": "{inputs.to}", "label": label }]);
+    let leak = |value: serde_json::Value| -> &'static str { Box::leak(value.to_string().into_boxed_str()) };
+
+    Setup::for_definition(leak(interface), leak(implementation)).unwrap()
+}
+
+/// A name whose label renders to no label prints no name. The planner and the registry print the
+/// recipient's address bare, and the owner's text lands: a label from a memo that a signer must not
+/// read, and a label that holds an address, which no label can hold.
+#[test]
+fn a_name_whose_label_is_no_label_is_dropped_on_both_sides() {
+    for (label, memo) in [("{inputs.memo}", "pay \u{0410}lice"), ("{inputs.from}", "plain")] {
+        let mut setup = named_transfer(label);
+        let source = setup.wallet.system_address();
+        setup.svm.airdrop(&source, 3 * SOL).unwrap();
+        let request = format!(
+            r#"{{"spec":"intents@1","kind":"intent","interface":"solana.org/token.transfer@^1",
+                "implementation":"solana.org/system.token.transfer.memo@^1",
+                "inputs":{{"from":"{source}","to":"{}","mint":"{}","amount":"{SOL}","memo":"{memo}"}}}}"#,
+            setup.recipient,
+            Address::default(),
+        );
+        let documents = setup.published.compile(&request, &setup.payer.pubkey()).unwrap();
+        let plan = setup.planned(&[&documents], None).unwrap();
+        let statement = setup.prepare(&plan, None).unwrap();
+
+        let bare = format!("to {}\n", setup.recipient);
+        assert!(statement.text.contains(&bare) && !statement.text.contains(" ("), "{label}: {}", statement.text);
+        same_text_under_both_checks(&mut setup, &plan, &statement).unwrap();
+
+        let transaction = setup.signed(&plan, None).unwrap();
+        send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
+        assert_eq!(lamports(&setup.svm, &setup.recipient), 2 * SOL, "{label}");
+    }
+}
+
 #[test]
 fn sends_usdc_with_the_system_wallet_as_the_authority() {
     let mut setup = Setup::new(definitions::SPL_TOKEN_TRANSFER).unwrap();
