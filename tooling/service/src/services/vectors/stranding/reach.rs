@@ -41,10 +41,20 @@ fn permits(rule: &str, provider: &Provider) -> bool {
     }
 }
 
+/// The input of a payout that a label book limit names.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum LimitedInput {
+    /// The recipient, whose entry must be able to receive funds.
+    Recipient,
+    /// The sender, which is always the bunker's vault.
+    Sender,
+    Other,
+}
+
 /// Whether the book holds an entry that a send can use under an `in label book` value that names
-/// `kind`. `recipient` says whether the limited input is the payout's recipient, and `fixed` is the
-/// address that an `==` limit on the same input fixes. The bunker can also add a label.
-pub(super) type LabelsUsable<'a> = &'a dyn Fn(&[u8; 32], bool, Option<&[u8; 32]>) -> bool;
+/// `kind`, on the `input` of the payout. `fixed` is the address that an `==` limit on the same input
+/// fixes. The bunker can also add a label.
+pub(super) type LabelsUsable<'a> = &'a dyn Fn(&[u8; 32], LimitedInput, Option<&[u8; 32]>) -> bool;
 
 /// Whether some intent of `payout` passes `limit`, which is not an `in label book` limit. A zero
 /// bound on the amount moves nothing.
@@ -103,8 +113,13 @@ fn input_demands<'l>(limits: impl Iterator<Item = &'l HeldLimit>) -> Option<Vec<
 /// address: an allow entry's limits and the limits of every restriction of the provider.
 fn limits_pass(limits: &[&HeldLimit], payout: &Payout, labels_usable: LabelsUsable<'_>) -> bool {
     let Some(demands) = input_demands(limits.iter().copied()) else { return false };
+    let role = |input: [u8; 32]| match input {
+        _ if input == payout.recipient => LimitedInput::Recipient,
+        _ if input == payout.sender => LimitedInput::Sender,
+        _ => LimitedInput::Other,
+    };
     let usable = |demand: &InputDemand| match demand.kind {
-        Some(kind) => labels_usable(&kind, demand.input == payout.recipient, demand.fixed.as_ref()),
+        Some(kind) => labels_usable(&kind, role(demand.input), demand.fixed.as_ref()),
         None => true,
     };
 

@@ -23,7 +23,7 @@ use crate::{labels, ErrorCode, Service, ServiceError};
 use super::scope_policy::scope_account;
 use catalog::{actions_of, Action};
 use model::{input_address, solana_org_name, texts, ScopeModel, UnknownChange};
-use reach::{can_loosen, pays_out, runs_freely, LABELS_ADD};
+use reach::{can_loosen, pays_out, runs_freely, LimitedInput, LABELS_ADD};
 
 /// Why a text strands the bunker.
 #[derive(Debug, PartialEq, Eq)]
@@ -175,11 +175,15 @@ fn stranding_of(
     }
 
     let adds_labels = runs_freely(after, actions, LABELS_ADD);
-    let labels_usable = |kind: &[u8; 32], recipient: bool, fixed: Option<&[u8; 32]>| {
-        let held = match (fixed, recipient) {
-            (Some(address), _) => recipients.holds_address(address, kind, recipient),
-            (None, true) => recipients.count(kind) > 0,
-            (None, false) => recipients.holds(kind),
+    let labels_usable = |kind: &[u8; 32], input: LimitedInput, fixed: Option<&[u8; 32]>| {
+        let recipient = input == LimitedInput::Recipient;
+        let held = match (input, fixed) {
+            (LimitedInput::Sender, _) => recipients.holds_address(&system.0, kind, false),
+            (LimitedInput::Recipient | LimitedInput::Other, Some(address)) => {
+                recipients.holds_address(address, kind, recipient)
+            }
+            (LimitedInput::Recipient, None) => recipients.count(kind) > 0,
+            (LimitedInput::Other, None) => recipients.holds(kind),
         };
 
         held || adds_labels

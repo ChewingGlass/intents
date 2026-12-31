@@ -26,6 +26,8 @@ pub(super) struct Payout {
     pub(super) amount: Option<[u8; 32]>,
     /// The SHA-256 of the name of the input that names the recipient.
     pub(super) recipient: [u8; 32],
+    /// The SHA-256 of the name of the input that names the sender, which is the bunker's vault.
+    pub(super) sender: [u8; 32],
 }
 
 #[derive(Clone, Debug)]
@@ -92,8 +94,9 @@ pub(super) fn payout_of(document: &[u8]) -> Option<Payout> {
         .map(sha256)?;
     let amount =
         bound.and_then(|max| input_at(inputs, max)).and_then(|(_, input)| interface.text(input.name).ok()).map(sha256);
+    let sender = inputs.get(sender).and_then(|input| interface.text(input.name).ok()).map(sha256)?;
 
-    (!interface.is_read()).then_some(Payout { amount, recipient })
+    (!interface.is_read()).then_some(Payout { amount, recipient, sender })
 }
 
 /// The provider of an implementation index, when its interface approves it and it is not paused or

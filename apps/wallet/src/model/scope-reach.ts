@@ -24,10 +24,16 @@ const permits = (entry: HeldEntry, provider: CatalogProvider): boolean => {
   return rule !== null && rulePermits(rule, provider.candidate);
 };
 
-/// Whether the book holds an entry that an `in label book` limit of `kind` admits, or the bunker can
-/// add one. `recipient` says whether the limited input is the payout's recipient, whose entry must
-/// be able to receive funds, and `fixed` is the address that an `==` limit on the input fixes.
-export type LabelsUsable = (kind: string, recipient: boolean, fixed: string | null) => boolean;
+/// The input of a payout that a label book limit names. A recipient's entry must be able to receive
+/// funds, and the sender is always the bunker's vault.
+export type LimitedInput = "recipient" | "sender" | "other";
+
+/// Whether the book holds an entry that an `in label book` limit of `kind` on `input` admits, or the
+/// bunker can add one. `fixed` is the address that an `==` limit on the input fixes.
+export type LabelsUsable = (kind: string, input: LimitedInput, fixed: string | null) => boolean;
+
+const roleOf = (name: string, payout: Payout): LimitedInput =>
+  name === payout.recipient ? "recipient" : name === payout.sender ? "sender" : "other";
 
 /// Whether some intent of `payout` passes `limit`, which is not a label book limit. A zero bound on
 /// the amount moves nothing.
@@ -52,7 +58,7 @@ function limitsReach(
 
   const labeled = [...demands].filter(([, demand]) => demand.kind !== null);
   const usable = labeled.every(([name, { kind, fixed }]) =>
-    labelsUsable(kind ?? "", name === payout.recipient, fixed)
+    labelsUsable(kind ?? "", roleOf(name, payout), fixed)
   );
   if (!usable) return "none";
   if (limits.length === 0) return "anyone";

@@ -12,6 +12,7 @@ import {
   ANY_LABEL,
   addsLabels,
   type LabelsUsable,
+  type LimitedInput,
   type ListChange,
   listChange,
   payoutReach,
@@ -87,15 +88,32 @@ const CHANGE_WORDS: Record<ListChange, string> = {
 
 const CHANGE_RANK: Record<ListChange, number> = { none: 0, lessOnly: 1, any: 2 };
 
-/// Whether a label book limit of `kind` can hold under `governing`: the book holds an entry of the
-/// kind, a recipient one when the limit is on the payout's recipient, and the fixed address when an
-/// `==` limit fixes one. The bunker may also be able to add a label.
+/// The addresses of `book` that a label book limit of `kind` on `input` admits: recipients of the
+/// kind for the recipient, the vault when its own entry has the kind for the sender, and any entry
+/// of the kind for another input.
+function admitted(book: readonly BookEntry[], kind: string, input: LimitedInput, own: OwnScope) {
+  const ofKind = (entry: BookEntry) => entry.kind === kind;
+
+  switch (input) {
+    case "recipient":
+      return recipientsOf(book, kind, own);
+    case "sender":
+      return book
+        .filter((entry) => entry.address === own.vault && ofKind(entry))
+        .map(() => own.vault);
+    case "other":
+      return book.filter(ofKind).map(({ address }) => address);
+    default:
+      return input satisfies never;
+  }
+}
+
+/// Whether a label book limit of `kind` can hold under `governing`: the book admits an address, the
+/// fixed one when an `==` limit fixes one, or the bunker can add a label.
 const labelsUsable =
   (book: readonly BookEntry[], before: ScopeBefore, governing: HeldScope, catalog: Catalog) =>
-  (kind: string, recipient: boolean, fixed: string | null): boolean => {
-    const candidates = recipient
-      ? recipientsOf(book, kind, before.own)
-      : book.filter((entry) => entry.kind === kind).map(({ address }) => address);
+  (kind: string, input: LimitedInput, fixed: string | null): boolean => {
+    const candidates = admitted(book, kind, input, before.own);
     const held = fixed === null ? candidates.length > 0 : candidates.includes(fixed);
 
     return held || addsLabels(governing, catalog);

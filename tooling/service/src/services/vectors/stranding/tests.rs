@@ -48,7 +48,7 @@ fn action(interface: &str, implementation: &str, payout: Option<Payout>) -> Acti
 
 /// A send that pays out, the scope's own changes, and the action that adds a label.
 fn actions() -> Vec<Action> {
-    let sends = Some(Payout { amount: Some(sha256(b"amount")), recipient: sha256(b"to") });
+    let sends = Some(Payout { amount: Some(sha256(b"amount")), recipient: sha256(b"to"), sender: sha256(b"from") });
     let change = |name: &str| action(&format!("solana.org/{name}"), &format!("solana.org/intents.{name}"), None);
 
     vec![
@@ -341,6 +341,18 @@ fn an_equal_limit_combines_with_the_other_limits_on_its_input() {
     assert_eq!(strands(&before, &text, &others), Some(Stranding::NoLabeledAddresses));
     assert_eq!(strands(&before, &text, &book(&[(&alice, "mint")])), Some(Stranding::NoLabeledAddresses));
     assert_eq!(strands(&before, &text, &book(&[(&alice, "wallet")])), None);
+}
+
+/// The sender of a payout is always the vault, so a label book limit on it holds only for the kind
+/// of the vault's own entry.
+#[test]
+fn a_label_book_limit_on_the_sender_reads_the_vaults_own_entry() {
+    let limit = |kind: &str| [format!("limit:{TRANSFER} where from in label book as {kind}")];
+    let text = |kind: &str| [intent("scope.widen", json!({ "entries": limit(kind) })), freeze()];
+    let opened = book(&[(&SYSTEM, "wallet"), (&SCOPE, "scope")]);
+
+    assert_eq!(strands(&scope(&[TRANSFER]), &text("scope"), &opened), Some(Stranding::NoLabeledAddresses));
+    assert_eq!(strands(&scope(&[TRANSFER]), &text("wallet"), &opened), None);
 }
 
 /// The builder refuses a label book limit that names no kind, so the model reads it as a limit that

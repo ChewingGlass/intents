@@ -347,6 +347,27 @@ describe("a stranding change", () => {
     expect(classify(bunker(restricted(toWallet), [alice]), touch)?.kind).not.toBe("stranding");
   });
 
+  it("reads the vault's own entry for a label book limit on the sender", () => {
+    const fromKind = (kind: string) =>
+      stateOf({
+        lock: "frozen",
+        allows: [SENDS],
+        restrictions: [{ rule: SENDS.rule, limits: [{ name: "from", operator: 5, value: kind }] }],
+      });
+    const opened: BookEntry[] = [
+      { address: OWN.vault, kind: "wallet" },
+      { address: OWN.scope, kind: "scope" },
+    ];
+    const touch = {
+      interface: "solana.org/labels.add@^1",
+      implementation: "solana.org/intents.labels.add@^1",
+      inputs: { owner: OWN.vault, addresses: [LABELED], labels: ["Bob"], kinds: ["wallet"] },
+    };
+
+    strands(classify(bunker(fromKind("scope"), opened), touch), /no labeled/);
+    expect(classify(bunker(fromKind("wallet"), opened), touch)?.kind).not.toBe("stranding");
+  });
+
   it("blocks every send and freezes the scope", () => {
     const block = intent("scope.story.blockAction", { action: `${TRANSFER}@^1` });
     const sends = bunker(
