@@ -123,6 +123,16 @@ proptest! {
             prop_assert_eq!(rule.to_string(), text);
         }
     }
+
+    /// A text parses exactly when it reads as a rule that prints the same text.
+    #[test]
+    fn a_rule_parses_when_it_prints_its_text(
+        text in "(org:|interface:|impl:)[a-z0-9]{1,4}(/[a-z.]{1,6}@\\^?[0+]?[0-9]{1,3}(\\.[0+]?[0-9]{1,2}){0,2})?",
+    ) {
+        let canonical = ScopeRule::parse_any(&text).is_ok_and(|rule| rule.to_string() == text);
+
+        prop_assert_eq!(ScopeRule::parse(&text).is_ok(), canonical);
+    }
 }
 
 #[test]

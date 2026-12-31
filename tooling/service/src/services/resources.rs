@@ -468,7 +468,7 @@ pub fn deprecation_json(deprecation: Option<Deprecation>, ids: &HashMap<Address,
 
     json!({
         "replacedBy": replaced_by,
-        "endOfLife": deprecation.end_of_life.map(intents_planner::utc_time),
+        "endOfLife": deprecation.end_of_life.map(|seconds| intents_planner::utc_time(seconds).as_str().to_owned()),
     })
 }
 

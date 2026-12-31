@@ -28,6 +28,8 @@ gets an independent security review before it merges.
   (`crates/core/builder/src/build.rs`), the planner returns `PlanError::RunFirst`, the service
   answers the error code `runFirst`, and the wallet offers the action
   (`apps/wallet/src/RunFirstPrompt.tsx`).
+- `intents-spec`, `intents-engine` and `intents-owner-schemes` have no `alloc` in a program build, so an
+  allocation in their onchain code fails the SBF build. Return an array or write into the caller's buffer.
 
 ### Lockouts
 

@@ -50,7 +50,7 @@ const VAULT_WITHDRAW_DEPOSIT: Pin =
 const GUARDED_SEND: Pin = Pin { flow: "guarded send, 1 guard", heap_kib: 4, compute_units: 57671 };
 const GUARDED_TWO_SENDS: Pin = Pin { flow: "guarded 2 steps, 1 guard", heap_kib: 7, compute_units: 84062 };
 const SQUADS_PROPOSE: Pin = Pin { flow: "Squads propose", heap_kib: 9, compute_units: 91194 };
-const SQUADS_PROPOSE_SWAP: Pin = Pin { flow: "Squads propose of an Orca swap", heap_kib: 12, compute_units: 120722 };
+const SQUADS_PROPOSE_SWAP: Pin = Pin { flow: "Squads propose of an Orca swap", heap_kib: 12, compute_units: 120204 };
 const SQUADS_APPROVE: Pin = Pin { flow: "Squads approve", heap_kib: 5, compute_units: 40435 };
 const SQUADS_EXECUTE: Pin = Pin { flow: "Squads execute", heap_kib: 6, compute_units: 42445 };
 const CHECK_RENDER_ONE: Pin = Pin { flow: "check_render_v1, 1 step", heap_kib: 2, compute_units: 12333 };
@@ -58,11 +58,11 @@ const CHECK_RENDER_TWO: Pin = Pin { flow: "check_render_v1, 2 steps", heap_kib: 
 const CHECK_DIRECT: Pin = Pin { flow: "check_direct_v1", heap_kib: 2, compute_units: 13396 };
 const CHECK_DIRECT_RELAYED: Pin = Pin { flow: "check_direct_v1, relayed", heap_kib: 2, compute_units: 14716 };
 const DIRECT_OP: Pin = Pin { flow: "Vector direct op", heap_kib: 2, compute_units: 27631 };
-const PUBLISH: Pin = Pin { flow: "publish", heap_kib: 1, compute_units: 18443 };
+const PUBLISH: Pin = Pin { flow: "publish", heap_kib: 1, compute_units: 18108 };
 const SCOPE_SEND: Pin = Pin { flow: "send under 16 scope entries", heap_kib: 3, compute_units: 44913 };
-const SCOPE_WIDEN: Pin = Pin { flow: "update_scope widen, 16 entries", heap_kib: 2, compute_units: 12676 };
-const LARGE_SCOPE_NARROW: Pin = Pin { flow: "update_scope narrow, 128 entries", heap_kib: 3, compute_units: 10774 };
-const LARGE_SCOPE_WIDEN: Pin = Pin { flow: "update_scope widen, 128 entries", heap_kib: 2, compute_units: 16372 };
+const SCOPE_WIDEN: Pin = Pin { flow: "update_scope widen, 16 entries", heap_kib: 1, compute_units: 12504 };
+const LARGE_SCOPE_NARROW: Pin = Pin { flow: "update_scope narrow, 128 entries", heap_kib: 3, compute_units: 10640 };
+const LARGE_SCOPE_WIDEN: Pin = Pin { flow: "update_scope widen, 128 entries", heap_kib: 1, compute_units: 16201 };
 const GUARD_SCHEDULE: Pin = Pin { flow: "guard schedule", heap_kib: 7, compute_units: 88446 };
 const GUARD_CANCEL: Pin = Pin { flow: "guard cancel", heap_kib: 7, compute_units: 81723 };
 const LABEL_ADD: Pin = Pin { flow: "label add, 16 labels held", heap_kib: 1, compute_units: 7213 };
@@ -71,7 +71,7 @@ const VECTOR_CREATE_MLDSA44: Pin =
     Pin { flow: "Vector create, ML-DSA-44, first message", heap_kib: 1, compute_units: 454175 };
 const VECTOR_EXPAND_MLDSA44: Pin =
     Pin { flow: "Vector create, ML-DSA-44, key expansion", heap_kib: 1, compute_units: 521600 };
-const SETUP_CREATE_SCOPE: Pin = Pin { flow: "scope setup, create scope", heap_kib: 2, compute_units: 12276 };
+const SETUP_CREATE_SCOPE: Pin = Pin { flow: "scope setup, create scope", heap_kib: 2, compute_units: 12077 };
 const SETUP_CONFIGURE_GUARD: Pin = Pin { flow: "scope setup, guard config", heap_kib: 1, compute_units: 4275 };
 const SETUP_OPEN_WALLET: Pin = Pin { flow: "scope setup, open the guarded wallet", heap_kib: 10, compute_units: 21064 };
 

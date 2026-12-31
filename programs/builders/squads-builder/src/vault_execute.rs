@@ -38,12 +38,12 @@ impl<'d> VaultExecute<'d> {
 
     /// The stored intent with its version accounts, as a stated intent input holds it.
     pub fn intent(&self) -> Vec<u8> {
-        Versioned { versions: self.versions, bytes: self.args.step().intent }.to_vec()
+        Versioned { versions: self.versions, bytes: self.args.step().intent }.parts().concat()
     }
 
     /// The instruction data with the version accounts before it, as a read outputs the call.
     pub fn call(&self) -> Vec<u8> {
-        Versioned { versions: self.versions, bytes: self.data }.to_vec()
+        Versioned { versions: self.versions, bytes: self.data }.parts().concat()
     }
 
     pub fn rent_cap(&self) -> u64 {

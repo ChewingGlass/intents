@@ -3,7 +3,7 @@ use super::{AddressSource, ImplementationDoc};
 use crate::registry::is_id_part;
 use crate::template::Template;
 use crate::wire::document::{DocumentView, NamedPart, RecipePart};
-use crate::wire::id_text;
+use crate::wire::name::is_id_text;
 use crate::wire::{Accounts, DocumentIdV1, ImplementationAddresses, Index, IndexSet, Range, Seeds};
 use crate::{Address, SpecError, Text};
 
@@ -74,7 +74,7 @@ impl<'a> Implementation<'a> {
         let text = core::str::from_utf8(self.id_text()?).map_err(|_| SpecError::NameMismatch)?;
         let (organization, _) = text.split_once('/').ok_or(SpecError::NameMismatch)?;
         let name = crate::wire::name::check_id_part(self.name()?)?;
-        let named = is_id_part(organization.as_bytes()) && text == id_text(organization, name, &self.id().version);
+        let named = is_id_part(organization.as_bytes()) && is_id_text(text, organization, name, &self.id().version);
 
         named.then_some(organization).ok_or(SpecError::NameMismatch)
     }

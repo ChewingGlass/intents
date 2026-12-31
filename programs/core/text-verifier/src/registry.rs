@@ -5,7 +5,7 @@
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use intents_spec::registry::checks::{check_direct_data, check_render_data, BundleForm, TextChecks};
+use intents_spec::registry::checks::{check_direct_head, check_render_head, BundleForm, TextChecks};
 use intents_spec::Address as SpecAddress;
 use intents_vector_text::calls::ExecuteCall;
 use intents_vector_text::VectorTextError;
@@ -45,17 +45,17 @@ impl RegistryCheck<'_> {
     /// The registry part of the text of a direct op. `calls` is the `IndexedInstructions` of the
     /// `Passthrough` over the tail. `direct` is the borsh `DirectArgs` from the data of `Verify`, unread.
     pub fn direct(&self, calls: &[u8], authority: &Address, direct: &[u8]) -> Result<Vec<u8>> {
-        let data = check_direct_data(&spec(self.principal), &spec(authority), calls, direct)
+        let head = check_direct_head(&spec(self.principal), &spec(authority), calls.len())
             .map_err(|_| ProgramError::InvalidInstructionData)?;
 
-        self.invoke(&data)
+        self.invoke(&[&head[..], calls, direct].concat())
     }
 
     fn render_under(&self, checks: TextChecks, calls: &[u8], form: BundleForm) -> Result<Vec<u8>> {
-        let data = check_render_data(&spec(self.principal), form, checks, calls)
+        let head = check_render_head(&spec(self.principal), form, checks, calls.len())
             .map_err(|_| ProgramError::InvalidInstructionData)?;
 
-        self.invoke(&data)
+        self.invoke(&[&head[..], calls].concat())
     }
 
     /// Calls the check and reads the text that it returns. The runtime clears the return data when

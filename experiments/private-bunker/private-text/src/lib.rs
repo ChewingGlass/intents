@@ -63,7 +63,7 @@ pub const RECENT_HASH_CHARS: usize = 12;
 
 /// Private messages name their expiry and recent slot on separate lines.
 fn expiry_text(expires_at: u64, recent: &RecentSlot) -> String {
-    format!("\nExpires: {}\nAfter slot: {}", utc_time(expires_at), recent_text(recent))
+    format!("\nExpires: {}\nAfter slot: {}", utc_time(expires_at).as_str(), recent_text(recent))
 }
 
 /// `<slot> <the first characters of its hash>`.

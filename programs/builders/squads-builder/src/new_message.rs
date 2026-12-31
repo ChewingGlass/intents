@@ -217,7 +217,7 @@ fn bounds_text(execute: &VaultExecute<'_>) -> String {
     };
     let expiry = match execute.expires_at() {
         NO_EXPIRY => String::new(),
-        expires_at => alloc::format!(", refused after {}", utc_time(expires_at)),
+        expires_at => alloc::format!(", refused after {}", utc_time(expires_at).as_str()),
     };
 
     alloc::format!("{rent}{expiry}")

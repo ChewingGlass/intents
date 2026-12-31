@@ -6,6 +6,7 @@
 //! is the interface version's address, the implementation version's address, then the bytes: an
 //! intent document, or the instruction data of an `execute`.
 
+#[cfg(not(target_os = "solana"))]
 use alloc::vec::Vec;
 
 use bytemuck::{Pod, Zeroable};
@@ -37,8 +38,14 @@ impl<'a> Versioned<'a> {
         Ok(Self { versions: *bytemuck::from_bytes(versions), bytes })
     }
 
+    /// The version accounts, then the bytes.
+    pub fn parts(&self) -> [&[u8]; 2] {
+        [bytemuck::bytes_of(&self.versions), self.bytes]
+    }
+
+    #[cfg(not(target_os = "solana"))]
     pub fn to_vec(&self) -> Vec<u8> {
-        [bytemuck::bytes_of(&self.versions), self.bytes].concat()
+        self.parts().concat()
     }
 }
 

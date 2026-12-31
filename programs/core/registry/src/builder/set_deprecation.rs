@@ -5,7 +5,7 @@
 
 use anchor_lang::prelude::*;
 use intents_builder::Build;
-use intents_render::utc_time;
+use intents_spec::time::{utc_time, UtcTime};
 
 use crate::builder::accounts::{index_address, organization_address, push_instruction, Located};
 use crate::builder::document_id::DocumentId;
@@ -31,7 +31,7 @@ pub fn set_deprecation(
 
     if change.deprecated {
         let end_of_life = change.end_of_life.filter(|seconds| *seconds != 0).map(utc_time);
-        build.output_bytes(end_of_life.as_deref().unwrap_or("none").as_bytes())?;
+        build.output_bytes(end_of_life.as_ref().map_or("none", UtcTime::as_str).as_bytes())?;
     }
 
     let accounts = located.update_index(authority, replacement);

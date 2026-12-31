@@ -1,7 +1,6 @@
-use alloc::vec::Vec;
 use core::num::NonZeroU32;
 
-use crate::time::{utc_time, write_utc_clock};
+use crate::time::{utc_clock, utc_time};
 use crate::SpecError;
 
 /// How far before the Clock that it reads a text's `Valid from` starts. A load-balanced RPC's nodes
@@ -85,22 +84,24 @@ impl MessageWindow {
     /// text omits the start, because the start is `CLOCK_SKEW_SECONDS` before the Clock. The
     /// verifier still refuses a text before its start.
     #[inline]
-    pub fn write_text(self, out: &mut Vec<u8>) {
+    pub fn write_text(self, out: &mut impl for<'b> Extend<&'b u8>) {
         let [from, to] = [self.issued_at.0, self.expires_at.0].map(|seconds| seconds.div_euclid(86_400));
-        out.extend_from_slice(b"Valid: until ");
+        out.extend(b"Valid: until ");
 
         if from != to {
-            out.extend_from_slice(utc_time(self.expires_at.0).as_bytes().get(0..10).unwrap_or_default());
-            out.push(b' ');
+            out.extend(utc_time(self.expires_at.0).as_str().as_bytes().get(0..10).unwrap_or_default());
+            out.extend(b" ");
         }
 
-        write_utc_clock(self.expires_at.0, out);
-        out.extend_from_slice(b" UTC");
+        out.extend(&utc_clock(self.expires_at.0));
+        out.extend(b" UTC");
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
     fn window(issued_at: u64, expires_at: u64, now: u64, maximum: MessageAge) -> Result<MessageWindow, SpecError> {
@@ -110,7 +111,7 @@ mod tests {
     }
 
     fn text(window: MessageWindow) -> alloc::string::String {
-        let mut out = Vec::new();
+        let mut out = alloc::vec::Vec::new();
         window.write_text(&mut out);
 
         alloc::string::String::from_utf8(out).unwrap()
@@ -144,6 +145,23 @@ mod tests {
         let window = window(1_796_428_000, 1_796_428_120, 1_796_428_030, MessageAge::DEFAULT).unwrap();
 
         assert_eq!(text(window), "Valid: until 23:48:40 UTC");
+    }
+
+    proptest! {
+        /// The text has the date of the time when the window crosses a day, and the formatter's clock.
+        #[test]
+        fn a_text_is_the_formatters(issued_at in any::<u64>(), expires_at in any::<u64>()) {
+            let window = MessageWindow { issued_at: UnixSeconds(issued_at), expires_at: UnixSeconds(expires_at) };
+            let date = match issued_at.div_euclid(86_400) == expires_at.div_euclid(86_400) {
+                true => alloc::string::String::new(),
+                false => alloc::format!("{} ", utc_time(expires_at).as_str().get(..10).unwrap()),
+            };
+            let rest = expires_at % 86_400;
+            let (hours, minutes, seconds) = (rest.div_euclid(3_600), (rest % 3_600).div_euclid(60), rest % 60);
+
+            let expected = alloc::format!("Valid: until {date}{hours:02}:{minutes:02}:{seconds:02} UTC");
+            prop_assert_eq!(text(window), expected);
+        }
     }
 
     #[test]

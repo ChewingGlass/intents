@@ -5,7 +5,6 @@
 //! organization's account and the SHA-256 of the name. A program compares an implementation's
 //! version account with the keys and reads no name.
 
-use alloc::string::ToString;
 use core::fmt;
 
 use crate::registry::scope::EntryEffect;
@@ -50,11 +49,10 @@ impl<'a> ScopeRule<'a> {
     /// Accepts only the canonical form, so one rule has one name.
     pub fn parse(text: &'a str) -> Result<Self, ScopeError> {
         let rule = Self::parse_any(text)?;
-        if rule.to_string() != text {
-            return Err(ScopeError::NotCanonical);
-        }
+        let mut unprinted = Unprinted(text);
+        let prints_text = fmt::write(&mut unprinted, format_args!("{rule}")).is_ok() && unprinted.0.is_empty();
 
-        Ok(rule)
+        prints_text.then_some(rule).ok_or(ScopeError::NotCanonical)
     }
 
     fn parse_any(text: &'a str) -> Result<Self, ScopeError> {
@@ -105,6 +103,17 @@ impl<'a> ScopeRule<'a> {
                 implementation_key::<H>(publisher, &H::sha256(&[name.as_bytes()]), *version)
             }
         }
+    }
+}
+
+/// The part of a text that a value did not print yet. A write that differs from it fails.
+struct Unprinted<'a>(&'a str);
+
+impl fmt::Write for Unprinted<'_> {
+    fn write_str(&mut self, printed: &str) -> fmt::Result {
+        self.0 = self.0.strip_prefix(printed).ok_or(fmt::Error)?;
+
+        Ok(())
     }
 }
 

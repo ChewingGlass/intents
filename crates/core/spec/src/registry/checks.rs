@@ -2,6 +2,7 @@
 //! the text that the owner must have signed. Each check returns the text as its return data, and
 //! writes no account. Every account is a remaining account, readonly, in the caller's order.
 
+#[cfg(not(target_os = "solana"))]
 use alloc::vec::Vec;
 
 use super::seeds::{CHECK_DIRECT_V1, CHECK_RENDER_V1};
@@ -39,25 +40,59 @@ wire_code! {
 
 /// `CheckRenderArgs` with its discriminator. `calls` is `IndexedInstructions` over the remaining
 /// accounts.
-#[inline]
+#[cfg(not(target_os = "solana"))]
 pub fn check_render_data(
     principal: &Address,
     form: BundleForm,
     checks: TextChecks,
     calls: &[u8],
 ) -> Result<Vec<u8>, SpecError> {
-    Ok([&CHECK_RENDER_V1[..], &principal.0, &[form.code(), checks.code()], &count(calls.len())?, calls].concat())
+    Ok([&check_render_head(principal, form, checks, calls.len())?[..], calls].concat())
+}
+
+/// The bytes of [`check_render_data`] before the calls: the discriminator, the principal, the form, the
+/// checks and the length of the calls.
+#[inline]
+pub fn check_render_head(
+    principal: &Address,
+    form: BundleForm,
+    checks: TextChecks,
+    calls_len: usize,
+) -> Result<[u8; 46], SpecError> {
+    Ok(joined([&CHECK_RENDER_V1, &principal.0, &[form.code(), checks.code()], &count(calls_len)?]))
 }
 
 /// `CheckDirectArgs` with its discriminator. `direct` is the borsh `DirectArgs`, which ends the data,
 /// so a caller appends the bytes that it received without decoding them.
+#[cfg(not(target_os = "solana"))]
 pub fn check_direct_data(
     principal: &Address,
     authority: &Address,
     calls: &[u8],
     direct: &[u8],
 ) -> Result<Vec<u8>, SpecError> {
-    Ok([&CHECK_DIRECT_V1[..], &principal.0, &authority.0, &count(calls.len())?, calls, direct].concat())
+    Ok([&check_direct_head(principal, authority, calls.len())?[..], calls, direct].concat())
+}
+
+/// The bytes of [`check_direct_data`] before the calls: the discriminator, the principal, the authority
+/// and the length of the calls.
+#[inline]
+pub fn check_direct_head(principal: &Address, authority: &Address, calls_len: usize) -> Result<[u8; 76], SpecError> {
+    Ok(joined([&CHECK_DIRECT_V1, &principal.0, &authority.0, &count(calls_len)?]))
+}
+
+/// The fields one after another. `each_check_writes_its_fields_in_order` pins that they fill the head.
+fn joined<const N: usize>(fields: [&[u8]; 4]) -> [u8; N] {
+    let mut head = [0; N];
+    let mut rest = head.as_mut_slice();
+
+    for field in fields {
+        let Some((slot, after)) = rest.split_at_mut_checked(field.len()) else { break };
+        slot.copy_from_slice(field);
+        rest = after;
+    }
+
+    head
 }
 
 #[cfg(test)]

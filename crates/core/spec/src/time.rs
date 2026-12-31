@@ -1,10 +1,10 @@
 //! UTC times as ISO 8601 text, from Unix seconds, and the decimal digits that they use.
 
+#[cfg(not(target_os = "solana"))]
 use alloc::string::String;
-use alloc::vec::Vec;
 
-/// The length of a time whose year has four digits.
-const UTC_TIME_LEN: usize = 20;
+/// The digits of `u64::MAX`, the longest year.
+const MAX_DIGITS: usize = 20;
 
 /// A day of the proleptic Gregorian calendar.
 struct CivilDate {
@@ -15,46 +15,74 @@ struct CivilDate {
 
 /// Appends `value` in decimal with at least `width` digits, so `5` with width 2 is `05`. A width
 /// above 20, the digits of `u64::MAX`, prints 20.
+#[cfg(not(target_os = "solana"))]
 pub fn push_integer(text: &mut String, value: u64, width: usize) {
-    let low_first = core::iter::successors(Some(value), |rest| (*rest >= 10).then(|| rest.div_euclid(10)));
-    let mut digits = [b'0'; 20];
-    let len = digits.iter_mut().zip(low_first).map(|(digit, rest)| *digit = ascii_digit(rest)).count();
+    text.extend(Decimal::of(value, width).as_bytes().iter().map(|digit| char::from(*digit)));
+}
 
-    text.extend(digits.iter().take(len.max(width)).rev().map(|digit| char::from(*digit)));
+/// The digits that [`push_integer`] appends, at the end of the place of the longest number.
+pub(crate) struct Decimal {
+    digits: [u8; MAX_DIGITS],
+    start: usize,
+}
+
+impl Decimal {
+    pub(crate) fn of(value: u64, width: usize) -> Self {
+        let low_first = core::iter::successors(Some(value), |rest| (*rest >= 10).then(|| rest.div_euclid(10)));
+        let mut digits = [b'0'; MAX_DIGITS];
+        let len = digits.iter_mut().rev().zip(low_first).map(|(digit, rest)| *digit = ascii_digit(rest)).count();
+
+        Self { digits, start: MAX_DIGITS.saturating_sub(len.max(width)) }
+    }
+
+    pub(crate) fn as_bytes(&self) -> &[u8] {
+        self.digits.get(self.start..).unwrap_or_default()
+    }
 }
 
 fn ascii_digit(value: u64) -> u8 {
     u8::try_from(value.rem_euclid(10)).map_or(b'0', |digit| b'0'.saturating_add(digit))
 }
 
-/// `2026-11-15T11:42:10Z`.
-pub fn utc_time(unix_seconds: u64) -> String {
-    let (days, rest) = (unix_seconds.div_euclid(86_400), unix_seconds % 86_400);
-    let CivilDate { year, month, day } = civil_date(days);
-    let fields = [
-        (year, 4, '-'),
-        (month, 2, '-'),
-        (day, 2, 'T'),
-        (rest.div_euclid(3_600), 2, ':'),
-        ((rest % 3_600).div_euclid(60), 2, ':'),
-        (rest % 60, 2, 'Z'),
-    ];
-
-    fields.into_iter().fold(String::with_capacity(UTC_TIME_LEN), |mut text, (value, width, end)| {
-        push_integer(&mut text, value, width);
-        text.push(end);
-        text
-    })
+fn two_digits(value: u64) -> [u8; 2] {
+    [ascii_digit(value.div_euclid(10)), ascii_digit(value)]
 }
 
-/// Writes `11:42:10`, the time of day of [`utc_time`].
-pub fn write_utc_clock(unix_seconds: u64, out: &mut Vec<u8>) {
+/// `2026-11-15T11:42:10Z`, held in place: the year at the end of its place, then 16 bytes.
+pub struct UtcTime {
+    bytes: [u8; MAX_DIGITS + 16],
+    start: usize,
+}
+
+impl UtcTime {
+    pub fn as_str(&self) -> &str {
+        core::str::from_utf8(self.bytes.get(self.start..).unwrap_or_default()).unwrap_or_default()
+    }
+}
+
+/// `2026-11-15T11:42:10Z`.
+pub fn utc_time(unix_seconds: u64) -> UtcTime {
+    let CivilDate { year, month, day } = civil_date(unix_seconds.div_euclid(86_400));
+    let [[mo1, mo2], [d1, d2]] = [month, day].map(two_digits);
+    let [h1, h2, _, mi1, mi2, _, s1, s2] = utc_clock(unix_seconds);
+    let Decimal { digits, start } = Decimal::of(year, 4);
+
+    let mut bytes = [0; MAX_DIGITS + 16];
+    let (year_place, rest) = bytes.split_at_mut(MAX_DIGITS);
+    year_place.copy_from_slice(&digits);
+    rest.copy_from_slice(&[b'-', mo1, mo2, b'-', d1, d2, b'T', h1, h2, b':', mi1, mi2, b':', s1, s2, b'Z']);
+
+    UtcTime { bytes, start }
+}
+
+/// `11:42:10`, the time of day of [`utc_time`].
+#[inline]
+pub fn utc_clock(unix_seconds: u64) -> [u8; 8] {
     let rest = unix_seconds % 86_400;
-    let two_digits = |value: u64| [ascii_digit(value.div_euclid(10)), ascii_digit(value)];
     let [[h1, h2], [m1, m2], [s1, s2]] =
         [rest.div_euclid(3_600), (rest % 3_600).div_euclid(60), rest % 60].map(two_digits);
 
-    out.extend_from_slice(&[h1, h2, b':', m1, m2, b':', s1, s2]);
+    [h1, h2, b':', m1, m2, b':', s1, s2]
 }
 
 /// A day of the proleptic Gregorian calendar from 1970-01-01, such as `2026-11-30`. The one
@@ -127,14 +155,7 @@ impl CalendarDay {
 
 impl core::fmt::Display for CalendarDay {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let mut text = String::with_capacity(10);
-        push_integer(&mut text, self.year.into(), 4);
-        text.push('-');
-        push_integer(&mut text, self.month.into(), 2);
-        text.push('-');
-        push_integer(&mut text, self.day.into(), 2);
-
-        f.write_str(&text)
+        write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
     }
 }
 
@@ -214,11 +235,10 @@ mod tests {
 
         #[test]
         fn the_clock_is_the_time_of_day_of_the_utc_time(unix_seconds in any::<u64>()) {
-            let mut clock = Vec::new();
-            write_utc_clock(unix_seconds, &mut clock);
+            let clock = utc_clock(unix_seconds);
 
             let time = utc_time(unix_seconds);
-            prop_assert!(time.as_bytes().ends_with(&[clock.as_slice(), b"Z"].concat()));
+            prop_assert!(time.as_str().as_bytes().ends_with(&[clock.as_slice(), b"Z"].concat()));
         }
     }
 
@@ -257,21 +277,33 @@ mod tests {
 
     #[test]
     fn writes_a_utc_time() {
-        assert_eq!(utc_time(0), "1970-01-01T00:00:00Z");
-        assert_eq!(utc_time(1_794_686_400), "2026-11-14T20:00:00Z");
-        assert_eq!(utc_time(951_782_400), "2000-02-29T00:00:00Z");
+        assert_eq!(utc_time(0).as_str(), "1970-01-01T00:00:00Z");
+        assert_eq!(utc_time(1_794_686_400).as_str(), "2026-11-14T20:00:00Z");
+        assert_eq!(utc_time(951_782_400).as_str(), "2000-02-29T00:00:00Z");
+    }
+
+    fn formatted(unix_seconds: u64) -> String {
+        let (days, rest) = (unix_seconds.div_euclid(86_400), unix_seconds % 86_400);
+        let CivilDate { year, month, day } = civil_date(days);
+        let (hours, minutes, seconds) = (rest.div_euclid(3_600), (rest % 3_600).div_euclid(60), rest % 60);
+
+        alloc::format!("{year:04}-{month:02}-{day:02}T{hours:02}:{minutes:02}:{seconds:02}Z")
     }
 
     /// The digits match the formatter's, a year past 9999 included.
     #[test]
     fn writes_the_digits_of_the_formatter() {
         for unix_seconds in [59, 3_599, 86_399, 253_402_300_799, 253_402_300_800, u64::MAX] {
-            let (days, rest) = (unix_seconds.div_euclid(86_400), unix_seconds % 86_400);
-            let CivilDate { year, month, day } = civil_date(days);
-            let (hours, minutes, seconds) = (rest.div_euclid(3_600), (rest % 3_600).div_euclid(60), rest % 60);
-            let expected = alloc::format!("{year:04}-{month:02}-{day:02}T{hours:02}:{minutes:02}:{seconds:02}Z");
+            assert_eq!(utc_time(unix_seconds).as_str(), formatted(unix_seconds));
+        }
+    }
 
-            assert_eq!(utc_time(unix_seconds), expected);
+    proptest! {
+        #[test]
+        fn any_time_has_the_digits_of_the_formatter(unix_seconds in any::<u64>()) {
+            let time = utc_time(unix_seconds);
+
+            prop_assert_eq!(time.as_str(), formatted(unix_seconds));
         }
     }
 }
