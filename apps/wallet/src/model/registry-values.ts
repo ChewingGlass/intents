@@ -145,7 +145,11 @@ export function registryValues(catalog: Catalog): Map<string, readonly NamedValu
     [INTERFACE_MAJOR_KIND, interfaceMajorValues(catalog)],
     [
       RECIPIENT_KIND,
-      payoutValues(catalog, (payout) => [payout.recipient], "every action that pays out"),
+      payoutValues(
+        catalog,
+        (payout) => payout.recipients.slice(0, 1),
+        "every action that pays out"
+      ),
     ],
     [
       AMOUNT_KIND,

@@ -55,11 +55,11 @@ function reachOfEntry(entry: HeldEntry): Reach {
 }
 
 /// Only a limit on the recipient narrows who a restriction lets the bunker pay.
-function reachOfRestriction(restriction: HeldEntry, recipient: string): Reach {
+function reachOfRestriction(restriction: HeldEntry, recipients: readonly string[]): Reach {
   if (restriction.limits.length === 0) return "none";
   if (restriction.limits.some(toLabeled)) return "labeled";
 
-  return restriction.limits.some((limit) => limit.name === recipient) ? "limited" : "anyone";
+  return restriction.limits.some((limit) => recipients.includes(limit.name)) ? "limited" : "anyone";
 }
 
 const RANK: Record<Reach, number> = { none: 0, labeled: 1, limited: 2, anyone: 3 };
@@ -73,7 +73,11 @@ const narrowest = (reaches: readonly Reach[]): Reach =>
 /// Who the bunker can pay with `provider`: the widest allow entry, cut by every restriction of it.
 /// The registry checks the limits of the allow entry and of every restriction on the same address,
 /// so an allow entry whose label book limits ask for two kinds on one input lets no send pass.
-function providerReach(held: HeldScope, provider: CatalogProvider, recipient: string): Reach {
+function providerReach(
+  held: HeldScope,
+  provider: CatalogProvider,
+  recipients: readonly string[]
+): Reach {
   const restrictions = held.restrictions.filter((entry) => permits(entry, provider));
   const restricted = restrictions.flatMap((entry) => entry.limits);
   const allows = held.allows
@@ -82,7 +86,7 @@ function providerReach(held: HeldScope, provider: CatalogProvider, recipient: st
 
   return narrowest([
     widest(allows.map(reachOfEntry)),
-    ...restrictions.map((entry) => reachOfRestriction(entry, recipient)),
+    ...restrictions.map((entry) => reachOfRestriction(entry, recipients)),
   ]);
 }
 
@@ -93,7 +97,7 @@ export function payReach(held: HeldScope, catalog: Catalog): ReachRow[] {
     if (payout === null) return [];
 
     const reaches = action.providers.map((provider) =>
-      providerReach(held, provider, payout.recipient)
+      providerReach(held, provider, payout.recipients)
     );
 
     return [{ action, reach: widest(reaches) }];

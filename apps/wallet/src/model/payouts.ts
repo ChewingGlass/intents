@@ -8,7 +8,9 @@ import type { InterfaceDefinition, PostCondition } from "@intents/client/service
 /// The inputs of an action that pays out.
 export interface Payout {
   sender: string;
-  recipient: string;
+  /// Each input that can name the recipient (`recipientInputs`). A limit on any of them counts as a
+  /// limit on the recipient.
+  recipients: string[];
   /// The input that bounds the outflow, or `null` for a `closes`, which moves the whole balance.
   amount: string | null;
   /// The input that names the token that leaves.
@@ -44,6 +46,26 @@ function outflowOf(condition: PostCondition): Outflow | null {
   return { sender, mint, amount: inputNamed(fields.max) };
 }
 
+/// The inputs that can name the recipient of `outflow`: the owner of each `inflow` of the same mint,
+/// or, without one, every address input that is neither a signer nor the sender, so that a
+/// stranding is never missed. The service reads the same rule (`stranding/catalog.rs`).
+function recipientInputs(definition: Document, outflow: Outflow): string[] {
+  const inflows = definition.postConditions.flatMap((condition) => {
+    const fields = fieldsOf(condition, "inflow");
+    const to = inputNamed(fields?.to);
+
+    return to !== null && to !== outflow.sender && inputNamed(fields?.mint) === outflow.mint
+      ? [to]
+      : [];
+  });
+  if (inflows.length > 0) return inflows;
+
+  return definition.inputs
+    .filter((input) => input.type === "address" && input.signer !== true)
+    .map((input) => input.name)
+    .filter((name) => name !== outflow.sender);
+}
+
 /// The payout of `definition`, or `null` when no value leaves the signer for an address that the
 /// intent names.
 export function payoutOf(definition: Document | null): Payout | null {
@@ -66,15 +88,14 @@ export function payoutOf(definition: Document | null): Payout | null {
         mints.has(found.mint) &&
         !returnsTo.has(found.sender)
     );
-  const recipient = inputs.find(
-    (input) => input.type === "address" && input.signer !== true && input.name !== outflow?.sender
-  );
+  if (outflow == null) return null;
 
-  if (outflow == null || recipient === undefined) return null;
+  const recipients = recipientInputs(definition, outflow);
+  if (recipients.length === 0) return null;
 
   return {
     sender: outflow.sender,
-    recipient: recipient.name,
+    recipients,
     amount: outflow.amount,
     mint: outflow.mint,
   };

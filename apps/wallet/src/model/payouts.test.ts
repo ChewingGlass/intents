@@ -20,17 +20,40 @@ describe("a payout read from the published documents", () => {
   it("is a send, a send of a whole balance and a payment, each to the address that it names", () => {
     expect(payoutOf(published("solana.org", "token", "token.transfer"))).toEqual({
       sender: "from",
-      recipient: "to",
+      recipients: ["to"],
       amount: "amount",
       mint: "mint",
     });
     expect(payoutOf(published("solana.org", "token", "token.transferAll"))).toEqual({
       sender: "from",
-      recipient: "to",
+      recipients: ["to"],
       amount: null,
       mint: "mint",
     });
-    expect(payoutOf(published("solana.org", "token", "token.payment"))?.recipient).toBe("to");
+    expect(payoutOf(published("solana.org", "token", "token.payment"))?.recipients).toEqual(["to"]);
+  });
+
+  it("names the recipient by an inflow of the same mint, or else every candidate input", () => {
+    const outflow = {
+      outflow: { from: "{inputs.from}", mint: "{inputs.mint}", max: "{inputs.amount}" },
+    };
+    const inflow = { inflow: { to: "{inputs.to}", mint: "{inputs.mint}", min: "{inputs.amount}" } };
+    const pay = (postConditions: InterfaceDefinition["postConditions"]): InterfaceDefinition =>
+      ({
+        id: "solana.org/test.pay",
+        version: "1.0.0",
+        inputs: [
+          { name: "from", type: "address", signer: true },
+          { name: "memoAccount", type: "address" },
+          { name: "to", type: "address" },
+          { name: "mint", type: "mint" },
+          { name: "amount", type: "u64" },
+        ],
+        postConditions,
+      }) as InterfaceDefinition;
+
+    expect(payoutOf(pay([outflow]))?.recipients).toEqual(["memoAccount", "to"]);
+    expect(payoutOf(pay([outflow, inflow]))?.recipients).toEqual(["to"]);
   });
 
   it("is not a swap, a burn, a stake or a change of the scope", () => {

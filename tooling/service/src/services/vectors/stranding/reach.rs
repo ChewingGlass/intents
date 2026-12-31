@@ -114,7 +114,7 @@ fn input_demands<'l>(limits: impl Iterator<Item = &'l HeldLimit>) -> Option<Vec<
 fn limits_pass(limits: &[&HeldLimit], payout: &Payout, labels_usable: LabelsUsable<'_>) -> bool {
     let Some(demands) = input_demands(limits.iter().copied()) else { return false };
     let role = |input: [u8; 32]| match input {
-        _ if input == payout.recipient => LimitedInput::Recipient,
+        _ if payout.recipients.contains(&input) => LimitedInput::Recipient,
         _ if input == payout.sender => LimitedInput::Sender,
         _ => LimitedInput::Other,
     };
@@ -146,7 +146,7 @@ pub(super) fn pays_out(scope: &ScopeModel, actions: &[Action], labels_usable: La
     };
 
     actions.iter().any(|action| {
-        action.payout.is_some_and(|payout| action.providers.iter().any(|provider| runs(provider, &payout)))
+        action.payout.as_ref().is_some_and(|payout| action.providers.iter().any(|provider| runs(provider, payout)))
     })
 }
 

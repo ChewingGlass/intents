@@ -21,11 +21,11 @@ pub(super) struct Provider {
 
 /// What an interface that pays out bounds: the SHA-256 of the input that bounds the outflow, or
 /// `None` for a `closes`, which moves the whole balance.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct Payout {
     pub(super) amount: Option<[u8; 32]>,
-    /// The SHA-256 of the name of the input that names the recipient.
-    pub(super) recipient: [u8; 32],
+    /// The SHA-256 of the name of each input that can name the recipient ([`recipient_inputs`]).
+    pub(super) recipients: Vec<[u8; 32]>,
     /// The SHA-256 of the name of the input that names the sender, which is the bunker's vault.
     pub(super) sender: [u8; 32],
 }
@@ -62,9 +62,37 @@ fn outflow_of(check: &Check<ValueRef, ValueRef>) -> Option<(ValueRef, ValueRef, 
     }
 }
 
+/// The inputs that can name the recipient of an outflow of `mint` from the input at `sender`: the
+/// owner of each `inflow` of the same mint, or, without one, every address input that is neither a
+/// signer nor the sender. A limit on any of them counts as a limit on the recipient, so a stranding
+/// is never missed. The wallet reads the same rule (`apps/wallet/src/model/payouts.ts`).
+fn recipient_inputs(
+    inputs: &[InputV1],
+    checks: &[Check<ValueRef, ValueRef>],
+    sender: usize,
+    mint: ValueRef,
+) -> Vec<usize> {
+    let inflows: Vec<usize> = checks
+        .iter()
+        .filter_map(Check::inflow)
+        .filter(|movement| movement.mint == mint)
+        .filter_map(|movement| input_at(inputs, movement.owner).map(|(position, _)| position))
+        .filter(|position| *position != sender)
+        .collect();
+    if !inflows.is_empty() {
+        return inflows;
+    }
+
+    let candidate = |(position, input): &(usize, &InputV1)| {
+        *position != sender && !input.signer() && base_of(input) == Some(BaseType::Address)
+    };
+
+    inputs.iter().enumerate().filter(candidate).map(|(position, _)| position).collect()
+}
+
 /// The payout of an interface document: an `outflow` or a `closes` takes a token that an input
 /// chooses from a signer, no `inflow` returns value to that signer, and another address input names
-/// the recipient. The wallet reads the same rule (`apps/wallet/src/model/payouts.ts`).
+/// the recipient.
 pub(super) fn payout_of(document: &[u8]) -> Option<Payout> {
     let interface = Interface::parse(document).ok()?;
     let inputs = interface.inputs().ok()?;
@@ -76,7 +104,7 @@ pub(super) fn payout_of(document: &[u8]) -> Option<Payout> {
         .filter_map(|movement| input_at(inputs, movement.owner).map(|(position, _)| position))
         .collect();
 
-    let (sender, bound) = checks.iter().filter_map(outflow_of).find_map(|(from, mint, max)| {
+    let (sender, mint, bound) = checks.iter().filter_map(outflow_of).find_map(|(from, mint, max)| {
         let (sender, signer) = input_at(inputs, from)?;
         let (_, token) = input_at(inputs, mint)?;
         let pays = signer.signer()
@@ -84,19 +112,17 @@ pub(super) fn payout_of(document: &[u8]) -> Option<Payout> {
             && base_of(token) == Some(BaseType::Mint)
             && !returns_to.contains(&sender);
 
-        pays.then_some((sender, max))
+        pays.then_some((sender, mint, max))
     })?;
-    let recipient = inputs
-        .iter()
-        .enumerate()
-        .find(|(position, input)| *position != sender && !input.signer() && base_of(input) == Some(BaseType::Address))
-        .and_then(|(_, input)| interface.text(input.name).ok())
-        .map(sha256)?;
+    let name_hash =
+        |position: usize| inputs.get(position).and_then(|input| interface.text(input.name).ok()).map(sha256);
+    let recipients: Vec<[u8; 32]> =
+        recipient_inputs(inputs, &checks, sender, mint).into_iter().filter_map(name_hash).collect();
     let amount =
         bound.and_then(|max| input_at(inputs, max)).and_then(|(_, input)| interface.text(input.name).ok()).map(sha256);
-    let sender = inputs.get(sender).and_then(|input| interface.text(input.name).ok()).map(sha256)?;
+    let sender = name_hash(sender)?;
 
-    (!interface.is_read()).then_some(Payout { amount, recipient, sender })
+    (!interface.is_read() && !recipients.is_empty()).then_some(Payout { amount, recipients, sender })
 }
 
 /// The provider of an implementation index, when its interface approves it and it is not paused or

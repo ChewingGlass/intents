@@ -33,7 +33,7 @@ export type LimitedInput = "recipient" | "sender" | "other";
 export type LabelsUsable = (kind: string, input: LimitedInput, fixed: string | null) => boolean;
 
 const roleOf = (name: string, payout: Payout): LimitedInput =>
-  name === payout.recipient ? "recipient" : name === payout.sender ? "sender" : "other";
+  payout.recipients.includes(name) ? "recipient" : name === payout.sender ? "sender" : "other";
 
 /// Whether some intent of `payout` passes `limit`, which is not a label book limit. A zero bound on
 /// the amount moves nothing.

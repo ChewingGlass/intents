@@ -48,7 +48,8 @@ fn action(interface: &str, implementation: &str, payout: Option<Payout>) -> Acti
 
 /// A send that pays out, the scope's own changes, and the action that adds a label.
 fn actions() -> Vec<Action> {
-    let sends = Some(Payout { amount: Some(sha256(b"amount")), recipient: sha256(b"to"), sender: sha256(b"from") });
+    let sends =
+        Some(Payout { amount: Some(sha256(b"amount")), recipients: vec![sha256(b"to")], sender: sha256(b"from") });
     let change = |name: &str| action(&format!("solana.org/{name}"), &format!("solana.org/intents.{name}"), None);
 
     vec![
@@ -353,6 +354,37 @@ fn a_label_book_limit_on_the_sender_reads_the_vaults_own_entry() {
 
     assert_eq!(strands(&scope(&[TRANSFER]), &text("scope"), &opened), Some(Stranding::NoLabeledAddresses));
     assert_eq!(strands(&scope(&[TRANSFER]), &text("wallet"), &opened), None);
+}
+
+/// An interface with two address inputs that are neither a signer nor the sender, and with no
+/// `inflow`, treats both as the recipient. An `inflow` of the outflow's mint names the recipient.
+#[test]
+fn the_recipient_is_the_inflow_of_the_same_mint_or_every_candidate() {
+    let interface = |inflow: &str| {
+        format!(
+            r#"{{ "spec": "intents@1", "kind": "interface", "id": "solana.org/test.pay", "version": "1.0.0",
+                 "inputs": [
+                   {{ "name": "from", "type": "address", "signer": true }},
+                   {{ "name": "memoAccount", "type": "address" }},
+                   {{ "name": "to", "type": "address" }},
+                   {{ "name": "mint", "type": "mint" }},
+                   {{ "name": "amount", "type": "u64" }}
+                 ],
+                 "outputs": [], "display": "Pay {{inputs.amount}} {{inputs.mint}} to {{inputs.to}} with {{inputs.memoAccount}}",
+                 "postConditions": [
+                   {{ "outflow": {{ "from": "{{inputs.from}}", "mint": "{{inputs.mint}}", "max": "{{inputs.amount}}" }} }}{inflow}
+                 ] }}"#
+        )
+    };
+    let compile = |text: String| {
+        let mut catalog = Catalog::default().with_publisher("solana.org", organization_address("solana.org").unwrap());
+        catalog.compile_interface(&text).unwrap().bytes.clone()
+    };
+    let recipients = |text: String| payout_of(&compile(text)).map(|payout| payout.recipients);
+
+    assert_eq!(recipients(interface("")), Some(vec![sha256(b"memoAccount"), sha256(b"to")]));
+    let inflow = r#", { "inflow": { "to": "{inputs.to}", "mint": "{inputs.mint}", "min": "{inputs.amount}" } }"#;
+    assert_eq!(recipients(interface(inflow)), Some(vec![sha256(b"to")]));
 }
 
 /// The builder refuses a label book limit that names no kind, so the model reads it as a limit that
