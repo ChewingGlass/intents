@@ -57,6 +57,8 @@ fn a_rule_parses_only_in_its_canonical_form() {
         "interface:chewing.glass/token.transfer@^01",
         "impl:chewing.glass/orca.whirlpools.swap@1.00.4",
         "impl:chewing.glass/orca.whirlpools.swap@+1.0.4",
+        "impl:chewing.glass/orca.whirlpools.swap@1.2.00",
+        "interface:chewing.glass/token.transfer@^00",
     ] {
         assert!(ScopeRule::parse(refused).is_err(), "{refused}");
     }

@@ -58,7 +58,7 @@ pub fn check_render_head(
     form: BundleForm,
     checks: TextChecks,
     calls_len: usize,
-) -> Result<[u8; 46], SpecError> {
+) -> Result<[u8; CHECK_RENDER_HEAD_LEN], SpecError> {
     Ok(joined([&CHECK_RENDER_V1, &principal.0, &[form.code(), checks.code()], &count(calls_len)?]))
 }
 
@@ -77,11 +77,21 @@ pub fn check_direct_data(
 /// The bytes of [`check_direct_data`] before the calls: the discriminator, the principal, the authority
 /// and the length of the calls.
 #[inline]
-pub fn check_direct_head(principal: &Address, authority: &Address, calls_len: usize) -> Result<[u8; 76], SpecError> {
+pub fn check_direct_head(
+    principal: &Address,
+    authority: &Address,
+    calls_len: usize,
+) -> Result<[u8; CHECK_DIRECT_HEAD_LEN], SpecError> {
     Ok(joined([&CHECK_DIRECT_V1, &principal.0, &authority.0, &count(calls_len)?]))
 }
 
-/// The fields one after another. `each_check_writes_its_fields_in_order` pins that they fill the head.
+const COUNT_LEN: usize = core::mem::size_of::<u32>();
+pub const CHECK_RENDER_HEAD_LEN: usize = CHECK_RENDER_V1.len() + core::mem::size_of::<Address>() + 2 + COUNT_LEN;
+pub const CHECK_DIRECT_HEAD_LEN: usize = CHECK_DIRECT_V1.len() + 2 * core::mem::size_of::<Address>() + COUNT_LEN;
+const _: () = assert!(CHECK_RENDER_HEAD_LEN == 46 && CHECK_DIRECT_HEAD_LEN == 76);
+
+/// The fields one after another. The head lengths are the sums of the field sizes, so the fields
+/// fill the head.
 fn joined<const N: usize>(fields: [&[u8]; 4]) -> [u8; N] {
     let mut head = [0; N];
     let mut rest = head.as_mut_slice();
