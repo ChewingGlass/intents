@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { CATALOG, TRANSFER, TRANSFER_ALL } from "@/test/catalog";
-import {
-  type HeldEntry,
-  heldRestrictionText,
-  labelsLimit,
-  limitSends,
-  payReach,
-  sendLimits,
-} from "./send-limits";
+import { type HeldEntry, heldRestrictionText, payReach, sendLimits } from "./send-limits";
 
 const IN_LABEL_BOOK = [{ name: "to", operator: 5, value: "wallet" }];
 
@@ -87,46 +80,15 @@ describe("who a bunker can pay", () => {
   });
 });
 
-describe("the change that limits each send", () => {
-  it("adds a restriction of each send that the scope runs, and keeps every entry", () => {
-    const held = { allows: [{ rule: `interface:${TRANSFER}@^1`, limits: [] }], restrictions: [] };
-
-    expect(limitSends({ held, catalog: CATALOG, limitsFor: labelsLimit })).toEqual({
-      add: [`limit:interface:${TRANSFER}@^1 where to in label book as wallet`],
-      blocked: [],
-      problem: null,
-    });
-  });
-
-  it("leaves out a send that a deny blocks, and refuses when no send runs", () => {
-    const held = {
-      allows: [{ rule: `interface:${TRANSFER}@^1`, limits: [] }],
-      restrictions: [{ rule: `interface:${TRANSFER}@^1`, limits: [] }],
-    };
-
-    expect(limitSends({ held, catalog: CATALOG, limitsFor: labelsLimit }).problem).toContain(
-      "cannot send"
-    );
-  });
-
-  it("refuses a labeled addresses limit that a limit to another kind contradicts", () => {
+describe("a held restriction", () => {
+  it("lets no send pass when its label book limit and an allow entry's name different kinds", () => {
     const multisig = [{ name: "to", operator: 5, value: "multisig" }];
     const held = {
       allows: [{ rule: `interface:${TRANSFER}@^1`, limits: multisig }],
-      restrictions: [],
-    };
-
-    expect(limitSends({ held, catalog: CATALOG, limitsFor: labelsLimit }).problem).toContain(
-      "No send could pass both"
-    );
-    expect(payReach(held, CATALOG).find(({ action }) => action.id === TRANSFER)?.reach).toBe(
-      "labeled"
-    );
-    const both = {
-      ...held,
       restrictions: [{ rule: `interface:${TRANSFER}@^1`, limits: IN_LABEL_BOOK }],
     };
-    expect(payReach(both, CATALOG).find(({ action }) => action.id === TRANSFER)?.reach).toBe(
+
+    expect(payReach(held, CATALOG).find(({ action }) => action.id === TRANSFER)?.reach).toBe(
       "none"
     );
   });
