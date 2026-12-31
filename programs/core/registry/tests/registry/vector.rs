@@ -36,6 +36,7 @@ pub(crate) mod guard;
 mod guard_actions;
 pub(crate) mod guard_one_step;
 mod host;
+pub(crate) mod hosted_setup;
 mod large_intents;
 pub(crate) mod mldsa44;
 mod open_bunker;

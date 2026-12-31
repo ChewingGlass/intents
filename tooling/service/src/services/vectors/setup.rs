@@ -76,12 +76,14 @@ pub(crate) async fn setup(service: &Service, request: Setup) -> Result<ScopeSetu
     })
 }
 
-/// The base64 v1 message of each stage, which `payer` pays for and signs.
+/// The base64 v1 message of each stage, which `payer` pays for and signs. Each stage runs in the
+/// default heap frame, which the registry's `cost_pins.rs` checks, so no message requests a frame.
 fn compiled(payer: Address, stages: Vec<Vec<Instruction>>, blockhash: Blockhash) -> Result<Vec<String>, ServiceError> {
     stages
         .into_iter()
         .map(|instructions| {
-            let tx = Transaction { fee_payer: payer, instructions, budget: Budget::MAXIMUM, priority_fee_lamports: 0 };
+            let tx =
+                Transaction { fee_payer: payer, instructions, budget: Budget::UNMEASURED, priority_fee_lamports: 0 };
             let message = WireMessage::compile(&tx, blockhash, MessageVersion::V1, &[])?;
             message.check_size()?;
 

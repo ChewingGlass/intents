@@ -66,6 +66,14 @@ const LARGE_SCOPE_WIDEN: Pin = Pin { flow: "update_scope widen, 128 entries", he
 const GUARD_SCHEDULE: Pin = Pin { flow: "guard schedule", heap_kib: 7, compute_units: 87612 };
 const GUARD_CANCEL: Pin = Pin { flow: "guard cancel", heap_kib: 7, compute_units: 80803 };
 const LABEL_ADD: Pin = Pin { flow: "label add, 16 labels held", heap_kib: 1, compute_units: 7213 };
+const VECTOR_CREATE: Pin = Pin { flow: "Vector create, Ed25519", heap_kib: 1, compute_units: 12090 };
+const VECTOR_CREATE_MLDSA44: Pin =
+    Pin { flow: "Vector create, ML-DSA-44, first message", heap_kib: 1, compute_units: 454175 };
+const VECTOR_EXPAND_MLDSA44: Pin =
+    Pin { flow: "Vector create, ML-DSA-44, key expansion", heap_kib: 1, compute_units: 521600 };
+const SETUP_CREATE_SCOPE: Pin = Pin { flow: "scope setup, create scope", heap_kib: 2, compute_units: 12276 };
+const SETUP_CONFIGURE_GUARD: Pin = Pin { flow: "scope setup, guard config", heap_kib: 1, compute_units: 4275 };
+const SETUP_OPEN_WALLET: Pin = Pin { flow: "scope setup, open the guarded wallet", heap_kib: 10, compute_units: 21064 };
 
 const DEFAULT_FRAME_KIB: u32 = 32;
 const SCOPE_ENTRIES: usize = 16;
@@ -256,4 +264,23 @@ fn a_label_add_stays_within_its_pins() {
     let next = adding(&[entry(&keypair().pubkey(), "Label next", "mint")]).unwrap();
 
     LABEL_ADD.holds(instructions_cost(&svm, &[next], &[&user]).unwrap());
+}
+
+#[test]
+fn a_hosted_create_stays_within_its_pins() {
+    let costs = crate::vector::hosted_setup::create_costs().unwrap();
+    let [first, expansions @ ..] = costs.mldsa44.as_slice() else { panic!("an ML-DSA-44 create sends messages") };
+
+    VECTOR_CREATE.holds(costs.ed25519);
+    VECTOR_CREATE_MLDSA44.holds(*first);
+    expansions.iter().for_each(|expansion| VECTOR_EXPAND_MLDSA44.holds(*expansion));
+}
+
+#[test]
+fn a_hosted_scope_setup_stays_within_its_pins() {
+    let costs = crate::vector::hosted_setup::setup_costs().unwrap();
+
+    SETUP_CREATE_SCOPE.holds(costs.create_scope);
+    SETUP_CONFIGURE_GUARD.holds(costs.configure_guard);
+    SETUP_OPEN_WALLET.holds(costs.open_wallet);
 }
