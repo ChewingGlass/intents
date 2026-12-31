@@ -25,13 +25,35 @@ use crate::intents::spec_address;
 use crate::labels::solana;
 use crate::svm::{failure, send, svm, Failure, SOL};
 
-/// The age and the cap window of a scope that a setup creates, as the service sets them. The rules
-/// are as many as in the guarded fixture, which names a rule that the registry refuses.
+/// The age and the cap window of a scope that a setup creates, as the service sets them.
 const SCOPE_MAXIMUM_AGE_SECONDS: u32 = 300;
 const GUARD_WINDOW: NonZeroU32 = NonZeroU32::MIN.saturating_add(59);
-const GUARD_LAMPORTS: NonZeroU64 = NonZeroU64::MIN.saturating_add(SOL - 1);
-const RULES: [&str; 2] = ["org:chewing.glass", "interface:solana.org/token.transfer@^1"];
 const FUND_LAMPORTS: u64 = 12_345_678;
+const HOSTED_SETUPS: &str = include_str!("../../../../../../packages/intents-client/src/fixtures/hosted-setups.json");
+
+/// The guarded request of the service's fixture. The test signs as its own owner, because the
+/// fixture's owner is a devnet key.
+struct GuardedRequest {
+    scope_index: u16,
+    wallet_index: u16,
+    rules: Vec<String>,
+    guard_lamports: NonZeroU64,
+}
+
+impl GuardedRequest {
+    fn recorded() -> Self {
+        let setups: serde_json::Value = serde_json::from_str(HOSTED_SETUPS).unwrap();
+        let request = &setups["guarded"]["request"];
+        let index = |key: &str| u16::try_from(request[key].as_u64().unwrap()).unwrap();
+
+        Self {
+            scope_index: index("scopeIndex"),
+            wallet_index: index("walletIndex"),
+            rules: serde_json::from_value(request["rules"].clone()).unwrap(),
+            guard_lamports: request["guardLamports"].as_str().unwrap().parse().unwrap(),
+        }
+    }
+}
 
 pub(crate) struct CreateCosts {
     pub(crate) ed25519: Cost,
@@ -152,18 +174,19 @@ pub(crate) fn create_costs() -> Result<CreateCosts, Failure> {
 
 /// A guarded setup: the scope, the guard's config, then the own scope, the guard registration, the
 /// guard, the authority and the wallet.
-fn setup_messages(owner: &Address, scope_index: u16, wallet_index: u16) -> Vec<Vec<Instruction>> {
+fn setup_messages(owner: &Address, request: &GuardedRequest) -> Vec<Vec<Instruction>> {
     let payer = spec_address(owner);
-    let scope = registry_client::scope_address(&payer, scope_index).unwrap();
-    let tail = VectorIdentityTail { scope: VectorScope::Own, index: wallet_index };
+    let scope = registry_client::scope_address(&payer, request.scope_index).unwrap();
+    let tail = VectorIdentityTail { scope: VectorScope::Own, index: request.wallet_index };
     let wallet = derive_wallet(&programs().core, &programs().ed25519, &payer.0, tail).unwrap();
     let guard = spec_address(&scope_guard::ID);
     let config = registry_client::guard_config_address(&guard, &scope).unwrap();
     let counter = registry_client::guard_counter_address(&guard, &scope, &wallet.system).unwrap();
     let update = |update| solana(registry_client::update_scope(&scope, &payer, update).unwrap());
 
-    let create = registry_client::create_scope(&payer, scope_index, &payer, SCOPE_MAXIMUM_AGE_SECONDS, &RULES);
-    let configure = registry_client::configure_sol_cap(&payer, &scope, &config, GUARD_WINDOW, GUARD_LAMPORTS);
+    let rules: Vec<&str> = request.rules.iter().map(String::as_str).collect();
+    let create = registry_client::create_scope(&payer, request.scope_index, &payer, SCOPE_MAXIMUM_AGE_SECONDS, &rules);
+    let configure = registry_client::configure_sol_cap(&payer, &scope, &config, GUARD_WINDOW, request.guard_lamports);
     let open = initialize(programs(), programs().ed25519, payer, &payer.0, tail).unwrap();
     let finish = vec![
         solana(registry_client::create_own_scope(&payer, &wallet.system).unwrap()),
@@ -179,7 +202,7 @@ fn setup_messages(owner: &Address, scope_index: u16, wallet_index: u16) -> Vec<V
 pub(crate) fn setup_costs() -> Result<SetupCosts, Failure> {
     let owner = Keypair::new_from_array([0x94; 32]);
     let mut svm = hosted_svm(&owner)?;
-    let messages = setup_messages(&owner.pubkey(), 2, 1);
+    let messages = setup_messages(&owner.pubkey(), &GuardedRequest::recorded());
 
     let [create_scope, configure_guard, open_wallet] = measured_in_order(&mut svm, &owner, messages)?[..] else {
         return Err(failure("a guarded setup is three messages".into()));

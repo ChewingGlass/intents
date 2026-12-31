@@ -12,6 +12,7 @@ use intents_registry_client::{
     update_scope, RegistryError, RegistryInstruction, ScopeUpdate,
 };
 use intents_spec::registry::scope::RULE_LEN;
+use intents_spec::registry::scope_rule::{ScopeError, ScopeRule};
 use intents_spec::{AccountRole, Address, REGISTRY_PROGRAM};
 use intents_vector_text::identity::{VectorIdentityTail, VectorScope};
 
@@ -105,10 +106,7 @@ fn setup_stages(programs: VectorPrograms, request: &Setup) -> Result<SetupStages
         .map(str::parse::<NonZeroU64>)
         .transpose()
         .map_err(|_| refused("the guard cap must be a positive lamport amount"))?;
-    let rules: Vec<&str> = request.rules.iter().map(String::as_str).collect();
-    if rules.len() > MAX_RULES || rules.iter().any(|rule| rule.len() > RULE_LEN) {
-        return Err(refused(format!("a setup can create up to eight scope rules of {RULE_LEN} bytes each")));
-    }
+    let rules = scope_rules(&request.rules)?;
 
     let setup = ScopeSetup { payer, scope, wallet: wallet.system, vector: wallet.vector };
     let create = create_scope(&payer, request.scope_index, &payer, SCOPE_MAXIMUM_AGE_SECONDS, &rules);
@@ -116,6 +114,27 @@ fn setup_stages(programs: VectorPrograms, request: &Setup) -> Result<SetupStages
     let stages = setup.stages(registry(create)?, open, limit)?;
 
     Ok(SetupStages { setup, stages })
+}
+
+/// The rules as the registry's `scope_create` accepts them, so a bad rule fails before the owner signs.
+fn scope_rules(rules: &[String]) -> Result<Vec<&str>, ServiceError> {
+    if rules.len() > MAX_RULES || rules.iter().any(|rule| rule.len() > RULE_LEN) {
+        return Err(refused(format!("a setup can create up to eight scope rules of {RULE_LEN} bytes each")));
+    }
+
+    rules
+        .iter()
+        .map(|rule| match ScopeRule::parse(rule) {
+            Ok(_) => Ok(rule.as_str()),
+            Err(ScopeError::BadName) => Err(refused(format!(
+                "{rule} is not a scope rule. A rule is org:<organization>, \
+                 interface:<organization>/<name>@^<major> or impl:<organization>/<name>@<major>.<minor>.<patch>."
+            ))),
+            Err(ScopeError::NotCanonical) => {
+                Err(refused(format!("{rule} has a version number with a leading zero. Write the number without it.")))
+            }
+        })
+        .collect()
 }
 
 impl ScopeSetup {
@@ -196,22 +215,56 @@ mod tests {
 
     use super::*;
 
-    const HOSTED_SETUPS: &str = include_str!("../../../../../packages/intents-client/src/fixtures/hosted-setups.json");
+    const HOSTED_SETUPS: &str = "../../packages/intents-client/src/fixtures/hosted-setups.json";
 
     /// The page's review reads the same fixture, so a change to a setup instruction breaks both.
+    /// `RECORD_HOSTED_SETUPS=1 cargo test -p intents-service --lib a_setup_builds` records the
+    /// messages again at the recorded blockhash.
     #[test]
     fn a_setup_builds_the_recorded_messages() {
-        let setups: Value = serde_json::from_str(HOSTED_SETUPS).unwrap();
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(HOSTED_SETUPS);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let setups: Value = serde_json::from_str(&text).unwrap();
 
-        for name in ["guarded", "unguarded"] {
+        let recorded = ["guarded", "unguarded"].into_iter().fold(text.clone(), |text, name| {
             let request: Setup = serde_json::from_value(setups[name]["request"].clone()).unwrap();
             let SetupStages { setup, stages } =
                 setup_stages(VectorPrograms::for_cluster(Cluster::Devnet), &request).unwrap();
-            let recorded: Vec<String> = serde_json::from_value(setups[name]["answer"]["messages"].clone()).unwrap();
-            let first = base64::engine::general_purpose::STANDARD.decode(&recorded[0]).unwrap();
+            let messages: Vec<String> = serde_json::from_value(setups[name]["answer"]["messages"].clone()).unwrap();
+            let first = base64::engine::general_purpose::STANDARD.decode(&messages[0]).unwrap();
             let blockhash = *WireMessage::parse(&first).unwrap().solana().recent_blockhash();
+            let built = compiled(setup.payer, stages, blockhash).unwrap();
 
-            assert_eq!(compiled(setup.payer, stages, blockhash).unwrap(), recorded, "{name}");
+            messages.iter().zip(&built).fold(text, |text, (old, new)| text.replace(old, new))
+        });
+
+        if std::env::var_os("RECORD_HOSTED_SETUPS").is_some() {
+            std::fs::write(&path, &recorded).unwrap();
         }
+
+        assert!(std::fs::read_to_string(&path).unwrap() == recorded, "the setup messages differ from {HOSTED_SETUPS}");
+    }
+
+    #[test]
+    fn a_setup_refuses_a_rule_that_the_registry_refuses() {
+        let request = |rule: &str| Setup {
+            owner: WireAddress(Address([7; 32])),
+            scope_index: 0,
+            wallet_index: 0,
+            rules: vec!["org:chewing.glass".into(), rule.into()],
+            guard_lamports: None,
+        };
+        let refusal = |rule: &str| {
+            let refused = setup_stages(VectorPrograms::for_cluster(Cluster::Devnet), &request(rule));
+
+            refused.err().map(|error| error.message)
+        };
+
+        assert!(refusal("interface:solana.org/token.transfer@^1").is_none());
+        assert!(refusal("impl:solana.org/system.token.transfer@1.0.0").is_none());
+        assert!(refusal("token.transfer").unwrap().contains("token.transfer is not a scope rule"));
+        assert!(refusal("interface:solana.org/token.transfer").unwrap().contains("is not a scope rule"));
+        assert!(refusal("impl:solana.org/token.transfer@^1").unwrap().contains("is not a scope rule"));
+        assert!(refusal("interface:solana.org/token.transfer@^01").unwrap().contains("leading zero"));
     }
 }
