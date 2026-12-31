@@ -191,8 +191,8 @@ mod tests {
         );
     }
 
-    /// The tree's `retired.json` files name every document that moved to solana.org, and the story
-    /// that `scope.story.sendToLabeled` replaced.
+    /// The tree's `retired.json` files name every document that moved to solana.org, and solana.org
+    /// retires none of its own.
     #[test]
     fn the_tree_retires_every_document_that_moved() {
         let tree = Tree::read(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../definitions")).unwrap();
@@ -211,6 +211,6 @@ mod tests {
 
         assert!(!chewing.is_empty());
         assert_eq!(chewing.iter().copied().filter(moved).count(), chewing.len());
-        assert_eq!(renamed, ["solana.org/scope.story.sendToContacts", "solana.org/intents.scope.story.sendToContacts"]);
+        assert!(renamed.is_empty(), "{renamed:?}");
     }
 }
