@@ -246,6 +246,28 @@ fn check_render_admits_only_an_address_in_the_principals_book() {
     rendered.check(&bundle, BundleForm::Steps, &labeled).unwrap();
 }
 
+/// A book label prints as the book stores it, in the planner's text and in `check_render_v1`. Before,
+/// a label such as `my vault` on another address printed on chain and as its address off chain.
+#[test]
+fn a_stored_label_prints_the_same_in_the_plan_and_on_chain() {
+    let mut rendered = Rendered::new();
+    let from = rendered.setup.from.insecure_clone();
+    let to = rendered.setup.to.pubkey();
+    let book = book_of(&from.pubkey());
+    label(&mut rendered.setup, &from, &to, "my vault");
+
+    let terms = BundleTerms { book: Some(book), ..rendered.terms() };
+    let bundle = rendered.setup.bundle_with(&[rendered.step(SOL)], &terms).unwrap();
+    let intent = rendered.setup.intent("system.token.transfer", &system_program(), SOL);
+    let documents = rendered.setup.published.compile(&intent, &rendered.setup.fee_payer.pubkey()).unwrap();
+    let request = PlanRequest { labels: Some(spec_address(&book)), ..documents.request() };
+    let part = prepare_request(&rendered.setup.svm, &request, Vec::new()).unwrap().intents[0].part.clone();
+    let text = rendered.text(&[part], &terms);
+
+    assert!(text.contains(r#" to "my vault""#), "{text}");
+    rendered.check(&bundle, BundleForm::Steps, &text).unwrap();
+}
+
 /// The cost of an `in label book` limit against an entry with no limit, with the same keys.
 #[test]
 fn measure_an_in_label_book_limit() {
@@ -277,7 +299,7 @@ pub(crate) fn units(setup: &mut Transfer, book: Address) -> u64 {
 /// Writes the own book of `owner` with `labeled` and enough other entries to hold `size`, sorted.
 fn seed_book(svm: &mut anchor_v2_testing::litesvm::LiteSVM, owner: &Address, labeled: &[(Address, &str)], size: usize) {
     let entry = |address: &Address, label: &str| {
-        LabelV1::new(&spec_address(owner), spec_address(address), intents_spec::wire::Index::new(0), label).unwrap()
+        LabelV1::new(spec_address(address), intents_spec::wire::Index::new(0), label).unwrap()
     };
     let others = (labeled.len()..size).map(|at| {
         let address = Address::new_from_array(sha256(&at.to_le_bytes()));

@@ -12,9 +12,7 @@ use intents_planner::json::{from_base58, from_hex, hex};
 use intents_render::parse::{decimal_digits, read_template, Printed};
 use intents_render::{base58, Column, Names, OutputValues, Value, Values};
 use intents_spec::chain::token::TOKEN_PROGRAM;
-use intents_spec::registry::labels::{
-    check_label_for_address, LabelV1, Labels, LabelsHeaderV1, LABELS_DISCRIMINATOR, MAX_LABEL_LEN,
-};
+use intents_spec::registry::labels::{LabelV1, Labels, LabelsHeaderV1, LABELS_DISCRIMINATOR, MAX_LABEL_LEN};
 use intents_spec::template::unambiguous::Slot;
 use intents_spec::values::mint::{DECIMALS_OFFSET, MINT_LEN, NATIVE_MINT};
 use intents_spec::{Address, BaseType, Interface, Placeholder, RecipeKind, ValueType};
@@ -489,13 +487,9 @@ impl Book {
         [&LABELS_DISCRIMINATOR[..], bytemuck::bytes_of(&header), &len, tail].concat()
     }
 
-    /// The address that the book labels `label`, when the renderer prints that label for it.
+    /// The address that the book labels `label`.
     fn address(&self, label: &str) -> Option<Address> {
-        let printed = |(address, entry): &&(Address, String)| {
-            entry == label && check_label_for_address(address, entry, Some(&BOOK_OWNER)).is_ok()
-        };
-
-        self.entries.iter().find(printed).map(|(address, _)| *address)
+        self.entries.iter().find(|(_, entry)| entry == label).map(|(address, _)| *address)
     }
 }
 

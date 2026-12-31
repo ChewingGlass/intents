@@ -496,9 +496,9 @@ mod tests {
 
         let shortest_address = base58(&Address([0; 32]));
         assert!(shortest_address.len() > MAX_LABEL_LEN);
-        assert_eq!(check_label_for_address(&Address([1; 32]), &shortest_address, None), Err(LabelError::LabelLength));
-        assert_eq!(check_label_for_address(&Address([1; 32]), "SOL", None), Err(LabelError::ReservedLabel));
-        assert_eq!(check_label_for_address(&NATIVE_MINT, "SOL", None), Ok(()));
+        assert_eq!(check_label_for_address(&Address([1; 32]), &shortest_address), Err(LabelError::LabelLength));
+        assert_eq!(check_label_for_address(&Address([1; 32]), "SOL"), Err(LabelError::ReservedLabel));
+        assert_eq!(check_label_for_address(&NATIVE_MINT, "SOL"), Ok(()));
     }
 
     #[test]

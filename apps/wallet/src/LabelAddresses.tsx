@@ -30,8 +30,8 @@ import { TOUCH_BUTTON } from "@/touch";
 /// The landed card offers this many labels, then sends the person to the labels page.
 const LANDED_OFFERS = 3;
 
-/// The registry refuses these labels for an address other than the book's owner or native SOL.
-const RESERVED = /^(none|your vault|my vault|vault \d+|sol)$/i;
+/// The registry refuses `none` for any address, and `SOL` for any address but native SOL.
+const RESERVED = /^(none|sol)$/i;
 
 interface Choice {
   row: UnnamedAddress;
@@ -65,7 +65,9 @@ export function choiceProblems(
       const problem =
         labelProblem(choice.name, book) ??
         (choice.name.includes(",") ? "A label here cannot hold a comma." : null) ??
-        (RESERVED.test(choice.name) ? "The wallet keeps this label for itself." : null) ??
+        (RESERVED.test(choice.name)
+          ? "A text prints this word itself, so it cannot be a label."
+          : null) ??
         (taken(choice) ? "Two addresses cannot have one label." : null);
       return problem === null ? [] : [[choice.row.address, problem] as const];
     })

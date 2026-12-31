@@ -204,14 +204,9 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
     let names_the_label = r#"add_labels: the list holds \"treasury\", in some case, for another address"#;
     assert!(format!("{refused:?}").contains(names_the_label), "{refused:?}");
 
-    // `my vault` names only the signer. The plan of an add for another address fails, and the
-    // signer's own add plans and lands.
+    // `My Vault` is an ordinary label, so an add of it for another address plans and lands.
     let other_vault = add.replace(r#"["Treasury"]"#, r#"["My Vault"]"#);
-    let intent = labels_catalog.compile_intent(&other_vault).unwrap().bytes;
-    let refused = prepare(&svm, &add_documents(intent)).unwrap_err();
-    assert!(format!("{refused:?}").contains("names only the owner of its book"), "{refused:?}");
-    let own = other_vault.replace(&format!(r#"["{treasury}"]"#), &format!(r#"["{}"]"#, user.pubkey()));
-    let plan = prepare(&svm, &add_documents(labels_catalog.compile_intent(&own).unwrap().bytes)).unwrap();
+    let plan = prepare(&svm, &add_documents(labels_catalog.compile_intent(&other_vault).unwrap().bytes)).unwrap();
     send_plan(&mut svm, &plan, &[&user]).unwrap();
 
     // Another sender's request and verifier cannot print this user's labels in its own text (F45).
@@ -225,30 +220,33 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
     assert!(verify(&svm, &unlabeled.transaction).unwrap().books.is_empty());
 }
 
-/// A vault's label such as `Vault 0`, and `my vault`, in any case, name only the owner of their book
-/// or list. So a text that prints one from the signer's book names the signer.
+/// A label that names a wallet, such as `my vault` or `Vault 0`, is an ordinary label of any address,
+/// in a book and in an organization's list.
 #[test]
-fn my_vault_names_only_the_owner_of_the_book() {
+fn a_wallet_label_names_any_address() {
     let mut svm = svm().unwrap();
     let user = funded(&mut svm, SOL).unwrap();
     let other = Address::new_unique();
 
-    for label in ["my vault", "My Vault", "MY VAULT", "Vault 0", "vault 12"] {
-        let refused = add(&mut svm, &user, &user.pubkey(), "", &[entry(&other, label, "wallet")]).unwrap_err();
-        assert!(refused.is(RegistryError::BadLabel), "{label}: {refused}");
-        assert!(refused.logs.iter().any(|line| line.contains("names only the owner of its book")), "{refused}");
+    for label in ["my vault", "Vault 0", "vault 12", "your vault"] {
+        add(&mut svm, &user, &user.pubkey(), "", &[entry(&other, label, "wallet")]).unwrap();
+        let data = list(&svm, &user.pubkey(), "");
+        assert_eq!(Labels::parse(&data).unwrap().label_of(&spec_address(&other)), Some(label));
     }
 
-    add(&mut svm, &user, &user.pubkey(), "", &[entry(&user.pubkey(), "my vault", "wallet")]).unwrap();
-    let data = list(&svm, &user.pubkey(), "");
-    let book = Labels::parse(&data).unwrap();
-    let owner = spec_address(&user.pubkey());
-    assert_eq!(book.label_of(&owner), Some("my vault"));
-
     let organization = Organization::create(&mut svm, "solana.org").unwrap();
+    add(&mut svm, &organization.authority, &organization.address, "tokens", &[entry(&other, "my vault", "wallet")])
+        .unwrap();
+}
+
+/// A text prints `none` for an absent value, so no book or list holds it.
+#[test]
+fn none_is_no_label() {
+    let mut svm = svm().unwrap();
+    let user = funded(&mut svm, SOL).unwrap();
+
     let refused =
-        add(&mut svm, &organization.authority, &organization.address, "tokens", &[entry(&other, "my vault", "wallet")])
-            .unwrap_err();
+        add(&mut svm, &user, &user.pubkey(), "", &[entry(&Address::new_unique(), "None", "wallet")]).unwrap_err();
     assert!(refused.is(RegistryError::BadLabel), "{refused}");
 }
 

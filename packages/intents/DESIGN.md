@@ -1036,14 +1036,14 @@ rules make a book label name exactly one address:
    selects from the signers.
 2. A book holds each label once, in any case. The registry refuses an add of a label that another
    address holds. The add is the only write of a label, so no reader checks the book again.
-3. `check_label_for_address` refuses a reserved label: `none`, `your vault`, `SOL` for any mint
-   other than native SOL, and an own label for any address other than the book's owner. An own
-   label is `Vault <n>` or `my vault`. A label is shorter than an address, so it cannot read as one.
+3. `check_label_for_address` refuses a word that a text prints itself: `none`, which a text prints
+   for an absent value, and `SOL` for any address other than native SOL, which the renderer prints
+   as `SOL`. A label is shorter than an address, so it cannot read as one.
 
-**`my vault` names the signer.** The registry's writes, its builder and the CLI's lint refuse `my
-vault`, in any case, for any address other than the owner of the book or list. The renderer prints
-such an entry of an older book as its address, and never prints an implementation's `my vault`. So
-`my vault` in a signed text names the signer: for a bunker, its vault.
+The renderer derives and reserves no other name. A name such as `Vault 0` or `my vault` is an
+ordinary entry that the owner writes and can change, so it reads as the owner wrote it. The registry
+and every reader print a stored book label as it is, with no second check. So the planner, a
+verifier and the registry print the same text from the same book.
 
 So an attacker can make a text name the attacker's address by a trusted label only with a
 `labels.add` that the signer signed. That text prints each address that the book does not hold in

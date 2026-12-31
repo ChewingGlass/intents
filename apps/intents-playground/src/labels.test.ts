@@ -6,7 +6,6 @@ import {
   labelProblem,
   labelsAddRequest,
   missingFrom,
-  ownLabelProblem,
 } from "@/labels";
 
 const entry = (address: string, label: string) => ({ address, label, kind: "wallet" });
@@ -23,12 +22,6 @@ describe("labels", () => {
   it("refuses a kind outside a to z, 0 to 9 and dots", () => {
     expect(kindProblem("wallet")).toBeNull();
     expect(kindProblem("Wallet")).not.toBeNull();
-  });
-
-  it("reserves my vault and Vault N for the owner of the book", () => {
-    expect(ownLabelProblem(entry("owner", "My Vault"), "owner")).toBeNull();
-    expect(ownLabelProblem(entry("other", "My Vault"), "owner")).not.toBeNull();
-    expect(ownLabelProblem(entry("other", "vault 12"), "owner")).not.toBeNull();
   });
 
   it("skips an address that the book labels and a label that the book gives away", () => {

@@ -231,7 +231,7 @@ fn limit_to_the_book(setup: &mut Setup, labels: &[(Address, &str)]) {
     let owner = spec_address(&system);
     let mut entries: Vec<LabelV1> = labels
         .iter()
-        .map(|(address, label)| LabelV1::new(&owner, spec_address(address), intents_spec::wire::Index::new(0), label))
+        .map(|(address, label)| LabelV1::new(spec_address(address), intents_spec::wire::Index::new(0), label))
         .collect::<Result<_, _>>()
         .unwrap();
     entries.sort_by_key(|entry| entry.address.0);

@@ -62,16 +62,6 @@ export function kindProblem(kind: string): string | null {
   return /^[a-z0-9.]+$/.test(kind) ? null : "A kind holds a to z, 0 to 9 and dots only.";
 }
 
-/// Why the book of `owner` refuses `entry`: `my vault` and `Vault 0`, in any case, name only the
-/// owner of the book.
-export function ownLabelProblem(entry: LabelEntry, owner: string): string | null {
-  const reserved = /^(my vault|vault \d+)$/i.test(entry.label);
-
-  return reserved && entry.address !== owner
-    ? `"${entry.label}" names only the wallet itself.`
-    : null;
-}
-
 /// Why `book` refuses `entry`: the book holds the label for another address.
 export function bookProblem(book: LabelEntry[], entry: LabelEntry): string | null {
   const holder = book.find((held) => held.label === entry.label && held.address !== entry.address);

@@ -34,7 +34,7 @@ pub(super) fn write_book(
     let mut entries = labels
         .iter()
         .map(|(address, label)| {
-            LabelV1::new(&spec_address(owner), spec_address(address), intents_spec::wire::Index::new(0), label)
+            LabelV1::new(spec_address(address), intents_spec::wire::Index::new(0), label)
                 .map_err(|error| failure(error.to_string()))
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -187,7 +187,7 @@ fn a_label_that_changes_after_signing_fails_closed() {
 }
 
 /// An older vault's book lacks the entry for the vault itself. Its owner adds `Vault 0` with
-/// `labels.add`, and the planner fails the add for any other address.
+/// `labels.add`.
 #[test]
 fn the_owner_labels_a_vault_vault_0() {
     let mut member = voting_member().unwrap();
@@ -207,9 +207,6 @@ fn the_owner_labels_a_vault_vault_0() {
 
         prepare_for_voter(setup, &documents, &[])
     };
-
-    let refused = plan_add(&member.squads, &Address::new_unique()).unwrap_err();
-    assert!(refused.error.contains("names only the owner of its book"), "{}", refused.error);
 
     let plan = plan_add(&member.squads, &vault).unwrap();
     member.land(&plan).unwrap();

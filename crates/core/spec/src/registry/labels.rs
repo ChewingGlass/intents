@@ -24,21 +24,6 @@ pub const OWN_BOOK_NAME_HASH: [u8; 32] = [
 /// The first 8 bytes of the SHA-256 of `account:LabelsV2`, as Anchor writes it. A list of
 /// `LabelsV1` kept its entries unsorted, so it does not load.
 pub const LABELS_DISCRIMINATOR: [u8; 8] = [66, 216, 161, 228, 157, 235, 55, 252];
-/// The label that names the owner of its book, for a wallet that has no index.
-pub const OWN_LABEL: &str = "my vault";
-/// The start of a label that names a wallet by its index, such as `Vault 0`. Such a label names only
-/// the owner of its book, so a signed text that prints it names the signer.
-pub const VAULT_LABEL_PREFIX: &str = "Vault ";
-
-/// Whether `label` names only the owner of its book: [`VAULT_LABEL_PREFIX`] and digits in any case,
-/// or [`OWN_LABEL`].
-pub fn is_own_label(label: &str) -> bool {
-    let (prefix, index) = label.split_at_checked(VAULT_LABEL_PREFIX.len()).unwrap_or_default();
-    let vault =
-        same_label(prefix, VAULT_LABEL_PREFIX) && !index.is_empty() && index.bytes().all(|b| b.is_ascii_digit());
-
-    vault || same_label(label, OWN_LABEL)
-}
 /// The label kinds of accounts that cannot send funds back, so no `in label book` limit admits them.
 /// A multisig and a scope are accounts of programs.
 pub const NOT_RECIPIENT_KINDS: [&str; 2] = ["multisig", "scope"];
@@ -110,14 +95,8 @@ impl KindV1 {
 }
 
 impl LabelV1 {
-    /// An entry of the book of `book_owner`.
-    pub fn new(
-        book_owner: &Address,
-        address: Address,
-        kind: Index<LabelKinds>,
-        label: &str,
-    ) -> Result<Self, LabelError> {
-        check_label_for_address(&address, label, Some(book_owner))?;
+    pub fn new(address: Address, kind: Index<LabelKinds>, label: &str) -> Result<Self, LabelError> {
+        check_label_for_address(&address, label)?;
         let mut stored = [0; MAX_LABEL_LEN];
         stored.get_mut(..label.len()).ok_or(LabelError::LabelLength)?.copy_from_slice(label.as_bytes());
         let label_len = u8::try_from(label.len()).map_err(|_| LabelError::LabelLength)?;
@@ -208,7 +187,6 @@ pub enum LabelError {
     LabelLength,
     LabelText,
     ReservedLabel,
-    OwnLabel,
     KindLength,
     KindText,
 }
@@ -221,7 +199,6 @@ impl core::fmt::Display for LabelError {
                 "a label is printable ASCII without `|`, `{`, or `}`, and does not start or end with a space"
             }
             Self::ReservedLabel => "this label is reserved for use in intent messages",
-            Self::OwnLabel => "\"Vault <n>\" or \"my vault\" names only the owner of its book",
             Self::KindLength => "a kind holds 1 to 31 characters",
             Self::KindText => "a kind holds lowercase letters, digits, and `.`, such as `kamino.vault`",
         })
@@ -242,16 +219,12 @@ pub fn same_label(one: &str, other: &str) -> bool {
 
 /// A label is printable ASCII, so that no character looks like another, and holds no `|`, which
 /// separates the parts of a message. At 30 characters it is shorter than any address.
-/// `book_owner` owns the book or list that holds the label. A name from no book, such as an
-/// implementation's, has none, so it can never be an own label ([`is_own_label`]).
-pub fn check_label_for_address(address: &Address, label: &str, book_owner: Option<&Address>) -> Result<(), LabelError> {
+pub fn check_label_for_address(address: &Address, label: &str) -> Result<(), LabelError> {
     check_label(label)?;
-    if label.eq_ignore_ascii_case("SOL") && *address != crate::values::mint::NATIVE_MINT {
-        return Err(LabelError::ReservedLabel);
-    }
 
-    if is_own_label(label) && book_owner != Some(address) {
-        return Err(LabelError::OwnLabel);
+    // The renderer prints the native mint as `SOL`, so no other address can hold that label.
+    if same_label(label, "SOL") && *address != crate::values::mint::NATIVE_MINT {
+        return Err(LabelError::ReservedLabel);
     }
 
     Ok(())
@@ -262,7 +235,8 @@ pub fn check_label(label: &str) -> Result<(), LabelError> {
         return Err(LabelError::LabelLength);
     }
 
-    if label.eq_ignore_ascii_case("your vault") || label.eq_ignore_ascii_case("none") {
+    // A text prints `none` for an absent value, which is no address, so no entry can hold it.
+    if same_label(label, "none") {
         return Err(LabelError::ReservedLabel);
     }
 
@@ -332,8 +306,7 @@ mod tests {
 
     #[test]
     fn finds_an_entry_by_its_address() {
-        let owner = Address([9; 32]);
-        let entry = |byte, label| LabelV1::new(&owner, Address([byte; 32]), Index::new(0), label).unwrap();
+        let entry = |byte, label| LabelV1::new(Address([byte; 32]), Index::new(0), label).unwrap();
         let data = account(&[KindV1::new("mint").unwrap()], &[entry(1, "USDC"), entry(3, "BONK")]);
         let labels = Labels::parse(&data).unwrap();
 
@@ -347,9 +320,8 @@ mod tests {
 
     #[test]
     fn a_recipient_is_an_entry_of_a_kind_that_can_receive_funds() {
-        let owner = Address([9; 32]);
         let kinds = ["wallet", "multisig", "scope"].map(|kind| KindV1::new(kind).unwrap());
-        let entry = |byte, kind, label| LabelV1::new(&owner, Address([byte; 32]), Index::new(kind), label).unwrap();
+        let entry = |byte, kind, label| LabelV1::new(Address([byte; 32]), Index::new(kind), label).unwrap();
         let entries = [entry(1, 0, "Bob"), entry(2, 1, "Team"), entry(3, 2, "Bunker 0 scope"), entry(4, 3, "Lost")];
         let data = account(&kinds, &entries);
         let labels = Labels::parse(&data).unwrap();
@@ -372,7 +344,7 @@ mod tests {
 
     #[test]
     fn an_entry_reads_as_its_label_in_any_case() {
-        let entry = LabelV1::new(&Address([9; 32]), Address([1; 32]), Index::new(0), "BNKR").unwrap();
+        let entry = LabelV1::new(Address([1; 32]), Index::new(0), "BNKR").unwrap();
 
         assert!(entry.reads_as("BNKR"));
         assert!(entry.reads_as("bnkr"));
@@ -382,8 +354,7 @@ mod tests {
 
     #[test]
     fn refuses_a_length_that_does_not_fit_the_counts() {
-        let mut data =
-            account(&[], &[LabelV1::new(&Address([9; 32]), Address([1; 32]), Index::new(0), "USDC").unwrap()]);
+        let mut data = account(&[], &[LabelV1::new(Address([1; 32]), Index::new(0), "USDC").unwrap()]);
         data.push(0);
 
         assert!(Labels::parse(&data).is_err());
@@ -399,42 +370,19 @@ mod tests {
         assert_eq!(check_label("{inputs.x}"), Err(LabelError::LabelText));
         assert_eq!(check_label(" USDC"), Err(LabelError::LabelText));
         assert_eq!(check_label("USDС"), Err(LabelError::LabelText));
-        assert_eq!(check_label("Your Vault"), Err(LabelError::ReservedLabel));
         assert_eq!(check_label("None"), Err(LabelError::ReservedLabel));
-        assert_eq!(check_label_for_address(&Address([2; 32]), "SOL", None), Err(LabelError::ReservedLabel));
-        assert_eq!(check_label_for_address(&crate::values::mint::NATIVE_MINT, "SOL", None), Ok(()));
+        assert_eq!(check_label_for_address(&Address([2; 32]), "SOL"), Err(LabelError::ReservedLabel));
+        assert_eq!(check_label_for_address(&crate::values::mint::NATIVE_MINT, "SOL"), Ok(()));
         assert_eq!(check_kind("kamino.vault"), Ok(()));
         assert_eq!(check_kind("Mint"), Err(LabelError::KindText));
     }
 
+    /// A label that names a wallet, such as `my vault` or `Vault 0`, is an ordinary label of any
+    /// address.
     #[test]
-    fn my_vault_names_only_the_owner_of_its_book() {
-        let [owner, other] = [Address([1; 32]), Address([2; 32])];
-
-        for label in ["my vault", "My Vault", "MY VAULT"] {
-            assert_eq!(check_label_for_address(&owner, label, Some(&owner)), Ok(()));
-            assert_eq!(check_label_for_address(&other, label, Some(&owner)), Err(LabelError::OwnLabel));
-            assert_eq!(check_label_for_address(&owner, label, None), Err(LabelError::OwnLabel));
-            assert_eq!(LabelV1::new(&owner, other, Index::new(0), label), Err(LabelError::OwnLabel));
-        }
-
-        assert!(LabelV1::new(&owner, owner, Index::new(0), OWN_LABEL).is_ok());
-        assert_eq!(check_label_for_address(&other, "my vaults", Some(&owner)), Ok(()));
-    }
-
-    /// A vault's label names only the owner of its book, in any case and with any digits.
-    #[test]
-    fn a_vault_label_names_only_the_owner_of_its_book() {
-        let [owner, other] = [Address([1; 32]), Address([2; 32])];
-
-        for label in ["Vault 0", "vault 12", "VAULT 255", "Vault 007"] {
-            assert_eq!(check_label_for_address(&owner, label, Some(&owner)), Ok(()));
-            assert_eq!(check_label_for_address(&other, label, Some(&owner)), Err(LabelError::OwnLabel));
-            assert_eq!(check_label_for_address(&owner, label, None), Err(LabelError::OwnLabel));
-        }
-
-        for label in ["Vault", "Vault ", "Vault x", "Vaults 1", "Vault 1a"] {
-            assert!(!is_own_label(label), "{label}");
+    fn a_wallet_label_names_any_address() {
+        for label in ["my vault", "Vault 0", "vault 12", "your vault", "Bunker 0"] {
+            assert_eq!(check_label_for_address(&Address([2; 32]), label), Ok(()), "{label}");
         }
     }
 

@@ -157,7 +157,7 @@ fn enforced_own_scope(guarded: bool, enforced: bool) -> Account {
 /// The label book of a system wallet, which labels the receiver.
 fn label_book(system: Address) -> (Address, Account) {
     let kind = KindV1::new("wallet").unwrap();
-    let entry = LabelV1::new(&system, RECEIVER, intents_spec::wire::Index::new(0), "savings").unwrap();
+    let entry = LabelV1::new(RECEIVER, intents_spec::wire::Index::new(0), "savings").unwrap();
     let header = LabelsHeaderV1 { authority: system, owner: system, kind_count: 1, ..LabelsHeaderV1::default() };
     let tail = [bytemuck::bytes_of(&kind), bytemuck::bytes_of(&entry)].concat();
     let length = u32::try_from(tail.len()).unwrap().to_le_bytes();

@@ -51,9 +51,10 @@ impl<C: Chain> Values<'_, '_, C> {
     }
 
     /// How the text names `address`, when a name holds it: a label of the signer's book alone, and
-    /// any other label beside the address.
+    /// any other label beside the address. A book label prints as the book stores it, on chain and
+    /// off chain, because `add_labels` is the one write of a label and it checks each one.
     pub(crate) fn named(&self, address: &Address, column: Column) -> Option<String> {
-        if let Some(label) = self.book_label(address) {
+        if let Some(label) = self.names.book.and_then(|book| book.label_of(address)) {
             return Some(match column {
                 Column::Message => printed_text(label),
                 Column::Display => label.to_owned(),
@@ -68,23 +69,11 @@ impl<C: Chain> Values<'_, '_, C> {
         })
     }
 
-    /// The registry reads a book that only it writes, and `add_labels` checked each label with
-    /// `check_label_for_address` for the book's owner. So onchain a book label needs no second check.
-    /// Offchain a book comes from an RPC or from a sample.
-    fn book_label(&self, address: &Address) -> Option<&str> {
-        let book = self.names.book?;
-        let label = book.label_of(address)?;
-        let checked =
-            cfg!(target_os = "solana") || check_label_for_address(address, label, Some(&book.header.owner)).is_ok();
-
-        checked.then_some(label)
-    }
-
-    /// A derived label comes from a template, so it is checked as a label of no book.
+    /// A derived label comes from a template, not from `add_labels`, so the renderer checks it here.
     fn derived_name(&self, address: &Address) -> Option<&Name> {
         self.names
             .derived
             .iter()
-            .find(|name| name.address == *address && check_label_for_address(address, &name.label, None).is_ok())
+            .find(|name| name.address == *address && check_label_for_address(address, &name.label).is_ok())
     }
 }

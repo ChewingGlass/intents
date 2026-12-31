@@ -68,7 +68,7 @@ pub fn add(account: &mut LabelsAccount, payer: &Signer, address: SpecAddress, la
         Some(kind) => kind,
         None => push_kind(account, payer, kind)?,
     };
-    let entry = LabelV1::new(&account.owner, address, kind, label).map_err(|refused| {
+    let entry = LabelV1::new(address, kind, label).map_err(|refused| {
         msg!("add_labels: {}", refused);
         RegistryError::BadLabel
     })?;

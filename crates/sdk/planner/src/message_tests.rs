@@ -111,8 +111,7 @@ fn a_label_of_the_signers_book_prints_in_place_of_its_address() {
 fn any_other_label_prints_beside_its_address() {
     let chain = chain_with_mint(mint(&[]));
     let derived = [Name { address: account(TO), label: "multisig vault 0".to_owned() }];
-    let reserved = book(&[(MINT, "SOL")]);
-    let names = Names { derived: &derived, ..book_names(&reserved) };
+    let names = Names { book: None, derived: &derived };
 
     assert_eq!(
         message(TRANSFER, "null", &chain, names).unwrap(),

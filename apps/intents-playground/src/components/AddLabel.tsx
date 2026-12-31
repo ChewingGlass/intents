@@ -4,7 +4,7 @@ import { Input } from "@solana/ui/input";
 import { useId, useState } from "react";
 import { shortAddress } from "@/known";
 import { labelRuns } from "@/label-runs";
-import { bookProblem, holds, kindProblem, labelProblem, ownLabelProblem } from "@/labels";
+import { bookProblem, holds, kindProblem, labelProblem } from "@/labels";
 import { nameOf } from "@/names";
 import { useBook, useBunker, useListEntries, useWallets } from "@/queries";
 
@@ -42,7 +42,6 @@ export function AddLabel({ address, kind }: { address: string; kind: string }) {
 /// one `labels.add` in a dialog.
 export function LabelForm(props: { address: string; kind: string; onClose: () => void }) {
   const book = useBook().data?.entries ?? [];
-  const systemWallet = useBunker().data?.systemWallet ?? null;
   const wallets = useWallets().data ?? [];
   const entries = useListEntries();
   const current = book.find((entry) => entry.address === props.address);
@@ -56,7 +55,6 @@ export function LabelForm(props: { address: string; kind: string; onClose: () =>
   const entry = { address: props.address, label, kind };
   const problem =
     labelProblem(label) ??
-    (systemWallet === null ? null : ownLabelProblem(entry, systemWallet)) ??
     kindProblem(kind) ??
     bookProblem(book, entry) ??
     (holds(book, entry) ? "Your book already holds this label." : null);

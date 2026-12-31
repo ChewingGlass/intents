@@ -273,7 +273,7 @@ fn label_wallet(setup: &mut Setup, label: &str) -> Result<intents_spec::Address,
 
     let system = spec_address(&setup.wallet.system_address());
     let kind = KindV1::new("wallet").map_err(|error| failure(format!("{error:?}")))?;
-    let entry = LabelV1::new(&system, system, intents_spec::wire::Index::new(0), label)
+    let entry = LabelV1::new(system, intents_spec::wire::Index::new(0), label)
         .map_err(|error| failure(format!("{error:?}")))?;
     let header = LabelsHeaderV1 {
         authority: system,
