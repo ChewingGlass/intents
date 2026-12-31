@@ -39,6 +39,9 @@ pub fn is_own_label(label: &str) -> bool {
 
     vault || same_label(label, OWN_LABEL)
 }
+/// The label kinds of accounts that cannot send funds back, so no `in label book` limit admits them.
+/// A multisig and a scope are accounts of programs.
+pub const NOT_RECIPIENT_KINDS: [&str; 2] = ["multisig", "scope"];
 pub const MAX_LABEL_LEN: usize = 30;
 pub const MAX_KIND_LEN: usize = 31;
 /// The most entries of a list. An add checks every label for one that it takes, which costs about
@@ -98,6 +101,11 @@ impl KindV1 {
 
     pub fn text(&self) -> Result<&str, SpecError> {
         core::str::from_utf8(length_prefixed(&self.text, self.len)?).map_err(|_| SpecError::BadCode)
+    }
+
+    /// Whether the kind is `text`. It compares the stored bytes and decodes nothing.
+    pub fn is(&self, text: &str) -> bool {
+        usize::from(self.len) == text.len() && self.text.get(..text.len()) == Some(text.as_bytes())
     }
 }
 
@@ -173,6 +181,15 @@ impl<'a> Labels<'a> {
         let at = self.find(address).ok()?;
 
         self.entries.get(at)?.label().ok()
+    }
+
+    /// Whether the list holds `address` with a kind that can receive funds: none of
+    /// [`NOT_RECIPIENT_KINDS`]. An entry whose kind the list does not hold names no recipient.
+    pub fn holds_recipient(&self, address: &Address) -> bool {
+        let entry = self.find(address).ok().and_then(|at| self.entries.get(at));
+        let kind = entry.and_then(|entry| self.kinds.get(usize::from(entry.kind)));
+
+        kind.is_some_and(|kind| !NOT_RECIPIENT_KINDS.iter().any(|other| kind.is(other)))
     }
 
     pub fn kind(&self, entry: &LabelV1) -> Result<&'a str, SpecError> {
@@ -326,6 +343,31 @@ mod tests {
         assert_eq!(labels.label_of(&Address([3; 32])), Some("BONK"));
         assert_eq!(labels.label_of(&Address([2; 32])), None);
         assert_eq!(labels.kind(&labels.entries[0]), Ok("mint"));
+    }
+
+    #[test]
+    fn a_recipient_is_an_entry_of_a_kind_that_can_receive_funds() {
+        let owner = Address([9; 32]);
+        let kinds = ["wallet", "multisig", "scope"].map(|kind| KindV1::new(kind).unwrap());
+        let entry = |byte, kind, label| LabelV1::new(&owner, Address([byte; 32]), Index::new(kind), label).unwrap();
+        let entries = [entry(1, 0, "Bob"), entry(2, 1, "Team"), entry(3, 2, "Bunker 0 scope"), entry(4, 3, "Lost")];
+        let data = account(&kinds, &entries);
+        let labels = Labels::parse(&data).unwrap();
+
+        assert!(labels.holds_recipient(&Address([1; 32])));
+        for address in [2, 3, 4, 5].map(|byte| Address([byte; 32])) {
+            assert!(!labels.holds_recipient(&address), "{address:?}");
+        }
+    }
+
+    #[test]
+    fn a_kind_is_its_stored_bytes() {
+        let kind = KindV1::new("scope").unwrap();
+
+        assert!(kind.is("scope"));
+        assert!(!kind.is("scopes"));
+        assert!(!kind.is("scop"));
+        assert!(!kind.is("Scope"));
     }
 
     #[test]

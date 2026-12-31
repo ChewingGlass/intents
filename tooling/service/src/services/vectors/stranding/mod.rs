@@ -13,6 +13,7 @@ mod tests;
 use std::collections::HashMap;
 
 use intents_client::json::base58;
+use intents_spec::registry::labels::NOT_RECIPIENT_KINDS;
 use intents_spec::Address;
 
 use crate::requests::plan::{IntentRequest, PlanRequest};
@@ -53,13 +54,9 @@ fn changes_own(intent: &IntentRequest, scope: &Address, system: &Address) -> boo
     (names_scope && (name.starts_with("scope.") || name.starts_with("guard."))) || removes_label
 }
 
-/// The kind of the entry that `bunker.open` writes for the own scope. A scope is a registry account,
-/// so funds that a send moves there cannot come back.
-const SCOPE_KIND: &str = "scope";
-
 /// The labeled recipients of `system` that the text's label changes leave. The system wallet, its
-/// own scope at `scope` and each entry of the kind `scope` hold no funds that can come back, so none
-/// counts. `book` maps each address of the book to the kind of its label.
+/// own scope at `scope` and each entry of a kind in [`NOT_RECIPIENT_KINDS`] hold no funds that can
+/// come back, so none counts. `book` maps each address of the book to the kind of its label.
 fn recipients_after(
     book: HashMap<String, String>,
     intents: &[IntentRequest],
@@ -79,7 +76,11 @@ fn recipients_after(
         held
     });
 
-    labeled.iter().filter(|(address, kind)| !not_recipients.contains(address) && *kind != SCOPE_KIND).count()
+    let recipient = |address: &String, kind: &String| {
+        !not_recipients.contains(address) && !NOT_RECIPIENT_KINDS.contains(&kind.as_str())
+    };
+
+    labeled.iter().filter(|(address, kind)| recipient(address, kind)).count()
 }
 
 /// Each added address with the kind at its place, or `wallet`, the default of `labels.add`.

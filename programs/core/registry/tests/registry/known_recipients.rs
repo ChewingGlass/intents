@@ -14,7 +14,7 @@ use intents_program_testing::{definitions, prepare_request};
 use intents_registry_client as registry_client;
 use intents_spec::registry::checks::BundleForm;
 use intents_spec::registry::labels::{
-    KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR, MAX_LABELS, OWN_BOOK_NAME_HASH,
+    KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR, MAX_LABELS, NOT_RECIPIENT_KINDS, OWN_BOOK_NAME_HASH,
 };
 use intents_spec::registry::scope::{Scope, ScopeOp};
 use intents_spec::BaseType;
@@ -23,7 +23,7 @@ use registry::{EntryName, NarrowScopeArgs, RegistryError, ScopeEntryArgs, ScopeL
 
 use crate::check_render::{render_units, RenderCall, Rendered};
 use crate::client::system_program;
-use crate::execute::{change_own_scope, BundleTerms, Transfer};
+use crate::execute::{change_own_scope, BundleTerms, TestStep, Transfer};
 use crate::intents::spec_address;
 use crate::labels::{entry, solana};
 use crate::svm::{funded, send, send_plan, Failure, SOL};
@@ -69,15 +69,24 @@ pub(crate) fn book_of(owner: &Address) -> Address {
 
 /// `owner` labels `address` in its own book.
 pub(crate) fn label(setup: &mut Transfer, owner: &Keypair, address: &Address, text: &str) {
+    label_of_kind(setup, owner, address, text, "wallet");
+}
+
+fn label_of_kind(setup: &mut Transfer, owner: &Keypair, address: &Address, text: &str, kind: &str) {
     let owner_address = spec_address(&owner.pubkey());
-    let entries = [entry(address, text, "wallet")];
+    let entries = [entry(address, text, kind)];
     let add = registry_client::add_labels(&owner_address, &owner_address, &owner_address, "", &entries).unwrap();
 
     send(&mut setup.svm, &[solana(add)], &[owner]).unwrap();
 }
 
 pub(crate) fn transfer(setup: &mut Transfer, book: Option<Address>) -> Result<(), Failure> {
-    let step = setup.step("system.token.transfer", &system_program(), SOL)?;
+    let to = setup.to.pubkey();
+    transfer_to(setup, &to, book)
+}
+
+fn transfer_to(setup: &mut Transfer, to: &Address, book: Option<Address>) -> Result<(), Failure> {
+    let step = setup.step_to("system.token.transfer", &system_program(), SOL, to)?;
     let terms = BundleTerms { principal: Some(setup.from.pubkey()), book, ..BundleTerms::default() };
     let bundle = setup.bundle_with(&[step], &terms)?;
 
@@ -116,6 +125,67 @@ fn an_in_label_book_limit_admits_only_an_address_in_the_principals_book() {
     label(&mut setup, &stranger, &to, "Bob");
     let other_book = transfer(&mut setup, Some(book_of(&stranger.pubkey()))).unwrap_err();
     assert!(other_book.is(RegistryError::OutOfScope), "{other_book}");
+}
+
+/// Funds that a send moves to the own scope cannot come back. So the limit refuses the own scope,
+/// also when the book labels it with a kind that can receive funds. The planner's simulation of the
+/// `execute` refuses it with the same error.
+#[test]
+fn an_in_label_book_limit_refuses_the_principals_own_scope() {
+    let mut setup = limited_transfer();
+    let from = setup.from.insecure_clone();
+    let book = book_of(&from.pubkey());
+    let scope = own_scope::address(&from.pubkey());
+    label_of_kind(&mut setup, &from, &scope, "Bunker 0 scope", "wallet");
+
+    let refused = transfer_to(&mut setup, &scope, Some(book)).unwrap_err();
+    assert!(refused.is(RegistryError::OutOfScope), "{refused}");
+
+    let text = setup.intent_to("system.token.transfer", &system_program(), SOL, &scope);
+    let documents = setup.published.compile(&text, &setup.fee_payer.pubkey()).unwrap();
+    let request = PlanRequest { principal: Some(spec_address(&from.pubkey())), ..documents.request() };
+    let planned = prepare_request(&setup.svm, &request, Vec::new()).unwrap_err();
+    let out_of_scope = format!(", {:?})", anchor_lang::Error::from(RegistryError::OutOfScope));
+    assert!(format!("{planned:?}").contains(&out_of_scope), "{planned:?}");
+}
+
+/// A multisig and a scope are accounts of programs, so an entry of the kind `multisig` or `scope`
+/// names no recipient. The same address of the kind `wallet` does.
+#[test]
+fn an_in_label_book_limit_refuses_an_entry_of_a_kind_that_cannot_receive_funds() {
+    let mut setup = limited_transfer();
+    let from = setup.from.insecure_clone();
+    let book = book_of(&from.pubkey());
+    let to = setup.to.pubkey();
+
+    for kind in NOT_RECIPIENT_KINDS {
+        label_of_kind(&mut setup, &from, &to, "Bob", kind);
+        let refused = transfer(&mut setup, Some(book)).unwrap_err();
+        assert!(refused.is(RegistryError::OutOfScope), "{kind}: {refused}");
+    }
+
+    label_of_kind(&mut setup, &from, &to, "Bob", "wallet");
+    transfer(&mut setup, Some(book)).unwrap();
+}
+
+/// `check_render_v1` refuses a send to the own scope under the limit before it compares the text.
+#[test]
+fn check_render_refuses_the_principals_own_scope() {
+    let mut rendered = Rendered::new();
+    limit_to_known_recipients(&mut rendered.setup);
+    let from = rendered.setup.from.insecure_clone();
+    let book = book_of(&from.pubkey());
+    let scope = own_scope::address(&from.pubkey());
+    label_of_kind(&mut rendered.setup, &from, &scope, "Bunker 0 scope", "scope");
+
+    let terms = BundleTerms { book: Some(book), ..rendered.terms() };
+    let step = rendered.setup.step_to("system.token.transfer", &system_program(), SOL, &scope).unwrap();
+    let step =
+        TestStep { message_accounts: vec![spec_address(&rendered.setup.published.organization.address)], ..step };
+    let bundle = rendered.setup.bundle_with(&[step], &terms).unwrap();
+
+    let refused = rendered.check(&bundle, BundleForm::Steps, "").unwrap_err();
+    assert!(refused.is(RegistryError::OutOfScope), "{refused}");
 }
 
 /// The planner passes the principal's own book in `execute` when the scope limits an input to it.

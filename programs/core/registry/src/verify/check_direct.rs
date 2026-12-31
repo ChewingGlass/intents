@@ -56,6 +56,7 @@ pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Resul
         scope: governing.scope(),
         cutoff: governing.cutoff(),
         principal,
+        own_scope: governing.own_scope(),
         authority,
         rent_payer: calls.rent_payer(&authority),
         guarded,
@@ -143,6 +144,7 @@ struct DirectOp<'o> {
     scope: &'o ScopeAccount,
     cutoff: ReleaseCutoff,
     principal: SpecAddress,
+    own_scope: AccountView,
     authority: SpecAddress,
     /// The authority, or the one other key that signs the calls.
     rent_payer: SpecAddress,
@@ -166,7 +168,8 @@ impl DirectOp<'_> {
 
         let wallets = [self.principal, self.authority];
         check_signer_inputs(resolved.signers(), &wallets, |address| find(self.passed, address))?;
-        let book = LabelBook { owner: &self.principal, book: self.book, accounts: self.passed };
+        let book =
+            LabelBook { owner: &self.principal, own_scope: self.own_scope, book: self.book, accounts: self.passed };
         scope::check(self.scope, resolved.recipe(), ChainedMask::NONE, &book)?;
 
         let program_data = loaded.accounts.program_data;

@@ -56,6 +56,7 @@ pub fn check_render(passed: &[AccountView], args: &CheckRenderArgs<'_>) -> Resul
         scope: governing.scope(),
         cutoff: governing.cutoff(),
         principal: &principal,
+        own_scope: governing.own_scope(),
         book: execute.book.as_ref(),
         checks: args.checks,
     };
@@ -118,13 +119,14 @@ struct RenderedBundle<'b> {
     scope: &'b ScopeAccount,
     cutoff: ReleaseCutoff,
     principal: &'b SpecAddress,
+    own_scope: AccountView,
     book: Option<&'b Address>,
     checks: TextChecks,
 }
 
 impl RenderedBundle<'_> {
     fn book(&self) -> LabelBook<'_> {
-        LabelBook { owner: self.principal, book: self.book, accounts: self.passed }
+        LabelBook { owner: self.principal, own_scope: self.own_scope, book: self.book, accounts: self.passed }
     }
 
     /// The step's text, once it is approved, unpaused and allowed by the scope, and each signer input

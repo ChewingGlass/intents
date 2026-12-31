@@ -128,6 +128,8 @@ implementation of an existing primitive with typed inputs, not as a new program:
   restriction starts with `limit:` and has limits, such as
   `limit:interface:solana.org/token.transfer@^1 where to in label book`. A deny starts with
   `deny:` and has none, such as `deny:org:ore.com`. A restriction permits nothing on its own.
+- `in label book` admits no address of the principal's own scope, and no entry of a kind in
+  `NOT_RECIPIENT_KINDS` (`multisig`, `scope`), because funds sent there cannot come back.
 - A list story takes a list of actions and writes one entry for each item with
   `AddScopeEntries`. Each item is an action and the inputs that the template names:
   `scope.story.sendToLabeled` takes an action and its recipient input, and

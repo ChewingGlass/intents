@@ -207,7 +207,7 @@ fn a_removed_label_leaves_the_book_and_the_system_wallet_does_not_count() {
 /// `bunker.open` labels the system wallet and its own scope. Neither is a recipient whose funds can
 /// come back, so a new book holds no recipient, and an entry of the kind `scope` never counts.
 #[test]
-fn the_own_scope_and_an_entry_of_the_kind_scope_are_not_recipients() {
+fn the_own_scope_and_an_entry_of_the_kind_scope_or_multisig_are_not_recipients() {
     let opened = book(&[(&SYSTEM, "wallet"), (&SCOPE, "scope")]);
     let other_scope = Address([6; 32]);
     let add = |kinds: Value| {
@@ -218,7 +218,8 @@ fn the_own_scope_and_an_entry_of_the_kind_scope_are_not_recipients() {
     assert_eq!(recipients_after(opened.clone(), &[], &SYSTEM, &SCOPE), 0);
     assert_eq!(recipients_after(book(&[(&SCOPE, "wallet")]), &[], &SYSTEM, &SCOPE), 0);
     assert_eq!(recipients_after(opened.clone(), &[add(json!(["scope", "wallet"]))], &SYSTEM, &SCOPE), 1);
-    assert_eq!(recipients_after(opened, &[add(json!(["scope"]))], &SYSTEM, &SCOPE), 1);
+    assert_eq!(recipients_after(opened.clone(), &[add(json!(["scope"]))], &SYSTEM, &SCOPE), 1);
+    assert_eq!(recipients_after(opened, &[add(json!(["multisig", "multisig"]))], &SYSTEM, &SCOPE), 0);
 }
 
 /// A freshly opened bunker whose every send must go to a labeled address, and that can neither

@@ -20,29 +20,36 @@ use crate::error::RegistryError;
 use crate::state::index::ReleaseCutoff;
 use crate::state::labels::{self, LabelsAccount};
 use crate::state::scope::ScopeAccount;
-use crate::state::{spec_address, MaybeCreated, ProgramHasher};
+use crate::state::{spec_address, spec_address_ref, MaybeCreated, ProgramHasher};
 use crate::verify::chained::ChainedMask;
 
 /// The own label book of a step's principal, which an `in label book` limit reads. `book` names it
-/// among `accounts`.
+/// among `accounts`. `own_scope` is the principal's own scope, which the limit never admits.
 #[derive(Clone, Copy)]
 pub struct LabelBook<'a> {
     pub owner: &'a SpecAddress,
+    pub own_scope: AccountView,
     pub book: Option<&'a Address>,
     pub accounts: &'a [AccountView],
 }
 
 impl LabelBook<'_> {
-    /// Whether the principal's own book holds `address`. No book, or a book of another owner, holds
-    /// nothing. `add_labels` creates a book only at the PDA of its owner and name hash.
+    /// Whether the principal's own book holds `address` as a recipient
+    /// ([`intents_spec::registry::labels::Labels::holds_recipient`]).
+    /// No book, or a book of another owner, holds nothing. `add_labels` creates a book only at the PDA
+    /// of its owner and name hash.
     fn holds(&self, address: &SpecAddress) -> Result<bool> {
+        if spec_address_ref(self.own_scope.address()) == address {
+            return Ok(false);
+        }
+
         let Some(book) = self.book else { return Ok(false) };
         let Some(view) = self.accounts.iter().find(|view| view.address() == book) else { return Ok(false) };
         let MaybeCreated::Existing(book) = MaybeCreated::<LabelsAccount>::load(*view)? else { return Ok(false) };
         let list = labels::list(&book)?;
         let own = list.header.owner == *self.owner && list.header.name_hash == OWN_BOOK_NAME_HASH;
 
-        Ok(own && list.find(address).is_ok())
+        Ok(own && list.holds_recipient(address))
     }
 }
 
@@ -51,6 +58,7 @@ impl LabelBook<'_> {
 pub struct Governing {
     scope: ScopeAccount,
     cutoff: ReleaseCutoff,
+    own_scope: AccountView,
 }
 
 /// How its scope binds a principal. An own scope binds from the first change that its authority
@@ -82,6 +90,11 @@ impl Governing {
 
     pub fn scope(&self) -> &ScopeAccount {
         &self.scope
+    }
+
+    /// The principal's own scope, which is not the governing scope when the own scope follows one.
+    pub fn own_scope(&self) -> AccountView {
+        self.own_scope
     }
 
     /// The scope, once `cutoff` refuses each release that the scope's minimum ages refuse.
@@ -117,6 +130,7 @@ impl Binding {
 /// from the own scope, because the authority of the follower signed the link.
 pub fn binding(own: Option<OwnScope>, find: impl Fn(&SpecAddress) -> Option<AccountView>) -> Result<Binding> {
     let Some(OwnScope(own)) = own else { return Ok(Binding::Unscoped) };
+    let own_scope = *own.account();
     let enforcement = own.enforcement().map_err(|_| RegistryError::InvalidScope)?;
     let scope = match own.follows() {
         None => own,
@@ -125,7 +139,7 @@ pub fn binding(own: Option<OwnScope>, find: impl Fn(&SpecAddress) -> Option<Acco
 
     let guards = scope.guards().map_err(|_| RegistryError::InvalidScope)?.to_vec();
     let cutoff = ReleaseCutoff::of(scope.minimum_version_age_seconds.get(), scope.minimum_builder_age_slots.get())?;
-    let governing = Governing { scope, cutoff };
+    let governing = Governing { scope, cutoff, own_scope };
 
     match (enforcement, guards.is_empty()) {
         (Enforcement::Unenforced, true) => Ok(Binding::Unenforced(governing)),

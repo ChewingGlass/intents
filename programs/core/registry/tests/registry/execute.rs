@@ -313,18 +313,31 @@ impl Transfer {
     }
 
     pub fn intent(&self, implementation: &str, mint: &Address, amount: u64) -> String {
+        self.intent_to(implementation, mint, amount, &self.to.pubkey())
+    }
+
+    pub fn intent_to(&self, implementation: &str, mint: &Address, amount: u64, to: &Address) -> String {
         format!(
             r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/token.transfer@^1",
                  "implementation": "solana.org/{implementation}@^1",
-                 "inputs": {{ "from": "{}", "to": "{}", "mint": "{mint}", "amount": "{amount}" }} }}"#,
+                 "inputs": {{ "from": "{}", "to": "{to}", "mint": "{mint}", "amount": "{amount}" }} }}"#,
             self.from.pubkey(),
-            self.to.pubkey(),
         )
     }
 
     /// The step of the intent, with the instructions of its built-only plan.
     pub fn step(&self, implementation: &str, mint: &Address, amount: u64) -> Result<TestStep, Failure> {
-        let text = self.intent(implementation, mint, amount);
+        self.step_to(implementation, mint, amount, &self.to.pubkey())
+    }
+
+    pub fn step_to(
+        &self,
+        implementation: &str,
+        mint: &Address,
+        amount: u64,
+        to: &Address,
+    ) -> Result<TestStep, Failure> {
+        let text = self.intent_to(implementation, mint, amount, to);
         let planned = self.published.compile(&text, &self.fee_payer.pubkey())?.built_only();
         let plan = prepare(&self.svm, &planned).map_err(|error| failure(error.to_string()))?;
 
