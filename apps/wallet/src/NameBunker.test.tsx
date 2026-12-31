@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
-import { VAULT } from "@intents/command/test/wallet";
+import { VECTOR_ACCOUNT as SCOPE, VAULT } from "@intents/command/test/wallet";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { NameBunkerButton, NameBunkerCallout } from "@/NameBunker";
+import { NameBunkerButton, NameBunkerCallout, NameScopeCallout } from "@/NameBunker";
 import { installDomStubs } from "@/test/dom";
 import { testRowCommands } from "@/test/wallet";
 
@@ -43,5 +43,16 @@ describe("NameBunkerCallout", () => {
     unmount();
     render(<NameBunkerCallout {...props} />);
     expect(screen.queryByText("This bunker has no name")).toBeNull();
+  });
+});
+
+describe("NameScopeCallout", () => {
+  it("places the label command for the own scope with the name of the open text", () => {
+    render(<NameScopeCallout scope={SCOPE} name="Bunker 0 scope" commands={props.commands} />);
+    expect(screen.getByText("This bunker's scope has no name")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Name the scope" }));
+
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(onStart.mock.calls[0]?.[0].text).toBe(`label ${SCOPE} as "Bunker 0 scope" kinds scope`);
   });
 });

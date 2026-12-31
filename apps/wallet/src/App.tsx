@@ -56,8 +56,8 @@ import { LabelsPage } from "./Labels";
 import { MultisigPage } from "./Multisig";
 import { JoinMultisig } from "./MultisigJoin";
 import { withOffers } from "./model/proposal-offer";
-import { siblingsOf, walletLabel } from "./model/wallet-label";
-import { NameBunkerCallout } from "./NameBunker";
+import { siblingsOf, unnamedScope, walletLabel } from "./model/wallet-label";
+import { NameBunkerCallout, NameScopeCallout } from "./NameBunker";
 import { BalanceCards, Collectibles, Positions } from "./Overview";
 import { RotationPage } from "./Rotation";
 import type { RowCommands } from "./RowActions";
@@ -133,6 +133,8 @@ interface SessionWallet {
   readingMultisigs: string[];
   /** The index name of the vault, when the owner's book, once read, has no label for it. */
   unnamedAs: string | null;
+  /** The label that the open text gives the own scope, when the book, once read, has none. */
+  unnamedScope: string | null;
   /** Resolves once the owner's book is read again. */
   onLanded: (landed: Landed) => Promise<void>;
 }
@@ -211,6 +213,7 @@ function useSessionWallet(session: Session, onCreated: (multisig: string) => voi
     vaultError,
     readingMultisigs: followed.reading,
     unnamedAs,
+    unnamedScope: unnamedScope(session.wallet, book.data),
     onLanded,
   };
 }
@@ -326,6 +329,7 @@ function RoutePage(props: {
           activity={state.activity}
           before={state.before}
           unnamedAs={state.unnamedAs}
+          unnamedScope={state.unnamedScope}
           name={props.bunkerName}
           started={walletCommands.started}
           onStart={walletCommands.commands.onStart}
@@ -539,6 +543,7 @@ function WalletPage(props: {
   activity: Activity[];
   before: Holding[] | null;
   unnamedAs: string | null;
+  unnamedScope: string | null;
   /** The bunker's name, which heads its overview. */
   name: string;
   /** A command that a row starts in the box, here or on another page. */
@@ -568,6 +573,13 @@ function WalletPage(props: {
         <NameBunkerCallout
           vault={props.wallet.vault}
           fallbackName={props.unnamedAs}
+          commands={commands}
+        />
+      )}
+      {props.unnamedScope !== null && props.wallet.ownScope !== undefined && (
+        <NameScopeCallout
+          scope={props.wallet.ownScope}
+          name={props.unnamedScope}
           commands={commands}
         />
       )}

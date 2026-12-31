@@ -1,7 +1,7 @@
 import { BOB, VAULT } from "@intents/command/test/wallet";
 import { describe, expect, it } from "vitest";
 
-import { siblingsOf, walletLabel } from "./wallet-label";
+import { siblingsOf, unnamedScope, walletLabel } from "./wallet-label";
 
 const WALLETS = [
   { vault: VAULT, index: 0 },
@@ -30,5 +30,21 @@ describe("siblingsOf", () => {
     expect(siblingsOf(WALLETS, [undefined, undefined], VAULT)).toEqual([
       { name: "Bunker 1", address: BOB },
     ]);
+  });
+});
+
+describe("unnamedScope", () => {
+  const wallet = { vault: VAULT, index: 2, scope: { kind: "own" as const, address: BOB } };
+
+  it("offers the label that the open text writes, after the bunker's name", () => {
+    expect(unnamedScope(wallet, [])).toBe("Bunker 2 scope");
+    expect(unnamedScope(wallet, [{ name: "savings", address: VAULT, kind: "wallet" }])).toBe(
+      "savings scope"
+    );
+  });
+
+  it("offers nothing for a labelled scope or a book that is not read", () => {
+    expect(unnamedScope(wallet, [{ name: "mine", address: BOB, kind: "scope" }])).toBeNull();
+    expect(unnamedScope(wallet, undefined)).toBeNull();
   });
 });
