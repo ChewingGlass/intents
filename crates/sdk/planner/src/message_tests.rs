@@ -42,14 +42,20 @@ fn chain_with_mint(mint: Account) -> AccountMap {
     chain
 }
 
-/// The message of `implementation` for the fixture's intent with `memo`, or the error of its
-/// `applies` checks.
-fn message(implementation: &str, memo: &str, chain: &AccountMap, names: Names<'_>) -> Result<String, EngineError> {
+/// The fixture's intent with `memo`, compiled against `implementation`.
+fn compiled(implementation: &str, memo: &str) -> Compiled {
     let id = serde_json::from_str::<serde_json::Value>(implementation).unwrap()["id"].as_str().unwrap().to_owned();
     let intent = INTENT
         .replace(r#""memo": null"#, &format!(r#""memo": {memo}"#))
         .replace("solana.org/token2022.transfer@^1", &format!("{id}@^1"));
-    let compiled = Compiled::compile(implementation, &intent);
+
+    Compiled::compile(implementation, &intent)
+}
+
+/// The message of `implementation` for the fixture's intent with `memo`, or the error of its
+/// `applies` checks.
+fn message(implementation: &str, memo: &str, chain: &AccountMap, names: Names<'_>) -> Result<String, EngineError> {
+    let compiled = compiled(implementation, memo);
     let nobody = Address::default();
     let payers = Payers { fee: &nobody, rent: &nobody };
     let mut recipe = Recipe::parse(&compiled.interface, &compiled.implementation, &compiled.intent, payers)?;
@@ -112,6 +118,31 @@ fn any_other_label_prints_beside_its_address() {
         message(TRANSFER, "null", &chain, names).unwrap(),
         format!("transfer 100 {MINT} from {FROM} to {TO} (\"multisig vault 0\")")
     );
+}
+
+/// A name whose label prints a string input prints the text in quotes once, as a literal label does.
+#[test]
+fn a_name_from_a_string_input_prints_in_quotes_once() {
+    let chain = chain_with_mint(mint(&[]));
+    let mut named: serde_json::Value = serde_json::from_str(TRANSFER).unwrap();
+    named["names"] = serde_json::json!([{ "address": "{inputs.to}", "label": "{inputs.memo}" }]);
+    let compiled = compiled(&named.to_string(), r#""my vaulx""#);
+    let nobody = Address::default();
+    let payers = Payers { fee: &nobody, rent: &nobody };
+    let mut recipe = Recipe::parse(&compiled.interface, &compiled.implementation, &compiled.intent, payers).unwrap();
+    assert!(matches!(recipe.resolve(&chain).unwrap(), Resolution::Complete));
+
+    let derived = Values::new(&recipe, &chain).own_names().unwrap();
+    assert_eq!(derived, [Name { address: account(TO), label: "my vaulx".to_owned() }]);
+
+    let values = Values { names: Names { book: None, derived: &derived }, ..Values::new(&recipe, &chain) };
+    let message = recipe.implementation().message().unwrap();
+    assert_eq!(
+        values.render(message, Column::Message).unwrap(),
+        format!(r#"transfer 100 {MINT} from {FROM} to {TO} ("my vaulx"); memo "my vaulx""#)
+    );
+    let display = values.render(message, Column::Display).unwrap();
+    assert!(display.ends_with(&format!(r#" to {TO} ("my vaulx"); memo my vaulx"#)), "{display}");
 }
 
 #[test]

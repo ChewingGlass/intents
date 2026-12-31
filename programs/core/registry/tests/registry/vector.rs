@@ -604,6 +604,37 @@ fn sends_sol_and_refuses_a_replay() {
     assert_eq!(lamports(&setup.svm, &source), 2 * SOL);
 }
 
+/// `system.token.transfer.memo` with a name of the recipient whose label is the memo. The registry
+/// and the client print the label in quotes once, and the owner's text lands.
+#[test]
+fn a_name_from_a_string_input_prints_in_quotes_once() {
+    let memo =
+        include_str!("../../../../../definitions/solana.org/compiled/implementations/system/token/transfer/memo.json");
+    let mut named: serde_json::Value = serde_json::from_str(memo).unwrap();
+    named["names"] = serde_json::json!([{ "address": "{inputs.to}", "label": "{inputs.memo}" }]);
+    let mut setup = Setup::new(Box::leak(named.to_string().into_boxed_str())).unwrap();
+    let source = setup.wallet.system_address();
+    setup.svm.airdrop(&source, 3 * SOL).unwrap();
+    let request = format!(
+        r#"{{"spec":"intents@1","kind":"intent","interface":"solana.org/token.transfer@^1",
+            "implementation":"solana.org/system.token.transfer.memo@^1",
+            "inputs":{{"from":"{source}","to":"{}","mint":"{}","amount":"{SOL}","memo":"my vaulx"}}}}"#,
+        setup.recipient,
+        Address::default(),
+    );
+    let documents = setup.published.compile(&request, &setup.payer.pubkey()).unwrap();
+    let plan = setup.planned(&[&documents], None).unwrap();
+    let statement = setup.prepare(&plan, None).unwrap();
+
+    let named = format!("to {} (\"my vaulx\") with memo \"my vaulx\"", setup.recipient);
+    assert!(statement.text.contains(&named), "{}", statement.text);
+    same_text_under_both_checks(&mut setup, &plan, &statement).unwrap();
+
+    let transaction = setup.signed(&plan, None).unwrap();
+    send(&mut setup.svm, &transaction, &[&setup.payer]).unwrap();
+    assert_eq!(lamports(&setup.svm, &setup.recipient), 2 * SOL);
+}
+
 #[test]
 fn sends_usdc_with_the_system_wallet_as_the_authority() {
     let mut setup = Setup::new(definitions::SPL_TOKEN_TRANSFER).unwrap();

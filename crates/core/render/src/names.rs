@@ -33,7 +33,8 @@ pub struct Names<'r> {
 
 impl<C: Chain> Values<'_, '_, C> {
     /// The names of the recipe's implementation, each label rendered with the intent's inputs. The
-    /// recipe must be resolved.
+    /// recipe must be resolved. A label renders in the display column, so a string input prints
+    /// without quotes, and [`Self::named`] quotes the label once in a message.
     pub fn own_names(&self) -> Result<Vec<Name>, RenderError> {
         let unnamed = Values { names: Names::default(), ..*self };
         let implementation = self.recipe.implementation();
@@ -42,7 +43,7 @@ impl<C: Chain> Values<'_, '_, C> {
             .names()?
             .iter()
             .map(|name| {
-                let label = unnamed.render(implementation.name_label(name)?, Column::Message)?;
+                let label = unnamed.render(implementation.name_label(name)?, Column::Display)?;
 
                 Ok(Name { address: self.recipe.name_address(name)?, label })
             })
