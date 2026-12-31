@@ -6,9 +6,7 @@ use core::num::NonZeroU64;
 
 use anchor_lang::prelude::*;
 use intents_engine::Recipe;
-use intents_render::{
-    base58, printed_text, BundleText, ChainedText, Name, Names, OutputValues, RelayLine, RenderError, RentLine, Values,
-};
+use intents_render::{BundleText, ChainedText, Name, Names, OutputValues, RelayLine, RenderError, RentLine, Values};
 use intents_spec::registry::checks::MAX_CHECKED_TEXT_LEN;
 use intents_spec::registry::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
 use intents_spec::Address as SpecAddress;
@@ -46,7 +44,6 @@ impl StepPart<'_, '_> {
 
         let book = own_book(&chain, self.book, self.principal)?;
         let book = book.as_ref().map(labels::list).transpose()?;
-        let principal_label = book.and_then(|book| book.label_of(self.principal)).map(printed_text);
         let derived = names(self.recipe, &chain)?;
         let names = Names { book, derived: &derived };
         let nested = nested::text(self.nested, names, &chain)?;
@@ -61,8 +58,7 @@ impl StepPart<'_, '_> {
         let body = bundle.start_step(values.implementation_line().map_err(not_rendered)?, text);
         values.body_into(text).map_err(not_rendered)?;
 
-        let payer = rent.map(|_| principal_label.unwrap_or_else(|| base58(self.principal)));
-        let rent = rent.zip(payer.as_deref()).map(|(lamports, payer)| RentLine { lamports: lamports.get(), payer });
+        let rent = rent.map(|lamports| RentLine { lamports: lamports.get() });
         bundle.end_step(body, rent, text);
 
         Ok(())

@@ -158,7 +158,7 @@ impl<'a> SegmentPlanner<'a> {
         let step = StepPart { built: &built, program_data: &program_data, signer_inputs: &signer_inputs, result };
         let simulation = self.checks_simulation(step, earlier, observe.clone())?;
 
-        let labels = PlannedLabels::of(earlier.terms.book.as_ref(), names.book);
+        let labels = PlannedLabels::of(earlier.terms.book.as_ref());
         let message_accounts = message_accounts.into_iter().chain(labels.as_ref().map(|labels| labels.book)).collect();
         let checking = Checking {
             result,

@@ -1223,7 +1223,7 @@ accounts, and the planner caps the transaction at 64 distinct accounts.
 | Line | Rendered by |
 | :-- | :-- |
 | The intent, or the ordered flow steps | Registry |
-| `Rent: up to <amount> SOL from <system wallet>` | Registry. The line is absent when the rent cap is 0. |
+| `Rent: up to <amount> SOL` | Registry. Only the system wallet pays a rent that the line states, so the line names no payer. The line is absent when the rent cap is 0 or when another account pays the rent. |
 | `Relay: <amount> SOL to <fee payer>` | Registry, from the relay fee |
 | `Network: <cluster>` | Verifier, from the build's cluster feature |
 | `Nonce: <base58>` | Verifier: the main nonce, or `SHA-256(lane nonce \|\| main nonce)` |
@@ -1250,7 +1250,7 @@ the text of a step cannot print a heading. The `Rent:` line of a step is one of 
    swap 100 of <USDC mint> from <owner> for at least 0.52 SOL in Orca pool <pool>
 2. solana.org/splStakePool.liquid@2.1.0
    deposit {step 1 received} SOL from <owner> into stake pool <pool> for at least 0.4 ...
-   Rent: up to 0.002 SOL from <owner>
+   Rent: up to 0.002 SOL
 ```
 
 The registry returns at most 1,024 bytes of text, so a flow holds at most 7 SOL sends of a wallet

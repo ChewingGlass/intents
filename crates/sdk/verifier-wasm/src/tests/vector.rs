@@ -438,8 +438,7 @@ fn a_vector_text_that_says_the_request_passes() {
     let text = answer["reviewed"]["text"].as_str().unwrap_or_else(|| panic!("{answer}"));
 
     assert_eq!(text, fixture.request["text"]);
-    let rent = format!("\n\nRent: up to 0.00203928 SOL from {}\nValid: ", base58(&fixture.system));
-    assert!(text.contains(&rent), "{text}");
+    assert!(text.contains("\n\nRent: up to 0.00203928 SOL\nValid: "), "{text}");
     assert!(text.contains("\nValid: until 20:01:00 UTC\nNetwork: localnet\nNonce: "), "{text}");
     assert_eq!(answer["reviewed"]["serviceChosen"]["relayLamports"], Value::Null);
 }

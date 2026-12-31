@@ -13,7 +13,6 @@ use intents_spec::wire::DocumentKind;
 use intents_spec::{AccountRole, Address, IntentVersions, EXECUTE};
 
 use crate::nested::{NestedText, NestingStep};
-use crate::registry::REGISTRY_PROGRAM;
 use crate::{AccountMeta, PlanError};
 
 use super::decode::{account, decode_step, decode_steps, document, full_intent, StepPayers};
@@ -123,7 +122,7 @@ impl<'d> LandedCall<'d> {
     }
 
     /// The call whose part states no rent cap. A Vector text states the rent in its own `Rent:`
-    /// line, which names the payer.
+    /// line.
     pub fn without_rent(&self) -> Self {
         Self { step: DecodedVerify { rent_cap: 0, ..self.step.clone() } }
     }
@@ -133,14 +132,6 @@ impl<'d> LandedCall<'d> {
         let book = CallBook { book: None, ..self.step.book };
 
         Self { step: DecodedVerify { book, ..self.step.clone() } }
-    }
-
-    /// The label that the call's book in `chain` gives `address`.
-    pub fn book_label<C: Chain>(&self, chain: &C, address: &Address) -> Option<String> {
-        let book = chain.account(&self.step.book.book?).filter(|account| *account.owner == REGISTRY_PROGRAM)?;
-        let labels = intents_spec::registry::labels::Labels::parse(book.data).ok()?;
-
-        labels.label_of(address).map(ToOwned::to_owned)
     }
 }
 

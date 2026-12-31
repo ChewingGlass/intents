@@ -14,7 +14,7 @@ use intents_planner::{
     CLOCK_SYSVAR, SYSVAR_OWNER,
 };
 use intents_registry_client::labels_address;
-use intents_render::{bundle_text, printed_text, MessagePart, RelayLine, RentLine, StepText};
+use intents_render::{bundle_text, MessagePart, RelayLine, RentLine, StepText};
 use intents_spec::chain::cluster::Cluster;
 use intents_spec::{registry::scope::Scope, Address, Now, StatedTimes, UnixSeconds, REGISTRY_PROGRAM};
 use intents_vector_text::{vector_message_suffix, MessageAge, MessageWindow};
@@ -309,17 +309,12 @@ impl VectorReview<'_> {
             self.policy.maximum_age,
         )
         .map_err(|_| "the validity window is outside the wallet's message lifetime".to_owned())?;
-        let label = operation.steps.first().and_then(|step| step.book_label(&self.accounts(), &system));
-        let rent_payer = (operation.rent_payer == system)
-            .then(|| label.map_or_else(|| base58(&system), |label| printed_text(&label)));
+        let system_pays = operation.rent_payer == system;
         let texts: Vec<StepText<'_>> = steps
             .iter()
             .map(|step| StepText {
                 part: &step.part,
-                rent: rent_payer
-                    .as_deref()
-                    .filter(|_| step.rent_cap > 0)
-                    .map(|payer| RentLine { lamports: step.rent_cap, payer }),
+                rent: (system_pays && step.rent_cap > 0).then_some(RentLine { lamports: step.rent_cap }),
             })
             .collect();
         let fee_payer = self.transaction.fee_payer;

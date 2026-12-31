@@ -93,8 +93,9 @@ fn a_flow_that_labels_the_wallet_prints_its_address_in_each_step() {
     };
     let plan = intents_program_testing::prepare_request(&setup.svm, &request, Vec::new()).unwrap();
     let statement = setup.prepare(&plan, None).unwrap();
-    let rent_payers = statement.text.lines().filter(|line| line.ends_with(&format!(" SOL from {wallet}")));
-    assert_eq!(rent_payers.count(), 2, "{}", statement.text);
+    let own_book = statement.text.lines().filter(|line| line.contains(&format!(" in book of {wallet}, ")));
+    assert_eq!(own_book.count(), 2, "{}", statement.text);
+    assert!(!statement.text.contains("of Savings"), "{}", statement.text);
 
     let signature = setup.owner.sign_message(statement.text.as_bytes());
     let transaction = statement.instructions(signature.as_ref(), None).unwrap();

@@ -608,7 +608,8 @@ fn a_step_whose_rent_passes_the_signed_cap_fails() {
     );
     let plan = one.setup.planned(&[&documents], None).unwrap();
     let text = one.setup.prepare(&plan, None).unwrap().text;
-    assert!(text.contains("\n\nRent: up to 0.0") && text.contains(&format!("SOL from {vault}\n")), "{text}");
+    let rent = text.lines().find(|line| line.starts_with("Rent: up to 0.0"));
+    assert!(rent.is_some_and(|line| line.ends_with(" SOL")), "{text}");
 
     let lowered = crate::intents::with_steps(&plan, |step| StepView { rent_cap: step.rent_cap - 1, ..step }).unwrap();
     let transaction = one.setup.signed(&lowered, None).unwrap();
