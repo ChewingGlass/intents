@@ -462,19 +462,9 @@ fn a_step_without_its_principals_scope_account_fails() {
 /// A transfer from `setup.from` as the declared principal, with `own_scope` in the place of its own
 /// scope. The plan names the own scope only there.
 fn with_own_scope(setup: &Transfer, own_scope: &Address) -> Result<Plan, Failure> {
-    let terms = BundleTerms { principal: Some(setup.from.pubkey()), ..BundleTerms::default() };
-
-    with_own_scope_under(setup, own_scope, &terms)
-}
-
-/// [`with_own_scope`] under `terms`, which declare `setup.from` as the principal.
-pub(crate) fn with_own_scope_under(
-    setup: &Transfer,
-    own_scope: &Address,
-    terms: &BundleTerms,
-) -> Result<Plan, Failure> {
     let step = setup.step("system.token.transfer", &system_program(), SOL)?;
-    let mut plan = setup.bundle_with(&[step], terms)?;
+    let terms = BundleTerms { principal: Some(setup.from.pubkey()), ..BundleTerms::default() };
+    let mut plan = setup.bundle_with(&[step], &terms)?;
     let calls = plan.transaction.instructions.iter_mut();
     let execute = calls.into_iter().find(|call| call.data.starts_with(&intents_spec::EXECUTE));
     let first_remaining = execute.and_then(|execute| execute.accounts.get_mut(3));
@@ -522,7 +512,7 @@ fn only_the_principals_own_scope_binds_it() {
 }
 
 /// Creates the indexed scope 0 of `creator`, with `creator` as its authority.
-pub(crate) fn create_indexed_scope(svm: &mut LiteSVM, creator: &Keypair) -> Result<Address, Failure> {
+fn create_indexed_scope(svm: &mut LiteSVM, creator: &Keypair) -> Result<Address, Failure> {
     use anchor_lang::solana_program::instruction::{AccountMeta as Meta, Instruction as Call};
     use intents_spec::registry::scope::{ScopeLock, SCOPE_SEED};
 

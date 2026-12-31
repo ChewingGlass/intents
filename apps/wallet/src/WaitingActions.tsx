@@ -33,7 +33,6 @@ import {
   type ReadAction,
   type ScheduledAction,
   type ScheduleEntry,
-  unprintable,
   type WaitingRow,
   waitingRows,
 } from "@/model/guard-schedule";
@@ -116,14 +115,6 @@ function rowText(row: WaitingRow, wallet: WalletState, now: number): RowText {
   switch (row.kind) {
     case "known": {
       const wait = readyIn(row.readyAt, now);
-      if (unprintable(row.action.intent))
-        return {
-          title: displayOf(row.action, wallet),
-          detail:
-            'A text input reads as "my vault", "my scope" or "Vault <n>", so no text can show it and it cannot run. Cancel removes every waiting action of its versions.',
-          clock: null,
-        };
-
       if (row.stale)
         return {
           title: displayOf(row.action, wallet),
@@ -299,7 +290,7 @@ interface RowContext {
 
 function rowButtons(row: WaitingRow, context: RowContext): ReactNode {
   const key = rowKey(row);
-  if (row.kind === "unreadable" || unprintable(row.action.intent)) {
+  if (row.kind === "unreadable") {
     const cancel = {
       key,
       intents: [cancelByVersionIntent(context.vault, context.scope, row.entry)],

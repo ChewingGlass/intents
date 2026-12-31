@@ -1,7 +1,0 @@
-# Seeds for failure cases proptest has generated in the past. It is
-# automatically read and these particular cases re-run before any
-# novel cases are generated.
-#
-# It is recommended to check this file in to source control so that
-# everyone who runs the test benefits from these saved cases.
-cc 50374a8ff1a4fe45a0c30b67749f699d932606a3267d83b7276e7c82062e02b8 # shrinks to wanted = [(1, "my vault")], derived = [], principal = 2, scope = 3, book_owner = 1

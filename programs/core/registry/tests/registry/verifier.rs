@@ -5,8 +5,8 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use intents_planner::{Plan, PlanRequest, Reviewer, VerifyError};
-use intents_program_testing::{definitions, prepare_intents, prepare_request, verify, verify_reviewed};
+use intents_planner::{Plan, VerifyError};
+use intents_program_testing::{definitions, prepare_intents, verify};
 use intents_spec::invocation::execute_args::{ExecuteArgsView, StepView};
 use registry::RegistryError;
 
@@ -53,81 +53,6 @@ fn plan(setup: &Setup, amounts: &[u64]) -> Result<Plan, Failure> {
         .collect::<Result<Vec<_>, _>>()?;
 
     prepare_intents(&setup.svm, &documents.iter().collect::<Vec<_>>()).map_err(|error| failure(format!("{error}")))
-}
-
-/// The `execute` names `from` as its principal. The text prints it as `my vault` only for a reviewer
-/// who holds it, and for anyone else as its address, with or without a book.
-#[test]
-fn the_own_label_names_the_principal_only_for_a_reviewer_who_holds_it() {
-    let setup = setup().unwrap();
-    let plan = plan(&setup, &[SOL]).unwrap();
-    let [from, other] = [setup.from.pubkey(), setup.fee_payer.pubkey()].map(|key| spec_address(&key));
-    let read = |reviewer: &[intents_spec::Address]| {
-        verify_reviewed(&setup.svm, &plan.transaction, &[], Reviewer::of(reviewer)).unwrap().message
-    };
-
-    let own = read(&[from]);
-    assert!(own.contains("from \"my vault\" to "), "{own}");
-
-    for reviewer in [&[other][..], &[]] {
-        let message = read(reviewer);
-        assert!(!message.contains("my vault") && message.contains(&setup.from.pubkey().to_string()), "{message}");
-    }
-}
-
-/// A sponsor pays the fee, and `from` signs as the principal. The request names no reviewer, so the
-/// planner prints no own label, and a verifier with no reviewer reads the same message.
-#[test]
-fn a_fee_sponsored_plan_with_no_reviewer_verifies_with_no_own_label() {
-    let setup = setup().unwrap();
-    let plan = plan(&setup, &[SOL]).unwrap();
-    let verified = verify(&setup.svm, &plan.transaction).unwrap();
-
-    assert!(!plan.message.contains("my vault"), "{}", plan.message);
-    assert!(plan.message.contains(&setup.from.pubkey().to_string()), "{}", plan.message);
-    assert_eq!(verified.message, plan.message);
-}
-
-/// With no declared principal, `execute` names `from`, so the plan takes only the book of `from`. The
-/// fee payer's book fails, so its own label `my vault` never prints beside the own label of `from`.
-#[test]
-fn a_plan_takes_only_the_book_of_the_principal_that_execute_names() {
-    let setup = setup().unwrap();
-    let fee_payer = setup.fee_payer.pubkey();
-    let documents = setup.published.compile(&intent(&setup, SOL), &fee_payer).unwrap();
-    let from = spec_address(&setup.from.pubkey());
-    let book = intents_registry_client::labels_address(&spec_address(&fee_payer), "").unwrap();
-    let request = PlanRequest { labels: Some(book), reviewer: Some(from), ..documents.request() };
-
-    let refused = prepare_request(&setup.svm, &request, Vec::new()).unwrap_err();
-    assert!(matches!(refused, intents_planner::PlanError::NotTheSignersBook(named) if named == book), "{refused:?}");
-}
-
-/// Step 1 pays `from` from the fee payer and has no principal, and step 2 sends from `from`, so the
-/// `execute` names `from`. The planner prints step 1 with the own labels of `from` too, so its
-/// message is the one that the verifier reads.
-#[test]
-fn the_planner_names_the_principal_that_execute_names_in_every_step() {
-    let setup = setup().unwrap();
-    let fee_payer = setup.fee_payer.pubkey();
-    let transfer = |from: &Address, to: &Address| {
-        let text = format!(
-            r#"{{"spec":"intents@1","kind":"intent","interface":"solana.org/token.transfer@^1",
-                "implementation":"solana.org/system.token.transfer@^1",
-                "inputs":{{"from":"{from}","to":"{to}","mint":"11111111111111111111111111111111","amount":"100000000"}}}}"#
-        );
-
-        setup.published.compile(&text, &fee_payer).unwrap()
-    };
-    let [pay, send] = [transfer(&fee_payer, &setup.from.pubkey()), transfer(&setup.from.pubkey(), &setup.to.pubkey())];
-    let from = spec_address(&setup.from.pubkey());
-    let request =
-        PlanRequest { intents: vec![pay.as_intent(), send.as_intent()], reviewer: Some(from), ..pay.request() };
-    let plan = prepare_request(&setup.svm, &request, Vec::new()).unwrap();
-    let verified = verify_reviewed(&setup.svm, &plan.transaction, &[], Reviewer::of(&[from])).unwrap();
-
-    assert!(plan.message.contains(&format!("from {fee_payer} to \"my vault\"")), "{}", plan.message);
-    assert_eq!(verified.message, plan.message);
 }
 
 #[test]

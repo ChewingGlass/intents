@@ -366,7 +366,7 @@ payment with a different source, destination, amount, or position fails.
 | Line | Rendered by |
 | :-- | :-- |
 | The intent or the ordered flow steps | Registry checks and the shared renderer |
-| `Rent:` | Registry, `Rent: up to <amount> SOL`, before `Valid:` and `Relay:`. Only the system wallet pays a rent that the line states, so the line names no payer. The line is absent when the rent cap is 0. |
+| `Rent:` | Registry, `Rent: up to <amount> SOL from <payer>`, before `Valid:` and `Relay:`. The payer is the system wallet's label from its own book, or its address. The line is absent when the rent cap is 0. |
 | `Relay:` | Verifier, in Bunker format `Relay: <amount> SOL to <address>`. Present only for the transfer after `end_intent`. |
 | `Valid:` | Registry, from issuance and expiry. All steps of an atomic flow share one window. |
 | `Network:` | `vector-text`, from the build's cluster |

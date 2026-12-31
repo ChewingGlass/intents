@@ -186,22 +186,21 @@ fn a_label_that_changes_after_signing_fails_closed() {
     assert_ne!(proposal_status(&member.squads, NEXT_INDEX), Some(APPROVED));
 }
 
-/// A text prints the vault as `my vault` with no entry of its book, so no text adds an own label: the
-/// planner refuses `Vault 0` as the text of `labels.add`, for the vault and for any other address.
-/// The vault takes another label.
+/// An older vault's book lacks the entry for the vault itself. Its owner adds `Vault 0` with
+/// `labels.add`, and the planner fails the add for any other address.
 #[test]
-fn no_text_adds_an_own_label() {
+fn the_owner_labels_a_vault_vault_0() {
     let mut member = voting_member().unwrap();
     let vault = member.squads.voter;
     write_book(&mut member.squads, &vault, &[]).unwrap();
     let interface = read("interfaces/labels.add").unwrap();
     let implementation = read("implementations/intents.labels.add").unwrap();
     let fee_payer = member.payer().pubkey();
-    let plan_add = |setup: &Setup, address: &Address, label: &str| {
+    let plan_add = |setup: &Setup, address: &Address| {
         let intent = format!(
             r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/labels.add@^1",
                  "implementation": "solana.org/intents.labels.add@^1",
-                 "inputs": {{ "owner": "{vault}", "addresses": ["{address}"], "labels": ["{label}"], "kinds": ["wallet"] }} }}"#
+                 "inputs": {{ "owner": "{vault}", "addresses": ["{address}"], "labels": ["Vault 0"], "kinds": ["wallet"] }} }}"#
         );
         let documents =
             compile(&setup.organization, &interface, &implementation, &intent, &fee_payer)?.with_rent_payer(&fee_payer);
@@ -209,81 +208,13 @@ fn no_text_adds_an_own_label() {
         prepare_for_voter(setup, &documents, &[])
     };
 
-    for address in [Address::new_unique(), vault] {
-        let refused = plan_add(&member.squads, &address, "Vault 0").unwrap_err();
-        assert!(refused.error.contains("OwnLabelText"), "{}", refused.error);
-    }
+    let refused = plan_add(&member.squads, &Address::new_unique()).unwrap_err();
+    assert!(refused.error.contains("names only the owner of its book"), "{}", refused.error);
 
-    let plan = plan_add(&member.squads, &vault, "Ops vault").unwrap();
+    let plan = plan_add(&member.squads, &vault).unwrap();
     member.land(&plan).unwrap();
     let book = registry_client::labels_address(&spec_address(&vault), "").unwrap();
     let data = member.squads.svm.get_account(&solana(&book)).unwrap().data;
     let labels = intents_spec::registry::labels::Labels::parse(&data).unwrap();
-    assert_eq!(labels.label_of(&spec_address(&vault)), Some("Ops vault"));
-}
-
-const MEMO_TRANSFER: &str =
-    include_str!("../../../../../../definitions/solana.org/compiled/implementations/system/token/transfer/memo.json");
-
-/// The vault's SOL send with `memo`, as a proposal holds it.
-fn memo_send(setup: &Setup, memo: &str) -> String {
-    let inputs = format!(
-        r#"{{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{SOL}", "memo": "{memo}" }}"#,
-        setup.vault, setup.to,
-    );
-
-    stated_text("token.transfer", "system.token.transfer.memo", &inputs)
-}
-
-/// A stored transaction whose memo reads as an own label, as a proposal from before the refusal holds
-/// it. The nested text of a vote prints it, so the planner refuses the vote, and a new proposal of it.
-/// A vote that the planner planned before states the outputs that it read from the stored call, so
-/// it fails with `WrongOutputs`.
-#[test]
-fn a_vote_on_a_stored_memo_that_reads_as_an_own_label_is_refused() {
-    let mut member = Member::new(Scoping::Open).unwrap();
-    let fee_payer = member.payer().pubkey();
-    let memo_catalog = |setup: &Setup| {
-        let mut catalog = catalog(&setup.organization);
-        catalog.compile_interface(definitions::TOKEN_TRANSFER).unwrap();
-        catalog.compile_implementation(MEMO_TRANSFER).unwrap();
-
-        catalog
-    };
-    let setup = &mut member.squads;
-    let memo = memo_catalog(setup).compile_implementation(MEMO_TRANSFER).unwrap().bytes.clone();
-    let interface_index = setup.organization.index(DocumentKind::Interface, "token.transfer");
-    let memo_index = setup.organization.index(DocumentKind::Implementation, "system.token.transfer.memo");
-    setup.organization.publish(&mut setup.svm, "system.token.transfer.memo", &memo, Some(interface_index)).unwrap();
-    let version = crate::fixture::DocumentTarget::of(&memo).unwrap().version;
-    let approval = setup.organization.approval(&interface_index, &memo_index);
-    setup.organization.approve(&mut setup.svm, &approval, &version).unwrap();
-
-    let options = ProposalOptions { registry_rent_payer: Some(fee_payer), ..ProposalOptions::default() };
-    let refused = propose(
-        &member.squads,
-        memo_catalog(&member.squads),
-        &memo_send(&member.squads, "my vault"),
-        &fee_payer,
-        &options,
-    );
-    assert!(format!("{:?}", refused.unwrap_err()).contains("OwnLabelText"));
-
-    let shown = memo_send(&member.squads, "my vaulx");
-    let plan = propose(&member.squads, memo_catalog(&member.squads), &shown, &fee_payer, &options).unwrap();
-    member.land(&plan).unwrap();
-    let vote = member.vote_plan(Vote::Approve, NEXT_INDEX).unwrap();
-
-    let index = NEXT_INDEX.to_le_bytes();
-    let seeds: [&[u8]; 4] = [b"multisig", &member.squads.multisig.to_bytes(), b"transaction", &index];
-    let stored = Address::find_program_address(&seeds, &solana(&squads::SQUADS_PROGRAM)).0;
-    let mut account = member.squads.svm.get_account(&stored).unwrap();
-    let at = account.data.windows(8).position(|window| window == b"my vaulx").unwrap();
-    account.data[at..at + 8].copy_from_slice(b"my vault");
-    member.squads.svm.set_account(stored, account).unwrap();
-
-    let planned = member.vote_plan(Vote::Approve, NEXT_INDEX).unwrap_err();
-    assert!(format!("{planned:?}").contains("OwnLabelText"), "{planned:?}");
-    let stale = member.land(&vote).unwrap_err();
-    assert!(stale.is(RegistryError::WrongOutputs), "{stale}");
+    assert_eq!(labels.label_of(&spec_address(&vault)), Some("Vault 0"));
 }

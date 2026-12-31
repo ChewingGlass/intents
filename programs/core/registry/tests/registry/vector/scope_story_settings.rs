@@ -161,6 +161,6 @@ fn stop_following_clears_the_followed_scope() {
     let inputs = format!(r#"{{"authority":"{vault}","scope":"{scope}"}}"#);
     let text = changes.run_named("scope.story.stopFollowing", &inputs).unwrap();
 
-    assert!(text.contains(&format!("follow no scope as \"my vault\", in place of {followed}")), "{text}");
+    assert!(text.contains(&format!("follow no scope as {vault}, in place of {followed}")), "{text}");
     assert_eq!(changes.stored(&scope).unwrap().header.follows(), None);
 }

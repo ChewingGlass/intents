@@ -1,5 +1,6 @@
 use intents_engine::{Chain, Payers, Recipe, Resolution};
 use intents_spec::invocation::execute_args::ChainedInputV1;
+use intents_spec::registry::labels::Labels;
 use intents_spec::wire::DocumentKind;
 use intents_spec::{Address, IntentVersions, RecipeKind, Versioned};
 
@@ -11,35 +12,29 @@ use intents_render::{Column, MessagePart, Name, Names, OutputValues, Values};
 
 use super::decode::{account, decode, document, indexed_instructions, versions};
 use super::{
-    CallBook, DecodedVerify, Part, RecipeAccounts, Rendered, Reviewer, ShieldedPart, VerifyError,
-    IMPLEMENTATION_VERSION, INTERFACE_VERSION, RECIPE_ACCOUNTS, RENT_PAYER,
+    CallBook, DecodedVerify, Part, RecipeAccounts, Rendered, ShieldedPart, VerifyError, IMPLEMENTATION_VERSION,
+    INTERFACE_VERSION, RECIPE_ACCOUNTS, RENT_PAYER,
 };
-/// The book that the call names, the accounts that may own it, and who reads the text. A book's
-/// owner is the call's principal, as the registry requires, or a signer of a call with no principal.
+/// The book that the call names, and the accounts that may own it: the call's principal, as the
+/// registry requires, or each signer of a call with no principal.
 #[derive(Clone, Copy)]
 pub(super) struct Labeled<'l> {
     book: Option<&'l Address>,
     owners: &'l [Address],
-    principal: Option<&'l Address>,
-    reviewer: Reviewer<'l>,
 }
 
 impl<'l> Labeled<'l> {
-    pub(super) fn of(call: &'l CallBook, signers: &'l [Address], reviewer: Reviewer<'l>) -> Self {
+    pub(super) fn of(call: &'l CallBook, signers: &'l [Address]) -> Self {
         let owners = match &call.principal {
             Some(principal) => core::slice::from_ref(principal),
             None => signers,
         };
 
-        Self { book: call.book.as_ref(), owners, principal: call.principal.as_ref(), reviewer }
+        Self { book: call.book.as_ref(), owners }
     }
 
-    /// The names that the call's text prints for the reviewer. The own labels name the principal
-    /// only when the reviewer holds it.
-    pub(super) fn names<'c, C: Chain>(&self, chain: &'c C, derived: &'c [Name]) -> Result<Names<'c>, VerifyError> {
-        let own = self.reviewer.own(self.principal);
-
-        Ok(Names { book: own_book(chain, self.book, self.owners)?, own, derived })
+    pub(super) fn book<'c, C: Chain>(&self, chain: &'c C) -> Result<Option<Labels<'c>>, VerifyError> {
+        Ok(own_book(chain, self.book, self.owners)?)
     }
 }
 
@@ -91,7 +86,7 @@ pub(super) fn part<C: Chain>(
     }
 
     let derived = own_names(&recipe, chain)?;
-    let names = labeled.names(chain, &derived)?;
+    let names = Names { book: labeled.book(chain)?, derived: &derived };
     let nesting = NestingStep { recipe: &recipe, outputs: verify.outputs, calls: &verify.nested };
     let nested = match nesting.text(chain, names, Column::Message)? {
         NestedText::Missing(addresses) => return Ok(Part::Missing(addresses)),

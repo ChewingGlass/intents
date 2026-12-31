@@ -12,8 +12,10 @@ use std::num::NonZeroU64;
 use solana_address::Address as SolanaAddress;
 
 use intents_owner_schemes::SignatureLocation;
-use intents_planner::{AccountMeta, Instruction, Plan, PlannedIntent, SignerInput, SignerKind, Transaction};
-use intents_render::{bundle_text, relay_line, RelayLine, RentLine, StepText};
+use intents_planner::{
+    AccountMeta, Instruction, Plan, PlannedIntent, PlannedLabels, SignerInput, SignerKind, Transaction,
+};
+use intents_render::{base58, bundle_text, printed_text, relay_line, RelayLine, RentLine, StepText};
 use intents_spec::chain::cluster::Cluster;
 use intents_spec::invocation::direct_args::{DirectArgsView, DirectStepView};
 use intents_spec::invocation::execute_args::ExecuteArgsView;
@@ -220,15 +222,16 @@ impl VectorTransaction {
 
         require_one_step_per_intent(plan.intents.len(), call.args.steps.len())?;
 
-        let system_pays = call.rent_payer == system;
+        let labels = bundle_labels(plan.intents.iter().filter_map(|intent| intent.labels.as_ref()));
+        let rent_payer = printed_rent_payer(&call, system, labels.as_ref());
         let steps = plan
             .intents
             .iter()
             .zip(&call.args.steps)
             .map(|(intent, step)| {
-                let rent = (system_pays && step.rent_cap > 0).then_some(RentLine { lamports: step.rent_cap });
+                let payer = rent_payer.as_deref().filter(|_| step.rent_cap > 0);
 
-                StepText { part: &intent.part, rent }
+                StepText { part: &intent.part, rent: payer.map(|payer| RentLine { lamports: step.rent_cap, payer }) }
             })
             .collect::<Vec<_>>();
         let registry = build.registry_text(&steps, call.args.expires_at, plan.transaction.fee_payer)?;
@@ -480,6 +483,19 @@ fn require_one_step_per_intent(intents: usize, steps: usize) -> Result<(), CallE
     }
 
     Ok(())
+}
+
+/// The payer that a step's `Rent:` line names: the system wallet's label in its own book, or its
+/// address. Only a step whose rent the system wallet pays has the line.
+fn printed_rent_payer(call: &ExecuteCall<'_>, system: Address, labels: Option<&PlannedLabels>) -> Option<String> {
+    let label = labels.and_then(|labels| labels.owner_label.as_deref());
+
+    (call.rent_payer == system).then(|| label.map_or_else(|| base58(&system), printed_text))
+}
+
+/// The book of every intent's text, which the registry renders each step with.
+fn bundle_labels<'l>(mut labels: impl Iterator<Item = &'l PlannedLabels>) -> Option<PlannedLabels> {
+    labels.next().cloned()
 }
 
 /// The registry program, `first` in order, then each address of `called`, of the intents' message

@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 use intents_chain::{CachedRpc, Freshness};
 use intents_compiler::{decompile_intent_without_nested, IntentDocumentBytes, Organizations};
-use intents_planner::{render_landed_call, AccountMap, LandedCall, LandedCallStep, Name, RenderedCall, Reviewer};
+use intents_planner::{render_landed_call, AccountMap, LandedCall, LandedCallStep, Name, RenderedCall};
 use intents_spec::wire::DocumentKind;
 use intents_spec::{Address, Implementation, Interface};
 
@@ -32,14 +32,11 @@ pub fn page_calls<'d>(transactions: &[Vec<Result<IntentCall<'d>, String>>]) -> V
 }
 
 /// Each call's intent as JSON, its text, and its display, in the order of `calls`.
-/// `display_names` are labels that only the displays print, after the signer's own. A text prints
-/// the own labels of a call's principal only when `reviewer` holds it, so a payment that another
-/// bunker sends does not read as one from the wallet of the history.
+/// `display_names` are labels that only the displays print, after the signer's own.
 pub async fn render_page(
     chain: &CachedRpc,
     calls: &[IntentCall<'_>],
     display_names: &[Name],
-    reviewer: Reviewer<'_>,
 ) -> Result<Vec<Value>, ServiceError> {
     let mut accounts = AccountMap::default();
     let mut results: Vec<Option<Result<RenderedCall, String>>> = vec![None; calls.len()];
@@ -54,7 +51,7 @@ pub async fn render_page(
         missing = Vec::new();
 
         for (page, result) in calls.iter().zip(results.iter_mut()).filter(|(_, result)| result.is_none()) {
-            match render_landed_call(&page.call, &accounts, display_names, reviewer) {
+            match render_landed_call(&page.call, &accounts, display_names) {
                 Ok(LandedCallStep::Fetch(addresses)) => missing.extend(addresses),
                 Ok(LandedCallStep::Done(rendered)) => *result = Some(Ok(*rendered)),
                 Err(error) => *result = Some(Err(error.to_string())),
@@ -85,9 +82,8 @@ pub async fn render_page(
         .zip(rendered)
         .map(|(page, rendered)| {
             let labels_signed = labels_covered(page.by_verifier);
-            let rendered = rendered.and_then(|rendered| {
-                as_signed(&page.call, rendered, &accounts, display_names, labels_signed, reviewer)
-            });
+            let rendered =
+                rendered.and_then(|rendered| as_signed(&page.call, rendered, &accounts, display_names, labels_signed));
 
             intent_json(&page.call, rendered, &accounts, page.by_verifier)
         })
@@ -113,13 +109,12 @@ pub(super) fn as_signed(
     accounts: &AccountMap,
     names: &[Name],
     labels_signed: Option<bool>,
-    reviewer: Reviewer<'_>,
 ) -> Result<RenderedCall, String> {
     if labels_signed != Some(false) {
         return Ok(rendered);
     }
 
-    match render_landed_call(&call.without_book(), accounts, names, reviewer) {
+    match render_landed_call(&call.without_book(), accounts, names) {
         Ok(LandedCallStep::Done(rendered)) => Ok(*rendered),
         Ok(LandedCallStep::Fetch(_)) | Err(_) => {
             Err("the text cannot render without the labels of today's book".to_owned())

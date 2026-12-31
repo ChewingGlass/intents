@@ -16,7 +16,7 @@
 //! | `POST /v1/intents` | A plan request | `{ progress, steps, next, transactions, pendingUntil }`, and the RPC calls |
 //! | `POST /v1/intents/continue` | `{ progress, signatures? }` | The same, for the next step (`DESIGN.md`, 4.19) |
 //! | `POST /v1/prepare` | A plan request | The plan of a request of one step, and the RPC calls that it made |
-//! | `POST /v1/verify` | `{ message, expected, reviewer? }` or `{ transaction, expected, reviewer? }`, of any version | What the message proves to its signer. `reviewer` names the signer's accounts, whose own labels the text prints |
+//! | `POST /v1/verify` | `{ message, expected }` or `{ transaction, expected }`, of any version | What the message proves to its signer |
 //! | `POST /v1/read` | `{ interface, implementation, inputs }` | The outputs of a read interface, and the RPC calls that it made |
 //! | `POST /v1/reads` | `{ reads: [{ interface, implementation?, inputs }] }` | Each read's answer or error, in order, and the RPC calls of the batch |
 //! | `POST /v1/landed` | `{ signature, plan }` | The measured outputs of each intent of the plan, or `notFoundYet` (`DESIGN.md`, 4.1) |

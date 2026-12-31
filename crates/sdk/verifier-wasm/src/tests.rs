@@ -60,24 +60,15 @@ fn reads_the_input_that_the_library_writes() {
         vec![(Address([2; 32]), None), (Address([3; 32]), Some(Account { owner: TABLE, lamports: 7, data: vec![4] }))];
     let bytes = encoded(&[8, 9], &accounts);
 
-    let none = Input { message: vec![8, 9], accounts: accounts.clone(), intents: vec![], reviewer: vec![] };
-    assert_eq!(Input::parse(&bytes), Ok(none));
+    assert_eq!(Input::parse(&bytes), Ok(Input { message: vec![8, 9], accounts: accounts.clone(), intents: vec![] }));
 
     assert_eq!(Input::parse(&[&bytes[..], &[0]].concat()), Err(InputError::Truncated("intent count")));
 
     let with_intent = [&bytes[..], &1u32.to_le_bytes(), &2u32.to_le_bytes(), &[5, 6]].concat();
     let intents = vec![vec![5, 6]];
-    let read = Input { message: vec![8, 9], accounts: accounts.clone(), intents, reviewer: vec![] };
+    let read = Input { message: vec![8, 9], accounts, intents };
     assert_eq!(Input::parse(&with_intent).as_ref(), Ok(&read));
-    assert_eq!(Input::parse(&[&with_intent[..], &[0]].concat()), Err(InputError::Truncated("reviewer count")));
-
-    let reviewer = Address([4; 32]);
-    let base58 = intents_planner::json::base58(&reviewer);
-    let named =
-        [&with_intent[..], &1u32.to_le_bytes(), &[u8::try_from(base58.len()).unwrap()], base58.as_bytes()].concat();
-    let reviewed = Input { reviewer: vec![reviewer], ..read };
-    assert_eq!(Input::parse(&named).as_ref(), Ok(&reviewed));
-    assert_eq!(Input::parse(&[&named[..], &[0]].concat()), Err(InputError::TrailingBytes));
+    assert_eq!(Input::parse(&[&with_intent[..], &[0]].concat()), Err(InputError::TrailingBytes));
     assert!(matches!(Input::parse(&bytes[..bytes.len() - 1]), Err(InputError::Truncated(_))));
 }
 

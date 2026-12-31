@@ -50,7 +50,6 @@ pub(super) fn add_label(
     let request = intents_planner::PlanRequest {
         labels: book,
         principal: Some(spec_address(&wallet)),
-        reviewer: Some(spec_address(&wallet)),
         issued_at: NOW,
         relay_fee,
         ..documents.request()
@@ -105,8 +104,9 @@ fn a_relayed_label_lands_and_the_system_wallet_pays_the_rent() {
 #[test]
 fn the_signed_text_states_the_rent_before_the_relay_and_the_network_lines() {
     let setup = setup();
+    let system = setup.wallet.system_address();
     let plan = add_label(&setup, &Address::new_unique(), "Bob", None, None).unwrap();
-    let line = format!("Rent: up to {} SOL", sol(rent_cap(&plan)));
+    let line = format!("Rent: up to {} SOL from {system}", sol(rent_cap(&plan)));
 
     let direct = setup.prepare(&plan, None).unwrap().text;
     assert!(direct.contains(&format!("\n\n{line}\nValid: ")), "{direct}");
@@ -118,13 +118,11 @@ fn the_signed_text_states_the_rent_before_the_relay_and_the_network_lines() {
     assert_eq!(trailing_lines(&relayed), ["Rent", "Relay", "Valid", "Network", "Nonce"]);
 }
 
-/// Only the system wallet pays a rent that the line states, so the line names no payer, also when
-/// the book labels the system wallet.
 #[test]
-fn the_rent_line_names_no_payer() {
+fn the_rent_line_names_the_label_of_the_system_wallet() {
     let mut setup = setup();
     let system = setup.wallet.system_address();
-    let first = add_label(&setup, &system, "Bunker 0", None, None).unwrap();
+    let first = add_label(&setup, &system, "my vault", None, None).unwrap();
     let statement = setup.prepare(&first, None).unwrap();
     let signature = setup.owner.sign_message(statement.text.as_bytes());
     let transaction = statement.instructions(signature.as_ref(), None).unwrap();
@@ -134,7 +132,7 @@ fn the_rent_line_names_no_payer() {
     let second = add_label(&setup, &Address::new_unique(), "Bob", book, None).unwrap();
     let text = setup.prepare(&second, None).unwrap().text;
 
-    let line = format!("\n\nRent: up to {} SOL\nValid: ", sol(rent_cap(&second)));
+    let line = format!("\n\nRent: up to {} SOL from \"my vault\"\nValid: ", sol(rent_cap(&second)));
     assert!(text.contains(&line), "{text}");
 }
 

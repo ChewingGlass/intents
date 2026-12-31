@@ -18,8 +18,6 @@ describe("labels", () => {
     expect(labelProblem("a|b")).not.toBeNull();
     expect(labelProblem(" padded")).not.toBeNull();
     expect(labelProblem("x".repeat(31))).not.toBeNull();
-    expect(labelProblem("My Scope")).not.toBeNull();
-    expect(labelProblem("none")).not.toBeNull();
   });
 
   it("refuses a kind outside a to z, 0 to 9 and dots", () => {

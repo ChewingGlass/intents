@@ -376,8 +376,7 @@ fn a_builder_deployed_within_the_minimum_fails_the_step() {
 fn planned(setup: &Transfer, name: &str) -> Result<intents_planner::Plan, PlanError> {
     let text = setup.intent(name, &system_program(), SOL);
     let documents = setup.published.compile(&text, &setup.fee_payer.pubkey()).unwrap();
-    let from = spec_address(&setup.from.pubkey());
-    let request = PlanRequest { principal: Some(from), reviewer: Some(from), ..documents.request() };
+    let request = PlanRequest { principal: Some(spec_address(&setup.from.pubkey())), ..documents.request() };
 
     prepare_request(&setup.svm, &request, Vec::new())
 }

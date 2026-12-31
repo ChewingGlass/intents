@@ -10,8 +10,6 @@ pub struct Input {
     pub accounts: Vec<(Address, Option<Account>)>,
     /// The whole intents that the caller knows.
     pub intents: Vec<Vec<u8>>,
-    /// The accounts that the signer signs as, whose own labels a text prints.
-    pub reviewer: Vec<Address>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -52,19 +50,12 @@ impl Input {
                     .collect::<Result<Vec<_>, _>>()?
             }
         };
-        let reviewer = match reader.0.is_empty() {
-            true => Vec::new(),
-            false => {
-                let count = reader.u32("reviewer count")?;
-                (0..count).map(|_| reader.address("reviewer address")).collect::<Result<Vec<_>, _>>()?
-            }
-        };
 
         if !reader.0.is_empty() {
             return Err(InputError::TrailingBytes);
         }
 
-        Ok(Self { message, accounts, intents, reviewer })
+        Ok(Self { message, accounts, intents })
     }
 
     pub(crate) fn missing(&self, required: impl IntoIterator<Item = Address>) -> Vec<Address> {

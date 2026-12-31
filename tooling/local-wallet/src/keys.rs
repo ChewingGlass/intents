@@ -47,11 +47,6 @@ impl Keys {
         self.named.iter().map(|named| &named.keypair).collect()
     }
 
-    /// The address of each held keypair.
-    pub fn addresses(&self) -> Vec<Address> {
-        self.named.iter().map(|named| Address(named.keypair.pubkey().to_bytes())).collect()
-    }
-
     pub fn keypair_of(&self, address: &Address) -> Option<&Keypair> {
         self.named.iter().find(|named| named.keypair.pubkey().to_bytes() == address.0).map(|named| &named.keypair)
     }

@@ -40,15 +40,18 @@ fn book_owner(book: &Address, signers: &[Address]) -> Option<Address> {
         .find(|signer| intents_registry_client::labels_address(signer, "").is_ok_and(|own| own == *book))
 }
 
-/// The book that an intent's message took labels from.
+/// The book that an intent's message took labels from, and the label that it gives the book's owner.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlannedLabels {
     pub book: Address,
+    pub owner_label: Option<String>,
 }
 
 impl PlannedLabels {
-    /// The book at `address`, which [`own_book`] read.
-    pub(crate) fn of(address: Option<&Address>) -> Option<Self> {
-        Some(Self { book: *address? })
+    /// The labels of `book` at `address`, which [`own_book`] read.
+    pub(crate) fn of(address: Option<&Address>, book: Option<Labels<'_>>) -> Option<Self> {
+        let owner_label = book.and_then(|book| book.label_of(&book.header.owner)).map(str::to_owned);
+
+        Some(Self { book: *address?, owner_label })
     }
 }

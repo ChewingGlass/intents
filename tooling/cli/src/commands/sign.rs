@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use intents_client::{json, plan_request, Client, Keypair, MessageVersion, Signer, WireMessage};
 use intents_planner::wire::PlanJson;
-use intents_planner::{Budget, Estimates, ProviderSignature, Reviewer, Transaction, VerifiedTransaction};
+use intents_planner::{Budget, Estimates, ProviderSignature, Transaction, VerifiedTransaction};
 use intents_spec::Address;
 
 use crate::args::{address, keypair, Rpc};
@@ -29,8 +29,7 @@ pub struct VerifyArgs {
     #[arg(long, env = "SIGNING_RPC_URL", hide_env_values = true)]
     signing_rpc: Option<String>,
 
-    /// The locally chosen transaction signer whose address book can appear in the review. The review
-    /// prints its own labels, so the plan request names the same `reviewer`.
+    /// The locally chosen transaction signer whose address book can appear in the review.
     #[arg(long, value_parser = address)]
     reviewer: Option<Address>,
 
@@ -81,8 +80,7 @@ pub struct SendArgs {
     #[arg(long)]
     request: Option<PathBuf>,
 
-    /// The held signer whose address book can appear in the review. The review prints its own labels,
-    /// so the plan request names the same `reviewer`.
+    /// The held signer whose address book can appear in the review.
     #[arg(long, value_parser = address)]
     reviewer: Option<Address>,
 
@@ -159,12 +157,7 @@ pub fn verify(args: &VerifyArgs) -> Result<Outcome, CliError> {
     let client = client(&args.rpc, args.signing_rpc.as_deref());
     let plan = read_plan(&args.plan, &client, &args.compile)?;
 
-    let review = ReviewPolicy {
-        root: &args.root,
-        request: args.request.as_deref(),
-        reviewer: args.reviewer,
-        own_labels: args.reviewer,
-    };
+    let review = ReviewPolicy { root: &args.root, request: args.request.as_deref(), reviewer: args.reviewer };
 
     Ok(reviewed(plan, &client, &review)?.assurance.outcome())
 }
@@ -174,8 +167,7 @@ pub fn send(args: &SendArgs) -> Result<Outcome, CliError> {
     let plan = read_plan(&args.plan, &client, &args.compile)?;
     let keypairs = args.keypairs.iter().map(|path| keypair(path)).collect::<Result<Vec<Keypair>, _>>()?;
     let reviewer = reviewing_signer(args.reviewer, &keypairs)?;
-    let policy =
-        ReviewPolicy { root: &args.root, request: args.request.as_deref(), reviewer, own_labels: args.reviewer };
+    let policy = ReviewPolicy { root: &args.root, request: args.request.as_deref(), reviewer };
     let reviewed = reviewed(plan, &client, &policy)?;
     reviewed.assurance.permit(&args.signing)?;
 
@@ -210,12 +202,7 @@ fn reviewing_signer(reviewer: Option<Address>, keypairs: &[Keypair]) -> Result<O
 struct ReviewPolicy<'a> {
     root: &'a Path,
     request: Option<&'a Path>,
-    /// The held signer whose own book the text may print.
     reviewer: Option<Address>,
-    /// The account whose own labels the text prints: only the one that `--reviewer` names, as the
-    /// plan request names it. A held key is no default, because the plan prints no own label for a
-    /// request that names no reviewer.
-    own_labels: Option<Address>,
 }
 
 /// A provider's transaction holds no `execute`, so the signer plans the request again with the
@@ -226,8 +213,7 @@ struct ReviewPolicy<'a> {
 fn reviewed(plan: PlanFile, client: &Client, policy: &ReviewPolicy<'_>) -> Result<Reviewed, CliError> {
     if plan.presigned.is_empty() {
         let known: Vec<&[u8]> = plan.intents.iter().map(Vec::as_slice).collect();
-        let reviewer: Vec<Address> = policy.own_labels.into_iter().collect();
-        let verified = client.inspect_signing_message(&plan.compiled, &known, Reviewer::of(&reviewer))?;
+        let verified = client.inspect_signing_message(&plan.compiled, &known)?;
         check_reviewing_book(&plan, &verified, policy.reviewer)?;
         let outcome = report(&plan, &verified);
 

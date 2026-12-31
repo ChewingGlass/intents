@@ -249,7 +249,6 @@ fn sends_land(flow: Flow) -> Result<LandedFlow, Failure> {
     let request = PlanRequest {
         intents: documents.iter().map(|documents| documents.as_intent()).collect(),
         principal: Some(spec_address(&source)),
-        reviewer: Some(spec_address(&source)),
         labels: book,
         issued_at: NOW,
         relay_fee: flow.fee,

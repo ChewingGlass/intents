@@ -2,7 +2,7 @@
 // format writes (`crates/core/vector-text`). The page shows them beside the text, which states them.
 
 const RELAY = /^Relay: (.+) to \S+$/m;
-const RENT = /^Rent: up to (\d+(?:\.\d+)? SOL)$/m;
+const RENT = /^Rent: up to (\d+(?:\.\d+)? SOL) from .+$/m;
 const VALID = /^Valid: until ((?:\d{4}-\d{2}-\d{2} )?\d{2}:\d{2}:\d{2} UTC)$/m;
 
 /// The fee that the vault pays the relay, such as `0.000005 SOL`, or null for a text with none.

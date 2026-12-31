@@ -24,8 +24,10 @@ describe("text lines", () => {
     expect(rentCap("transfer 1 SOL")).toBeNull();
   });
 
-  it("reads the rent cap, which names no payer because the vault pays it", () => {
-    expect(rentCap("Rent: up to 0.00203928 SOL\nNetwork: Devnet")).toBe("0.00203928 SOL");
-    expect(rentCap("Rent: up to 0.002 SOL")).toBe("0.002 SOL");
+  it("reads the rent cap whether the text names the vault by its label or its address", () => {
+    expect(rentCap('Rent: up to 0.00203928 SOL from "my vault"\nNetwork: Devnet')).toBe(
+      "0.00203928 SOL"
+    );
+    expect(rentCap(`Rent: up to 0.002 SOL from ${"A".repeat(44)}`)).toBe("0.002 SOL");
   });
 });

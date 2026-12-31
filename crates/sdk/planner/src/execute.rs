@@ -209,22 +209,6 @@ pub(crate) struct BundleTerms {
     /// The label book that `execute` names. Every message of the plan renders with it, so the
     /// planned text prints the labels that the registry's text checks print.
     pub(crate) book: Option<Address>,
-    /// The principal that `execute` names ([`named_principal`]), which the planner finds from every
-    /// intent before the first segment plans. Its book is the one that the texts print.
-    pub(crate) named: Option<Address>,
-    /// The account that the person signs as. A text prints the own labels of the principal only
-    /// when it is this account.
-    pub(crate) reviewer: Option<Address>,
-}
-
-/// The principal that `execute` names: the declared one, or else the first principal of its steps.
-/// The planner and `execute` find it with this one function, so each text prints the own labels of
-/// the principal that the `execute` names.
-pub(crate) fn named_principal(
-    declared: Option<Address>,
-    mut step_principals: impl Iterator<Item = Option<Address>>,
-) -> Option<Address> {
-    declared.or_else(|| step_principals.find_map(core::convert::identity))
 }
 
 impl BundleTerms {
@@ -238,7 +222,7 @@ impl BundleTerms {
         chain: &C,
     ) -> Result<Instruction, PlanError> {
         let mut remaining = RemainingAccounts::default();
-        let principal = named_principal(self.principal, steps.iter().map(|step| step.first_principal()));
+        let principal = self.principal.or_else(|| steps.iter().find_map(|step| step.principals.first().copied()));
         principal.map(|principal| remaining.position(readonly(own_scope(&principal)?))).transpose()?;
 
         let positions = steps
@@ -396,8 +380,6 @@ pub fn fee_only_execute<C: Chain>(
         relay_fee: Some(relay_fee),
         age: VersionAge::NONE,
         book: None,
-        named: Some(*principal),
-        reviewer: None,
     };
 
     terms.execute(Payers { fee: fee_payer, rent: principal }, &[], chain)

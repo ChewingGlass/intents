@@ -30,10 +30,6 @@ pub const OWN_LABEL: &str = "my vault";
 /// the owner of its book, so a signed text that prints it names the signer.
 pub const VAULT_LABEL_PREFIX: &str = "Vault ";
 
-/// The name that a text prints for the own scope of its signer, at `own_scope_seeds` of the
-/// signer. No book or list holds it, so a text that prints it names that scope.
-pub const OWN_SCOPE_LABEL: &str = "my scope";
-
 /// Whether `label` names only the owner of its book: [`VAULT_LABEL_PREFIX`] and digits in any case,
 /// or [`OWN_LABEL`].
 pub fn is_own_label(label: &str) -> bool {
@@ -43,24 +39,6 @@ pub fn is_own_label(label: &str) -> bool {
 
     vault || same_label(label, OWN_LABEL)
 }
-
-/// Whether `text` reads as an own label of a text: [`is_own_label`] or [`OWN_SCOPE_LABEL`], in any
-/// case. A message refuses a string input that does, because it prints the same bytes.
-pub fn reads_as_own_label(text: &str) -> bool {
-    // Each own label starts with `m` or `v` in any case, so most texts end at their first byte.
-    let starts_like_one =
-        text.as_bytes().first().is_some_and(|first| matches!(first.to_ascii_lowercase(), b'm' | b'v'));
-
-    starts_like_one && (is_own_label(text) || same_label(text, OWN_SCOPE_LABEL))
-}
-
-/// Whether a stored `label` of `address` reads as an own label that it is not: `my scope` for any
-/// address, or an own label ([`is_own_label`]) for an address other than the book's `owner`. A book
-/// written before such a label was reserved can hold one, and a reader treats it as no label.
-pub fn imitates_own_label(address: &Address, label: &str, owner: &Address) -> bool {
-    same_label(label, OWN_SCOPE_LABEL) || (is_own_label(label) && address != owner)
-}
-
 pub const MAX_LABEL_LEN: usize = 30;
 pub const MAX_KIND_LEN: usize = 31;
 /// The most entries of a list. An add checks every label for one that it takes, which costs about
@@ -267,8 +245,7 @@ pub fn check_label(label: &str) -> Result<(), LabelError> {
         return Err(LabelError::LabelLength);
     }
 
-    let reserved = ["your vault", "none", OWN_SCOPE_LABEL];
-    if reserved.iter().any(|word| label.eq_ignore_ascii_case(word)) {
+    if label.eq_ignore_ascii_case("your vault") || label.eq_ignore_ascii_case("none") {
         return Err(LabelError::ReservedLabel);
     }
 
@@ -382,7 +359,6 @@ mod tests {
         assert_eq!(check_label("USDС"), Err(LabelError::LabelText));
         assert_eq!(check_label("Your Vault"), Err(LabelError::ReservedLabel));
         assert_eq!(check_label("None"), Err(LabelError::ReservedLabel));
-        assert_eq!(check_label("My Scope"), Err(LabelError::ReservedLabel));
         assert_eq!(check_label_for_address(&Address([2; 32]), "SOL", None), Err(LabelError::ReservedLabel));
         assert_eq!(check_label_for_address(&crate::values::mint::NATIVE_MINT, "SOL", None), Ok(()));
         assert_eq!(check_kind("kamino.vault"), Ok(()));
@@ -417,33 +393,6 @@ mod tests {
 
         for label in ["Vault", "Vault ", "Vault x", "Vaults 1", "Vault 1a"] {
             assert!(!is_own_label(label), "{label}");
-        }
-    }
-
-    /// Each label that `imitates_own_label` finds is one that `check_label_for_address` refuses.
-    #[test]
-    fn a_stored_own_label_of_another_address_imitates_one() {
-        let [owner, other] = [Address([1; 32]), Address([2; 32])];
-
-        assert!(imitates_own_label(&owner, "My Scope", &owner));
-        assert!(imitates_own_label(&other, "my vault", &owner));
-        assert!(imitates_own_label(&other, "Vault 3", &owner));
-        assert!(!imitates_own_label(&owner, "my vault", &owner));
-        assert!(!imitates_own_label(&other, "Treasury", &owner));
-
-        for (address, label) in [(owner, "My Scope"), (other, "my vault"), (other, "Vault 3")] {
-            assert!(check_label_for_address(&address, label, Some(&owner)).is_err(), "{label}");
-        }
-    }
-
-    #[test]
-    fn a_text_reads_as_an_own_label_in_any_case() {
-        for text in ["my vault", "MY SCOPE", "Vault 0", "vault 12"] {
-            assert!(reads_as_own_label(text), "{text}");
-        }
-
-        for text in ["", "Bob", "my vaults", "Vault", "wallet", "Main scope"] {
-            assert!(!reads_as_own_label(text), "{text}");
         }
     }
 

@@ -52,7 +52,6 @@ pub fn instructions_only(plan: Plan) -> Result<Prepared, ClientError> {
 /// The planner's request for a compiled plan request. `estimates` is an empty store.
 pub fn plan_request<'a>(request: &'a CompiledPlan<'_>, estimates: &'a Estimates) -> PlanRequest<'a> {
     PlanRequest {
-        reviewer: request.reviewer,
         intents: request
             .intents
             .iter()

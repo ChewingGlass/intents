@@ -10,11 +10,11 @@ use base64::Engine as _;
 use intents_check_call::vector::{VectorPrograms, VectorWallet};
 use intents_engine::{Payers, SignerKind};
 use intents_planner::{
-    clock_unix_seconds, json::base58, render_review_call, AccountMap, LandedCall, LandedCallStep, Reviewer,
-    Transaction, CLOCK_SYSVAR, SYSVAR_OWNER,
+    clock_unix_seconds, json::base58, render_review_call, AccountMap, LandedCall, LandedCallStep, Transaction,
+    CLOCK_SYSVAR, SYSVAR_OWNER,
 };
 use intents_registry_client::labels_address;
-use intents_render::{bundle_text, MessagePart, RelayLine, RentLine, StepText};
+use intents_render::{bundle_text, printed_text, MessagePart, RelayLine, RentLine, StepText};
 use intents_spec::chain::cluster::Cluster;
 use intents_spec::{registry::scope::Scope, Address, Now, StatedTimes, UnixSeconds, REGISTRY_PROGRAM};
 use intents_vector_text::{vector_message_suffix, MessageAge, MessageWindow};
@@ -274,7 +274,7 @@ impl VectorReview<'_> {
             return Err("the check uses another label book than the wallet's".to_owned());
         }
 
-        let rendered = match render_review_call(&call.without_rent(), &self.accounts(), Reviewer::of(&[system])) {
+        let rendered = match render_review_call(&call.without_rent(), &self.accounts()) {
             Ok(LandedCallStep::Fetch(addresses)) => return Ok(Bound::Fetch(self.input.missing(addresses))),
             Ok(LandedCallStep::Done(rendered)) => rendered,
             Err(failure) => return Err(error(failure)),
@@ -309,12 +309,17 @@ impl VectorReview<'_> {
             self.policy.maximum_age,
         )
         .map_err(|_| "the validity window is outside the wallet's message lifetime".to_owned())?;
-        let system_pays = operation.rent_payer == system;
+        let label = operation.steps.first().and_then(|step| step.book_label(&self.accounts(), &system));
+        let rent_payer = (operation.rent_payer == system)
+            .then(|| label.map_or_else(|| base58(&system), |label| printed_text(&label)));
         let texts: Vec<StepText<'_>> = steps
             .iter()
             .map(|step| StepText {
                 part: &step.part,
-                rent: (system_pays && step.rent_cap > 0).then_some(RentLine { lamports: step.rent_cap }),
+                rent: rent_payer
+                    .as_deref()
+                    .filter(|_| step.rent_cap > 0)
+                    .map(|payer| RentLine { lamports: step.rent_cap, payer }),
             })
             .collect();
         let fee_payer = self.transaction.fee_payer;

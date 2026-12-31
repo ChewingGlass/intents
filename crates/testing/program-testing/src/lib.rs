@@ -51,7 +51,7 @@ pub use reading::{read, ReadRun};
 pub use outflow::system_outflow;
 pub use sending::{send, send_instructions, send_transaction, send_v1_transaction, v1_size, SendError};
 pub use simulation::simulate;
-pub use verification::{verify, verify_known, verify_reviewed};
+pub use verification::{verify, verify_known};
 
 #[cfg(test)]
 mod tests {

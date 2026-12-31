@@ -33,9 +33,11 @@ fn opening_a_bunker_writes_its_name_into_its_own_book() {
     let plan = setup.planned(&[&documents], None).unwrap();
     let statement = setup.prepare(&plan, None).unwrap();
 
-    let text = &statement.text;
-    assert!(text.contains("open bunker \"my vault\" as \"Bunker 0\", where the name is public on-chain"), "{text}");
-    assert!(!text.contains(&wallet.to_string()), "{text}");
+    assert!(
+        statement.text.contains(&format!("open bunker {wallet} as \"Bunker 0\", where the name is public on-chain")),
+        "{}",
+        statement.text
+    );
 
     let signature = setup.owner.sign_message(statement.text.as_bytes());
     let transaction = statement.instructions(signature.as_ref(), None).unwrap();

@@ -201,7 +201,6 @@ impl Setup {
             intents: intents.iter().map(|documents| documents.as_intent()).collect(),
             payers: intents_planner::Payers { rent: &rent_payer, ..request.payers },
             principal: Some(system),
-            reviewer: Some(system),
             issued_at: terms.issued_at,
             relay_fee: terms.relay_fee,
             ..request

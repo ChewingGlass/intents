@@ -11,11 +11,9 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use intents_planner::{
-    AccountMeta, Budget, Delivery, FrozenTransaction, IndexedInstructionsWriter, Instruction, Plan, PlanRequest,
-};
+use intents_planner::{AccountMeta, Budget, Delivery, FrozenTransaction, IndexedInstructionsWriter, Instruction, Plan};
 use intents_planner::{RemoteAnswer, Transaction};
-use intents_program_testing::{definitions, prepare_answering, prepare_request, Documents};
+use intents_program_testing::{definitions, prepare, prepare_answering, Documents};
 use intents_render::{bundle_text, MessagePart, RelayLine, StepText};
 use intents_spec::registry::checks::{check_render_data, BundleForm, TextChecks};
 use intents_spec::{AccountRole, MessageAge, MessageWindow, Now, StatedTimes, UnixSeconds};
@@ -70,13 +68,11 @@ impl Rendered {
         TestStep { message_accounts: vec![spec_address(&self.setup.published.organization.address)], ..step }
     }
 
-    /// The intent's part as the planner renders it for `from`, who signs the text that the registry
-    /// checks.
+    /// The intent's part as the planner renders it.
     pub fn part(&self, amount: u64) -> MessagePart {
         let text = self.setup.intent("system.token.transfer", &system_program(), amount);
         let documents = self.setup.published.compile(&text, &self.setup.fee_payer.pubkey()).unwrap();
-        let request = PlanRequest { reviewer: Some(spec_address(&self.setup.from.pubkey())), ..documents.request() };
-        let plan = prepare_request(&self.setup.svm, &request, Vec::new()).unwrap();
+        let plan = prepare(&self.setup.svm, &documents).unwrap();
 
         plan.intents[0].part.clone()
     }
@@ -247,24 +243,6 @@ fn check_render_refuses_a_text_longer_than_return_data() {
     assert!(failed.is(RegistryError::TextTooLong), "{failed}");
 }
 
-/// Only the principal's own scope names the accounts that a text prints as `my vault` and `my scope`.
-/// Another wallet's own scope, the principal's indexed scope and an empty account off the PDA fail.
-#[test]
-fn check_render_takes_only_the_principals_own_scope() {
-    let mut rendered = Rendered::new();
-    let terms = rendered.terms();
-    let other = funded(&mut rendered.setup.svm, SOL).unwrap().pubkey();
-    own_scope::create(&mut rendered.setup.svm, &rendered.setup.fee_payer, &other).unwrap();
-    let indexed = crate::execute::create_indexed_scope(&mut rendered.setup.svm, &rendered.setup.from).unwrap();
-
-    for stand_in in [own_scope::address(&other), indexed, Keypair::new().pubkey()] {
-        let plan = crate::execute::with_own_scope_under(&rendered.setup, &stand_in, &terms).unwrap();
-        let failed = rendered.check(&plan, BundleForm::Steps, "text").unwrap_err();
-
-        assert!(failed.is(RegistryError::ScopeMissing), "{stand_in}: {failed}");
-    }
-}
-
 /// A principal with no scope fails closed, even though `execute` would run its bundle.
 #[test]
 fn check_render_refuses_a_principal_without_a_scope() {
@@ -424,11 +402,9 @@ fn check_render_refuses_a_step_that_execute_cannot_build() {
     let answer = RemoteAnswer::transaction(frozen, Vec::new());
     let plan = prepare_answering(&setup.svm, &[&documents], vec![answer]).unwrap();
     let part = plan.intents[0].part.clone();
-    // A built-only plan states no onchain check and no principal. The registry renders the checks of
-    // `execute`, and prints its principal as `my vault`.
+    // A built-only plan states no onchain check, and the registry renders the checks of `execute`.
     let details = part.details.replace("Checked: none (simulation only)", "Checked: guarantees, programs");
-    let outcome = part.outcome.replace(&rendered.setup.from.pubkey().to_string(), "\"my vault\"");
-    let owner_text = rendered.text(&[MessagePart { details, outcome, ..part }], &terms);
+    let owner_text = rendered.text(&[MessagePart { details, ..part }], &terms);
 
     let failed = rendered.check(&bundle, BundleForm::Steps, &owner_text).unwrap_err();
     assert!(failed.is(RegistryError::WrongRecipeKind), "{failed}");
@@ -485,55 +461,4 @@ fn check_render_with_its_execute_leaves_a_swapped_account_to_execute() {
     rendered.check_with_its_execute(&swapped, BundleForm::Steps, &text).unwrap();
     let failed = rendered.setup.send(&swapped).unwrap_err();
     assert!(failed.is(RegistryError::WrongRecipeAccount), "{failed}");
-}
-
-/// `system.token.transfer.memo` with a name of the recipient that its memo labels. The registry
-/// renders the names before the message.
-fn named_by_memo() -> &'static str {
-    let document =
-        include_str!("../../../../../definitions/solana.org/compiled/implementations/system/token/transfer/memo.json");
-    let mut json: serde_json::Value = serde_json::from_str(document).unwrap();
-    json["names"] = serde_json::json!([{ "address": "{inputs.to}", "label": "{inputs.memo}" }]);
-
-    Box::leak(json.to_string().into_boxed_str())
-}
-
-/// A name whose label prints a string input that reads as an own label would read as the signer's
-/// vault, so the planner and the registry refuse the text.
-#[test]
-fn a_name_rendered_from_an_own_label_text_is_refused() {
-    let mut rendered = Rendered::of(named_by_memo());
-    let terms = rendered.terms();
-    let setup = &rendered.setup;
-    let text = |memo: &str| {
-        format!(
-            r#"{{ "spec": "intents@1", "kind": "intent", "interface": "solana.org/token.transfer@^1",
-                 "implementation": "solana.org/system.token.transfer.memo@^1",
-                 "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{SOL}", "memo": "{memo}" }} }}"#,
-            setup.from.pubkey(),
-            setup.to.pubkey(),
-        )
-    };
-    let planned = |memo: &str| {
-        let documents = setup.published.compile(&text(memo), &setup.fee_payer.pubkey()).unwrap();
-        intents_program_testing::prepare(&setup.svm, &documents.built_only())
-    };
-
-    let refused = planned("my vault").unwrap_err();
-    assert!(refused.to_string().contains(r#"reads as "my vault""#), "{refused}");
-    let named = planned("my vaulx").unwrap();
-    assert!(named.message.contains(&format!("{} (", setup.to.pubkey())), "{}", named.message);
-
-    let mut built = planned("my vaulx").unwrap().transaction.instructions;
-    for instruction in &mut built {
-        while let Some(at) = instruction.data.windows(8).position(|window| window == b"my vaulx") {
-            instruction.data[at..at + 8].copy_from_slice(b"my vault");
-        }
-    }
-    let step = setup.supplied_step(&text("my vault"), built, false).unwrap();
-    let step = TestStep { message_accounts: vec![spec_address(&setup.published.organization.address)], ..step };
-    let bundle = setup.bundle_with(&[step], &terms).unwrap();
-
-    let failed = rendered.check(&bundle, BundleForm::Steps, "text").unwrap_err();
-    assert!(failed.is(RegistryError::BadMessage), "{failed}");
 }

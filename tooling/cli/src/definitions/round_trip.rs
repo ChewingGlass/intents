@@ -118,7 +118,7 @@ impl Sample<'_> {
         let values = Values {
             outputs: OutputValues::Stated(&outputs),
             nested: Some(NESTED),
-            names: Names { book: Some(labels), own: None, derived: &[] },
+            names: Names { book: Some(labels), derived: &[] },
             ..Values::new(&recipe, &mints)
         };
 

@@ -120,9 +120,6 @@ pub enum PlanError {
     BadTemplate,
     /// Text in the message is not printable ASCII, so a character could look like another.
     UnsafeText,
-    /// A text input reads as an own label, such as `my vault`, which a message prints only for the
-    /// signer's own accounts.
-    OwnLabelText,
     /// The message has no place for an input that reads an output of an earlier step.
     ChainedInputOmitted,
     /// This input reads an output that no earlier intent of the plan increases.
@@ -245,7 +242,6 @@ impl From<RenderError> for PlanError {
             RenderError::Spec(error) => Self::Spec(error),
             RenderError::BadTemplate => Self::BadTemplate,
             RenderError::UnsafeText => Self::UnsafeText,
-            RenderError::OwnLabelText => Self::OwnLabelText,
             RenderError::ChainedInputOmitted => Self::ChainedInputOmitted,
             RenderError::Unresolved => Self::Unresolved,
             RenderError::NotAMint(address) => Self::NotAMint(address),
@@ -351,10 +347,6 @@ impl fmt::Display for PlanError {
             Self::NoUnits => f.write_str("the simulation reports no compute units"),
             Self::BadTemplate => f.write_str("a template does not parse"),
             Self::UnsafeText => f.write_str("the message holds text that is not printable ASCII"),
-            Self::OwnLabelText => f.write_str(
-                "a text input reads as \"my vault\", \"my scope\" or \"Vault <n>\", which a message prints only for the \
-                 signer's own accounts. Choose another text",
-            ),
             Self::ChainedInputOmitted => {
                 f.write_str("the message does not print an input that reads an output of an earlier step")
             }

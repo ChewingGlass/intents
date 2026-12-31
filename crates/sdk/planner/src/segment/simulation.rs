@@ -12,7 +12,7 @@ use crate::version_age::check_principal;
 use crate::SignerInput;
 use crate::{Account, FixedMessage, PlanError, Simulation, Transaction};
 use intents_engine::SignerKind;
-use intents_render::{Column, Name, Names, OutputValues, OwnAccounts, Values};
+use intents_render::{Column, Name, Names, OutputValues, Values};
 use intents_spec::Versioned;
 
 use super::result::snapshot_of;
@@ -37,15 +37,14 @@ impl<'a> SegmentPlanner<'a> {
         }
 
         let payers = self.recipe.payers();
-        // The registry accepts only the own book of the principal that `execute` names.
-        let owners: Vec<Address> = match earlier.terms.principal.or(earlier.terms.named) {
+        // The text checks of the registry accept only the declared principal's own book.
+        let owners: Vec<Address> = match earlier.terms.principal {
             Some(principal) => vec![principal],
             None => remote::signer_inputs(&self.recipe)?.into_iter().chain([*payers.fee, *payers.rent]).collect(),
         };
         let book = own_book(earlier.chain.base, earlier.terms.book.as_ref(), &owners)?;
         let derived = self.names(earlier.chain)?;
-        let own = self.reviewed_principal(earlier).and_then(OwnAccounts::of);
-        let names = Names { book, own, derived: &derived };
+        let names = Names { book, derived: &derived };
 
         let (message, display) = match (
             self.nested_text(&built.outputs, earlier.chain, names, Column::Message)?,
@@ -159,7 +158,7 @@ impl<'a> SegmentPlanner<'a> {
         let step = StepPart { built: &built, program_data: &program_data, signer_inputs: &signer_inputs, result };
         let simulation = self.checks_simulation(step, earlier, observe.clone())?;
 
-        let labels = PlannedLabels::of(earlier.terms.book.as_ref());
+        let labels = PlannedLabels::of(earlier.terms.book.as_ref(), names.book);
         let message_accounts = message_accounts.into_iter().chain(labels.as_ref().map(|labels| labels.book)).collect();
         let checking = Checking {
             result,
@@ -247,33 +246,6 @@ impl<'a> SegmentPlanner<'a> {
         undeclared
             .into_iter()
             .try_for_each(|principal| check_principal(earlier.chain.base, principal, earlier.terms.age))
-    }
-
-    /// The principal that the segment's `execute` or direct op names, when it is the reviewer, so
-    /// its text prints the principal's own labels. A direct op names the declared principal. A
-    /// segment that the registry does not run names none.
-    fn reviewed_principal<C: Chain>(&self, earlier: &Earlier<'_, C>) -> Option<Address> {
-        let named = match self.form {
-            SegmentForm::Execute => earlier.terms.named,
-            SegmentForm::Direct => earlier.terms.principal,
-            SegmentForm::BuiltOnly => None,
-        };
-
-        named.filter(|principal| earlier.terms.reviewer == Some(*principal))
-    }
-
-    /// The step's first principal: its first authority input that pays nothing, as
-    /// [`ExecuteStep::first_principal`] finds it.
-    pub(crate) fn first_principal(&self) -> Result<Option<Address>, PlanError> {
-        let payers = self.recipe.payers();
-        let mut signers = self.recipe.present_signers()?;
-
-        signers.try_fold(None, |found, signer| {
-            let signer = signer?;
-            let principal = signer.kind == SignerKind::Authority && !payers.pays(&signer.address);
-
-            Ok(found.or(principal.then_some(signer.address)))
-        })
     }
 
     fn unpaid<'s>(&self, signers: &'s [Address]) -> impl Iterator<Item = &'s Address> {

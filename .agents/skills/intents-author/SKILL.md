@@ -320,15 +320,6 @@ the `implementations` map of `chewing.glass/programs/kamino/program.json` for a 
 - No display or message holds a raw address, an input key such as `minOut`, or doubled
   punctuation (`rawText`). Name a fixed address by an input or an account, so the wallet writes its
   label.
-- An address costs about 44 bytes of the 1,024-byte text, and a person cannot read it. A bundle's
-  text prints the principal as its book label or `my vault`, and its own scope as `my scope`
-  (DESIGN.md 4.5, "Own labels"). So print a signer input or a scope input as a placeholder, such
-  as `under scope {inputs.scope}`, and the text reads `under scope "my scope"` for the signer's own
-  scope and the address for any other scope. Keep the signer input in the text, such as
-  `open bunker {inputs.owner} as {inputs.name}`. It reads `open bunker "my vault"` for the signer.
-  Nested in a proposal of another vault, it names that vault. A text with no signer input, such as
-  `open this bunker`, reads as the voter's own bunker there. Keep an input that can name another
-  party's account, such as a recipient, a followed scope or the wallet of a guard counter.
 - A request, which the provider settles after the transaction, says `later` in its display, such
   as `paid later in {inputs.asset}`. Each implementation's message then says `later` too, such as
   `Hastra pays later, with no deadline` (`unstatedSettlement`).

@@ -15,14 +15,9 @@
 //!   u8 address_len, address as base58
 //!   u8 exists, and when it is 1:
 //!     u8 owner_len, owner as base58, u64 lamports, u32 data_len, data
-//! then, when the caller knows any intent or names a reviewer, u32 intent_count, then for each intent:
+//! then, when the caller knows any, u32 intent_count, then for each intent:
 //!   u32 intent_len, the whole intent document
-//! then, when the caller names a reviewer, u32 reviewer_count, then for each account of the reviewer:
-//!   u8 address_len, address as base58
 //! ```
-//!
-//! The reviewer is the account that the signer signs as. The text prints the own labels of the
-//! principal only when the reviewer holds it, as the planner renders it for the request's reviewer.
 //!
 //! A private intent goes onchain with its private inputs blanked, so its message renders from the
 //! known intent that blanks to it.

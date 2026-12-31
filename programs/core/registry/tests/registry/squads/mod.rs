@@ -128,7 +128,6 @@ fn prepare_voter_request(setup: &Setup, request: intents_planner::PlanRequest<'_
                 None => request.payers,
             },
             principal: Some(voter),
-            reviewer: Some(voter),
             issued_at: terms.issued_at,
             relay_fee: terms.relay_fee,
             ..request

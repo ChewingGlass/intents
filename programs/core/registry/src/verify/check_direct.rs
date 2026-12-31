@@ -12,7 +12,7 @@ use anchor_lang::prelude::*;
 use intents_engine::payers::{SYSTEM_PROGRAM, TRANSFER};
 use intents_engine::Recipe;
 use intents_guards::{controlled_by, Meta};
-use intents_render::{BundleText, OwnAccounts, RelayLine};
+use intents_render::{BundleText, RelayLine};
 use intents_spec::registry::checks::MAX_CHECKED_TEXT_LEN;
 use intents_spec::{AccountRole, Address as SpecAddress, Runs};
 
@@ -41,7 +41,6 @@ pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Resul
 
     let principal = spec_address(&args.principal);
     let own_scope = OwnScope::at_its_address(&principal, |address| find(passed, address))?;
-    let own = own_scope.as_ref().ok_or(RegistryError::ScopeMissing)?.own_accounts()?;
     let binding = scope::binding(own_scope, |address| find(passed, address))?;
     let governing = binding.governing()?;
     let guarded = match binding {
@@ -56,7 +55,7 @@ pub fn check_direct(passed: &[AccountView], args: &CheckDirectArgs<'_>) -> Resul
         step: &direct.step,
         scope: governing.scope(),
         cutoff: governing.cutoff(),
-        own,
+        principal,
         authority,
         rent_payer: calls.rent_payer(&authority),
         guarded,
@@ -143,7 +142,7 @@ struct DirectOp<'o> {
     step: &'o StepCore<'o>,
     scope: &'o ScopeAccount,
     cutoff: ReleaseCutoff,
-    own: OwnAccounts,
+    principal: SpecAddress,
     authority: SpecAddress,
     /// The authority, or the one other key that signs the calls.
     rent_payer: SpecAddress,
@@ -165,9 +164,9 @@ impl DirectOp<'_> {
         let chain = PassedAccounts::borrow(loaded.chain)?;
         let resolved = approved.resolve(&chain)?;
 
-        let wallets = [*self.own.principal(), self.authority];
+        let wallets = [self.principal, self.authority];
         check_signer_inputs(resolved.signers(), &wallets, |address| find(self.passed, address))?;
-        let book = LabelBook { owner: self.own.principal(), book: self.book, accounts: self.passed };
+        let book = LabelBook { owner: &self.principal, book: self.book, accounts: self.passed };
         scope::check(self.scope, resolved.recipe(), ChainedMask::NONE, &book)?;
 
         let program_data = loaded.accounts.program_data;
@@ -198,7 +197,7 @@ impl DirectOp<'_> {
             outputs: self.step.outputs,
             chained: &[],
             book: self.book,
-            own: self.own,
+            principal: &self.principal,
             text_accounts: self.passed,
         };
 
@@ -249,7 +248,7 @@ impl DirectOp<'_> {
     /// either key itself, or an account whose authority is either key. The write is one that the
     /// call runs, which can be a write that the build does not make.
     fn refuse_controlled_writes(&self, recipe: &Recipe<'_>, running: &RunningCalls<'_, '_>) -> Result<()> {
-        let owners = [*self.own.principal(), self.authority];
+        let owners = [self.principal, self.authority];
         require!(!writes_an_owner(running.roles(), &owners), RegistryError::GuardedDirect);
 
         let kinds = account_kinds(recipe)?;

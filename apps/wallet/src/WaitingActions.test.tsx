@@ -154,18 +154,3 @@ it("shows nothing when no action waits", () => {
 
   expect(container.innerHTML).toBe("");
 });
-
-it("cancels an action whose text holds an own label by its versions, and offers no run", () => {
-  const memo = { ...intent, inputs: { label: "my vault" } };
-  state.schedule = schedule([{ action: UNREAD, at: NOW - HOUR }]);
-  state.actions = new Map([[UNREAD, { intent: memo, interfaceKey: "labels" }]]);
-  shown();
-
-  const list = screen.getByRole("list", { name: "Waiting" });
-  expect(list.textContent).toContain("so no text can show it and it cannot run");
-  expect(within(list).queryByRole("button", { name: "Run" })).toBeNull();
-
-  fireEvent.click(within(list).getByRole("button", { name: "Cancel" }));
-  const review = JSON.parse(screen.getByRole("status", { name: "Review" }).textContent ?? "");
-  expect(review.intents[0]?.interface).toBe("solana.org/guard.cancelByVersion@^1");
-});

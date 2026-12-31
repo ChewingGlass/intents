@@ -24,19 +24,10 @@ it("plans every intent in the order that it runs", () => {
   const intent = { spec: "intents@1", kind: "intent", inputs: {} };
   const later = { ...intent, inputs: { amount: reference } };
 
-  expect(planRequest([intent, later], "payer", "transaction", false, null)).toEqual({
+  expect(planRequest([intent, later], "payer", "transaction", false)).toEqual({
     spec: "intents@1",
     kind: "plan",
     payers: { fee: "payer" },
     intents: [{ inputs: {} }, { inputs: { amount: reference } }],
-  });
-});
-
-it("names the connected wallet as the reviewer, never the typed fee payer", () => {
-  const intent = { spec: "intents@1", kind: "intent", inputs: {} };
-
-  expect(planRequest([intent], "payer", "transaction", false, "connected")).toMatchObject({
-    payers: { fee: "payer" },
-    reviewer: "connected",
   });
 });

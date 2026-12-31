@@ -181,10 +181,10 @@ fn the_organization_authority_labels_and_unlabels_a_list() {
     let refused = setup.plan(ADD_LABELS, &taken).unwrap_err();
     assert!(refused.is(registry::RegistryError::LabelTaken), "{refused}");
 
-    // A text prints `my vault` only for the signer, so the plan refuses it as the text of a label.
+    // `my vault` names only the list's owner, so the registry refuses it for any other address.
     let own = taken.replace(r#"["usdc"]"#, r#"["My Vault"]"#);
     let refused = setup.plan(ADD_LABELS, &own).unwrap_err();
-    assert!(refused.to_string().contains(r#"reads as "my vault""#), "{refused}");
+    assert!(refused.is(registry::RegistryError::BadLabel), "{refused}");
 
     let stranger = funded(&mut setup.svm, SOL).unwrap();
     let refused =

@@ -8,7 +8,7 @@
 
 use anchor_v2_testing::Signer;
 use intents_planner::{
-    render_landed_call, AccountMap, AccountMeta, Instruction, LandedCall, LandedCallStep, Plan, PlanRequest, Reviewer,
+    render_landed_call, AccountMap, AccountMeta, Instruction, LandedCall, LandedCallStep, Plan, PlanRequest,
 };
 use intents_program_testing::{fetch, prepare_request, Documents};
 use intents_render::{bundle_text, MessagePart, StepText};
@@ -70,7 +70,6 @@ fn planned(wallets: &Wallets, json: &str) -> Result<Plan, Failure> {
     let request = PlanRequest {
         intents: documents.iter().map(Documents::as_intent).collect(),
         principal: Some(spec_address(&wallets.owner.pubkey())),
-        reviewer: Some(spec_address(&wallets.owner.pubkey())),
         issued_at: now(wallets),
         expires_at: Some(now(wallets) + 60),
         ..first.request()
@@ -100,8 +99,7 @@ fn landed_parts(wallets: &Wallets, execute: &Instruction) -> Vec<MessagePart> {
     calls
         .iter()
         .map(|call| loop {
-            let principal: Vec<_> = call.principal().into_iter().collect();
-            match render_landed_call(&call.without_rent(), &chain, &[], Reviewer::of(&principal)).unwrap() {
+            match render_landed_call(&call.without_rent(), &chain, &[]).unwrap() {
                 LandedCallStep::Done(rendered) => break rendered.part,
                 LandedCallStep::Fetch(missing) => {
                     let fetched = missing.iter().map(|address| fetch(&wallets.svm, address)).collect();

@@ -25,7 +25,7 @@ use tower::ServiceExt as _;
 use base64::Engine as _;
 use intents_check_call::vector::VectorPrograms;
 use intents_client::json::{base58, from_base58};
-use intents_planner::{render_landed_call, Account, AccountMap, LandedCall, LandedCallStep, RenderedCall, Reviewer};
+use intents_planner::{render_landed_call, Account, AccountMap, LandedCall, LandedCallStep, RenderedCall};
 use intents_registry_client::find_program_address;
 use intents_spec::chain::cluster::Cluster;
 use intents_spec::Address;
@@ -103,11 +103,6 @@ struct Recorded {
     accounts: AccountMap,
 }
 
-/// The wallet of the recorded history, which signs the vote.
-fn voter() -> [Address; 1] {
-    [from_base58(VOTER).unwrap()]
-}
-
 fn recorded(call: &LandedCall<'_>) -> Recorded {
     recorded_from(call, VECTOR_VOTE_ACCOUNTS)
 }
@@ -117,7 +112,7 @@ fn recorded_from(call: &LandedCall<'_>, recording: &str) -> Recorded {
     let mut accounts = AccountMap::default();
 
     for _ in 0..=MAX_RENDER_ROUNDS {
-        match render_landed_call(call, &accounts, &[], Reviewer::of(&voter())).unwrap() {
+        match render_landed_call(call, &accounts, &[]).unwrap() {
             LandedCallStep::Done(rendered) => return Recorded { rendered: *rendered, accounts },
             LandedCallStep::Fetch(addresses) => {
                 let unrecorded: Vec<String> =
@@ -167,8 +162,7 @@ fn the_verifiers_check_marks_a_call_as_signed_and_a_call_without_one_is_not() {
 }
 
 /// The verifier checked a text that the chain no longer holds, so no label of today's book is
-/// known to be the signed one. The call renders with no label of the book. The principal prints
-/// as its own label, which comes from no book.
+/// known to be the signed one. The call renders with no label of the book.
 #[test]
 fn a_verified_call_renders_with_no_label_of_the_book() {
     let read = vector_vote();
@@ -176,8 +170,7 @@ fn a_verified_call_renders_with_no_label_of_the_book() {
     let approve = wallet_call(&calls);
     let Recorded { rendered, accounts } = recorded(&approve.call);
     let covered = labels_covered(true);
-    let render =
-        |covered| as_signed(&approve.call, rendered.clone(), &accounts, &[], covered, Reviewer::of(&voter())).unwrap();
+    let render = |covered| as_signed(&approve.call, rendered.clone(), &accounts, &[], covered).unwrap();
 
     assert_eq!(covered, Some(false));
     assert!(rendered.part.text().contains("\"Ops multisig\""), "{}", rendered.part.text());
@@ -185,29 +178,12 @@ fn a_verified_call_renders_with_no_label_of_the_book() {
 
     let unlabeled = render(covered);
 
-    assert!(!unlabeled.part.text().contains("Ops multisig"), "{}", unlabeled.part.text());
-    assert!(unlabeled.part.text().contains("as \"my vault\""), "{}", unlabeled.part.text());
-    assert!(!unlabeled.part.text().contains(VOTER), "{}", unlabeled.part.text());
-}
-
-/// The history of another wallet renders the vote with no own label, because that wallet does not
-/// hold the vote's principal. The call renders without its book, whose label of the voter is
-/// `my vault` too.
-#[test]
-fn another_wallets_history_prints_no_own_label() {
-    let read = vector_vote();
-    let calls = vector_calls(&read);
-    let approve = wallet_call(&calls);
-    let Recorded { accounts, .. } = recorded(&approve.call);
-    let other = [Address([9; 32])];
-    let LandedCallStep::Done(rendered) =
-        render_landed_call(&approve.call.without_book(), &accounts, &[], Reviewer::of(&other)).unwrap()
-    else {
-        panic!("the recorded accounts render the vote")
-    };
-    let text = rendered.part.text();
-
-    assert!(!text.contains("my vault") && text.contains(VOTER), "{text}");
+    assert!(
+        !unlabeled.part.text().contains("Ops multisig") && !unlabeled.part.text().contains("my vault"),
+        "{}",
+        unlabeled.part.text()
+    );
+    assert!(unlabeled.part.text().contains(VOTER), "{}", unlabeled.part.text());
 }
 
 /// A call that no verifier ran has no signature to check. Its labels print as before.
@@ -220,10 +196,7 @@ fn a_call_with_no_verifier_keeps_its_labels() {
     let covered = labels_covered(false);
 
     assert_eq!(covered, None);
-    assert_eq!(
-        as_signed(&approve.call, rendered.clone(), &accounts, &[], covered, Reviewer::of(&voter())).unwrap(),
-        rendered
-    );
+    assert_eq!(as_signed(&approve.call, rendered.clone(), &accounts, &[], covered).unwrap(), rendered);
 }
 
 /// A call that cannot render without the labels is an error. It never prints the labeled text.
@@ -234,8 +207,7 @@ fn a_call_that_needs_more_reads_to_drop_its_labels_is_an_error() {
     let approve = wallet_call(&calls);
     let Recorded { rendered, .. } = recorded(&approve.call);
 
-    let refused = as_signed(&approve.call, rendered, &AccountMap::default(), &[], Some(false), Reviewer::of(&voter()))
-        .unwrap_err();
+    let refused = as_signed(&approve.call, rendered, &AccountMap::default(), &[], Some(false)).unwrap_err();
 
     assert_eq!(refused, "the text cannot render without the labels of today's book");
 }
@@ -249,8 +221,7 @@ fn a_nested_intent_prints_the_labels_of_its_parents_text_only_when_they_are_prov
     let approve = wallet_call(&calls);
     let Recorded { rendered, accounts } = recorded(&approve.call);
     let labeled = "transfer 1 SOL from treasury to Bob";
-    let render =
-        |covered| as_signed(&approve.call, rendered.clone(), &accounts, &[], covered, Reviewer::of(&voter())).unwrap();
+    let render = |covered| as_signed(&approve.call, rendered.clone(), &accounts, &[], covered).unwrap();
 
     assert!(rendered.part.text().contains(labeled), "{}", rendered.part.text());
     assert_eq!(render(Some(true)), rendered);
@@ -283,26 +254,6 @@ fn a_direct_op_renders_from_the_check_of_its_verify() {
     assert_eq!(by_verifier, [true, false]);
     assert!(text(&execute).contains("execute tx 2 of \"Ops multisig\" as \"my vault\"\n"), "{}", text(&execute));
     assert!(text(&stored).starts_with("solana.org/system.token.transfer@"), "{}", text(&stored));
-}
-
-/// The history of another wallet renders the direct op with no own label. The call renders without
-/// its book, whose label of the voter is `my vault` too.
-#[test]
-fn another_wallets_history_prints_no_own_label_in_a_direct_op() {
-    let read = vector_read(VECTOR_SQUADS_EXECUTE);
-    let calls = vector_calls(&read);
-    let [execute, _] = page_calls(std::slice::from_ref(&calls)).try_into().ok().unwrap();
-    let accounts = recorded_from(&execute.call, VECTOR_SQUADS_EXECUTE_ACCOUNTS).accounts;
-    let render = |reviewer: &[Address]| {
-        let rendered = render_landed_call(&execute.call.without_book(), &accounts, &[], Reviewer::of(reviewer));
-        let LandedCallStep::Done(rendered) = rendered.unwrap() else { panic!("the recorded accounts render the op") };
-
-        rendered.part.text()
-    };
-
-    assert!(render(&voter()).contains("as \"my vault\"\n"), "{}", render(&voter()));
-    let other = render(&[Address([9; 32])]);
-    assert!(!other.contains("my vault") && other.contains(VOTER), "{other}");
 }
 
 #[test]
