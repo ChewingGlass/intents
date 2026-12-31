@@ -607,6 +607,25 @@ fn create_takes_restrictions_among_its_entries() {
     assert_eq!(restrictions, 2);
 }
 
+/// A label book limit always names a kind, so `create_scope` refuses one whose value is zero.
+#[test]
+fn create_refuses_a_label_book_limit_without_a_kind() {
+    let mut changes = ScopeChanges::new(scope_definitions!("create")).unwrap();
+    let limited = |value: [u8; 32]| {
+        let to = registry::ScopeLimitArgs {
+            input: solana_sha256_hasher::hash(b"to").to_bytes(),
+            value,
+            operator: ScopeOp::InLabelBook.into(),
+            value_type: [intents_spec::BaseType::Address.into(), 0],
+        };
+        super::scope::entry("interface:solana.org/token.transfer@^1", vec![to])
+    };
+
+    let refused = changes.payer_scope(vec![limited([0; 32])]).unwrap_err();
+    assert!(refused.is(registry::RegistryError::InvalidScopeLimit), "{refused}");
+    changes.payer_scope(vec![limited(BookLimit("wallet").value().unwrap())]).unwrap();
+}
+
 /// Fills `scope` to `count` entries with allow entries of `org:` rules, written straight into its
 /// account in the order that the registry keeps.
 #[allow(

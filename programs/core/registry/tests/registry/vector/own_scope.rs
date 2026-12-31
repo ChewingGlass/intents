@@ -620,6 +620,38 @@ fn the_registry_client_builds_the_instructions_that_anchor_builds() {
     assert_eq!(intents_registry_client::scope_defaults_address().unwrap(), spec_address(&defaults_address()));
 }
 
+/// A label book limit always names a kind, so the scope defaults refuse one whose value is zero.
+#[test]
+fn the_scope_defaults_refuse_a_label_book_limit_without_a_kind() {
+    let mut setup = Setup::new(definitions::SYSTEM_TRANSFER).unwrap();
+    let admin = registry_admin();
+    let limited = |value: [u8; 32]| {
+        let to = registry::ScopeLimitArgs {
+            input: solana_sha256_hasher::hash(b"to").to_bytes(),
+            value,
+            operator: intents_spec::registry::scope::ScopeOp::InLabelBook.into(),
+            value_type: [intents_spec::BaseType::Address.into(), 0],
+        };
+        SetScopeDefaultsArgs {
+            maximum_age: MAXIMUM_AGE,
+            entries: vec![entry("interface:solana.org/token.transfer@^1", vec![to])],
+        }
+    };
+    let instruction = |args: SetScopeDefaultsArgs| {
+        let mut instruction = set_defaults_instruction(&admin.pubkey(), args);
+        let version = setup.published.accounts.interface_version;
+        instruction.accounts.push(AccountMeta::new_readonly(version, false));
+        instruction
+    };
+
+    let zero = instruction(limited([0; 32]));
+    let refused = send(&mut setup.svm, &[zero], &[&admin]).unwrap_err();
+    assert!(refused.is(RegistryError::InvalidScopeLimit), "{refused}");
+
+    let wallet = intents_spec::registry::labels::BookLimit("wallet").value().unwrap();
+    send(&mut setup.svm, &[instruction(limited(wallet))], &[&admin]).unwrap();
+}
+
 /// The scope defaults hold allow entries only, so the admin cannot write a restriction there.
 #[test]
 fn the_scope_defaults_refuse_a_restriction() {
